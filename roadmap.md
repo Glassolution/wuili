@@ -1,5 +1,14 @@
 # Roadmap
 
+## Liberação Utmify somente Meta Ads — 28/11
+- [x] Etapa 1: 9 ativações + 1 renovação processadas sem erro; 0 eventos Utmify em 28/11 e total preservado em 38. UTMIFY_ENABLED existe; nenhum HTTP externo. Logs de função disponíveis só das 23:36 às 23:46 UTC, sem registros do webhook nesse recorte; causa interna anterior não preservada
+- [ ] Etapa 2: mostrar o filtro Meta exato no webhook e no backfill; aguardar “sim” antes de publicar
+- [ ] Etapa 3: após aprovação, publicar as duas funções e informar o commit
+- [ ] Etapa 4: dry-run somente de 28/11 (Belém), sem dados pessoais; aguardar “sim”
+- [ ] Etapa 5: após aprovação, enviar somente as vendas elegíveis e informar cada HTTP status
+- [ ] Etapa 6: listar os order_id dos 35 envios fora do Meta, sem reenviar nem alterar o histórico externo
+- [ ] Etapa 7: somente após validação, ligar UTMIFY_ENABLED, mantendo renovações desligadas; provar contagens antes/depois
+
 ## Restrição Utmify ao Meta Ads — 28/11
 - [x] Filtrar compras e reembolsos na função compartilhada e na simulação; 31 testes Deno e 8 Vitest passaram, seis funções publicadas; nenhum reenvio
 - [x] Conferir os registros anteriores: 2 Meta Ads (R$79,80), 35 sem atribuição Meta Ads (R$1.396,50); histórico preservado, nenhuma exclusão externa
