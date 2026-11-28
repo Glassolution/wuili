@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { buildUtmifyBody, safeUtm, scheduleUtmifyTask, sendUtmifyOrder, utmifyHistoricalEvidence, utmifyIsMetaAds, utmifyTooOld, utmifyWebhookInput } from "./utmify.ts";
+import { buildUtmifyBody, prepareUtmifyOrder, safeUtm, scheduleUtmifyTask, sendUtmifyOrder, utmifyHistoricalEvidence, utmifyIsMetaAds, utmifyTooOld, utmifyWebhookInput } from "./utmify.ts";
 
 const now = Date.parse("2026-11-27T22:00:00Z");
 const day = 86_400_000;
@@ -15,6 +15,15 @@ function fixture(settings: { enabled?: boolean; test?: boolean; renewals?: boole
   const admin = { from(table: string) {
     const filters: Array<(row: Record<string, unknown>) => boolean> = [];
     let inserted: Record<string, unknown> | null = null;
+    let updated: Record<string, unknown> | null = null;
+    const commit = () => {
+      if (failures.has(table)) return;
+      if (inserted) { tables[table].push(inserted); inserted = null; }
+      if (updated) {
+        for (const row of tables[table] ?? []) if (filters.every(f => f(row))) Object.assign(row, updated);
+        updated = null;
+      }
+    };
     const query = {
       select: () => query,
       eq: (key: string, value: unknown) => { filters.push(row => row[key] === value); return query; },
@@ -22,9 +31,13 @@ function fixture(settings: { enabled?: boolean; test?: boolean; renewals?: boole
       in: (key: string, value: unknown[]) => { filters.push(row => value.includes(row[key])); return query; },
       order: () => query, limit: () => query,
       insert: (row: Record<string, unknown>) => { inserted = row; return query; },
-      maybeSingle: async () => ({ data: tables[table]?.find(row => filters.every(f => f(row))), error: failures.has(table) ? { message: "private data deliberately withheld" } : null }),
+      update: (row: Record<string, unknown>) => { updated = row; return query; },
+      maybeSingle: async () => {
+        commit();
+        return { data: tables[table]?.find(row => filters.every(f => f(row))), error: failures.has(table) ? { message: "private data deliberately withheld" } : null };
+      },
       then: (resolve: (value: unknown) => unknown) => {
-        if (inserted && !failures.has(table)) tables[table].push(inserted);
+        commit();
         return Promise.resolve({ data: tables[table]?.filter(row => filters.every(f => f(row))) ?? [],
           error: failures.has(table) ? { message: "private data deliberately withheld" } : null }).then(resolve);
       },
@@ -59,7 +72,7 @@ Deno.test("non Meta purchases are skipped without outbound request or financial 
     const f = fixture({ test: false });
     f.tables.profiles[0].utm_source = source;
     const before = JSON.stringify({ subscriptions: f.tables.subscriptions, profiles: f.tables.profiles });
-    assert.equal((await sendUtmifyOrder(f.admin, input, f.deps)).result, "skipped_non_meta_ads");
+    assert.equal((await sendUtmifyOrder(f.admin, input, f.deps)).result, "skipped_not_meta");
     assert.equal(f.requests.length, 0);
     assert.equal(JSON.stringify({ subscriptions: f.tables.subscriptions, profiles: f.tables.profiles }), before);
   }
@@ -69,7 +82,7 @@ Deno.test("refund and manual paths cannot bypass Meta Ads attribution", async ()
     const f = fixture({ test: false });
     f.tables.profiles[0].utm_source = "chatgpt.com";
     f.tables.subscriptions[0].status = "refunded";
-    assert.equal((await sendUtmifyOrder(f.admin, { ...input, status: "refunded", triggerSource, refundedAt: input.approvedAt }, f.deps)).result, "skipped_non_meta_ads");
+    assert.equal((await sendUtmifyOrder(f.admin, { ...input, status: "refunded", triggerSource, refundedAt: input.approvedAt }, f.deps)).result, "skipped_not_meta");
     assert.equal(f.requests.length, 0);
   }
 });
@@ -106,7 +119,7 @@ Deno.test("absent fixed fee falls back to default percent zero", async () => {
 Deno.test("invalid fixed fee records failed invalid_fee without sending", async () => {
   for (const fee of ["-1", "67.5", "invalid", "", "Infinity", "9007199254740992"]) {
     const f = fixture(); f.env.UTMIFY_GATEWAY_FEE_CENTS = fee;
-    assert.equal((await sendUtmifyOrder(f.admin, input, f.deps)).result, "failed");
+    assert.equal((await sendUtmifyOrder(f.admin, input, f.deps)).result, "error");
     assert.equal(f.tables.utmify_order_events[0].error, "invalid_fee");
     assert.equal(f.requests.length, 0);
   }
@@ -128,9 +141,10 @@ Deno.test("refunded accepts exactly 45 days, rejects 45 days plus 1ms", () => {
   assert.equal(utmifyTooOld(new Date(now - 45 * day).toISOString(), "refunded", now), false);
   assert.equal(utmifyTooOld(new Date(now - 45 * day - 1).toISOString(), "refunded", now), true);
 });
-Deno.test("disabled means no request but one skipped_disabled event", async () => {
+Deno.test("disabled means no request but one explicit error event", async () => {
   const f = fixture({ enabled: false });
-  assert.equal((await sendUtmifyOrder(f.admin, input, f.deps)).result, "skipped_disabled");
+  assert.equal((await sendUtmifyOrder(f.admin, input, f.deps)).result, "error");
+  assert.equal(f.tables.utmify_order_events[0].error, "utmify_disabled");
   assert.equal(f.requests.length, 0);
   assert.equal(f.tables.utmify_order_events.length, 1);
 });
@@ -147,7 +161,7 @@ Deno.test("real success deduplicates same order/status even in test mode", async
   const f = fixture({ test: false });
   await sendUtmifyOrder(f.admin, input, f.deps);
   f.env.UTMIFY_TEST_MODE = "true";
-  assert.equal((await sendUtmifyOrder(f.admin, input, f.deps)).result, "skipped_duplicate");
+  assert.equal((await sendUtmifyOrder(f.admin, input, f.deps)).result, "error");
   assert.equal(f.requests.length, 1);
 });
 Deno.test("timeout is failed and does not retry an uncertain real delivery", async () => {
@@ -182,7 +196,7 @@ Deno.test("network failure cannot mutate subscriptions/profiles", async () => {
 Deno.test("log failure never escapes the notification", async () => {
   const f = fixture({ enabled: false });
   f.failures.add("utmify_order_events");
-  assert.equal((await sendUtmifyOrder(f.admin, input, f.deps)).result, "skipped_disabled");
+  assert.equal((await sendUtmifyOrder(f.admin, input, f.deps)).result, "error");
 });
 Deno.test("failed duplicate lookup fails closed without request", async () => {
   const f = fixture(); f.failures.add("utmify_order_events");
@@ -201,9 +215,9 @@ Deno.test("renewals disabled by default, invalid cycle never becomes new sale", 
 });
 Deno.test("old paid/refund requests are skipped before fetch", async () => {
   const f = fixture(); f.tables.subscriptions[0].created_at = new Date(now - 8 * day).toISOString();
-  assert.equal((await sendUtmifyOrder(f.admin, input, f.deps)).result, "skipped_too_old");
+  assert.equal((await sendUtmifyOrder(f.admin, input, f.deps)).result, "error");
   f.tables.subscriptions[0].created_at = new Date(now - 46 * day).toISOString();
-  assert.equal((await sendUtmifyOrder(f.admin, { ...input, status: "refunded" }, f.deps)).result, "skipped_too_old");
+  assert.equal((await sendUtmifyOrder(f.admin, { ...input, status: "refunded" }, f.deps)).result, "error");
   assert.equal(f.requests.length, 0);
 });
 Deno.test("pending local state is never a paid/refunded confirmation", async () => {
@@ -222,13 +236,35 @@ Deno.test("privacy filter removes email CPF phone IP and personal names but keep
   assert.equal(safeUtm("Campanha Pessoa", ["Pessoa"]), null);
   assert.equal(safeUtm("Campanha|1234567890123456"), "Campanha|1234567890123456");
 });
-Deno.test("webhook selection sends only new purchases when renewals are off", () => {
+Deno.test("every activation gets an auditable outcome while renewals stay blocked", () => {
   const selection = { subscriptionId: sub.id, wasActiveBefore: false, cancelAtPeriodEnd: false, event: "payment.success", approvedAt: input.approvedAt, sendRenewals: false };
-  assert.equal(utmifyWebhookInput(selection)?.triggerSource, "webhook_first_purchase");
-  assert.equal(utmifyWebhookInput({ ...selection, wasActiveBefore: true }), null);
-  assert.equal(utmifyWebhookInput({ ...selection, event: "subscription.renewed" }), null);
-  assert.equal(utmifyWebhookInput({ ...selection, cycleNumber: 2 }), null);
-  assert.equal(utmifyWebhookInput({ ...selection, cancelAtPeriodEnd: true }), null);
+  assert.equal(utmifyWebhookInput(selection).triggerSource, "webhook_first_purchase");
+  assert.equal(utmifyWebhookInput(selection).blockedReason, undefined);
+  assert.equal(utmifyWebhookInput({ ...selection, wasActiveBefore: true }).blockedReason, "not_first_purchase");
+  assert.equal(utmifyWebhookInput({ ...selection, event: "subscription.renewed" }).blockedReason, "renewals_disabled");
+  assert.equal(utmifyWebhookInput({ ...selection, cycleNumber: 2 }).blockedReason, "renewals_disabled");
+  assert.equal(utmifyWebhookInput({ ...selection, cancelAtPeriodEnd: true }).blockedReason, "cancel_at_period_end");
+  assert.equal(utmifyWebhookInput({ ...selection, event: "subscription.renewed", wasActiveBefore: true, cycleNumber: 2, sendRenewals: true }).blockedReason, undefined);
+});
+Deno.test("eligible activation is persisted before background dispatch and finishes the same row", async () => {
+  const f = fixture({ test: false });
+  const prepared = await prepareUtmifyOrder(f.admin, input, f.deps);
+  assert.equal(prepared.result, "error");
+  assert.equal(prepared.error, "dispatch_pending");
+  assert.equal(f.tables.utmify_order_events.length, 1);
+  assert.equal(f.tables.utmify_order_events[0].error, "dispatch_pending");
+  assert.equal(f.requests.length, 0);
+  assert.equal((await prepared.dispatch!()).result, "sent");
+  assert.equal(f.tables.utmify_order_events.length, 1);
+  assert.equal(f.tables.utmify_order_events[0].result, "sent");
+  assert.equal(f.requests.length, 1);
+});
+Deno.test("an unscheduled prepared activation changes its trace to a safe error without sending", async () => {
+  const f = fixture({ test: false });
+  const prepared = await prepareUtmifyOrder(f.admin, input, f.deps);
+  assert.equal((await prepared.notScheduled!("background_unavailable")).result, "error");
+  assert.equal(f.tables.utmify_order_events[0].error, "background_unavailable");
+  assert.equal(f.requests.length, 0);
 });
 Deno.test("history rejects renewal or missing payment date instead of inventing first payment", async () => {
   const f = fixture();
@@ -246,10 +282,10 @@ Deno.test("background failure is isolated and no runtime means no work", async (
   let pending: Promise<unknown> | undefined;
   try {
     delete global.EdgeRuntime;
-    scheduleUtmifyTask(async () => { called = true; });
+    assert.equal(scheduleUtmifyTask(async () => { called = true; }), false);
     assert.equal(called, false);
     global.EdgeRuntime = { waitUntil: task => { pending = task; } };
-    scheduleUtmifyTask(async () => { called = true; throw new Error("discarded"); });
+    assert.equal(scheduleUtmifyTask(async () => { called = true; throw new Error("discarded"); }), true);
     await pending;
     assert.equal(called, true);
   } finally { if (previous) global.EdgeRuntime = previous; else delete global.EdgeRuntime; }

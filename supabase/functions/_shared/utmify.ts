@@ -102,100 +102,155 @@ export function buildUtmifyBody(sub: Subscription, profile: Profile, input: Utmi
   };
 }
 
-/** Errors are internal fixed codes only; never persist provider messages or buyer data. */
-export async function sendUtmifyOrder(admin: UtmifyAdmin, input: UtmifyInput, injected?: Dependencies) {
+export type UtmifyResult = {
+  result: "sent" | "skipped_not_meta" | "error";
+  ok: boolean;
+  httpStatus: number | null;
+  error: string | null;
+};
+export type PreparedUtmifyOrder = UtmifyResult & {
+  dispatch?: () => Promise<UtmifyResult>;
+  notScheduled?: (reason: string) => Promise<UtmifyResult>;
+};
+
+/**
+ * Persist the attempt synchronously before any provider call. A prepared webhook
+ * attempt already has a durable row even if EdgeRuntime never starts the send.
+ * Errors are internal fixed codes only; never persist provider messages or buyer data.
+ */
+export async function prepareUtmifyOrder(admin: UtmifyAdmin, input: UtmifyInput & { blockedReason?: string }, injected?: Dependencies): Promise<PreparedUtmifyOrder> {
   const deps = injected ?? { env: (name: string) => Deno.env.get(name), fetch, now: Date.now };
   const now = deps.now();
   const isTest = deps.env("UTMIFY_TEST_MODE") === "true";
   const orderId = input.cycleNumber && input.cycleNumber > 1 ? `${input.subscriptionId}-c${input.cycleNumber}` : input.subscriptionId;
+  const eventId = crypto.randomUUID();
+  let eventSaved = false;
   const row: Record<string, unknown> = { subscription_id: input.subscriptionId, order_id: orderId,
     utmify_status: input.status, trigger_source: input.triggerSource, is_test: isTest, ok: false };
-  const record = async (result: string, error: string | null = null, status: number | null = null, ok = false) => {
+  const outcome = (result: UtmifyResult["result"], error: string | null = null,
+    httpStatus: number | null = null): UtmifyResult => ({ result, error, httpStatus, ok: result === "sent" });
+  const save = async (result: UtmifyResult["result"], error: string | null = null, status: number | null = null) => {
+    const values = { ...row, result, error, http_status: status, ok: result === "sent",
+      sent_at: result === "sent" ? new Date(now).toISOString() : null };
     try {
-      const { error: saveError } = await admin.from("utmify_order_events").insert({ ...row, result, error,
-        http_status: status, ok, sent_at: ok ? new Date(now).toISOString() : null });
-      if (saveError) console.error("utmify_event_write_failed");
-    } catch { console.error("utmify_event_write_failed"); }
-    return { result, ok, httpStatus: status };
+      const query = admin.from("utmify_order_events");
+      const { error: saveError } = eventSaved
+        ? await query.update(values).eq("id", eventId)
+        : await query.insert({ id: eventId, ...values });
+      if (saveError) { console.error("utmify_event_write_failed"); return false; }
+      eventSaved = true;
+      return true;
+    } catch { console.error("utmify_event_write_failed"); return false; }
   };
+  const finish = async (result: UtmifyResult["result"], error: string | null = null, status: number | null = null) => {
+    const saved = await save(result, error, status);
+    return saved ? outcome(result, error, status) : outcome("error", "event_write_failed", status);
+  };
+  // This insert is deliberately first: validation failures are auditable too.
+  if (!await save("error", "processing")) return outcome("error", "event_write_failed");
   try {
+    if (input.blockedReason) return await finish("error", input.blockedReason);
     const { data: sub, error: subError } = await admin.from("subscriptions").select(SUB_FIELDS).eq("id", input.subscriptionId).maybeSingle();
-    if (subError || !sub) return await record("failed", "subscription_read_failed");
-    if (sub.provider !== "validapay") return await record("failed", "unsupported_provider");
+    if (subError || !sub) return await finish("error", "subscription_read_failed");
+    if (sub.provider !== "validapay") return await finish("error", "unsupported_provider");
     const total = Math.round(Number(sub.amount) * 100);
     row.payment_method = ["pix", "credit_card"].includes(sub.payment_method) ? sub.payment_method : null;
     row.total_cents = Number.isSafeInteger(total) ? total : null;
-    if (deps.env("UTMIFY_ENABLED") !== "true") return await record("skipped_disabled");
-    if (input.triggerSource === "webhook_renewal" && deps.env("UTMIFY_SEND_RENEWALS") !== "true") return await record("skipped_disabled", "renewals_disabled");
-    if (input.cycleNumber !== undefined && (!Number.isInteger(input.cycleNumber) || input.cycleNumber < 1)) return await record("failed", "invalid_cycle");
-    if (input.triggerSource === "webhook_renewal" && (!input.cycleNumber || input.cycleNumber <= 1)) return await record("failed", "missing_renewal_cycle");
-    if (input.triggerSource === "webhook_first_purchase" && (input.cycleNumber ?? 1) > 1) return await record("failed", "not_first_purchase");
+    if (deps.env("UTMIFY_ENABLED") !== "true") return await finish("error", "utmify_disabled");
+    if (input.triggerSource === "webhook_renewal" && deps.env("UTMIFY_SEND_RENEWALS") !== "true") return await finish("error", "renewals_disabled");
+    if (input.cycleNumber !== undefined && (!Number.isInteger(input.cycleNumber) || input.cycleNumber < 1)) return await finish("error", "invalid_cycle");
+    if (input.triggerSource === "webhook_renewal" && (!input.cycleNumber || input.cycleNumber <= 1)) return await finish("error", "missing_renewal_cycle");
+    if (input.triggerSource === "webhook_first_purchase" && (input.cycleNumber ?? 1) > 1) return await finish("error", "not_first_purchase");
     const { data: previous, error: priorError } = await admin.from("utmify_order_events").select("ok,error,result")
       .eq("order_id", orderId).eq("utmify_status", input.status).eq("is_test", false);
-    if (priorError) return await record("failed", "duplicate_read_failed");
-    if (previous?.some((event: { ok: boolean }) => event.ok)) return await record("skipped_duplicate");
-    if (!isTest && previous?.some((event: { error: string | null }) => ["delivery_uncertain", "prior_delivery_uncertain"].includes(event.error ?? ""))) {
-      return await record("failed", "prior_delivery_uncertain");
+    if (priorError) return await finish("error", "duplicate_read_failed");
+    if (previous?.some((event: { ok: boolean; id?: string }) => event.ok && event.id !== eventId)) return await finish("error", "duplicate");
+    if (!isTest && previous?.some((event: { id?: string; error: string | null }) => event.id !== eventId
+      && ["delivery_uncertain", "prior_delivery_uncertain"].includes(event.error ?? ""))) {
+      return await finish("error", "prior_delivery_uncertain");
     }
-    if (utmifyTooOld(sub.created_at, input.status, now)) return await record("skipped_too_old");
-    if (input.status === "paid" && !["active", "paid", "approved", "cancel_scheduled"].includes(sub.status)) return await record("failed", "payment_not_confirmed");
-    if (input.status === "refunded" && sub.status !== "refunded") return await record("failed", "refund_not_confirmed");
+    if (utmifyTooOld(sub.created_at, input.status, now)) return await finish("error", "too_old");
+    if (input.status === "paid" && !["active", "paid", "approved", "cancel_scheduled"].includes(sub.status)) return await finish("error", "payment_not_confirmed");
+    if (input.status === "refunded" && sub.status !== "refunded") return await finish("error", "refund_not_confirmed");
     // Historical/refund dates must be verified, never fabricated from the current clock.
-    if (["backfill", "refund"].includes(input.triggerSource) && !input.approvedAt) return await record("failed", "missing_paid_date");
-    if (input.status === "refunded" && !input.refundedAt) return await record("failed", "missing_refund_date");
+    if (["backfill", "refund"].includes(input.triggerSource) && !input.approvedAt) return await finish("error", "missing_paid_date");
+    if (input.status === "refunded" && !input.refundedAt) return await finish("error", "missing_refund_date");
     const token = deps.env("UTMIFY_API_TOKEN");
-    if (!token) return await record("failed", "missing_api_token");
+    if (!token) return await finish("error", "missing_api_token");
     const { data: profile, error: profileError } = await admin.from("profiles").select(PROFILE_FIELDS).eq("user_id", sub.user_id).maybeSingle();
-    if (profileError || !profile) return await record("failed", "profile_read_failed");
-    if (!utmifyIsMetaAds(profile)) return await record("skipped_non_meta_ads");
+    if (profileError || !profile) return await finish("error", "profile_read_failed");
+    if (!utmifyIsMetaAds(profile)) return await finish("skipped_not_meta", "non_meta_ads");
     let body: ReturnType<typeof buildUtmifyBody>;
     try {
       body = buildUtmifyBody(sub, profile, input, { feePercent: Number(deps.env("UTMIFY_GATEWAY_FEE_PERCENT") ?? 0),
         feeCents: deps.env("UTMIFY_GATEWAY_FEE_CENTS"), isTest, now });
     } catch (error) {
       const allowed = ["invalid_amount", "invalid_fee", "invalid_payment_method", "missing_customer_email", "invalid_date"];
-      return await record("failed", error instanceof Error && allowed.includes(error.message) ? error.message : "invalid_order");
+      return await finish("error", error instanceof Error && allowed.includes(error.message) ? error.message : "invalid_order");
     }
     Object.assign(row, body.trackingParameters);
     delete row.src;
     delete row.sck;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const response = await Promise.race([
-        (async () => {
-          const res = await deps.fetch(ENDPOINT, { method: "POST", headers: { "x-api-token": token, "Content-Type": "application/json" },
-            body: JSON.stringify(body), signal: controller.signal });
-          // Discard body: error responses can echo credentials or buyer data.
-          if (res.body) await res.body.cancel();
-          return res;
-        })(),
-        new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error("timeout")); }, deps.timeoutMs ?? 5000); }),
-      ]);
-      return await record(response.ok ? "sent" : "failed", response.ok ? null : response.status >= 500 ? "delivery_uncertain" : `utmify_http_${response.status}`,
-        response.status, response.ok);
-    } catch {
-      return await record("failed", "delivery_uncertain");
-    } finally { if (timer !== undefined) clearTimeout(timer); }
-  } catch { return await record("failed", "internal_error"); }
+    if (!await save("error", "dispatch_pending")) return outcome("error", "event_write_failed");
+    const prepared = outcome("error", "dispatch_pending") as PreparedUtmifyOrder;
+    prepared.notScheduled = (reason: string) => finish("error", reason);
+    prepared.dispatch = async () => {
+      // If execution stops after this write, duplicate protection fails closed.
+      if (!await save("error", "delivery_uncertain")) return outcome("error", "event_write_failed");
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const response = await Promise.race([
+          (async () => {
+            const res = await deps.fetch(ENDPOINT, { method: "POST", headers: { "x-api-token": token, "Content-Type": "application/json" },
+              body: JSON.stringify(body), signal: controller.signal });
+            // Discard body: error responses can echo credentials or buyer data.
+            if (res.body) await res.body.cancel();
+            return res;
+          })(),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error("timeout")); }, deps.timeoutMs ?? 5000); }),
+        ]);
+        return await finish(response.ok ? "sent" : "error", response.ok ? null : response.status >= 500 ? "delivery_uncertain" : `utmify_http_${response.status}`,
+          response.status);
+      } catch {
+        return await finish("error", "delivery_uncertain");
+      } finally { if (timer !== undefined) clearTimeout(timer); }
+    };
+    return prepared;
+  } catch { return await finish("error", "internal_error"); }
 }
 
+export async function sendUtmifyOrder(admin: UtmifyAdmin, input: UtmifyInput, injected?: Dependencies): Promise<UtmifyResult> {
+  const prepared = await prepareUtmifyOrder(admin, input, injected);
+  if (prepared.dispatch) return await prepared.dispatch();
+  return outcomeFromPrepared(prepared);
+}
+const outcomeFromPrepared = (prepared: PreparedUtmifyOrder): UtmifyResult => ({
+  result: prepared.result, ok: prepared.ok, httpStatus: prepared.httpStatus, error: prepared.error,
+});
+
 type BackgroundRuntime = { waitUntil(task: Promise<unknown>): void };
-export function scheduleUtmifyTask(work: () => Promise<unknown>) {
+export function scheduleUtmifyTask(work: () => Promise<unknown>): boolean {
   try {
     const runtime = (globalThis as typeof globalThis & { EdgeRuntime?: BackgroundRuntime }).EdgeRuntime;
-    if (!runtime?.waitUntil) { console.error("utmify_background_unavailable"); return; }
+    if (!runtime?.waitUntil) { console.error("utmify_background_unavailable"); return false; }
     runtime.waitUntil(Promise.resolve().then(work).catch(() => console.error("utmify_background_failed")));
-  } catch { console.error("utmify_background_failed"); }
+    return true;
+  } catch { console.error("utmify_background_failed"); return false; }
 }
 
 export function utmifyWebhookInput(i: { subscriptionId: string; wasActiveBefore: boolean; cancelAtPeriodEnd: boolean;
-  event: string; approvedAt: string | null; cycleNumber?: number; sendRenewals: boolean }): UtmifyInput | null {
+  event: string; approvedAt: string | null; cycleNumber?: number; sendRenewals: boolean }): UtmifyInput & { blockedReason?: string } {
   const renewal = i.event === "subscription.renewed" || (i.cycleNumber ?? 1) > 1;
-  if (i.cancelAtPeriodEnd) return null;
-  if (renewal) return i.sendRenewals && i.wasActiveBefore && i.cycleNumber && i.cycleNumber > 1
-    ? { subscriptionId: i.subscriptionId, status: "paid", triggerSource: "webhook_renewal", approvedAt: i.approvedAt, cycleNumber: i.cycleNumber } : null;
-  return i.wasActiveBefore ? null : { subscriptionId: i.subscriptionId, status: "paid", triggerSource: "webhook_first_purchase", approvedAt: i.approvedAt };
+  const input: UtmifyInput & { blockedReason?: string } = {
+    subscriptionId: i.subscriptionId, status: "paid", approvedAt: i.approvedAt,
+    triggerSource: renewal ? "webhook_renewal" : "webhook_first_purchase", cycleNumber: i.cycleNumber,
+  };
+  if (i.cancelAtPeriodEnd) input.blockedReason = "cancel_at_period_end";
+  else if (renewal && !i.sendRenewals) input.blockedReason = "renewals_disabled";
+  else if (renewal && !i.wasActiveBefore) input.blockedReason = "renewal_without_prior_active";
+  else if (!renewal && i.wasActiveBefore) input.blockedReason = "not_first_purchase";
+  return input;
 }
 
 /** First confirmed webhook evidence; no current time or renewal is substituted. */

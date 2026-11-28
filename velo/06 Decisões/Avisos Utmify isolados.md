@@ -15,6 +15,8 @@ Medição é um aviso adicional, nunca parte da decisão financeira. Tarefas de 
 - Migration 0074: `utmify_order_events`, dois índices além da PK, RLS e nenhuma policy; só service role.
 
 ## Estado
+Etapa 2 de 28/11 preparada somente no código local, aguardando revisão: toda ativação grava uma tentativa antes de qualquer chamada e o `waitUntil` apenas despacha o envio preparado. Resultados previstos: `sent`, `skipped_not_meta` e `error`, com motivo técnico. A restrição atual do banco ainda aceita apenas `sent`, `failed`, `skipped_disabled`, `skipped_duplicate` e `skipped_too_old`; portanto o deploy depende de ajuste de schema separado, ainda não autorizado nem criado. Sem migration, publicação, chamada HTTP, envio ou reenvio; 33 testes Deno locais e checks das duas funções passaram, total preservado em 38 eventos.
+
 Liberação de 27/11 concluída para compras novas; renovações continuam desligadas.
 - GitHub main confirmado em bf5babdc, com e039ec7a ancestral, sem divergência.
 - Taxa fixa R$ 0,67 configurada por UTMIFY_GATEWAY_FEE_CENTS; commit 95195ea3, 26 testes Deno passaram. Inválida falha sem envio, taxa limitada ao total; percentual só quando fixa ausente.

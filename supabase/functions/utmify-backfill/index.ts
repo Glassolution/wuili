@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
       if (profilesError) throw new Error("profile_attribution_read_failed");
       const metaUsers = new Set((profiles ?? []).filter(utmifyIsMetaAds).map(profile => profile.user_id));
       for (const sub of data ?? []) {
-        if (!metaUsers.has(sub.user_id)) { skipped.push({ order_id: sub.id, reason: "non_meta_ads" }); continue; }
+        if (!metaUsers.has(sub.user_id)) { skipped.push({ order_id: sub.id, reason: "skipped_not_meta" }); continue; }
         const payment = await utmifyHistoricalEvidence(admin, sub);
         if (!payment) { skipped.push({ order_id: sub.id, reason: "missing_first_payment_evidence" }); continue; }
         if (sub.status === "refunded") {
@@ -61,8 +61,10 @@ Deno.serve(async (req) => {
     }
     if (input.dry_run) return json({ dry_run: true, count: orders.length, order_ids: orders.map(o => o.subscriptionId), skipped });
     const results = [];
-    for (const order of orders) results.push({ order_id: order.subscriptionId,
-      ...await sendUtmifyOrder(admin, { ...order, triggerSource: "backfill" }) });
+    for (const order of orders) {
+      const result = await sendUtmifyOrder(admin, { ...order, triggerSource: "backfill" });
+      results.push({ order_id: order.subscriptionId, ...result });
+    }
     return json({ dry_run: false, count: results.length, results, skipped });
   } catch { return json({ error: "Falha técnica na integração; nenhuma operação financeira foi realizada." }, 500); }
 });

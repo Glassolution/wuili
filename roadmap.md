@@ -2,7 +2,7 @@
 
 ## Liberação Utmify somente Meta Ads — 28/11
 - [x] Etapa 1: 9 ativações + 1 renovação processadas sem erro; 0 eventos Utmify em 28/11 e total preservado em 38. UTMIFY_ENABLED existe; nenhum HTTP externo. Logs de função disponíveis só das 23:36 às 23:46 UTC, sem registros do webhook nesse recorte; causa interna anterior não preservada
-- [ ] Etapa 2: mostrar o filtro Meta exato no webhook e no backfill; aguardar “sim” antes de publicar
+- [ ] Etapa 2: diff local preparado com rastro síncrono de toda ativação (sent/skipped_not_meta/error) antes de qualquer chamada; 33 testes Deno e checks passaram, total preservado em 38. Aguardar “sim”; bloqueio: a restrição atual do banco rejeita skipped_not_meta/error e exige ajuste de schema separado antes do deploy. Sem migration, publicação, envio ou reenvio nesta etapa
 - [ ] Etapa 3: após aprovação, publicar as duas funções e informar o commit
 - [ ] Etapa 4: dry-run somente de 28/11 (Belém), sem dados pessoais; aguardar “sim”
 - [ ] Etapa 5: após aprovação, enviar somente as vendas elegíveis e informar cada HTTP status
