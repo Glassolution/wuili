@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-20
+atualizado: 2026-11-29
 ---
 # Próximos passos
 
@@ -44,6 +44,7 @@ atualizado: 2026-11-20
 - [ ] Apagar `validapay-overdue-check` após o diagnóstico
 
 ## Produto
+- [ ] Completar opções de anúncios antigos: preparar estratégia para itens `family_name` (recriar ou anúncios separados), preservando vendas e evitando duplicatas. A prévia de 10 em 29/11 encontrou 40 opções ausentes e nenhum item elegível para PUT direto; nenhum anúncio foi alterado
 - [ ] Repor saldo pré-pago do Google da `GEMINI_API_KEY`: a reserva direta da validação de fotos respondeu 402 em 16/11; fila continua aguardando, sem trocar modelo nem publicar sem veredito
 - [ ] Decidir se os lembretes de conta ML pendente também vão por e-mail → [[Pagamento antes da conta de vendedor]]
 - [ ] Conferir conversa real e cartão de reembolso no suporte admin (faltou acesso de admin)

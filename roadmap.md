@@ -2,7 +2,8 @@
 
 ## Completar opções dos anúncios existentes — 29/11
 - [x] Consulta somente leitura: 2.507 anúncios ativos candidatos, 658 vendedores e 93 produtos; quantidade realmente incompleta ainda depende de conferir opções no Mercado Livre, nenhum anúncio alterado
-- [ ] Preparar atualização segura das opções com preço custo × 2, sem inventar combinações nem duplicar anúncios
+- [x] Preparar e executar somente a conferência de 10 anúncios no Mercado Livre, sem alterar anúncios, e medir os créditos desta etapa: função admin `ml-variation-completion-preview` publicada, 8 testes; 10 itens simples com `family_name`, zero vendas e 40 opções ausentes. Nenhum aceita acréscimo direto de variações; nenhuma gravação no banco ou no ML
+- [ ] Preparar atualização segura das opções com preço custo × 2, sem inventar combinações nem duplicar anúncios; a amostra exige estratégia para `family_name` (recriar ou publicar opções separadas), não PUT simples de variações
 - [ ] Validar e publicar somente a rotina de variações autorizada
 - [ ] Executar anúncios elegíveis e conferir os resultados no Mercado Livre; registrar restrições externas
 - Escopo: anúncios existentes com opções da fornecedora; nenhuma mudança na integração Utmify ou em pagamentos
