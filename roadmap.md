@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Completar opções dos anúncios existentes — 29/11
+- [x] Consulta somente leitura: 2.507 anúncios ativos candidatos, 658 vendedores e 93 produtos; quantidade realmente incompleta ainda depende de conferir opções no Mercado Livre, nenhum anúncio alterado
 - [ ] Preparar atualização segura das opções com preço custo × 2, sem inventar combinações nem duplicar anúncios
 - [ ] Validar e publicar somente a rotina de variações autorizada
 - [ ] Executar anúncios elegíveis e conferir os resultados no Mercado Livre; registrar restrições externas
