@@ -15,7 +15,9 @@ Medição é um aviso adicional, nunca parte da decisão financeira. Tarefas de 
 - Migration 0074: `utmify_order_events`, dois índices além da PK, RLS e nenhuma policy; só service role.
 
 ## Estado
-Etapa 2 de 28/11 preparada somente no código local, aguardando revisão: toda ativação grava uma tentativa antes de qualquer chamada e o `waitUntil` apenas despacha o envio preparado. Resultados previstos: `sent`, `skipped_not_meta` e `error`, com motivo técnico. A restrição atual do banco ainda aceita apenas `sent`, `failed`, `skipped_disabled`, `skipped_duplicate` e `skipped_too_old`; portanto o deploy depende de ajuste de schema separado, ainda não autorizado nem criado. Sem migration, publicação, chamada HTTP, envio ou reenvio; 33 testes Deno locais e checks das duas funções passaram, total preservado em 38 eventos.
+Etapa 2 de 28/11 preparada somente no código local, aguardando revisão: toda ativação grava uma tentativa antes de qualquer chamada e o `waitUntil` apenas despacha o envio preparado. Resultados previstos: `sent`, `skipped_not_meta` e `error`, com motivo técnico. A restrição atual do banco ainda aceita apenas `sent`, `failed`, `skipped_disabled`, `skipped_duplicate` e `skipped_too_old`; portanto o deploy depende de ajuste de schema separado, ainda não autorizado nem criado. Sem migration, publicação, chamada HTTP, envio ou reenvio; total preservado em 38 eventos.
+
+Revisão do filtro antes do “sim”: Meta passa com `utm_source` fb/facebook/ig/instagram/an/meta sem diferenciar maiúsculas OU `meta_fbclid` preenchido, sem exigir meio/campanha. Quatro testes específicos adicionados; 36 testes Deno e checks passaram. SQL de ampliação da restrição apenas apresentado, preservando os cinco resultados antigos e acrescentando `skipped_not_meta`/`error`, sem aplicação. Dry-run somente leitura de 28/11 (Belém) confirmou exatamente três elegíveis: Pro 10:35 e Base 18:19 da campanha Velo modelos 04, Base 13:31 só com fbclid; nenhuma chamada HTTP e contagem preservada em 38/0 no dia.
 
 Liberação de 27/11 concluída para compras novas; renovações continuam desligadas.
 - GitHub main confirmado em bf5babdc, com e039ec7a ancestral, sem divergência.

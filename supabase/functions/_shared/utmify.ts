@@ -21,6 +21,7 @@ type Profile = {
   display_name?: string | null; email?: string | null;
   utm_source?: string | null; utm_medium?: string | null; utm_campaign?: string | null;
   utm_content?: string | null; utm_term?: string | null;
+  meta_fbclid?: string | null;
 };
 type Dependencies = {
   env: (name: string) => string | undefined;
@@ -31,7 +32,7 @@ type Dependencies = {
 const ENDPOINT = "https://api.utmify.com.br/api-credentials/orders";
 const DAY = 86_400_000;
 const SUB_FIELDS = "id,user_id,plan,amount,payment_method,purchase_kind,created_at,status,provider,validapay_subscription_id,validapay_charge_id";
-const PROFILE_FIELDS = "display_name,email,utm_source,utm_medium,utm_campaign,utm_content,utm_term";
+const PROFILE_FIELDS = "display_name,email,utm_source,utm_medium,utm_campaign,utm_content,utm_term,meta_fbclid";
 export const utcUtmifyDate = (value: string) => {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) throw new Error("invalid_date");
@@ -51,13 +52,11 @@ export function safeUtm(value: unknown, personal: Array<string | null | undefine
   if (personal.some(v => v && v.trim().length >= 3 && text.toLowerCase().includes(v.trim().toLowerCase()))) return null;
   return text.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 500) || null;
 }
-/** Fail closed: a social click alone does not establish a paid Meta campaign. */
+/** Meta source allowlist or a recorded Meta click; medium/campaign are not required. */
 export function utmifyIsMetaAds(profile: Profile): boolean {
   const source = safeUtm(profile.utm_source)?.toLowerCase();
-  const medium = safeUtm(profile.utm_medium)?.toLowerCase();
-  return ["fb", "facebook", "ig", "instagram", "meta", "metaads", "meta_ads"].includes(source ?? "")
-    && ["paid", "paid_social", "paidsocial", "cpc", "ppc"].includes(medium ?? "")
-    && safeUtm(profile.utm_campaign) !== null;
+  const hasMetaClick = typeof profile.meta_fbclid === "string" && profile.meta_fbclid.trim().length > 0;
+  return ["fb", "facebook", "ig", "instagram", "an", "meta"].includes(source ?? "") || hasMetaClick;
 }
 export function buildUtmifyBody(sub: Subscription, profile: Profile, input: UtmifyInput,
   config: { feePercent: number; feeCents?: string; isTest: boolean; now: number }) {

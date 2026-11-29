@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
       if (error) throw new Error("candidate_read_failed");
       const userIds = [...new Set((data ?? []).map(sub => sub.user_id))];
       const { data: profiles, error: profilesError } = userIds.length
-        ? await admin.from("profiles").select("user_id,utm_source,utm_medium,utm_campaign").in("user_id", userIds)
+        ? await admin.from("profiles").select("user_id,utm_source,utm_medium,utm_campaign,meta_fbclid").in("user_id", userIds)
         : { data: [], error: null };
       if (profilesError) throw new Error("profile_attribution_read_failed");
       const metaUsers = new Set((profiles ?? []).filter(utmifyIsMetaAds).map(profile => profile.user_id));

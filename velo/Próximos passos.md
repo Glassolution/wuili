@@ -4,7 +4,7 @@ atualizado: 2026-11-28
 # Próximos passos
 
 ## Utmify (27/11)
-- [ ] Etapa 2 de 28/11: diff local do rastro síncrono de toda ativação aguarda o “sim” de Felipe. Os novos resultados `sent`/`skipped_not_meta`/`error` ainda são rejeitados pela restrição atual do banco; não publicar sem autorizar e aplicar ajuste de schema separado. Nenhuma migration, publicação ou chamada externa nesta etapa; 33 testes Deno locais passaram.
+- [ ] Etapa 2 de 28/11: filtro corrigido para fontes fb/facebook/ig/instagram/an/meta OU meta_fbclid, sem exigir meio/campanha; quatro testes adicionados, 36 Deno e checks passaram. SQL preservando os cinco resultados antigos foi apresentado sem aplicação. Dry-run somente leitura de 28/11 confirmou Pro 10:35, Base 13:31 só fbclid e Base 18:19; 38 eventos no total e zero no dia, nenhuma chamada HTTP. Publicação e ajuste da restrição continuam aguardando o “sim” de Felipe.
 - [x] Correção 28/11: somente Meta Ads com origem/meio pago/campanha, filtro compartilhado com dry-run; seis funções publicadas, 31 Deno + 8 Vitest passaram; nenhum envio ou reenvio nesta correção.
 - [ ] Registros anteriores na Utmify: 35 dos 37 envios reais sem atribuição Meta Ads (R$ 1.396,50), além do teste sem atribuição. Exclusão/correção externa depende de autorização de Felipe e confirmação de suporte do provedor; histórico local preservado.
 - [x] Código e migration 0074 aprovados/implementados; log protegido, testes simulados e token salvo.

@@ -58,14 +58,24 @@ function fixture(settings: { enabled?: boolean; test?: boolean; renewals?: boole
   return { admin, tables, requests, deps, env, failures };
 }
 
-Deno.test("Meta Ads accepts paid Facebook and Instagram campaigns only", () => {
-  assert.equal(utmifyIsMetaAds({ utm_source: "facebook", utm_medium: "paid", utm_campaign: "Velo modelos 03" }), true);
-  assert.equal(utmifyIsMetaAds({ utm_source: "ig", utm_medium: "paid", utm_campaign: "120253368471660351" }), true);
-  for (const attribution of [{}, { utm_source: "chatgpt.com" },
-    { utm_source: "google", utm_medium: "cpc", utm_campaign: "Velo" },
-    { utm_source: "facebook", utm_medium: "organic", utm_campaign: "Velo" },
-    { utm_source: "ig", utm_medium: "paid" },
-    { utm_source: "facebook", utm_campaign: "Velo" }]) assert.equal(utmifyIsMetaAds(attribution), false);
+Deno.test("Meta test 1: every allowed source passes without medium or campaign, case-insensitive", () => {
+  for (const utm_source of ["fb", "FACEBOOK", "ig", "Instagram", "an", "META"]) {
+    assert.equal(utmifyIsMetaAds({ utm_source }), true);
+  }
+});
+Deno.test("Meta test 2: meta_fbclid alone passes without any UTM", () => {
+  assert.equal(utmifyIsMetaAds({ meta_fbclid: "meta-click-id" }), true);
+});
+Deno.test("Meta test 3: other sources do not pass without a Meta click", () => {
+  for (const utm_source of ["chatgpt.com", "google", "tiktok", "metaads", "meta_ads"]) {
+    assert.equal(utmifyIsMetaAds({ utm_source, utm_medium: "paid", utm_campaign: "Velo modelos 04" }), false);
+  }
+});
+Deno.test("Meta test 4: missing or blank source and meta_fbclid do not pass", () => {
+  for (const attribution of [{}, { utm_source: null, meta_fbclid: null },
+    { utm_source: " ", meta_fbclid: " " }, { utm_medium: "paid", utm_campaign: "Velo modelos 04" }]) {
+    assert.equal(utmifyIsMetaAds(attribution), false);
+  }
 });
 Deno.test("non Meta purchases are skipped without outbound request or financial changes", async () => {
   for (const source of [null, "chatgpt.com", "google", "tiktok"]) {
