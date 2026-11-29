@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Navigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Info, Loader2, Lock, XCircle, UserRound, RotateCcw } from "lucide-react";
+import BotaoContatoCliente from "@/components/admin/BotaoContatoCliente";
 import { veloToast as toast } from "@/components/ui/velo-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -73,7 +74,7 @@ type SubRow = {
 };
 
 type TabKey = "pending" | "processing" | "eligible" | "approved" | "rejected";
-type UserProfile = { display_name: string | null; avatar_url: string | null; email: string | null };
+type UserProfile = { display_name: string | null; avatar_url: string | null; email: string | null; whatsapp?: string | null };
 
 const REFUND_WINDOW_DAYS = 7;
 
@@ -113,6 +114,7 @@ const mergeUserProfile = (base: UserProfile | undefined, incoming: UserProfile |
     display_name: isGenericUserName(base.display_name) ? incoming.display_name ?? base.display_name : base.display_name,
     avatar_url: base.avatar_url ?? incoming.avatar_url,
     email: base.email ?? incoming.email,
+    whatsapp: base.whatsapp ?? incoming.whatsapp ?? null,
   };
 };
 
@@ -260,7 +262,7 @@ const AdminRefundsPage = () => {
       for (let i = 0; i < userIds.length; i += CHUNK) {
         const { data: directProfiles, error: directError } = await supabase
           .from("profiles")
-          .select("user_id, display_name, avatar_url, email")
+          .select("user_id, display_name, avatar_url, email, whatsapp")
           .in("user_id", userIds.slice(i, i + CHUNK));
 
         if (directError) {
@@ -273,6 +275,7 @@ const AdminRefundsPage = () => {
             display_name: profile.display_name ?? null,
             avatar_url: profile.avatar_url ?? null,
             email: profile.email ?? null,
+            whatsapp: profile.whatsapp ?? null,
           };
         });
       }
@@ -449,31 +452,50 @@ const AdminRefundsPage = () => {
       <div className="min-h-full bg-transparent text-[#171715]">
         <div className="mx-auto flex max-w-[1280px] flex-col gap-6">
           <AdminSandboxGrant />
-          {(lifecycleIncidents.length > 0 || cancellationRequests.length > 0 || postCancelPreview.length > 0) && (
-            <section className="border-b border-border pb-4 text-muted-foreground">
-              <h2 className="mb-3 text-base font-semibold text-muted-foreground">Renovações e cancelamentos em revisão</h2>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[700px] text-left text-xs">
-                  <thead><tr><th className="p-2">Cliente / contrato</th><th className="p-2">Cobrança</th><th className="p-2">Valor</th><th className="p-2">Situação</th></tr></thead>
-                  <tbody>
-                    {lifecycleIncidents.map((item) => <tr key={item.id} className="border-t border-border">
-                      <td className="p-2">{profiles[item.user_id ?? ""]?.email ?? item.user_id}<br />{item.subscription_id}</td>
-                      <td className="p-2 font-mono">{item.charge_id ?? "ID não confirmado"}</td><td className="p-2">{fmtMoney(item.amount)}</td>
-                      <td className="p-2">{item.resolved ? "Resolvido" : "Aguardando revisão — nenhum estorno automático"}</td>
-                    </tr>)}
-                    {cancellationRequests.map((item) => <tr key={item.subscription_id} className="border-t border-border">
-                      <td className="p-2">{profiles[item.user_id]?.email ?? item.user_id}<br />{item.subscription_id}</td>
-                      <td className="p-2">—</td><td className="p-2">—</td><td className="p-2">{item.state === "failed" ? "Falha — suporte necessário" : "Cancelamento aguardando confirmação"}<br />{item.last_error}</td>
-                    </tr>)}
-                    {postCancelPreview.map((item, i) => <tr key={i} className="border-t border-border">
-                      <td className="p-2">{String(item.email ?? item.subscription_id ?? "—")}</td><td className="p-2 font-mono">{String(item.target_charge ?? item.charge_id ?? "Não localizada")}</td>
-                      <td className="p-2">{fmtMoney(typeof item.target_amount === "number" ? item.target_amount : null)}</td><td className="p-2">{item.skipped ? "Estorno já registrado" : "Diagnóstico somente leitura"}</td>
-                    </tr>)}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
+          <RevisaoRenovacoes
+            profiles={profiles}
+            linhas={[
+              ...lifecycleIncidents.map((item): LinhaRevisao => ({
+                key: `inc-${item.id}`,
+                userId: item.user_id ?? null,
+                rotulo: null,
+                contrato: item.subscription_id ?? null,
+                cobranca: item.charge_id ?? "ID não confirmado",
+                valor: item.amount ?? null,
+                data: item.created_at ?? null,
+                tipo: "Renovação após cancelamento",
+                situacao: item.resolved ? "Resolvido" : "Aguardando revisão",
+                tom: item.resolved ? "ok" : "alerta",
+                detalhe: item.resolved ? null : "Nenhum estorno automático",
+              })),
+              ...cancellationRequests.map((item): LinhaRevisao => ({
+                key: `can-${item.subscription_id}`,
+                userId: item.user_id,
+                rotulo: null,
+                contrato: item.subscription_id,
+                cobranca: null,
+                valor: null,
+                data: null,
+                tipo: "Cancelamento na ValidaPay",
+                situacao: item.state === "failed" ? "Falha — suporte necessário" : "Aguardando confirmação",
+                tom: item.state === "failed" ? "erro" : "alerta",
+                detalhe: item.last_error ?? null,
+              })),
+              ...postCancelPreview.map((item, i): LinhaRevisao => ({
+                key: `diag-${i}`,
+                userId: null,
+                rotulo: String(item.email ?? item.subscription_id ?? "—"),
+                contrato: typeof item.subscription_id === "string" ? item.subscription_id : null,
+                cobranca: String(item.target_charge ?? item.charge_id ?? "Não localizada"),
+                valor: typeof item.target_amount === "number" ? item.target_amount : null,
+                data: null,
+                tipo: "Diagnóstico",
+                situacao: item.skipped ? "Estorno já registrado" : "Somente leitura",
+                tom: item.skipped ? "ok" : "neutro",
+                detalhe: null,
+              })),
+            ]}
+          />
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {tabs.map((t) => {
@@ -551,10 +573,16 @@ const UserCell = ({
   p,
   fallback,
   chargeId,
+  userId,
+  contrato,
 }: {
   p?: UserProfile;
   fallback: string;
   chargeId?: string | null;
+  /** Dono da linha: usado para abrir ticket no nome dele. */
+  userId?: string | null;
+  /** Quando informado, mostra o ID da assinatura no lugar do charge_id. */
+  contrato?: string | null;
 }) => {
   const email = p?.email?.trim() || null;
   const rawName = p?.display_name?.trim() || "";
@@ -575,11 +603,106 @@ const UserCell = ({
       <div className="min-w-0">
         <p className="truncate font-semibold text-[#171715]">{displayName}</p>
         <p className="truncate text-[11px] text-[#8A8A8E]">{email || fallback}</p>
-        <p className="mt-0.5 max-w-[220px] truncate font-mono text-[10.5px] font-semibold text-[#2563EB]">
-          charge_id: {chargeId?.trim() ? chargeId : "—"}
-        </p>
+        {contrato !== undefined ? (
+          <p className="mt-0.5 max-w-[220px] truncate font-mono text-[10.5px] text-[#8A8A8E]" title={contrato ?? undefined}>
+            assinatura: {contrato || "—"}
+          </p>
+        ) : (
+          <p className="mt-0.5 max-w-[220px] truncate font-mono text-[10.5px] font-semibold text-[#2563EB]">
+            charge_id: {chargeId?.trim() ? chargeId : "—"}
+          </p>
+        )}
+        <BotaoContatoCliente clienteId={userId} nome={displayName} whatsapp={p?.whatsapp ?? null} />
       </div>
     </div>
+  );
+};
+
+type TomRevisao = "ok" | "alerta" | "erro" | "neutro";
+type LinhaRevisao = {
+  key: string;
+  userId: string | null;
+  /** Texto do cliente quando não há user_id (linhas do diagnóstico). */
+  rotulo: string | null;
+  contrato: string | null;
+  cobranca: string | null;
+  valor: number | null;
+  data: string | null;
+  tipo: string;
+  situacao: string;
+  tom: TomRevisao;
+  detalhe: string | null;
+};
+
+const TONS_REVISAO: Record<TomRevisao, string> = {
+  ok: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  alerta: "border-amber-200 bg-amber-50 text-amber-700",
+  erro: "border-red-200 bg-red-50 text-red-700",
+  neutro: "border-slate-200 bg-slate-50 text-slate-700",
+};
+
+/** Renovações cobradas depois do cancelamento, cancelamentos pendentes na ValidaPay e o diagnóstico manual. */
+const RevisaoRenovacoes = ({ linhas, profiles }: { linhas: LinhaRevisao[]; profiles: Record<string, UserProfile> }) => {
+  if (linhas.length === 0) return null;
+  const pendentes = linhas.filter((l) => l.tom === "alerta" || l.tom === "erro").length;
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-[15px] font-semibold text-[#171715]">Renovações e cancelamentos em revisão</h2>
+        {pendentes > 0 && (
+          <span className="inline-flex items-center rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+            {pendentes} {pendentes === 1 ? "pendente" : "pendentes"}
+          </span>
+        )}
+      </div>
+      <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB] bg-white shadow-sm">
+        <table className="w-full min-w-[860px] text-left text-[13px]">
+          <thead className="border-b border-[#E5E7EB] bg-[#F8FAFC] text-[11px] uppercase tracking-wider text-[#667085]">
+            <tr>
+              <th className="px-4 py-3 font-medium">Usuário</th>
+              <th className="px-4 py-3 font-medium">Tipo</th>
+              <th className="px-4 py-3 font-medium">Cobrança</th>
+              <th className="px-4 py-3 font-medium">Valor</th>
+              <th className="px-4 py-3 font-medium">Situação</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#EEF2F7]">
+            {linhas.map((l) => (
+              <tr key={l.key} className="align-top hover:bg-[#F8FAFC]">
+                <td className="px-4 py-3">
+                  {l.userId ? (
+                    <UserCell userId={l.userId} p={profiles[l.userId]} fallback={l.userId.slice(0, 8)} contrato={l.contrato} />
+                  ) : (
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#171715]">{l.rotulo}</p>
+                      {l.contrato && <p className="max-w-[220px] truncate font-mono text-[10.5px] text-[#8A8A8E]">{l.contrato}</p>}
+                    </div>
+                  )}
+                </td>
+                <td className="px-4 py-3">
+                  <p className="font-medium text-[#171715]">{l.tipo}</p>
+                  {l.data && <p className="mt-0.5 text-[11px] text-[#8A8A8E]">{fmtDate(l.data)}</p>}
+                </td>
+                <td className="px-4 py-3">
+                  {l.cobranca ? (
+                    <span className="font-mono text-[11px] font-semibold text-[#2563EB]">{l.cobranca}</span>
+                  ) : (
+                    <span className="text-[#8A8A8E]">—</span>
+                  )}
+                </td>
+                <td className="whitespace-nowrap px-4 py-3 font-semibold text-[#171715]">{l.valor != null ? fmtMoney(l.valor) : "—"}</td>
+                <td className="px-4 py-3">
+                  <span className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${TONS_REVISAO[l.tom]}`}>
+                    {l.situacao}
+                  </span>
+                  {l.detalhe && <p className="mt-1 max-w-[260px] text-[11px] leading-4 text-[#8A8A8E]">{l.detalhe}</p>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 };
 
@@ -632,7 +755,7 @@ const EligibleTable = ({
             return (
               <tr key={s.id} className="hover:bg-[#F8FAFC]">
                 <td className="px-4 py-3">
-                  <UserCell p={profiles[s.user_id]} fallback={s.user_id.slice(0, 8)} chargeId={s.validapay_charge_id} />
+                  <UserCell userId={s.user_id} p={profiles[s.user_id]} fallback={s.user_id.slice(0, 8)} chargeId={s.validapay_charge_id} />
                 </td>
                 <td className="px-4 py-3 font-semibold text-[#171715]">{s.plan || "—"}</td>
                 <td className="px-4 py-3">
@@ -739,7 +862,7 @@ const RefundsTable = ({
                       Teste
                     </span>
                   ) : null}
-                  <UserCell p={p} fallback={r.user_id.slice(0, 8)} chargeId={r.charge_id ?? s?.validapay_charge_id ?? null} />
+                  <UserCell userId={r.user_id} p={p} fallback={r.user_id.slice(0, 8)} chargeId={r.charge_id ?? s?.validapay_charge_id ?? null} />
                 </td>
                 <td className="px-4 py-4 font-semibold text-[#171715]">{s?.plan || "—"}</td>
                 <td className="px-4 py-4">

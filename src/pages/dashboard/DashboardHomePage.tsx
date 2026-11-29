@@ -1,25 +1,20 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUpRight, Check, ChevronDown, Link2, PlayCircle, Settings2, Upload, X } from "lucide-react";
-import imagemDaLoja from "@/assets/home-card-temas.webp";
-import { useProfile } from "@/lib/profileContext";
-import { formatarContagem, useFimDoTeste } from "@/lib/prazoDoTeste";
-import { OFERTA_BOAS_VINDAS, fimDaOferta, ofertaValendo } from "@/lib/ofertaBoasVindas";
-import { useContaSandbox } from "@/lib/contaSandbox";
-import { usePlan } from "@/hooks/usePlan";
-import { useUpgradeModal } from "@/components/PlansUpgradeModal";
+import { ArrowRight, BadgePercent, Check, LayoutTemplate, PlayCircle, Sparkles } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useAtlasChat } from "@/contexts/AtlasChatContext";
 import { useAuth } from "@/contexts/AuthContext";
 import AtlasHistoryMenu from "@/components/dashboard/AtlasHistoryMenu";
+import { getPremiumActionButtonStyle } from "@/components/PremiumActionButton";
 import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
-import AtlasMascote from "@/components/dashboard/AtlasMascote";
 import { ENTRADA_POS_ONBOARDING, hasPlayedDashboardIntro, markDashboardIntroAsPlayed } from "@/lib/dashboardIntro";
 import { ONBOARDING_COMPLETED_EVENT, shouldShowOnboarding } from "@/components/onboarding/OnboardingModal";
 import { veloToast } from "@/components/ui/velo-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { startMercadoLivreOAuth } from "@/lib/mercadoLivreOAuth";
+import dashboardHomeBase from "@/assets/dashboard-home-base.png";
+import mercadoLivreLogo from "@/assets/mercado-livre-logo.png.asset.json";
 import MobileHome from "@/components/dashboard/MobileHome";
 import VideoTutorialModal from "@/components/dashboard/VideoTutorialModal";
 import { Button } from "@/components/ui/button";
@@ -83,39 +78,10 @@ type OnboardingStatus = {
   hasPublication: boolean;
 };
 
-// Início desktop com as medidas da referência (Base44), em px fixos.
-const PAGE_BG = "#FFFFFF";
-
-// Menu "Criar" da caixa do Atlas: só páginas que já existem.
-const ACOES_CRIAR = [
-  { id: "site", rotulo: "Site da loja", rota: "/dashboard/minha-loja" },
-  { id: "produtos", rotulo: "Encontrar produtos", rota: "/dashboard/catalogo" },
-  { id: "agentes", rotulo: "Agentes", rota: "/dashboard/projetos" },
-] as const;
-
-const HOME_CSS = `
-.velo-home-btn { transition: background-color 150ms ease-out, border-color 150ms ease-out; }
-.velo-home-btn:hover:not(:disabled) { background-color: #F4F4F5; }
-.velo-home-menu-item { transition: background-color 120ms ease-out; }
-.velo-home-menu-item:hover, .velo-home-menu-item:focus-visible { background-color: #F4F4F5; outline: none; }
-.velo-home-enviar { transition: background-color 150ms ease-out, transform 150ms ease-out; }
-.velo-home-enviar:hover:not(:disabled) { filter: brightness(0.95); }
-.velo-home-enviar:active:not(:disabled) { transform: scale(0.95); }
-.velo-home-fechar { transition: background-color 150ms ease-out; }
-.velo-home-fechar:hover { background-color: #EDEDEF; }
-.velo-home-aba { transition: color 150ms ease-out; }
-.velo-home-oferta { transition: filter 150ms ease-out; }
-.velo-home-oferta:hover { filter: brightness(0.92); }
-.velo-home-oferta:focus-visible { outline: none; box-shadow: 0 0 0 2px #DBEAFE, 0 0 0 4px rgba(30,58,138,0.55) !important; }
-.velo-home-aba:hover { color: #18181B; }
-.velo-home-atlas .velo-home-atlas-conversas span.font-bold { font-weight: 500 !important; }
-.velo-home-atlas button { box-shadow: none; }
-.velo-home-atlas button:focus-visible, .velo-home-aba:focus-visible { outline: none; box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px rgba(37,99,235,0.4); }
-@media (prefers-reduced-motion: reduce) {
-  .velo-home-btn, .velo-home-menu-item, .velo-home-enviar, .velo-home-fechar, .velo-home-aba { transition: none; }
-}
-`;
-
+const IMAGE_WIDTH = 1536;
+const CONTENT_SLICE_TOP = 300;
+const CONTENT_OFFSET = 100;
+const HERO_OFFSET = 45;
 const CHAT_SUGGESTIONS = [
   "Crie um anúncio de produto",
   "Ajude-me a encontrar produtos",
@@ -160,6 +126,18 @@ const INTRO = {
   bandDuration: 1,
   bandDelays: [1.4, 1.68, 1.96],
 };
+
+// Todo o layout desta tela é dimensionado em cqw (relativo à largura do
+// container), então sem um teto ele cresce junto com o monitor e no desktop
+// fica desproporcional. Travamos a largura do canvas: acima disso o conteúdo
+// para de inflar e apenas ganha margem lateral (do mesmo #F5F4F1 do fundo).
+// Abaixo desse valor o comportamento responsivo continua exatamente o mesmo.
+// Este é o único número a mexer para calibrar a escala geral da página.
+const MAX_CANVAS_WIDTH = 1280;
+
+const x = (value: number) => `${(value / IMAGE_WIDTH) * 100}%`;
+const y = (value: number) => `${(value / IMAGE_WIDTH) * 100}cqw`;
+const fs = (value: number) => `${(value / IMAGE_WIDTH) * 100}cqw`;
 
 const AssistantAvatar = () => (
   <AtlasAvatarIcon style={{ display: "block", width: "100%", height: "100%" }} />
@@ -208,8 +186,8 @@ const AnimatedPromptText = ({
         position: "absolute",
         left: 0,
         right: 0,
-        color: "#A1A1AA",
-        fontSize: 15,
+        color: "rgba(0,0,0,0.56)",
+        fontSize: fs(18),
         fontWeight: 400,
         lineHeight: 1,
         overflow: "hidden",
@@ -259,14 +237,11 @@ const normalizeAtlasActions = (value: unknown): AtlasAction[] => {
   return value.filter(isAtlasAction).slice(0, 12);
 };
 
-const MOSTRAR_VER_TUTORIAL = false;
-
 const DashboardHomePage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const {
     enviar: enviarParaAtlas,
-    enviando: atlasEnviando,
     mensagens: chatMessages,
     threadId,
     abrirConversa,
@@ -286,58 +261,6 @@ const DashboardHomePage = () => {
   const [chatActive, setChatActive] = useState(false);
   const [chatInput, setChatInput] = useState("");
   const [tutorialOpen, setTutorialOpen] = useState(false);
-  const [menuCriarAberto, setMenuCriarAberto] = useState(false);
-  // "Fechar" do card de próximo passo vale só para esta visita.
-  const [proximoDispensado, setProximoDispensado] = useState(false);
-  const menuCriarRef = useRef<HTMLDivElement>(null);
-  const { nomeCurto } = useProfile();
-  const primeiroNome = (() => {
-    const primeiro = (nomeCurto ?? "").trim().split(" ")[0] ?? "";
-    return /^usu[aá]rio$/i.test(primeiro) ? "" : primeiro;
-  })();
-
-  // Banner do topo: contagem real do período de teste (só para quem está em teste).
-  // Com a oferta de boas-vindas valendo (conta com menos de 48h, sem plano pago),
-  // o banner mostra a oferta e o contador dela; senão, o prazo do teste.
-  const upgradeModal = useUpgradeModal();
-  const fimDoTeste = useFimDoTeste();
-  const { plan: planoAtual } = usePlan();
-  const [agora, setAgora] = useState(() => Date.now());
-  // Na conta Sandbox a oferta aparece em prévia, para o dono ver como fica.
-  const previaDaOferta = useContaSandbox();
-  const comOferta = ofertaValendo({
-    contaCriadaEm: user?.created_at,
-    jaPagou: planoAtual !== "gratis" && !fimDoTeste,
-    agora,
-    previa: previaDaOferta,
-  });
-  const fimDoBanner = comOferta ? fimDaOferta(user?.created_at, previaDaOferta) : fimDoTeste ? new Date(fimDoTeste).getTime() : null;
-  const restanteDoBanner = fimDoBanner ? fimDoBanner - agora : 0;
-  const mostrarBanner = restanteDoBanner > 0;
-  useEffect(() => {
-    if (!fimDoBanner) return;
-    setAgora(Date.now());
-    const timer = window.setInterval(() => setAgora(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [fimDoBanner]);
-
-  // Menu "Criar": fecha ao clicar fora ou com Escape.
-  useEffect(() => {
-    if (!menuCriarAberto) return;
-    const aoClicarFora = (event: PointerEvent) => {
-      if (event.target instanceof Node && menuCriarRef.current?.contains(event.target)) return;
-      setMenuCriarAberto(false);
-    };
-    const aoTeclar = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuCriarAberto(false);
-    };
-    window.addEventListener("pointerdown", aoClicarFora);
-    window.addEventListener("keydown", aoTeclar);
-    return () => {
-      window.removeEventListener("pointerdown", aoClicarFora);
-      window.removeEventListener("keydown", aoTeclar);
-    };
-  }, [menuCriarAberto]);
 
   /**
    * Existe conversa anterior para mostrar no histórico?
@@ -542,7 +465,9 @@ const DashboardHomePage = () => {
 
   const go = (path: string) => () => navigate(path);
   const onboardingProgress = onboardingStatus
-    ? Math.round(([onboardingStatus.mlConnected, onboardingStatus.hasPublication].filter(Boolean).length / 2) * 100)
+    ? Math.round(
+        ([onboardingStatus.mlConnected, onboardingStatus.hasPublication].filter(Boolean).length / 2) * 100,
+      )
     : null;
   const nextStepCopy = !onboardingStatus
     ? "Consulte suas integrações e continue a configuração da sua conta."
@@ -551,24 +476,6 @@ const DashboardHomePage = () => {
       : !onboardingStatus.hasPublication
         ? "Sua conta está conectada. Agora escolha um produto e faça a primeira publicação."
         : "Tudo pronto: acompanhe seus anúncios publicados e continue expandindo o catálogo.";
-  // Título e ícone do passo, no formato do card da referência ("Mostre o que você criou").
-  const nextStepTitle = !onboardingStatus
-    ? "Termine a configuração"
-    : !onboardingStatus.mlConnected
-      ? "Conecte o Mercado Livre"
-      : !onboardingStatus.hasPublication
-        ? "Publique seu primeiro produto"
-        : "Sua loja está no ar";
-  const NextStepIcon = !onboardingStatus
-    ? Settings2
-    : !onboardingStatus.mlConnected
-      ? Link2
-      : !onboardingStatus.hasPublication
-        ? Upload
-        : Check;
-  const passosConcluidos = onboardingStatus
-    ? [onboardingStatus.mlConnected, onboardingStatus.hasPublication].filter(Boolean).length
-    : null;
   const nextStepLabel = !onboardingStatus
     ? "Ver integrações"
     : !onboardingStatus.mlConnected
@@ -603,12 +510,51 @@ const DashboardHomePage = () => {
     void enviarParaAtlas(texto);
   };
 
+  const textStyle = (
+    left: number,
+    top: number,
+    size: number,
+    width?: number,
+    extra?: CSSProperties,
+  ): CSSProperties => ({
+    position: "absolute",
+    left: x(left),
+    top: y(top),
+    width: width ? x(width) : undefined,
+    fontSize: fs(size),
+    ...extra,
+  });
+
+  const buttonStyle = (
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+    size: number,
+    extra?: CSSProperties,
+  ): CSSProperties => ({
+    position: "absolute",
+    left: x(left),
+    top: y(top),
+    width: x(width),
+    height: y(height),
+    border: 0,
+    background: "transparent",
+    cursor: "pointer",
+    fontSize: fs(size),
+    display: "flex",
+    alignItems: "center",
+    lineHeight: 1,
+    padding: 0,
+    ...extra,
+  });
+
+
   if (introState === "pending" || introState === "waiting") {
     return (
       <main
         aria-hidden="true"
-        className="shrink-0 -m-5 min-h-[calc(100%+2.5rem)] sm:-m-6 sm:min-h-[calc(100%+3rem)] lg:-m-7 lg:min-h-[calc(100%+3.5rem)]"
-        style={{ background: PAGE_BG }}
+        className="shrink-0 bg-[#F5F4F1] -m-5 min-h-[calc(100%+2.5rem)] sm:-m-6 sm:min-h-[calc(100%+3rem)] lg:-m-7 lg:min-h-[calc(100%+3.5rem)]"
       />
     );
   }
@@ -619,103 +565,164 @@ const DashboardHomePage = () => {
 
   return (
     <main
-      className="relative flex shrink-0 flex-col -m-5 min-h-[calc(100%+2.5rem)] sm:-m-6 sm:min-h-[calc(100%+3rem)] lg:-m-7 lg:min-h-[calc(100%+3.5rem)]"
-      style={{ background: PAGE_BG, color: "#18181B" }}
+      className="shrink-0 overflow-auto bg-[#F5F4F1] -m-5 min-h-[calc(100%+2.5rem)] sm:-m-6 sm:min-h-[calc(100%+3rem)] lg:-m-7 lg:min-h-[calc(100%+3.5rem)]"
     >
-      <style>{HOME_CSS}</style>
+      <div
+        className="relative mx-auto w-full text-[#101114]"
+        style={{ containerType: "inline-size", maxWidth: MAX_CANVAS_WIDTH }}
+      >
+        <img
+          src={dashboardHomeBase}
+          alt="Tela inicial da Velo"
+          className="block h-auto w-full select-none"
+          draggable={false}
+        />
+        <div aria-hidden="true" style={{ height: y(CONTENT_OFFSET) }} />
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: `${y(CONTENT_SLICE_TOP)} 0 0`,
+            background: "#F5F4F1",
+          }}
+        />
+        <img
+          aria-hidden="true"
+          src={dashboardHomeBase}
+          alt=""
+          className="pointer-events-none absolute left-0 w-full select-none"
+          style={{
+            top: y(CONTENT_OFFSET),
+            clipPath: `inset(${(CONTENT_SLICE_TOP / 1024) * 100}% 0 0 0)`,
+          }}
+          draggable={false}
+        />
 
-      {/* "Ver tutorial" escondido por enquanto (25/11/2026, a pedido do dono); o tutorial continua no código. */}
-      {MOSTRAR_VER_TUTORIAL ? (
-        <motion.div {...revealProps(INTRO.promoDelay, -6)} className="absolute right-5 top-4 z-40">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setTutorialOpen(true)}
-            aria-label="Ver tutorial de início"
-            className="h-9 gap-2 rounded-[8px] border-[#E4E4E7] bg-white px-3 text-[13px] font-medium text-[#18181B] shadow-none hover:bg-[#F4F4F5]"
-          >
-            <PlayCircle aria-hidden="true" className="h-4 w-4" />
-            Ver tutorial
-          </Button>
-        </motion.div>
-      ) : null}
-
-      {/* Banner do topo (medidas da referência: 780 × 62, a 35px do topo): a oferta
-          de boas-vindas ou o prazo real do teste. Sem nenhum dos dois, não aparece. */}
-      {mostrarBanner && (
-        <motion.div {...revealProps(INTRO.promoDelay, -8)} className="flex justify-center px-[150px] pt-[35px]">
+        <div className="absolute inset-0 font-sans">
           <div
-            role="status"
-            aria-label={comOferta ? "Oferta de boas-vindas" : "Prazo do período de teste"}
-            className="flex h-[62px] w-full max-w-[780px] items-center justify-between gap-6 rounded-[6px] px-6"
-            style={{ background: "#DBEAFE", color: "#1E3A8A" }}
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              inset: 0,
+              bottom: "auto",
+              height: y(320),
+              background: "#F5F4F1",
+            }}
+          />
+
+          <motion.div
+            {...revealProps(INTRO.promoDelay, -6)}
+            style={{
+              position: "absolute",
+              right: x(30),
+              top: y(20),
+              zIndex: 40,
+            }}
           >
-            <div className="flex min-w-0 items-center gap-6">
-              <span className="truncate text-[16px] font-semibold tracking-[-0.01em]">
-                {comOferta ? "Oferta de boas-vindas por tempo limitado" : "Seu período de teste termina em"}
-              </span>
-              <span className="shrink-0 text-[26px] font-bold tabular-nums tracking-[-0.02em]">
-                {formatarContagem(restanteDoBanner)}
-              </span>
-            </div>
-            <button
+            <Button
               type="button"
-              onClick={() =>
-                comOferta
-                  ? upgradeModal.open({ origin: "inicio-banner-oferta", ciclo: "annual" })
-                  : upgradeModal.open({ origin: "inicio-banner-teste" })
-              }
-              className="velo-home-oferta flex h-[30px] shrink-0 items-center gap-2 rounded-[6px] px-3 text-[14px] font-medium"
-              style={{ background: "#2563EB", color: "#FFFFFF", boxShadow: "none" }}
-            >
-              {comOferta ? `${OFERTA_BOAS_VINDAS.percentOff}% de desconto em planos anuais` : "Ver planos"}
-              <span aria-hidden="true">→</span>
-            </button>
-          </div>
-        </motion.div>
-      )}
-
-      {/* Medidas da referência: título de 48px, caixa de 720 × 128 a 104px dele (58px da referência + espaço do mascote) e
-          o card de próximo passo 40px abaixo. Bloco um pouco abaixo do centro. */}
-      <div className="flex flex-1 flex-col items-center justify-center px-6 pb-12 pt-28">
-        <motion.h1
-          initial={playIntro ? { opacity: 0, y: introTitleOffset, scale: 0.985 } : false}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          // Transições por propriedade em vez de keyframes com `times`: o título
-          // aparece parado, depois sobe.
-          transition={playIntro
-            ? {
-                opacity: { duration: INTRO.titleFade, ease: "easeOut" },
-                scale: { duration: INTRO.titleFade, ease: INTRO.travelEase },
-                y: { delay: INTRO.titleTravelDelay, duration: INTRO.titleTravel, ease: INTRO.travelEase },
-              }
-            : { duration: 0 }}
-          className="m-0 text-center"
-          style={{ fontSize: 48, fontWeight: 600, lineHeight: 1.08, letterSpacing: "-0.035em", color: "#18181B" }}
-        >
-          <span className="block">
-            {primeiroNome ? `Olá ${primeiroNome}` : "Olá"}
-            <span style={{ color: "#2563EB" }}>.</span>
-          </span>
-          <span className="block">Por onde você quer começar?</span>
-        </motion.h1>
-
-        <div className="relative mt-[104px] w-full max-w-[720px]">
-          {/* Mascote da Velo espiando por cima da borda da caixa, à esquerda, com as
-              mãos na borda. Fica acima da caixa (z 33) para os dedos passarem dela. */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-[33] h-0">
-            <AtlasMascote
-              focada={chatActive}
-              digitando={Boolean(chatInput.trim())}
-              enviando={atlasEnviando}
-              onClick={() => {
-                setChatActive(true);
-                chatInputRef.current?.focus();
+              variant="outline"
+              onClick={() => setTutorialOpen(true)}
+              aria-label="Ver tutorial de início"
+              className="gap-2 border-black/[0.09] bg-white/95 font-semibold text-[#101114] shadow-[0_3px_8px_rgba(15,23,42,0.07)] hover:bg-white"
+              style={{
+                height: y(56),
+                minHeight: 40,
+                borderRadius: fs(18),
+                paddingLeft: fs(15),
+                paddingRight: fs(17),
+                fontSize: fs(11.8),
               }}
-            />
-          </div>
-          {/* Caixa do Atlas: texto em cima; "+" e Atlas à esquerda; Conversas,
-              Criar e enviar à direita. A lógica do chat não mudou. */}
+            >
+              <PlayCircle aria-hidden="true" style={{ width: fs(17), height: fs(17) }} />
+              Ver tutorial
+            </Button>
+          </motion.div>
+
+          {/* Histórico das conversas, espelhando o bloco de suporte do canto
+              oposto. Só aparece com o chat aberto e com conversa anterior de
+              verdade: num primeiro acesso o botão abriria uma lista vazia. */}
+          <AnimatePresence>
+            {chatActive && temHistorico && (
+              <motion.div
+                ref={historyMenuRef}
+                key="atalho-historico"
+                initial={reduceMotion ? false : { opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+                style={{
+                  position: "absolute",
+                  left: x(30),
+                  top: y(20),
+                  zIndex: 40,
+                }}
+              >
+                <AtlasHistoryMenu
+                  userId={user?.id}
+                  activeThreadId={threadId}
+                  onSelectThread={abrirConversa}
+                  onThreadDeleted={aoApagarConversa}
+                   triggerLabel="Suas conversas"
+                   triggerStyle={{
+                     height: y(56),
+                     minHeight: 40,
+                     borderRadius: fs(18),
+                     border: "1px solid rgba(17, 24, 39, 0.09)",
+                     background: "rgba(255, 255, 255, 0.97)",
+                     boxShadow: "0 3px 8px rgba(15, 23, 42, 0.07)",
+                     color: "#101114",
+                     fontSize: fs(11.8),
+                   }}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <motion.h1
+            initial={playIntro ? { opacity: 0, y: introTitleOffset, scale: 0.985 } : false}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            // Transições por propriedade em vez de keyframes com `times`: o título
+            // aparece parado, depois sobe. Separar as curvas evita a pausa morta e a
+            // frenagem arrastada que a sequência única produzia.
+            transition={playIntro
+              ? {
+                  opacity: { duration: INTRO.titleFade, ease: "easeOut" },
+                  scale: { duration: INTRO.titleFade, ease: INTRO.travelEase },
+                  y: {
+                    delay: INTRO.titleTravelDelay,
+                    duration: INTRO.titleTravel,
+                    ease: INTRO.travelEase,
+                  },
+                }
+              : { duration: 0 }}
+            style={{
+              position: "absolute",
+              zIndex: 30,
+              left: "50%",
+              top: y(128 + HERO_OFFSET),
+              width: x(900),
+              x: "-50%",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: fs(6),
+              margin: 0,
+              lineHeight: 1.04,
+              letterSpacing: 0,
+              textAlign: "center",
+              whiteSpace: "nowrap",
+            }}
+          >
+            <span style={{ color: "#666666", fontSize: fs(31), fontWeight: 600 }}>
+              Bem-vindo à Velo!
+            </span>
+            <span style={{ color: "#303030", fontSize: fs(34), fontWeight: 600 }}>
+              Por onde você quer começar?
+            </span>
+          </motion.h1>
+
           <motion.div
             {...revealProps(INTRO.chatDelay, 14)}
             ref={welcomeChatRef}
@@ -723,25 +730,62 @@ const DashboardHomePage = () => {
             role="search"
             aria-label="Assistente Atlas"
             aria-expanded={chatActive}
-            onClick={() => {
-              setChatActive(true);
-              chatInputRef.current?.focus();
-            }}
-            className="velo-home-atlas relative z-[32] flex flex-col justify-between"
+            onClick={() => setChatActive(true)}
             style={{
-              height: 128,
-              boxSizing: "border-box",
-              padding: "20px 12px 12px 20px",
-              borderRadius: 10,
-              border: chatActive ? "1px solid #D4D4D8" : "1px solid #E4E4E7",
+              position: "absolute",
+              zIndex: 32,
+              left: "50%",
+              top: y(238 + HERO_OFFSET),
+              width: x(948),
+              height: y(60),
+              x: "-50%",
+              borderRadius: 999,
+              border: chatActive
+                ? "1px solid rgba(106, 124, 190, 0.18)"
+                : "1px solid rgba(17, 24, 39, 0.09)",
               background: "#FFFFFF",
-              boxShadow: chatActive ? "0 1px 2px rgba(0,0,0,0.04), 0 6px 18px rgba(17,17,20,0.06)" : "0 1px 2px rgba(0,0,0,0.04)",
-              cursor: "text",
-              transition: "border-color 200ms ease, box-shadow 240ms ease",
+              boxShadow: chatActive
+                ? "-14px 0 34px rgba(97, 169, 255, 0.07), 14px 0 34px rgba(255, 174, 116, 0.06), 0 8px 22px rgba(45, 55, 85, 0.08), 0 1px 4px rgba(15, 23, 42, 0.05)"
+                : "0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 18px rgba(15, 23, 42, 0.035)",
+              display: "flex",
+              alignItems: "center",
+              padding: `0 ${x(14)} 0 ${x(22)}`,
+              transition: "border-color 520ms ease, box-shadow 620ms cubic-bezier(0.22, 1, 0.36, 1)",
             }}
           >
-            <form onSubmit={handleChatSubmit} style={{ display: "block", minWidth: 0 }}>
-              <span style={{ position: "relative", display: "flex", alignItems: "center", minWidth: 0, height: 22 }}>
+            <form
+              onSubmit={handleChatSubmit}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                flex: 1,
+                minWidth: 0,
+              }}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  width: fs(40),
+                  height: fs(40),
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flex: "0 0 auto",
+                  marginRight: fs(15),
+                }}
+              >
+                <AssistantAvatar />
+              </span>
+              <span
+                style={{
+                  position: "relative",
+                  display: "flex",
+                  alignItems: "center",
+                  flex: 1,
+                  minWidth: 0,
+                  height: "100%",
+                }}
+              >
                 <AnimatePresence mode="wait" initial={false}>
                   {!chatActive && !chatInput.trim() && (
                     <AnimatedPromptText
@@ -757,276 +801,780 @@ const DashboardHomePage = () => {
                   onFocus={() => setChatActive(true)}
                   onChange={(event) => setChatInput(event.target.value)}
                   aria-label="Mensagem para o Atlas"
-                  placeholder={chatActive ? "Trabalhe com o Atlas" : ""}
-                  className="velo-home-atlas-texto"
+                  placeholder={chatActive ? "Pergunte qualquer coisa..." : ""}
                   style={{
                     width: "100%",
                     minWidth: 0,
                     border: 0,
                     outline: 0,
-                    padding: 0,
                     background: "transparent",
-                    color: "#18181B",
-                    caretColor: "#18181B",
-                    fontSize: 15,
-                    lineHeight: "22px",
+                    color: "rgba(0,0,0,0.72)",
+                    caretColor: "#2563EB",
+                    fontSize: fs(18),
+                    fontWeight: 400,
+                    lineHeight: 1,
                     position: "relative",
                     zIndex: 1,
                   }}
                 />
               </span>
             </form>
-
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
-                <button
-                  type="button"
-                  aria-label="Escolher produto"
-                  title="Escolher produto"
-                  className="velo-home-btn flex h-[30px] w-[30px] items-center justify-center rounded-[6px] border border-[#E4E4E7] bg-white text-[#3F3F46]"
-                  onClick={() => navigate("/dashboard/catalogo")}
-                >
-                  <svg aria-hidden="true" viewBox="0 0 24 24" className="block h-4 w-4">
-                    <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                  </svg>
-                </button>
-                <span className="flex h-[30px] items-center gap-1.5 rounded-[6px] border border-[#E4E4E7] bg-white px-2 text-[14px] font-medium text-[#18181B]">
-                  <span aria-hidden="true" className="inline-flex h-4 w-4 shrink-0">
-                    <AssistantAvatar />
-                  </span>
-                  Atlas
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
-                {temHistorico && (
-                  <div ref={historyMenuRef} className="velo-home-atlas-conversas">
-                    <AtlasHistoryMenu
-                      userId={user?.id}
-                      activeThreadId={threadId}
-                      onSelectThread={abrirConversa}
-                      onThreadDeleted={aoApagarConversa}
-                      triggerLabel="Conversas"
-                      triggerStyle={{ height: 30, minHeight: 30, borderRadius: 6, color: "#3F3F46", fontSize: 14 }}
-                    />
-                  </div>
-                )}
-
-                {/* "Criar": atalhos para começar (as páginas que já existem). */}
-                <div ref={menuCriarRef} className="relative">
-                  <button
-                    type="button"
-                    aria-haspopup="menu"
-                    aria-expanded={menuCriarAberto}
-                    onClick={() => setMenuCriarAberto((aberto) => !aberto)}
-                    className="velo-home-btn flex h-[30px] items-center gap-1.5 rounded-[6px] border border-[#E4E4E7] bg-white pl-2.5 pr-2 text-[14px] font-medium text-[#18181B]"
-                  >
-                    Criar
-                    <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-[#52525B]" strokeWidth={2} />
-                  </button>
-                  <AnimatePresence>
-                    {menuCriarAberto && (
-                      <motion.div
-                        role="menu"
-                        initial={reduceMotion ? false : { opacity: 0, y: -4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        transition={{ duration: reduceMotion ? 0 : 0.14, ease: "easeOut" }}
-                        className="absolute right-0 top-[calc(100%+6px)] z-50 w-[220px] rounded-[10px] border border-[#E4E4E7] bg-white p-1"
-                        style={{ boxShadow: "0 10px 30px rgba(17,17,20,0.10)" }}
-                      >
-                        {ACOES_CRIAR.map((acao) => (
-                          <button
-                            key={acao.id}
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setMenuCriarAberto(false);
-                              navigate(acao.rota);
-                            }}
-                            className="velo-home-menu-item flex h-9 w-full items-center rounded-[6px] px-2.5 text-left text-[14px] text-[#18181B]"
-                          >
-                            {acao.rotulo}
-                          </button>
-                        ))}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                <button
-                  type="button"
-                  aria-label="Enviar"
-                  className="velo-home-enviar flex h-[30px] w-[30px] items-center justify-center rounded-[6px] text-white"
-                  disabled={chatActive && !chatInput.trim()}
-                  onClick={() => {
-                    if (!chatActive) {
-                      setChatActive(true);
-                      chatInputRef.current?.focus();
-                      return;
-                    }
-                    void enviarParaAtlas(chatInput);
-                  }}
-                  style={{
-                    background: chatInput.trim() ? "#2563EB" : "#C9D7FA",
-                    cursor: chatActive && !chatInput.trim() ? "default" : "pointer",
-                  }}
-                >
-                  <svg aria-hidden="true" viewBox="0 0 24 24" className="block h-4 w-4">
-                    <path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Próximo passo (dados reais do Mercado Livre), no formato do card
-              "Mostre o que você criou" da referência. Some quando o chat abre. */}
-          {!proximoDispensado && (
-            <motion.div {...revealProps(INTRO.bandDelays[0], 10)} className="mt-10">
-            <div
-              aria-hidden={chatActive}
-              className="relative flex items-center gap-[18px] rounded-[10px] border border-[#EDEDEF] bg-[#FAFAFA] py-[18px] pl-[18px] pr-12"
+            <button
+              type="button"
+              aria-label="Escolher produto"
+              onClick={(event) => {
+                event.stopPropagation();
+                navigate("/dashboard/catalogo");
+              }}
               style={{
-                opacity: chatActive ? 0 : 1,
-                pointerEvents: chatActive ? "none" : "auto",
-                transition: "opacity 260ms ease",
+                border: 0,
+                background: "transparent",
+                color: "rgba(0,0,0,0.70)",
+                cursor: "pointer",
+                width: fs(38),
+                height: fs(38),
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                marginRight: fs(5),
+                padding: 0,
               }}
             >
-              {/* Miniatura como na referência: prévia de loja, o ícone do passo no meio
-                  e a barra de progresso (dados reais) na base. */}
-              <div
-                aria-label={onboardingProgress === null ? "Progresso indisponível" : `${onboardingProgress}% concluído`}
-                className="relative h-[62px] w-[100px] shrink-0 overflow-hidden rounded-[6px] border border-black/[0.06] bg-white"
+              <svg aria-hidden="true" viewBox="0 0 24 24" style={{ width: fs(20), height: fs(20), display: "block" }}>
+                <path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              aria-label="Enviar"
+              disabled={chatActive && !chatInput.trim()}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (!chatActive) {
+                  setChatActive(true);
+                  return;
+                }
+                void enviarParaAtlas(chatInput);
+              }}
+              style={{
+                border: 0,
+                borderRadius: "50%",
+                color: chatActive && chatInput.trim() ? "#FFFFFF" : "rgba(0,0,0,0.16)",
+                cursor: chatActive && !chatInput.trim() ? "default" : "pointer",
+                background: chatActive && chatInput.trim() ? "#2563EB" : "#F0F0F0",
+                width: fs(40),
+                height: fs(40),
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: 0,
+                transition: "color 180ms ease, background-color 180ms ease, transform 180ms ease",
+              }}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" style={{ width: fs(20), height: fs(20), display: "block" }}>
+                <path d="M12 19V5M6.7 10.3 12 5l5.3 5.3" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          </motion.div>
+
+          <motion.div
+            aria-hidden={chatActive}
+            initial={false}
+            animate={chatActive
+              ? { opacity: 0, y: reduceMotion ? 0 : 22, scale: reduceMotion ? 1 : 0.992, filter: "blur(7px)" }
+              : { opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+            transition={{ duration: reduceMotion ? 0 : 0.42, ease: [0.22, 1, 0.36, 1] }}
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: y(CONTENT_OFFSET),
+              bottom: 0,
+              pointerEvents: chatActive ? "none" : "auto",
+            }}
+          >
+          <span style={textStyle(117, 350, 11, undefined, { color: "rgba(0,0,0,0.45)", fontWeight: 800 })}>01</span>
+          <h2 style={textStyle(111, 384, 22, 260, { fontWeight: 800, lineHeight: 1.12, letterSpacing: "-0.02em" })}>
+            Adicione seu primeiro
+            <br />
+            produto
+          </h2>
+          <p style={textStyle(111, 460, 12.4, 276, { color: "rgba(0,0,0,0.62)", lineHeight: 1.42 })}>
+            Comece com nome, preço e fotos. Você pode adicionar mais detalhes depois.
+          </p>
+          <button
+            type="button"
+            onClick={go("/dashboard/catalogo")}
+            className="group transition-[transform,filter,box-shadow] duration-200 ease-out hover:-translate-y-px hover:brightness-110 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/45 focus-visible:ring-offset-2"
+            style={buttonStyle(116, 541, 170, 47, 13.4, {
+              ...getPremiumActionButtonStyle(),
+              borderRadius: fs(11),
+              fontWeight: 800,
+              justifyContent: "space-between",
+              paddingLeft: fs(18),
+              paddingRight: fs(16),
+              textAlign: "left",
+            })}
+          >
+            <span>Adicionar produto</span>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              style={{ width: fs(22), height: fs(22), flex: "0 0 auto" }}
+            >
+              <path
+                d="M5 12h13M13 7l5 5-5 5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+
+          {/* O "+" sobre a foto do produto é desenho da imagem de fundo, não um
+              elemento real — clicar nele não fazia nada. Este botão transparente
+              fica exatamente por cima e leva ao mesmo destino do "Adicionar
+              produto", que é o que a pessoa espera ao tocar num "+". */}
+          <button
+            type="button"
+            onClick={go("/dashboard/catalogo")}
+            aria-label="Adicionar produto"
+            title="Adicionar produto"
+            className="rounded-[18%] transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-px hover:shadow-[0_10px_24px_rgba(10,10,10,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/60"
+            style={buttonStyle(500, 520, 80, 79, 0, { background: "transparent" })}
+          />
+
+          {/* Alvo do tour do Atlas: moldura invisível sobre os dois cards de
+              primeiros passos, que são desenho da imagem de fundo. */}
+          <div
+            aria-hidden="true"
+            data-dashboard-tour="home-primeiros-passos"
+            style={{ position: "absolute", left: x(84), top: y(318), width: x(1372), height: y(312), pointerEvents: "none" }}
+          />
+
+          <span style={textStyle(813, 350, 11, undefined, { color: "rgba(0,0,0,0.45)", fontWeight: 800 })}>02</span>
+          <h2 style={textStyle(806, 384, 22, 245, { fontWeight: 800, lineHeight: 1.12, letterSpacing: "-0.02em" })}>
+            Escolha o visual
+            <br />
+            da sua loja
+          </h2>
+          <p style={textStyle(806, 460, 12.4, 270, { color: "rgba(0,0,0,0.62)", lineHeight: 1.42 })}>
+            Selecione um template profissional e personalize para refletir a sua marca.
+          </p>
+          <button
+            type="button"
+            onClick={go("/dashboard/modelos")}
+            style={buttonStyle(806, 541, 132, 47, 13.4, {
+              color: "#101114",
+              fontWeight: 800,
+              paddingLeft: x(14),
+              textAlign: "left",
+            })}
+          >
+            Ver temas
+          </button>
+
+          <section
+            aria-labelledby="affiliate-card-title"
+            style={{
+              position: "absolute",
+              left: x(84),
+              top: y(649),
+              width: x(460),
+              height: y(246),
+              zIndex: 2,
+              boxSizing: "border-box",
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr) 39%",
+              gap: fs(18),
+              overflow: "hidden",
+              padding: fs(20),
+              border: "1px solid rgba(35, 31, 45, 0.09)",
+              borderRadius: fs(24),
+              background: "linear-gradient(145deg, #FFFFFF 0%, #FDFCFF 55%, #F7F4FF 100%)",
+              boxShadow: "0 12px 28px rgba(31, 24, 48, 0.055), inset 0 1px 0 rgba(255,255,255,0.92)",
+            }}
+          >
+            <div style={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: fs(43),
+                  height: fs(43),
+                  flex: "0 0 auto",
+                  display: "grid",
+                  placeItems: "center",
+                  borderRadius: fs(13),
+                  color: "#FFFFFF",
+                  background: "linear-gradient(145deg, #6D5AEF 0%, #4736C7 100%)",
+                  boxShadow: "0 8px 18px rgba(79, 61, 201, 0.24), inset 0 1px 0 rgba(255,255,255,0.28)",
+                }}
               >
-                <img
-                  src={imagemDaLoja}
-                  alt=""
-                  draggable={false}
-                  className="h-full w-full select-none object-cover"
-                  // A imagem tem margem branca: aproxima na tela principal da loja.
-                  style={{ transform: "scale(1.9)", transformOrigin: "30% 46%" }}
-                />
-                <span className="absolute left-1/2 top-1/2 flex h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[5px] bg-[#2563EB] text-white shadow-[0_2px_6px_rgba(37,99,235,0.35)]">
-                  <NextStepIcon aria-hidden="true" className="h-3 w-3" strokeWidth={2.6} />
-                </span>
-                <span className="absolute inset-x-0 bottom-0 h-[3px] bg-black/[0.08]">
+                <BadgePercent size={fs(22)} strokeWidth={1.9} />
+              </span>
+
+              <h3
+                id="affiliate-card-title"
+                style={{
+                  margin: `${fs(17)} 0 0`,
+                  color: "#111114",
+                  fontSize: fs(20.5),
+                  fontWeight: 820,
+                  lineHeight: 1.12,
+                  letterSpacing: "-0.03em",
+                }}
+              >
+                Programa de afiliados
+              </h3>
+              <p
+                style={{
+                  margin: `${fs(9)} 0 0`,
+                  maxWidth: fs(230),
+                  color: "rgba(17,17,20,0.62)",
+                  fontSize: fs(12.7),
+                  fontWeight: 500,
+                  lineHeight: 1.42,
+                }}
+              >
+                Indique a Velo e ganhe 30% na primeira venda de cada novo cliente.
+              </p>
+
+              <button
+                type="button"
+                onClick={go("/dashboard/comissoes")}
+                className="group transition-[transform,background-color,border-color] duration-200 ease-out hover:-translate-y-px hover:border-[#C9C9C5] hover:bg-[#F7F7F5] active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/15 focus-visible:ring-offset-2"
+                style={{
+                  width: fs(177),
+                  height: fs(40),
+                  marginTop: "auto",
+                  flex: "0 0 auto",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: `0 ${fs(13)} 0 ${fs(15)}`,
+                  border: "1px solid #DDDDD9",
+                  borderRadius: fs(11),
+                  background: "rgba(255,255,255,0.96)",
+                  color: "#171719",
+                  cursor: "pointer",
+                  fontSize: fs(12.3),
+                  fontWeight: 780,
+                  letterSpacing: "-0.015em",
+                  boxShadow: "0 2px 5px rgba(17,17,20,0.035)",
+                }}
+              >
+                <span>Quero ser afiliado</span>
+                <ArrowRight size={fs(17)} strokeWidth={2.1} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div
+              style={{
+                minWidth: 0,
+                display: "flex",
+                flexDirection: "column",
+                padding: `${fs(17)} ${fs(15)}`,
+                border: "1px solid rgba(91, 71, 205, 0.11)",
+                borderRadius: fs(18),
+                background: "linear-gradient(155deg, rgba(239,235,255,0.92) 0%, rgba(250,249,255,0.96) 100%)",
+              }}
+            >
+              <span style={{ color: "#4B3AC1", fontSize: fs(10), fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                Primeira venda
+              </span>
+              <div style={{ marginTop: fs(5), display: "flex", alignItems: "baseline", gap: fs(4) }}>
+                <strong style={{ color: "#17131F", fontSize: fs(32), fontWeight: 850, lineHeight: 1, letterSpacing: "-0.055em" }}>30%</strong>
+                <span style={{ color: "rgba(23,19,31,0.5)", fontSize: fs(9.8), fontWeight: 650 }}>de comissão</span>
+              </div>
+              <div style={{ height: 1, margin: `${fs(14)} 0 ${fs(12)}`, background: "rgba(75,58,193,0.12)" }} />
+              {["Por novo cliente", "Ganhos acompanhados"].map((benefit) => (
+                <span
+                  key={benefit}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: fs(7),
+                    marginBottom: fs(10),
+                    color: "rgba(23,19,31,0.72)",
+                    fontSize: fs(10.4),
+                    fontWeight: 670,
+                    whiteSpace: "nowrap",
+                  }}
+                >
                   <span
-                    className="block h-full bg-[#2563EB]"
-                    style={{ width: `${onboardingProgress ?? 0}%`, transition: "width 400ms ease" }}
-                  />
+                    aria-hidden="true"
+                    style={{
+                      width: fs(17),
+                      height: fs(17),
+                      flex: "0 0 auto",
+                      display: "grid",
+                      placeItems: "center",
+                      borderRadius: "50%",
+                      background: "rgba(91,71,205,0.11)",
+                      color: "#5B47CD",
+                    }}
+                  >
+                    <Check size={fs(10.5)} strokeWidth={2.5} />
+                  </span>
+                  {benefit}
                 </span>
+              ))}
+            </div>
+          </section>
+
+          <section
+            aria-labelledby="ai-page-card-title"
+            style={{
+              position: "absolute",
+              left: x(560),
+              top: y(649),
+              width: x(432),
+              height: y(246),
+              zIndex: 2,
+              boxSizing: "border-box",
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr) 42%",
+              gap: fs(16),
+              overflow: "hidden",
+              padding: fs(20),
+              border: "1px solid rgba(23, 60, 45, 0.09)",
+              borderRadius: fs(24),
+              background: "linear-gradient(145deg, #FFFFFF 0%, #FBFEFC 58%, #F0FAF4 100%)",
+              boxShadow: "0 12px 28px rgba(20, 55, 41, 0.05), inset 0 1px 0 rgba(255,255,255,0.92)",
+            }}
+          >
+            <div style={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: fs(43),
+                  height: fs(43),
+                  display: "grid",
+                  placeItems: "center",
+                  borderRadius: fs(13),
+                  color: "#116149",
+                  background: "linear-gradient(145deg, #E4F8ED 0%, #D5F2E2 100%)",
+                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.8)",
+                }}
+              >
+                <LayoutTemplate size={fs(21)} strokeWidth={1.85} />
+              </span>
+              <h3
+                id="ai-page-card-title"
+                style={{
+                  margin: `${fs(17)} 0 0`,
+                  color: "#101613",
+                  fontSize: fs(19.2),
+                  fontWeight: 820,
+                  lineHeight: 1.12,
+                  letterSpacing: "-0.03em",
+                }}
+              >
+                Página de vendas com IA
+              </h3>
+              <p style={{ margin: `${fs(9)} 0 0`, maxWidth: fs(205), color: "rgba(16,22,19,0.62)", fontSize: fs(12.2), fontWeight: 500, lineHeight: 1.4 }}>
+                Crie uma página profissional para apresentar e vender seu produto.
+              </p>
+              <button
+                type="button"
+                onClick={go("/dashboard/paginas-com-ia/criar")}
+                className="group transition-[transform,background-color,border-color] duration-200 ease-out hover:-translate-y-px hover:border-[#C9C9C5] hover:bg-[#F7F7F5] active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/15 focus-visible:ring-offset-2"
+                style={{
+                  width: fs(143),
+                  height: fs(40),
+                  marginTop: "auto",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: `0 ${fs(13)} 0 ${fs(15)}`,
+                  border: "1px solid #DDDDD9",
+                  borderRadius: fs(11),
+                  background: "rgba(255,255,255,0.96)",
+                  color: "#171719",
+                  cursor: "pointer",
+                  fontSize: fs(12.3),
+                  fontWeight: 780,
+                  boxShadow: "0 2px 5px rgba(17,17,20,0.035)",
+                }}
+              >
+                <span>Criar página</span>
+                <ArrowRight size={fs(17)} strokeWidth={2.1} aria-hidden="true" />
+              </button>
+            </div>
+            <div
+              aria-hidden="true"
+              style={{
+                minWidth: 0,
+                alignSelf: "center",
+                padding: fs(13),
+                border: "1px solid rgba(27, 119, 85, 0.11)",
+                borderRadius: fs(17),
+                background: "rgba(255,255,255,0.86)",
+                boxShadow: "0 12px 24px rgba(20, 72, 51, 0.08)",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: fs(8) }}>
+                <span style={{ display: "flex", alignItems: "center", gap: fs(6), color: "#143B2E", fontSize: fs(9.7), fontWeight: 800 }}>
+                  <Sparkles size={fs(12)} /> Velo IA
+                </span>
+                <span style={{ width: fs(7), height: fs(7), borderRadius: "50%", background: "#2CC68B", boxShadow: "0 0 0 3px rgba(44,198,139,0.12)" }} />
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="m-0 text-[15px] font-semibold leading-[22px] tracking-[-0.01em] text-[#18181B]">{nextStepTitle}</p>
-                <p className="m-0 text-[14px] leading-[21px] text-[#52525B]">{nextStepCopy}</p>
-                {passosConcluidos !== null ? (
-                  <p className="m-0 text-[14px] italic leading-[21px] text-[#71717A]">
-                    {passosConcluidos} de 2 passos concluídos.
-                  </p>
-                ) : null}
+              <div style={{ height: fs(7), marginTop: fs(15), borderRadius: 999, background: "#DDE7E1" }} />
+              <div style={{ width: "72%", height: fs(7), marginTop: fs(7), borderRadius: 999, background: "#EDF2EF" }} />
+              <div style={{ marginTop: fs(17), display: "flex", alignItems: "center", gap: fs(6), color: "#166747", fontSize: fs(9.7), fontWeight: 780 }}>
+                <span style={{ display: "grid", placeItems: "center", width: fs(17), height: fs(17), borderRadius: "50%", background: "#DCF7E9" }}>
+                  <Check size={fs(10)} strokeWidth={2.5} />
+                </span>
+                Pronta para publicar
               </div>
+            </div>
+          </section>
+
+          <section
+            aria-labelledby="ml-card-title"
+            style={{
+              position: "absolute",
+              left: x(1008),
+              top: y(649),
+              width: x(448),
+              height: y(246),
+              zIndex: 2,
+              boxSizing: "border-box",
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr) 39%",
+              gap: fs(16),
+              overflow: "hidden",
+              padding: fs(20),
+              border: "1px solid rgba(44, 43, 29, 0.09)",
+              borderRadius: fs(24),
+              background: "linear-gradient(145deg, #FFFFFF 0%, #FFFEFA 58%, #FFFBE3 100%)",
+              boxShadow: "0 12px 28px rgba(62, 54, 15, 0.05), inset 0 1px 0 rgba(255,255,255,0.92)",
+            }}
+          >
+            <div style={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: fs(43),
+                  height: fs(43),
+                  display: "grid",
+                  placeItems: "center",
+                  borderRadius: fs(13),
+                  background: "transparent",
+                }}
+              >
+                <img src={mercadoLivreLogo.url} alt="" style={{ width: fs(43), height: fs(35), objectFit: "contain" }} />
+              </span>
+              <h3
+                id="ml-card-title"
+                style={{
+                  margin: `${fs(17)} 0 0`,
+                  color: "#17170F",
+                  fontSize: fs(19.4),
+                  fontWeight: 820,
+                  lineHeight: 1.12,
+                  letterSpacing: "-0.03em",
+                }}
+              >
+                Venda no Mercado Livre
+              </h3>
+              <p style={{ margin: `${fs(9)} 0 0`, maxWidth: fs(220), color: "rgba(23,23,15,0.62)", fontSize: fs(12.2), fontWeight: 500, lineHeight: 1.4 }}>
+                Conecte sua conta, publique anúncios e acompanhe os pedidos.
+              </p>
+              <button
+                type="button"
+                // /dashboard/integracoes é a tela de lojas Shopify; a conta do
+                // Mercado Livre se gerencia na aba Integrações das configurações.
+                onClick={onboardingStatus?.mlConnected ? go("/dashboard/configuracoes?tab=Integrações") : conectarMercadoLivre}
+                disabled={conectandoMl}
+                className="group transition-[transform,background-color,border-color] duration-200 ease-out hover:-translate-y-px hover:border-[#C9C9C5] hover:bg-[#F7F7F5] active:translate-y-0 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/15 focus-visible:ring-offset-2"
+                style={{
+                  minWidth: fs(145),
+                  height: fs(40),
+                  marginTop: "auto",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: fs(10),
+                  padding: `0 ${fs(13)} 0 ${fs(15)}`,
+                  border: "1px solid #DDDDD9",
+                  borderRadius: fs(11),
+                  background: "rgba(255,255,255,0.96)",
+                  color: "#171719",
+                  cursor: "pointer",
+                  fontSize: fs(11.9),
+                  fontWeight: 800,
+                  boxShadow: "0 2px 5px rgba(17,17,20,0.035)",
+                }}
+              >
+                <span>{conectandoMl ? "Conectando…" : onboardingStatus?.mlConnected ? "Gerenciar conta" : "Conectar conta"}</span>
+                <ArrowRight size={fs(17)} strokeWidth={2.1} aria-hidden="true" />
+              </button>
+            </div>
+            <div
+              style={{
+                minWidth: 0,
+                alignSelf: "center",
+                padding: fs(14),
+                border: "1px solid rgba(107, 97, 20, 0.11)",
+                borderRadius: fs(17),
+                background: "rgba(255,255,255,0.88)",
+                boxShadow: "0 12px 24px rgba(77, 68, 13, 0.07)",
+              }}
+            >
+              <span style={{ color: "rgba(23,23,15,0.5)", fontSize: fs(9.4), fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                Integração
+              </span>
+              <div style={{ marginTop: fs(7), display: "flex", alignItems: "center", gap: fs(7) }}>
+                <span aria-hidden="true" style={{ width: fs(9), height: fs(9), borderRadius: "50%", background: onboardingStatus?.mlConnected ? "#20B875" : "#C9C6B2", boxShadow: onboardingStatus?.mlConnected ? "0 0 0 3px rgba(32,184,117,0.12)" : "none" }} />
+                <strong style={{ color: "#232316", fontSize: fs(11), fontWeight: 800 }}>
+                  {onboardingStatus?.mlConnected ? "Conta conectada" : "Pronta para conectar"}
+                </strong>
+              </div>
+              <div style={{ height: 1, margin: `${fs(13)} 0 ${fs(11)}`, background: "rgba(94,85,21,0.11)" }} />
+              {["Publicação simplificada", "Pedidos sincronizados"].map((benefit) => (
+                <span key={benefit} style={{ display: "flex", alignItems: "center", gap: fs(6), marginBottom: fs(9), color: "rgba(35,35,22,0.68)", fontSize: fs(9.3), fontWeight: 680, whiteSpace: "nowrap" }}>
+                  <Check size={fs(11)} strokeWidth={2.3} color="#8B7F00" />
+                  {benefit}
+                </span>
+              ))}
+            </div>
+          </section>
+
+          <div
+            style={{
+              position: "absolute",
+              left: x(80),
+              top: y(920),
+              width: x(1376),
+              height: y(72),
+              border: "1px solid rgba(17,17,17,0.08)",
+              borderRadius: fs(18),
+              background: "rgba(255,255,255,0.98)",
+              boxShadow: "0 10px 30px rgba(26,26,26,0.045)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: fs(24),
+              boxSizing: "border-box",
+              padding: `0 ${fs(22)} 0 ${fs(26)}`,
+              overflow: "hidden",
+            }}
+          >
+            <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: fs(15), flex: "1 1 auto" }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: fs(35),
+                  height: fs(35),
+                  flex: "0 0 auto",
+                  borderRadius: fs(11),
+                  background: "#F4F1FF",
+                  color: "#351078",
+                  display: "grid",
+                  placeItems: "center",
+                }}
+              >
+                <svg viewBox="0 0 24 24" style={{ width: fs(20), height: fs(20) }}>
+                  <path d="m12 3 1.2 4.1L17 9l-3.8 1.9L12 15l-1.2-4.1L7 9l3.8-1.9L12 3Zm6.2 10.2.7 2.3 2.1 1-.1.1-2 1-.7 2.2-.7-2.2-2.1-1 2.1-1 .7-2.4Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <h3 style={{ margin: 0, color: "#101114", fontSize: fs(15.5), fontWeight: 800, lineHeight: 1.15, letterSpacing: "-0.02em" }}>
+                  Próximo passo
+                </h3>
+                <p style={{ margin: `${fs(5)} 0 0`, maxWidth: x(760), color: "rgba(0,0,0,0.56)", fontSize: fs(12.2), fontWeight: 500, lineHeight: 1.25, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {nextStepCopy}
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: fs(15), flex: "0 0 auto" }}>
               <button
                 type="button"
                 onClick={handleNextStep}
                 disabled={conectandoMl}
-                className="velo-home-btn h-10 shrink-0 rounded-[8px] border border-[#D4D4D8] bg-white px-4 text-[14px] font-medium text-[#18181B]"
-                style={{ cursor: conectandoMl ? "wait" : "pointer" }}
+                className="transition-[transform,background-color,box-shadow] duration-200 ease-out hover:-translate-y-px hover:bg-[#F7F7F5] active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/35"
+                style={{
+                  width: fs(164),
+                  height: fs(42),
+                  border: "1px solid rgba(17,17,17,0.1)",
+                  borderRadius: fs(12),
+                  background: "#FFFFFF",
+                  boxShadow: "0 4px 12px rgba(17,17,17,0.05)",
+                  color: "#101114",
+                  cursor: conectandoMl ? "wait" : "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: `0 ${fs(14)}`,
+                  fontSize: fs(12.5),
+                  fontWeight: 800,
+                  whiteSpace: "nowrap",
+                }}
               >
                 {conectandoMl ? "Abrindo…" : nextStepLabel}
               </button>
-              <button
-                type="button"
-                aria-label="Fechar próximo passo"
-                onClick={() => setProximoDispensado(true)}
-                className="velo-home-fechar absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-[6px] text-[#52525B]"
+
+              <div
+                aria-label={onboardingProgress === null ? "Progresso indisponível" : `${onboardingProgress}% concluído`}
+                style={{
+                  width: fs(48),
+                  height: fs(48),
+                  borderRadius: "50%",
+                  padding: fs(3),
+                  boxSizing: "border-box",
+                  background: onboardingProgress === null
+                    ? "#ECECE8"
+                    : `conic-gradient(#351078 ${onboardingProgress}%, #ECECE8 0)`,
+                }}
               >
-                <X aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.2} />
-              </button>
+                <span
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    borderRadius: "50%",
+                    background: "#FFFFFF",
+                    color: "rgba(0,0,0,0.58)",
+                    display: "grid",
+                    placeItems: "center",
+                    fontSize: fs(11.5),
+                    fontWeight: 800,
+                  }}
+                >
+                  {onboardingProgress === null ? "—" : `${onboardingProgress}%`}
+                </span>
+              </div>
             </div>
-            </motion.div>
-          )}
+          </div>
+          </motion.div>
 
           <AnimatePresence>
             {chatActive && (
-              <motion.div
-                ref={suggestionListRef}
-                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 8 }}
-                transition={{ delay: reduceMotion ? 0 : 0.12, duration: reduceMotion ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute left-0 right-0 top-[140px] z-[33] flex flex-col"
-                style={{ background: PAGE_BG }}
-              >
-                {CHAT_SUGGESTIONS.map((suggestion, index) => (
-                  <motion.button
-                    key={suggestion}
-                    type="button"
-                    initial={reduceMotion ? false : { opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -6 }}
-                    transition={{ delay: reduceMotion ? 0 : 0.18 + index * 0.06, duration: reduceMotion ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
-                    onClick={() => void enviarParaAtlas(suggestion)}
-                    onMouseEnter={() => setHoveredSuggestion(suggestion)}
-                    onMouseLeave={() => setHoveredSuggestion(null)}
-                    onFocus={() => setHoveredSuggestion(suggestion)}
-                    onBlur={() => setHoveredSuggestion(null)}
-                    className="flex h-11 items-center gap-3 rounded-[8px] px-3 text-left text-[15px] focus-visible:outline-none"
-                    style={{
-                      background: hoveredSuggestion === suggestion ? "#F4F4F5" : "transparent",
-                      color: hoveredSuggestion === suggestion ? "#18181B" : "#71717A",
-                      transition: "background-color 160ms ease, color 160ms ease",
-                    }}
-                    whileTap={reduceMotion ? undefined : { scale: 0.995 }}
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0" style={{ opacity: hoveredSuggestion === suggestion ? 0.9 : 0.55 }}>
-                      <path d="M4 12h14M13 7l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                    <span>{suggestion}</span>
-                  </motion.button>
-                ))}
-              </motion.div>
+              <>
+                <motion.div
+                  aria-hidden="true"
+                  initial={reduceMotion ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: reduceMotion ? 0 : 0.48, ease: "easeOut" }}
+                  style={{
+                    position: "absolute",
+                    zIndex: 24,
+                    left: 0,
+                    right: 0,
+                    top: y(341 + HERO_OFFSET),
+                    bottom: 0,
+                    background: "#F5F4F1",
+                    pointerEvents: "none",
+                  }}
+                />
+                <motion.div
+                  ref={suggestionListRef}
+                  initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  transition={{ delay: reduceMotion ? 0 : 0.22, duration: reduceMotion ? 0 : 0.45, ease: [0.22, 1, 0.36, 1] }}
+                  style={{
+                    position: "absolute",
+                    zIndex: 33,
+                    left: "50%",
+                    top: y(328 + HERO_OFFSET),
+                    width: x(900),
+                    x: "-50%",
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "stretch",
+                    paddingLeft: fs(10),
+                  }}
+                >
+                  {CHAT_SUGGESTIONS.map((suggestion, index) => (
+                    <motion.button
+                      key={suggestion}
+                      type="button"
+                      initial={reduceMotion ? false : { opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -6 }}
+                      transition={{
+                        delay: reduceMotion ? 0 : 0.3 + index * 0.075,
+                        duration: reduceMotion ? 0 : 0.42,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      onClick={() => void enviarParaAtlas(suggestion)}
+                      onMouseEnter={() => setHoveredSuggestion(suggestion)}
+                      onMouseLeave={() => setHoveredSuggestion(null)}
+                      onFocus={() => setHoveredSuggestion(suggestion)}
+                      onBlur={() => setHoveredSuggestion(null)}
+                      className="focus-visible:outline-none"
+                      style={{
+                        height: y(60),
+                        border: 0,
+                        borderRadius: fs(12),
+                        background: hoveredSuggestion === suggestion ? "#ECECEB" : "transparent",
+                        color: hoveredSuggestion === suggestion ? "#343434" : "rgba(0,0,0,0.57)",
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: fs(18),
+                        padding: `0 ${fs(10)}`,
+                        fontSize: fs(18),
+                        fontWeight: 500,
+                        lineHeight: 1,
+                        textAlign: "left",
+                        transition: "background-color 180ms ease, color 180ms ease, transform 180ms ease",
+                      }}
+                      whileTap={reduceMotion ? undefined : { scale: 0.995 }}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        style={{
+                          width: fs(25),
+                          height: fs(25),
+                          flex: "0 0 auto",
+                          opacity: hoveredSuggestion === suggestion ? 0.9 : 0.55,
+                          transition: "opacity 150ms ease",
+                        }}
+                      >
+                        <path d="M4 12h14M13 7l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      <span>{suggestion}</span>
+                    </motion.button>
+                  ))}
+                </motion.div>
+              </>
             )}
           </AnimatePresence>
+
+          {[
+            { top: CONTENT_SLICE_TOP + CONTENT_OFFSET, height: 350, delay: INTRO.bandDelays[0] },
+            { top: 750, height: 270, delay: INTRO.bandDelays[1] },
+            { top: 1020, height: 104, delay: INTRO.bandDelays[2] },
+          ].map((band) => (
+            <motion.div
+              key={band.top}
+              aria-hidden="true"
+              initial={playIntro ? { opacity: 1 } : false}
+              animate={{ opacity: 0 }}
+              transition={playIntro
+                ? { delay: band.delay, duration: INTRO.bandDuration, ease: INTRO.revealEase }
+                : { duration: 0 }}
+              style={{
+                position: "absolute",
+                zIndex: 20,
+                left: 0,
+                right: 0,
+                top: y(band.top),
+                height: y(band.height),
+                background: "#F5F4F1",
+                pointerEvents: "none",
+              }}
+            />
+          ))}
         </div>
       </div>
-
-      {/* Barra de baixo, como "Aplicativos recentes / Modelos / Explorar tudo" da referência. */}
-      <motion.nav
-        {...revealProps(INTRO.bandDelays[1], 8)}
-        aria-label="Projetos e modelos"
-        data-dashboard-tour="home-primeiros-passos"
-        // pr maior: o balão de suporte (fixo no canto) não cobre o "Explorar tudo".
-        className="flex h-[66px] shrink-0 items-stretch justify-between border-t border-[#EDEDEF] pl-7 pr-[92px]"
-        style={{ background: PAGE_BG }}
-      >
-        <div className="flex items-stretch gap-1">
-          <button
-            type="button"
-            onClick={go("/dashboard/minha-loja")}
-            className="velo-home-aba relative px-2.5 text-[14px] font-semibold text-[#18181B]"
-          >
-            Projetos recentes
-            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#2563EB]" />
-          </button>
-          <button
-            type="button"
-            onClick={go("/dashboard/modelos")}
-            className="velo-home-aba px-2.5 text-[14px] font-medium text-[#3F3F46]"
-          >
-            Modelos da Velo
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={go("/dashboard/projetos")}
-          className="velo-home-aba flex items-center gap-1.5 px-2.5 text-[14px] font-medium text-[#18181B]"
-        >
-          Explorar tudo
-          <ArrowUpRight aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-        </button>
-      </motion.nav>
-
       <VideoTutorialModal
         open={tutorialOpen}
         onClose={() => setTutorialOpen(false)}

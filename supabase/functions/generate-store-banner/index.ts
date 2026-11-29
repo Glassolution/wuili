@@ -1,21 +1,4 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
-import { GatewayError, generateChatCompletion } from "npm:@lovable.dev/ai-gateway@0.1.11";
-import type {} from "../_shared/gateway-models.d.ts";
-import { z } from "npm:zod@3";
-import { bannerDimensions, bearerToken, decodeBanner } from "./banner-image.ts";
-import { type ConfigDaImagem, gerarNoGemini, MODELO_RAPIDO, MODELOS_PRO } from "./gemini-imagem.ts";
-
-const BodySchema = z.object({
-  brandName: z.string().max(255).optional(),
-  persona: z.string().max(1000).optional(),
-  salesAngle: z.string().max(2000).optional(),
-  palette: z.string().max(200).optional(),
-  layout: z.string().max(80).optional(),
-  scene: z.string().max(600).optional(),
-  people: z.string().max(80).optional(),
-  formato: z.enum(["capa", "detalhe"]).optional(),
-});
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -27,52 +10,12 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const started = performance.now();
-    const token = bearerToken(req.headers.get("Authorization"));
-    const unauthorized = () => new Response(JSON.stringify({ error: "Entre na sua conta para gerar a imagem." }), {
-      status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-    if (!token) return unauthorized();
-    const url = Deno.env.get("SUPABASE_URL");
-    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!url || !key) throw new Error("Serviço de imagens indisponível");
-    const storage = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: auth, error: authError } = await storage.auth.getUser(token);
-    if (authError || !auth.user) return unauthorized();
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
 
-    const parsed = BodySchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return new Response(JSON.stringify({ error: "Dados da capa inválidos." }), {
-      status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-    const { brandName, persona, salesAngle, palette, layout, scene, people, formato } = parsed.data;
-    const detalhe = formato === "detalhe";
+    const { brandName, persona, salesAngle } = await req.json();
 
-    // Capa da Vitrine editorial (montagem do Atlas): foto de ponta a ponta, sem
-    // painel/moldura, pessoa à direita e as cores escolhidas pela pessoa, suaves.
-    const telaCheia = layout === "tela-cheia";
-    const paleta = typeof palette === "string" && palette.trim() ? palette.trim().slice(0, 200) : "";
-    // Cena e modelos escolhidos pela variação da capa da loja (Vitrine moda).
-    const cena = typeof scene === "string" && scene.trim() ? scene.trim().slice(0, 600) : "";
-    const pessoas = typeof people === "string" && people.trim() ? people.trim().slice(0, 80) : "";
-    const promptTelaCheia = `Full-bleed horizontal 16:9 fashion campaign photograph for an online store hero. The photo fills the ENTIRE frame edge to edge.
-
-Scene:
-- Store: ${salesAngle || "modern clothing store"}. Audience: ${persona || "confident young adults"}.
-- ONE continuous setting across the whole image (never split into panels). The side away from the people is simply more of that same setting, calmer, where the store's headline will go.
-${cena
-  ? `- Composition: ${cena}\n- People: ${pessoas || "models"} wearing the store's kind of clothing.\n- Keep calm negative space on the side away from the people, as described in the composition.`
-  : `- One or two ${pessoas || "models"} wearing the store's kind of clothing, standing in the RIGHT half of the frame, cropped naturally from about the knees or thighs up, slight low camera angle, confident editorial pose, looking toward or past the camera.\n- The LEFT 45% is calm negative space of the same background (no objects), where the store's headline will be placed later.`}
-
-Color:
-- Light, mood and color grade follow the composition above (hard sun, direct flash, night, black-and-white or golden hour): bold art direction like a real sportswear or fashion ad campaign, never a soft stock or catalogue photo.
-- Store palette: ${paleta || "neutral tones"}. Use it as an accent (the backdrop, one garment or a light), never everyone dressed in matching palette colors, never an all-over color filter, never neon. If the composition says black-and-white, keep it black-and-white.
-
-Strict constraints:
-- NO borders, NO frames, NO margins, NO letterboxing, NO split screen, NO panels, NO collage, NO inset photo, NO poster-inside-a-photo.
-- NO text, NO letters, NO typography, NO logos, NO brand marks, NO watermarks, NO UI anywhere (including on clothes and bags).
-- Ultra sharp, magazine-quality, feels like a premium fashion campaign. (Do not write any brand name in the image.)`;
-
-    const promptPadrao = `Wide cinematic e-commerce hero banner, horizontal 16:9 composition, high-end editorial fashion/lifestyle photography.
+    const prompt = `Wide cinematic e-commerce hero banner, horizontal 16:9 composition, high-end editorial fashion/lifestyle photography.
 
 STYLE & MOOD (most important — drive the entire aesthetic from this):
 - Brand vibe: ${salesAngle || "modern, timeless, aspirational"}
@@ -88,124 +31,32 @@ Strict constraints:
 - NO text, NO typography, NO logos, NO watermarks, NO UI elements anywhere in the image.
 - NO product-focused catalog shots. This is a mood/style banner, not a product photo.
 - Ultra sharp, cohesive, aspirational — feels like a luxury brand campaign for ${brandName || "the brand"}.`;
-    // Imagem dos cards de categoria e atalhos da loja (mesma campanha da capa).
-    const promptDetalhe = `Editorial fashion detail photograph for an online store's category card, same campaign as the store hero. The photo fills the entire frame.
 
-Composition: ${cena}
+    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash-image",
+        messages: [{ role: "user", content: prompt }],
+        modalities: ["image", "text"],
+      }),
+    });
 
-Color: same light and color grade as the composition; palette (${paleta}) only as an accent, never an all-over filter or neon.
-
-Strict constraints: NO text, letters, logos, brand marks, watermarks or UI anywhere (including on clothes, shoes and bags). NO borders, frames, margins, split screen, panels or collage. No empty area reserved for a headline. Ultra sharp, magazine quality.`;
-    const prompt = detalhe ? promptDetalhe : telaCheia ? promptTelaCheia : promptPadrao;
-
-    let imageUrl: string | undefined;
-    let usedModel = "";
-    let usedConfig = false;
-    // Com GEMINI_API_KEY a imagem sai direto do Google e não gasta crédito da
-    // Lovable. O gateway da Lovable fica de reserva: sem a chave, ou se o Gemini
-    // falhar (cota, cobrança desligada, modelo fora do ar), para a loja não ficar sem imagem.
-    const chaveGemini = Deno.env.get("GEMINI_API_KEY");
-    if (chaveGemini) {
-      const pro = (config: ConfigDaImagem): [string, ConfigDaImagem | null][] => MODELOS_PRO.map((m) => [m, config]);
-      const tentativasGemini: [string, ConfigDaImagem | null][] = detalhe
-        ? [...pro({ aspectRatio: "4:3", imageSize: "1K" }), [MODELO_RAPIDO, { aspectRatio: "4:3" }]]
-        : telaCheia
-        ? [...pro({ aspectRatio: "16:9", imageSize: "2K" }), [MODELO_RAPIDO, { aspectRatio: "16:9" }]]
-        : [[MODELO_RAPIDO, null]];
-      for (const [model, config] of tentativasGemini) {
-        const resultado = await gerarNoGemini(chaveGemini, model, prompt, config);
-        usedModel = model;
-        usedConfig = Boolean(config);
-        if (resultado.ok) { imageUrl = resultado.imageUrl; break; }
-        console.warn("generate-store-banner: gemini", JSON.stringify({ model, status: resultado.status, motivo: resultado.motivo }));
-        // Cota ou chave sem acesso valem para todos os modelos: vai direto para a reserva.
-        if ([401, 403, 429].includes(resultado.status)) break;
-      }
-      if (!imageUrl) console.warn("generate-store-banner: gemini_falhou_usando_lovable");
-    }
-
-    // Capa em tela cheia: tenta o modelo de imagem mais forte (mais resolução,
-    // segue melhor as cores e a proporção) e cai para o atual se o gateway não
-    // tiver o modelo ou recusar a configuração de proporção/tamanho.
-    const pedir = async (model: string, config: Record<string, string> | null) => {
-      try {
-        const messages = [{ role: "user" as const, content: prompt }];
-        const options = { maxRetries: 0 };
-        const data = model === "google/gemini-3-pro-image"
-          ? await generateChatCompletion({ model: "google/gemini-3-pro-image", messages, modalities: ["image", "text"],
-              ...(config ? { image_config: detalhe ? { aspect_ratio: "4:3", image_size: "1K" } as const : { aspect_ratio: "16:9", image_size: "2K" } as const } : {}) }, options)
-          : await generateChatCompletion({ model: "google/gemini-2.5-flash-image", messages, modalities: ["image", "text"],
-              ...(config ? { image_config: detalhe ? { aspect_ratio: "4:3" } as const : { aspect_ratio: "16:9" } as const } : {}) }, options);
-        return { ok: true as const, status: 200, data };
-      } catch (error) {
-        if (!(error instanceof GatewayError)) throw error;
-        console.warn("generate-store-banner: gateway", JSON.stringify({ model, image_config: Boolean(config),
-          code: error.code, status: error.httpStatus, request_id: error.ids?.requestId }));
-        // Never replay an ambiguous generation, credit/rate failure or provider denial.
-        if (error.outcome === "unknown" || ["permission_denied", "authentication_error", "configuration_error"].includes(error.code)) throw error;
-        return { ok: false as const, status: error.httpStatus ?? 500, error: error.code };
-      }
-    };
-    const tentativas: [string, Record<string, string> | null][] = detalhe
-      ? [
-          ["google/gemini-3-pro-image", { aspect_ratio: "4:3", image_size: "1K" }],
-          ["google/gemini-2.5-flash-image", { aspect_ratio: "4:3" }],
-          ["google/gemini-2.5-flash-image", null],
-        ]
-      : telaCheia
-      ? [
-          ["google/gemini-3-pro-image", { aspect_ratio: "16:9", image_size: "2K" }],
-          ["google/gemini-3-pro-image", null],
-          ["google/gemini-2.5-flash-image", { aspect_ratio: "16:9" }],
-          ["google/gemini-2.5-flash-image", null],
-        ]
-      : [["google/gemini-2.5-flash-image", null]];
-    if (!imageUrl) {
-    let response: Awaited<ReturnType<typeof pedir>> | undefined;
-    for (const [model, config] of tentativas) {
-      response = await pedir(model, config);
-      usedModel = model;
-      usedConfig = Boolean(config);
-      // Limite e créditos valem para todos os modelos: não adianta tentar outro.
-      if (response.ok || response.status === 429 || response.status === 402) break;
-      console.warn(`generate-store-banner: ${model} ${config ? "com" : "sem"} image_config → ${response.status}`);
-    }
-    if (!response) throw new Error("Nenhuma tentativa de geração disponível");
     if (!response.ok) {
-      const text = response.error;
+      const text = await response.text();
       if (response.status === 429) return new Response(JSON.stringify({ error: "Limite de uso atingido. Tente novamente em alguns instantes." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       if (response.status === 402) return new Response(JSON.stringify({ error: "Créditos esgotados. Adicione créditos ao seu workspace." }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       throw new Error(`Gateway error: ${response.status} ${text}`);
     }
 
-    imageUrl = response.data.choices?.[0]?.message?.images?.[0]?.image_url?.url;
-    }
+    const data = await response.json();
+    const imageUrl = data.choices?.[0]?.message?.images?.[0]?.image_url?.url;
     if (!imageUrl) throw new Error("Nenhuma imagem retornada pela IA");
 
-    let dimensions: { width: number; height: number } | null = null;
-    let stored = false;
-    try {
-      const image = decodeBanner(imageUrl);
-      dimensions = bannerDimensions(image.bytes);
-      const path = `${auth.user.id}/capas/${crypto.randomUUID()}.${image.extension}`;
-      const { error: uploadError } = await storage.storage.from("assets").upload(path, image.bytes, {
-        contentType: image.mime, cacheControl: "31536000", upsert: false,
-      });
-      if (uploadError) {
-        console.warn("generate-store-banner: upload_failed", JSON.stringify({ code: uploadError.name }));
-      } else {
-        imageUrl = storage.storage.from("assets").getPublicUrl(path).data.publicUrl;
-        stored = true;
-      }
-    } catch {
-      // Keep the original data URL so storage failure cannot break store creation.
-      console.warn("generate-store-banner: storage_fallback");
-    }
-    console.log("generate-store-banner: generated", JSON.stringify({ provedor: usedModel.startsWith("google/") ? "lovable" : "gemini", formato: formato ?? "capa", model: usedModel, image_config: usedConfig,
-      width: dimensions?.width ?? null, height: dimensions?.height ?? null, elapsed_ms: Math.round(performance.now() - started), stored }));
-
-    // `provedor` diz de onde veio a imagem ("gemini" = chave própria, "lovable" = reserva).
-    return new Response(JSON.stringify({ imageUrl, provedor: usedModel.startsWith("google/") ? "lovable" : "gemini" }), {
+    return new Response(JSON.stringify({ imageUrl }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {

@@ -7,7 +7,6 @@ import { lerRetornoMl, limparRetornoMl } from "@/lib/mlOauthRetorno";
 import { mensagemDeErroDaConexaoMl } from "@/lib/mlConexao";
 import DashboardSidebar from "@/components/dashboard/DashboardSidebar";
 import DashboardHeader from "@/components/dashboard/DashboardHeader";
-import BarraDoTopo from "@/components/dashboard/BarraDoTopo";
 import StartModeBanner from "@/components/dashboard/StartModeBanner";
 import FreePlanBanner from "@/components/dashboard/FreePlanBanner";
 import StartModeModal from "@/components/dashboard/StartModeModal";
@@ -61,7 +60,6 @@ import {
   NavOrdersIcon,
   type MobileNavIconProps,
 } from "@/components/dashboard/MobileNavIcons";
-import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
 
 /**
  * Conteúdo das páginas do dashboard.
@@ -707,9 +705,6 @@ const DashboardLayoutInner = () => {
       setShowOnboarding(false);
       return;
     }
-    // Quem veio da landing com uma ideia vai direto ao chat do Atlas: o quiz de
-    // boas-vindas fica para a próxima visita, em vez de cobrir a conversa.
-    if (temIdeiaDaLanding()) markOnboardingDeferred(user.id);
     const mostrar = shouldShowOnboarding(user);
     setShowOnboarding(mostrar);
     if (mostrar) setEntrada("waiting");
@@ -986,8 +981,7 @@ const DashboardLayoutInner = () => {
     <div 
       className="dashboard-inter flex h-screen min-h-0 w-full max-w-full overflow-x-hidden flex-col" 
       style={{ 
-        // Fundo do mesmo cinza da sidebar: a página fica numa moldura branca por cima.
-        background: isStartMode ? "#FFA640" : "#F7F7F8",
+        background: isStartMode ? "#FFA640" : "linear-gradient(135deg, #F7F6F4 0%, #EFEDEA 48%, #E8E7E4 100%)",
         paddingTop: 0,
         transition: "background-color 280ms ease"
       }}
@@ -1018,20 +1012,8 @@ const DashboardLayoutInner = () => {
           <DashboardSidebar />
         </motion.div>
 
-        {/* Coluna da direita: barra do topo (busca, criar, notificações, ajuda e
-            perfil) na borda cinza e, embaixo, a moldura branca com o conteúdo. */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <motion.div className="shrink-0" {...molduraAnimada(ENTRADA_POS_ONBOARDING.banner, { y: -8 })}>
-          <BarraDoTopo />
-        </motion.div>
-        {/* Área principal com header e conteúdo, dentro de uma moldura branca
-            arredondada que acompanha a sidebar (estilo da referência do Shopify). */}
-        <div
-          // Todas as páginas, a Início inclusive (24/11/2026), ficam na moldura.
-          // Borda de 48px em cima (barra do topo) e 12px à direita e embaixo.
-          className="relative mb-3 mr-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[16px] border border-black/[0.07] bg-white"
-          style={{ boxShadow: "0 1px 2px rgba(16,24,40,0.04), 0 1px 3px rgba(16,24,40,0.03)" }}
-        >
+        {/* Área principal com header e conteúdo */}
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {/* Aviso de plano gratuito — só acima da coluna de conteúdo, à direita
               da sidebar (a sidebar continua ocupando a altura total). */}
           <motion.div className="shrink-0" {...molduraAnimada(ENTRADA_POS_ONBOARDING.banner, { y: -12 })}>
@@ -1064,7 +1046,6 @@ const DashboardLayoutInner = () => {
 
             <AtlasDockPanel />
           </div>
-        </div>
         </div>
       </div>
       <AnimatePresence>

@@ -924,7 +924,7 @@ const PLAN_DATA = [
     period: "/mês",
     description: "Para validar produtos, publicar com segurança e operar com IA sem complexidade.",
     features: [
-      "Até 30 produtos publicados",
+      "Até 300 produtos publicados",
       "Até 2 marketplaces conectados",
       "Até 3 agentes IA",
       "Automações limitadas",

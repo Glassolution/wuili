@@ -35,7 +35,6 @@ import {
 import ActivityTracker from "@/components/ActivityTracker";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { UpgradeModalProvider } from "@/components/PlansUpgradeModal";
-import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
 
 /*
   TourLab e AtlasChatProvider entram por lazy(): os dois só existem dentro do
@@ -112,7 +111,6 @@ const ChatFornecedoresPage = lazy(() => import("./pages/dashboard/ChatFornecedor
 const DocumentacaoComunidadePage = lazy(() => import("./pages/dashboard/DocumentacaoComunidadePage"));
 const SugestoesPage = lazy(() => import("./pages/dashboard/SugestoesPage"));
 const DashboardHomePage = lazy(() => import("./pages/dashboard/DashboardHomePage"));
-const ProjetosPage = lazy(() => import("./pages/dashboard/ProjetosPage"));
 const AtlasChatPage = lazy(() => import("./pages/dashboard/AtlasChatPage"));
 const IntegracoesPage = lazy(() => import("./pages/dashboard/IntegracoesPage"));
 const AdicionarLojaShopifyPage = lazy(() => import("./pages/dashboard/AdicionarLojaShopifyPage"));
@@ -216,9 +214,6 @@ const DashboardShell = () => (
 
 // Logo após entrar, no celular, o painel inicial abre direto o catálogo.
 const DashboardIndexPosLogin = () => {
-  // Veio da landing com uma ideia escrita: fica no Início, onde o chat do Atlas
-  // abre centralizado já com ela (AtlasChatProvider, src/lib/ideiaDaLanding.ts).
-  if (temIdeiaDaLanding()) return <DashboardHomePage />;
   let posLogin = false;
   try {
     posLogin = window.sessionStorage.getItem("velo_pos_login") === "1";
@@ -405,7 +400,6 @@ const App = () => (
                 <Route path="planos" element={<OpenPlansModalRoute />} />
                 <Route path="clientes" element={<ClientesPage />} />
                 <Route path="produtos" element={<CatalogPage />} />
-                <Route path="projetos" element={<ProjetosPage />} />
                 <Route path="pedidos" element={<OrdersPage />} />
                 <Route path="orders/:id" element={<OrderDetailPage />} />
                 <Route path="publicacoes" element={<PublicationsPage />} />

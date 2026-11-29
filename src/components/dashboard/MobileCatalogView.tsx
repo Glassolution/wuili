@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowUpDown, Check, CheckCircle2, ChevronLeft, Heart, Plus, Search, SlidersHorizontal, Star } from "lucide-react";
+import { ArrowUpDown, Check, CheckCircle2, ChevronLeft, Heart, PlayCircle, Plus, Search, SlidersHorizontal, Star } from "lucide-react";
 import { formatPrice, formatReviewCount, getProductCatalogMetrics, type Product } from "@/components/dashboard/ProductCard";
 import type { RatingOption } from "@/lib/catalogFilters";
 
@@ -199,6 +199,7 @@ export const MobileCatalogView = ({
   selectionCollectionName,
   onFinishCollection,
   onExitCollection,
+  onOpenTutorial,
 }: {
   products: Product[];
   isLoading: boolean;
@@ -227,6 +228,8 @@ export const MobileCatalogView = ({
   selectionCollectionName: string;
   onFinishCollection: () => void;
   onExitCollection: () => void;
+  /** Abre o vídeo "Ver tutorial" do catálogo (o mesmo do computador). */
+  onOpenTutorial?: () => void;
 }) => {
   const navigate = useNavigate();
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -276,6 +279,18 @@ export const MobileCatalogView = ({
 
         <div className="flex items-center justify-between px-5 pb-1 pt-1">
           <p className="text-[22px] font-semibold tracking-[-0.04em]" role="heading" aria-level={1}>Catálogo</p>
+          <div className="flex items-center gap-2">
+          {onOpenTutorial && (
+            <button
+              type="button"
+              onClick={onOpenTutorial}
+              aria-label="Ver tutorial do catálogo"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-black/[0.08] bg-white px-3 text-[12px] font-semibold active:scale-95"
+            >
+              <PlayCircle size={15} strokeWidth={1.9} className="text-[#2563EB]" />
+              Ver tutorial
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setFiltersOpen((open) => !open)}
@@ -288,6 +303,7 @@ export const MobileCatalogView = ({
             <SlidersHorizontal size={16} strokeWidth={1.9} />
             {filtersActive && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#111111]" />}
           </button>
+          </div>
         </div>
 
         <div

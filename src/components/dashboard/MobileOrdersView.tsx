@@ -8,6 +8,7 @@ import { ArrowUpDown, MoreHorizontal, Package, Search, ShoppingBag, SlidersHoriz
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/contexts/AuthContext";
+import GuiaPosVenda from "@/components/dashboard/GuiaPosVenda";
 
 type MlOrderRow = Database["public"]["Views"]["ml_orders_view"]["Row"];
 
@@ -375,7 +376,8 @@ export const MobileOrdersView = ({
             Pedidos
           </p>
           <div className="flex items-center gap-2">
-          {/* A Central de Ajuda não tem botão no app: só se chega pelo link direto. */}
+          {/* Guia dentro do app: não leva para a Central de Ajuda (ver GuiaPosVenda). */}
+          <GuiaPosVenda variante="mobile" />
           <button
             type="button"
             onClick={() => setFiltrosAbertos((aberto) => !aberto)}

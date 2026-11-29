@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-27
+atualizado: 2026-11-08
 ---
 # Índice do cofre Velo
 
@@ -29,7 +29,6 @@ Ponto de entrada. Leia isto, abra **só** a nota do assunto e, se ainda precisar
 | Fornecedor / catálogo | [[C7Drop]] |
 | IA (Gemini, Lovable AI) | [[IA e modelos]] |
 | Pixels TikTok/Meta/GA | [[Pixels e medição]] |
-| Vendas na Utmify (compras novas ativas) | [[Avisos Utmify isolados]] |
 | E-mail transacional | [[E-mail]] |
 | CJ, Stripe, Mercado Pago, Shopify… | [[Integrações legadas]] |
 | Bugs e dívidas conhecidas | [[Bugs conhecidos]] |
@@ -43,7 +42,7 @@ Ponto de entrada. Leia isto, abra **só** a nota do assunto e, se ainda precisar
 
 ## Decisões (por quê)
 [[Founder Mode isolado]] — proposta revisável de acesso, execução e agregados; não implantada.
-[[Reembolso só pela Central de Ajuda]] · [[Atendimento de reembolso com IA]] · [[Cancelamento confirmado no provedor]] · [[Vitalício com pagamento único]] · [[Cooldown de reembolso]] · [[ME2 não bloqueia publicação]] · [[Token ML morto não é renovado]] · [[Webhook ML com fila]] · [[Vínculo anúncio-catálogo]] · [[Pagamento antes da conta de vendedor]] · [[Não lido do suporte calculado no banco]] · [[Admin paginado no servidor]] · [[MCP somente leitura]] · [[CJ Dropshipping descontinuada]] · [[Reembolso de cortesia]] · [[Validação de imagens do catálogo]] · [[Cofre Obsidian como memória]] · [[Imagem do tema gerada por IA]]
+[[Reembolso só pela Central de Ajuda]] · [[Atendimento de reembolso com IA]] · [[Cancelamento confirmado no provedor]] · [[Vitalício com pagamento único]] · [[Cooldown de reembolso]] · [[ME2 não bloqueia publicação]] · [[Token ML morto não é renovado]] · [[Webhook ML com fila]] · [[Vínculo anúncio-catálogo]] · [[Pagamento antes da conta de vendedor]] · [[Não lido do suporte calculado no banco]] · [[Admin paginado no servidor]] · [[MCP somente leitura]] · [[CJ Dropshipping descontinuada]] · [[Reembolso de cortesia]] · [[Validação de imagens do catálogo]] · [[Cofre Obsidian como memória]]
 
 ## Fontes de verdade (quando a nota não basta)
 - Regras recentes: `AGENTS.md` e `supabase/functions/AGENTS.md`.
