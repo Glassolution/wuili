@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-18
+atualizado: 2026-11-29
 fontes: [CLAUDE.md §11]
 ---
 # Pixels e medição
@@ -10,6 +10,7 @@ Detalhes completos estão no `CLAUDE.md` §11 (não duplicar aqui).
 - **Meta** `src/lib/veloMetaPixel.ts` (ID `1471185231740534`): Lead, CompleteRegistration, InitiateCheckout, Purchase (+ Subscribe). Usa `trackSingle` porque divide o `fbq` com os pixels dos sellers (`src/lib/metaPixel.ts`).
   - **Purchase** em `/assinatura/confirmada` usa `eventID` = `purchase_<sid>` (o `?sid=` que a ValidaPay devolve = `subscription_id`), o mesmo `event_id` do envio pelo `validapay-webhook`, para a Meta deduplicar. Sem `sid` não dispara (só `console.warn`). Antes de disparar, `src/lib/assinaturaPaga.ts` lê `subscriptions.status` do `sid` (RLS "Users can view own subscriptions"): só `active` dispara; `pending` tenta de 3 em 3 s por até 30 s; sid inexistente/de outra pessoa ou outro status não dispara e o checkout pendente continua guardado.
   - **Clique do anúncio** (`src/lib/veloMetaClique.ts`): em qualquer rota com `?fbclid=`, guarda em `localStorage.velo_meta_click` `{fbclid, fbp, fbc, captured_at}`; `_fbc` montado como `fb.1.<ms>.<fbclid>` quando o cookie falta ou é de outro clique. Na criação da conta (`concluirCadastroNoTikTok`, e-mail e Google) `salvarCliqueMetaNoPerfil` grava em `profiles.meta_fbclid/meta_fbc/meta_fbp/meta_click_captured_at`, só se houver clique e com filtro `meta_fbclid IS NULL` (não sobrescreve). Erro vira `console.warn`.
+- **Utmify** `supabase/functions/utmify-backfill`: apenas admin, compras novas do Meta e sem renovações. O dry-run e o envio excluem qualquer pedido com evento `result='sent'`; `order_ids` pode limitar a execução a uma lista explícita. Em 29/11, commit `b4e496f0`, dry-run de dois dias e envio dos quatro pedidos elegíveis terminaram com HTTP 200 individual; `validapay-webhook` e `UTMIFY_ENABLED` não foram alterados.
 - **Funil** `src/lib/landingFunnel.ts` → `dataLayer`/`gtag`/`fbq`; GA4 via `VITE_GA_MEASUREMENT_ID`.
 - Eventos próprios no banco: `landing_events`, `mobile_home_events`, `user_page_views` + RPCs `rpc_admin_*_funnel`.
 

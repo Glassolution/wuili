@@ -1,9 +1,9 @@
 # Roadmap
 
 ## Utmify — exclusão de enviados e IDs explícitos — 29/11
-- [ ] Alterar somente `utmify-backfill`: excluir qualquer pedido com evento `sent` e aceitar `order_ids` explícitos, sem mexer no webhook nem em `UTMIFY_ENABLED`
-- [ ] Rodar testes, registrar diff/commit e publicar somente o backfill
-- [ ] Dry-run de dois dias deve listar somente f50cfd06, 457d8f39, 13f87bb8 e 63140206; só então enviar esses quatro e conferir HTTP individual
+- [x] Alterado somente `utmify-backfill`: exclui qualquer pedido com evento `sent` e aceita `order_ids` explícitos; webhook e `UTMIFY_ENABLED` intactos
+- [x] Cinco testes e Deno check passaram; commit `b4e496f0d3d0cc91dad0eee026a361034e01c1d3`, somente backfill publicado
+- [x] Dry-run de dois dias listou exatamente f50cfd06, 457d8f39, 13f87bb8 e 63140206; envio explícito desses quatro retornou `sent`/HTTP 200 individual. Auditoria: 43 eventos, todos `sent`
 
 ## Completar opções dos anúncios existentes — 29/11
 - [x] Consulta somente leitura: 2.507 anúncios ativos candidatos, 658 vendedores e 93 produtos; quantidade realmente incompleta ainda depende de conferir opções no Mercado Livre, nenhum anúncio alterado

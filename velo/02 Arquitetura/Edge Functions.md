@@ -31,4 +31,4 @@ Pasta `supabase/functions/<nome>/index.ts`. Regras: `supabase/functions/AGENTS.m
 `admin-users`, `admin-user-*`, `admin-list-profiles`, `admin-overview`, `admin-wallet-finance`, `admin-pay-seller`, `admin-frete-check`, `admin-sandbox-subscription`
 
 ## Outros
-E-mail: `send-*-email` → [[E-mail]] · Medição: `tiktok-events` → [[Pixels e medição]] · Afiliados: `create-referral`, `accept-referral` → [[Afiliados]] · Conta: `delete-account`, `auth-email-exists`, `get-user-details` · `mcp` (gerado de `src/lib/mcp/`) → [[MCP somente leitura]] · Legado: `cj-*`, `mp-*`, `stripe-webhook`, `aliexpress-*`, `shopify-*`, `tiktok-shop-*`, `create-checkout-session` → [[Integrações legadas]]
+E-mail: `send-*-email` → [[E-mail]] · Medição: `tiktok-events`, `utmify-backfill` → [[Pixels e medição]] · Afiliados: `create-referral`, `accept-referral` → [[Afiliados]] · Conta: `delete-account`, `auth-email-exists`, `get-user-details` · `mcp` (gerado de `src/lib/mcp/`) → [[MCP somente leitura]] · Legado: `cj-*`, `mp-*`, `stripe-webhook`, `aliexpress-*`, `shopify-*`, `tiktok-shop-*`, `create-checkout-session` → [[Integrações legadas]]
