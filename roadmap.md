@@ -1,5 +1,10 @@
 # Roadmap
 
+## Utmify — exclusão de enviados e IDs explícitos — 29/11
+- [ ] Alterar somente `utmify-backfill`: excluir qualquer pedido com evento `sent` e aceitar `order_ids` explícitos, sem mexer no webhook nem em `UTMIFY_ENABLED`
+- [ ] Rodar testes, registrar diff/commit e publicar somente o backfill
+- [ ] Dry-run de dois dias deve listar somente f50cfd06, 457d8f39, 13f87bb8 e 63140206; só então enviar esses quatro e conferir HTTP individual
+
 ## Completar opções dos anúncios existentes — 29/11
 - [x] Consulta somente leitura: 2.507 anúncios ativos candidatos, 658 vendedores e 93 produtos; quantidade realmente incompleta ainda depende de conferir opções no Mercado Livre, nenhum anúncio alterado
 - [x] Preparar e executar somente a conferência de 10 anúncios no Mercado Livre, sem alterar anúncios, e medir os créditos desta etapa: função admin `ml-variation-completion-preview` publicada, 8 testes; 10 itens simples com `family_name`, zero vendas e 40 opções ausentes. Nenhum aceita acréscimo direto de variações; nenhuma gravação no banco ou no ML
