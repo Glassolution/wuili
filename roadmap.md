@@ -6,6 +6,7 @@
 - [ ] Preparar atualização segura das opções com preço custo × 2, sem inventar combinações nem duplicar anúncios; a amostra exige estratégia para `family_name` (recriar ou publicar opções separadas), não PUT simples de variações
 - [ ] Validar e publicar somente a rotina de variações autorizada
 - [ ] Executar anúncios elegíveis e conferir os resultados no Mercado Livre; registrar restrições externas
+- [x] Conferir, somente leitura, quantos vendedores dos 10 anúncios da amostra têm vendas ou atividade recente: 6 vendedores únicos; 6 acessaram e publicaram nos últimos 30 dias; zero com vendas registradas em `dropship_orders`/`orders`; nenhum dado alterado
 - Escopo: anúncios existentes com opções da fornecedora; nenhuma mudança na integração Utmify ou em pagamentos
 
 ## Conflito de vereditos antigos — 26/11
