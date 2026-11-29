@@ -1,5 +1,11 @@
 # Roadmap
 
+## Completar opções dos anúncios existentes — 29/11
+- [ ] Preparar atualização segura das opções com preço custo × 2, sem inventar combinações nem duplicar anúncios
+- [ ] Validar e publicar somente a rotina de variações autorizada
+- [ ] Executar anúncios elegíveis e conferir os resultados no Mercado Livre; registrar restrições externas
+- Escopo: anúncios existentes com opções da fornecedora; nenhuma mudança na integração Utmify ou em pagamentos
+
 ## Conflito de vereditos antigos — 26/11
 - [x] Alinhar leitura e reserva por CAS, preservar rejeições válidas e separar diagnósticos de fotos; migration 0073 e duas funções publicadas
 - [x] Unificar identidade de produto e reconhecer pendência já atendida, inclusive anúncio encerrado posterior; Raquete reconhecida sem novo anúncio
