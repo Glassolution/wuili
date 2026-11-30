@@ -23,6 +23,7 @@ import {
 } from "../_shared/referral-rewards.ts";
 import { loadTikTokUser, trackTikTokEvent } from "../_shared/tiktokEvents.ts";
 import { trackMetaPurchase } from "../_shared/metaCapi.ts";
+import { hadEarlierPaidCharge } from "./firstPurchase.ts";
 import { prepareUtmifyOrder, scheduleUtmifyTask, utmifyWebhookInput, type PreparedUtmifyOrder } from "../_shared/utmify.ts";
 import { sendSubscriptionConfirmationEmailOnce } from "../_shared/transactional-email-templates.ts";
 
@@ -519,7 +520,12 @@ Deno.serve(async (req) => {
         // Primeira cobrança paga desta assinatura? (antes de ativar, que
         // sobrescreve current_period_start). event_id estável por assinatura:
         // renovações e avisos repetidos nunca geram outro Purchase.
-        const wasActiveBefore = subscription.status === "active";
+        const earlierCharge = await hadEarlierPaidCharge(admin, {
+          validapaySubscriptionId: subscription.validapay_subscription_id ?? payload.subscriptionId ?? null,
+          currentEventId: eventRow.id, chargeId: canonicalChargeId,
+        });
+        // Leitura falhou: trata como não-primeira (não dispara Purchase/Utmify) e registra o motivo.
+        const wasActiveBefore = earlierCharge !== false;
         await activate();
         // Grava a tentativa antes de qualquer tarefa posterior ou chamada externa.
         // O envio continua em segundo plano, mas nunca mais depende do waitUntil para existir no banco.
@@ -527,6 +533,7 @@ Deno.serve(async (req) => {
           cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end), event, approvedAt: verifiedPaidAt,
           cycleNumber: payload.currentCycle?.cycleNumber ?? payload.currentCycleNumber,
           sendRenewals: Deno.env.get("UTMIFY_SEND_RENEWALS") === "true" });
+        if (earlierCharge === null && !utmifyNotice.blockedReason) utmifyNotice.blockedReason = "prior_charge_read_failed";
         utmifyAttempt = await prepareUtmifyOrder(admin, utmifyNotice);
         // Email failure must never interrupt payment activation or webhook processing.
         try {
