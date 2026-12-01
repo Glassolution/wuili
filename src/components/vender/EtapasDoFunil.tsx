@@ -80,10 +80,9 @@ const formatarNumero = (valor: number) => valor.toLocaleString("pt-BR");
 /* ---------- 1. Abertura ----------
    Modelo da página de exemplo do dono (01/12/2026): selo verde, título grande
    em sans pesado, uma linha de apoio, aviso amarelo e botão de arrastar.
-   Pedido do dono: a promessa é o ganho. O título usa o faturamento MEDIANO real
-   de quem vendeu no mês e o prazo mediano até a 1ª venda (funil-numeros); sem
-   esses números (function fora do ar ou amostra pequena) volta o título sem
-   valor. O aviso amarelo diz sempre que não é garantia. */
+   Pedido do dono: o título usa o valor comercial fixo de R$ 3.500 por mês;
+   o prazo até a 1ª venda continua vindo do funil-numeros. O aviso amarelo
+   deixa claro que o faturamento não é garantia de ganho. */
 
 export const EtapaAbertura = ({
   numeros,
@@ -96,7 +95,7 @@ export const EtapaAbertura = ({
   carregando: boolean;
   aoAvancar: () => void;
 }) => {
-  const faturamento = vendas.faturamentoMediano;
+  const faturamento = 3500;
   const prazo = vendas.diasAtePrimeiraVenda;
 
   return (
@@ -121,7 +120,7 @@ export const EtapaAbertura = ({
           </div>
         ) : faturamento ? (
           <h1 className="text-balance text-[31px] font-extrabold leading-[1.12] tracking-[-0.035em] text-[#111111] sm:text-[42px]">
-            Lojistas da Velo estão faturando{" "}
+            Loja faturando{" "}
             <span className="whitespace-nowrap text-[#2563EB]">
               <Contador valor={faturamento} formatar={reais} /> por mês
             </span>{" "}
@@ -139,13 +138,12 @@ export const EtapaAbertura = ({
         <p className="text-pretty text-[16.5px] leading-[1.5] text-[#55534E]">
           {faturamento ? (
             <>
-              Metade de quem vendeu no último mês passou desse valor
               {prazo ? (
                 <>
-                  , e a <strong className="font-semibold text-[#111111]">primeira venda costuma sair em {dias(prazo)}</strong>
+                  A <strong className="font-semibold text-[#111111]">primeira venda costuma sair em {dias(prazo)}</strong>.{" "}
                 </>
               ) : null}
-              . Sem estoque: você <strong className="font-semibold text-[#111111]">só paga o fornecedor depois que vende</strong>.
+              Sem estoque: você <strong className="font-semibold text-[#111111]">só paga o fornecedor depois que vende</strong>.
             </>
           ) : (
             <>
@@ -159,7 +157,7 @@ export const EtapaAbertura = ({
       <Entra ordem={3} className="mt-6 w-full">
         <p className="rounded-[16px] bg-[#FFF8E6] px-4 py-3.5 text-[14px] font-medium leading-snug text-[#8A5A00] ring-1 ring-[#F7E3B0]">
           {faturamento
-            ? "Números reais dos pedidos dos lojistas da Velo, sem atores pagos. Não é garantia de ganho: depende do produto, do preço e do seu trabalho."
+            ? "Não é garantia de ganho: o resultado depende do produto, do preço e do seu trabalho."
             : "Aqui você não vai ver atores pagos nem print de faturamento falso."}
         </p>
       </Entra>
