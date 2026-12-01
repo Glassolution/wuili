@@ -14,9 +14,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { VeloLogo } from "@/components/VeloLogo";
 import {
   EtapaAbertura,
-  EtapaAntesDepois,
   EtapaCaminhos,
-  EtapaComoFunciona,
   EtapaNaoPrecisa,
   EtapaVideo,
   type NumerosReais,
@@ -35,7 +33,7 @@ import { marcarFunilVisto } from "@/lib/entradaDoFunil";
 import { marcarEscolhaNoFunil } from "@/lib/compraPeloFunil";
 import type { VeloPaidPlanId } from "@/lib/planPricing";
 
-type IdDaEtapa = "abertura" | "video" | "conversa" | "crescimento" | "beneficios" | "resgate" | "recebe" | "nao-precisa" | "caminhos" | "como-funciona" | "antes-depois" | "planos";
+type IdDaEtapa = "abertura" | "video" | "conversa" | "crescimento" | "beneficios" | "resgate" | "recebe" | "nao-precisa" | "caminhos" | "planos";
 
 const CHAVE_DA_ETAPA = "velo_vender_etapa";
 
@@ -81,8 +79,7 @@ const VenderPage = () => {
         "resgate",
         // O que a pessoa recebe ao assinar, com a foto do Fabio (pedido do dono, 01/12/2026).
         "recebe",
-        "como-funciona",
-        "antes-depois",
+        // "Como funciona" e "antes × depois" saíram a pedido do dono (01/12/2026): do "recebe" vai direto à assinatura.
         "planos",
       ] as IdDaEtapa[],
     [],
@@ -169,10 +166,6 @@ const VenderPage = () => {
         return <EtapaResgate aoAvancar={avancar} />;
       case "recebe":
         return <EtapaRecebe aoAvancar={avancar} />;
-      case "como-funciona":
-        return <EtapaComoFunciona aoAvancar={avancar} />;
-      case "antes-depois":
-        return <EtapaAntesDepois aoAvancar={avancar} />;
       case "planos":
         return <EtapaAssinatura aoEscolher={escolherPlano} linkEntrar={entrarComPlano("pro")} />;
     }
