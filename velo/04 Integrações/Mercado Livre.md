@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-08
+atualizado: 2026-12-01
 fontes: [CLAUDE.md §7, AGENTS.md, supabase/functions/ml-*]
 ---
 # Mercado Livre
@@ -19,6 +19,17 @@ Webhook `ml-orders-webhook-v2` só valida e enfileira; `ml-webhook-processor` (c
 
 ## Sincronização
 `ml-sync-stock` (estoque e aumento de custo da C7, preservando margem; pausa em falhas), `ml-sync-listings-status`, `ml-sync-orders`, `ml-retry-shipping-labels`.
+
+Cron `ml-sync-stock-6h` (id 23, a cada hora no minuto 40). Cada rodada pega até 600 anúncios,
+ordenados pela fila de prioridade de `supabase/functions/ml-sync-stock/priority.ts`:
+1º pausar anúncio no ar com produto zerado/inativo · 2º custo da C7 subiu (sobe o preço na mesma
+proporção; se o ML recusar, pausa e avisa) · 3º reativar o que a Velo pausou quando o estoque voltou ·
+4º nunca conferido · 5º rotina de quantidade, do mais antigo · 6º sem vínculo com o catálogo.
+Dentro do nível, quem está há mais tempo sem conferência vem primeiro. Custo que cai não mexe no
+preço; anúncio pausado pelo próprio vendedor nunca é reativado pela Velo; a guarda que cancela a
+rodada quando mais de 20% do catálogo aparece zerado continua valendo (`force` ignora).
+Publicado em 01/12/2026 (commit `3d7c5772`); as primeiras rodadas pausam os anúncios sem estoque
+e avisam cada vendedor.
 
 ## Cuidados
 - Circuit breaker e cache: `ml_api_circuit`, `ml_api_cache`.
