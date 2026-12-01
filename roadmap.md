@@ -1,5 +1,13 @@
 # Roadmap
 
+## Preparar o backend para a Velo v2 — 01/12
+- [ ] Conferir os seis preços ValidaPay e atualizar os IDs mensais Base/Pro
+- [ ] Criar e configurar também os preços Business de R$ 189,90/mês e R$ 2.278,80/ano, aprovados durante a execução
+- [ ] Publicar as funções v2 solicitadas e confirmar as quatro funções complementares
+- [ ] Conferir APP_URL, segredos opcionais do funil e URLs de retorno do Auth
+- [ ] Confirmar migrations 0074/0075 e colunas de onboarding em profiles
+- [ ] Testar funil-numeros sem login e checkouts Base/Pro com cupom, sem cobrança real
+
 ## Utmify — exclusão de enviados e IDs explícitos — 29/11
 - [x] Alterado somente `utmify-backfill`: exclui qualquer pedido com evento `sent` e aceita `order_ids` explícitos; webhook e `UTMIFY_ENABLED` intactos
 - [x] Cinco testes e Deno check passaram; commit `b4e496f0d3d0cc91dad0eee026a361034e01c1d3`, somente backfill publicado
