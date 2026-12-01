@@ -23,6 +23,8 @@ Stack: React + TypeScript + Tailwind (frontend); Supabase/Lovable Cloud (Postgre
 - Atualização (08/11): o formulário do artigo virou o **atendimento de reembolso** em `/ajuda/reembolso` (`RefundSupportPage` + `RefundChat`). O link fica discreto no texto do artigo `pedir-reembolso` (passo 2 de 'Como funciona o atendimento de reembolso'), sem cartão; os marcadores `[[atendimento-reembolso]]`/`[[formulario-reembolso]]` viram uma frase simples com link. O `RefundRequestForm` foi removido. A IA (função `refund-assistant`, regras em `_shared/refundAssistant.ts`) recebe do servidor a situação da conta, explica as regras e, dentro do prazo, só *propõe* o pedido (ferramenta `preparar_pedido`). O cliente revisa num cartão, marca a ciência do fim do acesso e toca em "Enviar pedido", que chama o `request-refund` com `source: "refund_chat"`; a função confere tudo de novo. A IA nunca envia, aprova ou nega o pedido.
 - Support navigation uses a verified public-page map shared by both support conversation paths; navigation-only questions do not require seller diagnostics or human escalation. This avoids invented menus and unnecessary AI tool calls.
 
+- Ad origin across browsers: `src/lib/origemVisitante.ts` + `visitor_origins` (see vault note).
+
 ## Tabelas principais
 - `profiles`: dados do usuário (nome, plano, preferências, origem do anúncio).
 - `user_integrations`: tokens OAuth do Mercado Livre e Shopee.

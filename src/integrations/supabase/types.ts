@@ -5304,6 +5304,45 @@ export type Database = {
         }
         Relationships: []
       }
+      visitor_origins: {
+        Row: {
+          fbc: string | null
+          fbclid: string | null
+          fbp: string | null
+          first_seen_at: string
+          utm_campaign: string | null
+          utm_content: string | null
+          utm_medium: string | null
+          utm_source: string | null
+          utm_term: string | null
+          visitor_id: string
+        }
+        Insert: {
+          fbc?: string | null
+          fbclid?: string | null
+          fbp?: string | null
+          first_seen_at?: string
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+          utm_term?: string | null
+          visitor_id: string
+        }
+        Update: {
+          fbc?: string | null
+          fbclid?: string | null
+          fbp?: string | null
+          first_seen_at?: string
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+          utm_term?: string | null
+          visitor_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       admin_users_latest: {
@@ -5449,6 +5488,7 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: number
       }
+      apply_visitor_origin: { Args: { p_visitor_id: string }; Returns: boolean }
       auth_email_exists: { Args: { p_email: string }; Returns: boolean }
       catalog_gallery_urls_hash: { Args: { p_images: Json }; Returns: string }
       catalog_payload_access_allowed: {
@@ -5858,6 +5898,20 @@ export type Database = {
       }
       record_publication_image_usage: {
         Args: { p_credit_cost: number; p_direct: boolean }
+        Returns: undefined
+      }
+      record_visitor_origin: {
+        Args: {
+          p_fbc: string
+          p_fbclid: string
+          p_fbp: string
+          p_utm_campaign: string
+          p_utm_content: string
+          p_utm_medium: string
+          p_utm_source: string
+          p_utm_term: string
+          p_visitor_id: string
+        }
         Returns: undefined
       }
       refund_normalize_email: { Args: { p: string }; Returns: string }

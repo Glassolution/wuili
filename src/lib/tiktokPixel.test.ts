@@ -119,12 +119,12 @@ describe("origem do clique (ttclid e UTMs)", () => {
     expect(origem.ttclid_captured_at).toBeTruthy();
   });
 
-  it("uma visita nova sem ttclid troca as UTMs mas preserva o ttclid anterior", () => {
+  it("first-touch de 30 dias: visita nova sem ttclid não troca as UTMs e preserva o ttclid", () => {
     irPara("/?utm_source=tiktok&ttclid=clique-1");
     captureOrigin();
     irPara("/?utm_source=instagram&utm_campaign=stories");
     captureOrigin();
-    expect(readOrigin()).toMatchObject({ utm_source: "instagram", utm_campaign: "stories", ttclid: "clique-1" });
+    expect(readOrigin()).toMatchObject({ utm_source: "tiktok", ttclid: "clique-1" });
   });
 
   it("lê registros antigos (sem os campos novos) sem quebrar", () => {
