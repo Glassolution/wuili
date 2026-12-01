@@ -7,7 +7,7 @@
 - [x] Conferir APP_URL pelo retorno real do checkout, segredos opcionais do funil ausentes (padrões ativos) e duas URLs de retorno do Auth já aceitas
 - [x] Confirmar migrations 0074/0075 e colunas de onboarding em profiles
 - [x] Testar funil-numeros sem login: HTTP 200; Base abriu a R$ 49,90 sem cobrança real
-- [ ] Cupom Pro: ValidaPay exige paymentMethod no desconto; sessão isolada com Pix+cartão confirmou R$ 49,90 na 1ª e R$ 89,90 depois. Ajuste da função real aguarda aprovação
+- [x] Cupom Pro: validapay-checkout envia paymentMethod no desconto; dois testes e deno check passaram; função republicada e checkout real HTTP 200, Pix/cartão a R$ 49,90 na 1ª cobrança e R$ 89,90/mês depois, sem pagamento; testes removidos
 
 ## Utmify — exclusão de enviados e IDs explícitos — 29/11
 - [x] Alterado somente `utmify-backfill`: exclui qualquer pedido com evento `sent` e aceita `order_ids` explícitos; webhook e `UTMIFY_ENABLED` intactos

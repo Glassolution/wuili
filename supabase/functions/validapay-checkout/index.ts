@@ -6,6 +6,7 @@ import { createCheckoutSession, isConfirmedPayment, lookupPaymentStatus, ValidaP
 import { LIFETIME_PLANS, lifetimePaymentMatches, lifetimePeriod } from "../_shared/lifetimePlans.ts";
 import { validateCoupon } from "../_shared/coupons.ts";
 import { quoteUpgrade, confirmUpgrade, readUpgrade } from "../_shared/planUpgrade.ts";
+import { buildCheckoutDiscounts } from "./discounts.ts";
 
 const PRICE_ENV: Record<string, Record<string, string>> = {
   monthly: {
@@ -271,20 +272,8 @@ Deno.serve(async (req) => {
         ...(discountSource === "coupon" && coupon?.coupon ? { coupon_code: coupon.coupon.code } : {}),
         ...(discountSource === "referral" ? { referral_discount: "15", referral_id: referralId ?? "" } : {}),
       },
-      // Desconto só na 1ª cobrança (fromCycle/toCycle = 1).
-      ...(discountPercent > 0
-        ? {
-            discounts: [
-              {
-                type: "PERCENTAGE",
-                value: discountPercent,
-                fromCycle: 1,
-                toCycle: 1,
-                durationMonths: 1,
-              },
-            ],
-          }
-        : {}),
+      // Desconto só na 1ª cobrança; a ValidaPay exige um registro por meio.
+      ...(discountPercent > 0 ? { discounts: buildCheckoutDiscounts(discountPercent) } : {}),
 
 
     };
