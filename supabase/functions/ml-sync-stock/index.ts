@@ -23,6 +23,7 @@
 //  • { dryRun: true }: só relata o que faria, sem tocar no ML.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { mlFetch } from "../_shared/mlClient.ts";
+import { ordenarPorPrioridade, prioridadeDaPublicacao } from "./priority.ts";
 import { isDeadRefreshError, markRefreshTokenDead } from "../_shared/mlSellerToken.ts";
 
 const corsHeaders = {
@@ -610,7 +611,12 @@ Deno.serve(async (req) => {
       : pubs;
     // Lote da execução: as publicações já vêm ordenadas por stock_synced_at
     // (nulls primeiro), então cada rodada pega quem está há mais tempo sem sync.
-    const lote = targetUserId ? targets : targets.slice(0, batchLimit);
+    const fila = ordenarPorPrioridade(targets, (p) => {
+      const prod = p.catalog_product_id ? catalog.get(p.catalog_product_id) : undefined;
+      const est = prod && p.variation_value ? estoqueDaVariante(prod.variants, p.variation_value) : null;
+      return prioridadeDaPublicacao(p, prod, est ?? Number(prod?.stock_quantity ?? 0));
+    });
+    const lote = targetUserId ? fila : fila.slice(0, batchLimit);
     const restantes = Math.max(0, targets.length - lote.length);
     const byUser = new Map<string, Pub[]>();
     for (const p of lote) {
