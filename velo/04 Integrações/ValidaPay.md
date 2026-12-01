@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-23
+atualizado: 2026-12-01
 fontes: [supabase/functions/_shared/validapay.ts, AGENTS.md, roadmap.md]
 ---
 # ValidaPay
@@ -15,5 +15,6 @@ Gateway de pagamento atual (cartão e Pix) das assinaturas da Velo. Substituiu M
 - Auditoria de validade preparada (sem deploy): `subscriptionExpiryAudit.ts`, apenas no ramo horário existente. Consulta contratos ativos além da tolerância, listagem completa de cobranças, identidade e outros contratos da conta; protege PAID dos últimos 35 dias e vitalícios, não corrige casos inconclusivos. Até 100 candidatos por hora em grupos rotativos; backup antes de atualizar com compare-and-set. Não cancela, cobra, estorna nem envia aviso.
 - `validapay-cancel-sweep`: encerra no gateway recorrências canceladas do nosso lado (dry-run padrão).
 - Estorno: `POST /v1/wallet/refunds` (em `admin-refund-action`). Cartão pode levar até 30 dias.
+- **v2 (01/12/2026):** seis preços confirmados por sessões descartáveis: Base R$ 49,90 / R$ 430,92; Pro R$ 89,90 / R$ 861,84; Business R$ 189,90 / R$ 2.278,80 (mensal/anual). Base/Pro mensais e Business mensal/anual usam preços recém-criados; os antigos permanecem para os contratos existentes. `APP_URL` confirmado pelo retorno real do checkout. O cupom PRIMEIROACESSO exige `paymentMethod` em cada desconto; sessão isolada com um desconto para Pix e outro para cartão mostrou R$ 49,90 na primeira cobrança e R$ 89,90/mês depois. A função real ainda aguarda aprovação para esse ajuste.
 
 Ver também: [[Assinatura e checkout]], [[Cancelamento confirmado no provedor]], [[Tabelas - Assinaturas e pagamentos]].
