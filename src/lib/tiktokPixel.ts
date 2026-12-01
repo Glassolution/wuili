@@ -22,7 +22,7 @@ const SCRIPT_SRC = "https://analytics.tiktok.com/i18n/pixel/events.js";
 const SCRIPT_ID = "tiktok-pixel-base";
 
 /** Rotas da Velo onde o pixel registra visita. "/auth" só redireciona para /login. */
-const ROTAS_COM_PIXEL = ["/", "/login", "/cadastro"];
+const ROTAS_COM_PIXEL = ["/", "/vender", "/login", "/cadastro"];
 
 const METODOS = [
   "page", "track", "identify", "instances", "debug", "on", "off", "once", "ready", "alias",

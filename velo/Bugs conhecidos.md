@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-26
+atualizado: 2026-11-30
 ---
 # Bugs conhecidos
 
@@ -8,6 +8,7 @@ Formato: **problema** — onde — origem/data. Ao corrigir, mova para "Resolvid
 ## Abertos (confirmados)
 - Recuperação de 26/11: 24 solicitações continuam pendentes (11 restrições de publicação do ML, 4 sem fotos conformes suficientes, 8 análise visual inconclusiva/formato inválido ou espera, 1 HTTP 400). Avisos diretos foram suprimidos, mas a sincronização gerou 16 avisos de pausa/ativação nos anúncios recuperados; silêncio total não foi cumprido. Nenhum aviso apagado, nenhuma foto aprovada por dúvida.
 - ValidaPay: 34 linhas da auditoria ficaram inalteradas por PAID recente (15) ou estado não confirmado (22, com sobreposição de três); revisão individual necessária. A correção de acesso e auditoria horária tem 52 testes aprovados, mas ainda não foi publicada — 2026-11-23.
+- **Configurações › Uso mostra o selo "Plano Grátis"** para quem não tem plano, mas não existe plano gratuito (`nomesDosPlanos.gratis` em `src/components/dashboard/UsoDaConta.tsx`). — 2026-11-30.
 - **`README.md` é a spec antiga "Wuili"** com dados mock (contradiz "sem dados mock"). Não usar como referência. — nov/2026.
 - **Check Deno do `ml-publish` com erros preexistentes.** — roadmap, nov/2026.
 - **Stripe: 2 assinaturas ativas cobrando sem sincronizar período**; **MP: 2 preapprovals** pedem conferência manual. — roadmap (auditoria out/2026).

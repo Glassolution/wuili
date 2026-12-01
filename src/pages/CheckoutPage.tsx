@@ -19,6 +19,7 @@ import { createLocalSandboxSubscription } from "@/lib/localSandbox";
 import { Button } from "@/components/ui/button";
 import { billingCycleForPlan, formatPlanPriceBRL, LIFETIME_PLAN_ENABLED, VELO_PLAN_PRICES } from "@/lib/planPricing";
 import { MonthlyRenewalNotice } from "@/components/MonthlyRenewalNotice";
+import { cupomDoCheckout } from "@/lib/funilVender";
 
 
 type PaymentMethod = "pix" | "credit_card";
@@ -145,6 +146,9 @@ const CheckoutPage = () => {
   // resumo/checkout ao lado.
   const [hoveredPlanId, setHoveredPlanId] = useState<string | null>(null);
   const skipSelect = searchParams.get("skipSelect") === "1";
+  // Cupom vindo do link (`?cupom=`, ex.: voucher do /vender). Quem valida e aplica
+  // é a validapay-checkout; código inválido ou vencido lá é ignorado.
+  const [cupom] = useState(() => cupomDoCheckout(searchParams.get("cupom")));
   const directPaymentStep = searchParams.get("step") === "payment";
   const requestedLifetime = ["cycle", "plan", "plano"].some((key) =>
     LIFETIME_LINK_VALUES.includes((searchParams.get(key) ?? "").toLowerCase()),
@@ -309,6 +313,7 @@ const CheckoutPage = () => {
       const res = await startValidaPayCheckout(
         planId as VelloPlanId,
         billingCycle === "lifetime" ? "lifetime" : "monthly",
+        cupom,
       );
       if (res.ok) {
         return;
@@ -318,7 +323,7 @@ const CheckoutPage = () => {
       toast.error(res.error ?? "Não foi possível gerar o pagamento.");
       setShowPaymentStep(false);
     })();
-  }, [showPaymentStep, session, planId, billingCycle, navigate, sandboxPurchaseEnabled]);
+  }, [showPaymentStep, session, planId, billingCycle, navigate, sandboxPurchaseEnabled, cupom]);
 
   // Polling: a cada 5s verifica se o pagamento foi aprovado
   useEffect(() => {
@@ -427,6 +432,7 @@ const CheckoutPage = () => {
     const validapay = await startValidaPayCheckout(
       planId as VelloPlanId,
       billingCycle === "lifetime" ? "lifetime" : "monthly",
+      cupom,
     );
     if (validapay.ok) {
       toast.success("Redirecionando para o pagamento...", { id: toastId });
@@ -542,6 +548,7 @@ const CheckoutPage = () => {
     const res = await startValidaPayCheckout(
       nextPlanId as VelloPlanId,
       billingCycle === "lifetime" ? "lifetime" : "monthly",
+      cupom,
     );
     if (res.ok) return;
     redirectedRef.current = false;

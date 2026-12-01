@@ -26,7 +26,7 @@ import { initMetaPixel, trackSinglePixel } from "./metaPixel";
 
 export const VELO_META_PIXEL_ID = "1471185231740534";
 
-const ROTAS_COM_PIXEL = ["/", "/login", "/cadastro", "/checkout", "/assinatura/confirmada"];
+const ROTAS_COM_PIXEL = ["/", "/vender", "/login", "/cadastro", "/checkout", "/assinatura/confirmada"];
 const CHAVE_COMPRA_PENDENTE = "velo-meta-compra-pendente";
 /** Depois disso a chegada na página de confirmação não é mais desta compra. */
 const VALIDADE_COMPRA_MS = 2 * 24 * 60 * 60 * 1000;

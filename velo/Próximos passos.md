@@ -1,7 +1,13 @@
 ---
-atualizado: 2026-11-29
+atualizado: 2026-12-01
 ---
 # Próximos passos
+
+## Nota de atualização da v2 (01/12)
+- [ ] Antes de publicar: dono confirmar os textos de "O que mudou" e "Em breve" em `src/lib/novidadesDaV2.ts` e acertar `DATA_DA_V2` para o dia da publicação (contas criadas antes veem a nota uma vez) → [[Frontend]]
+
+## Página "Seu plano" sem rota (01/12)
+- [ ] Apagar `src/pages/dashboard/MeuPlanoPage.tsx` (e, se ninguém mais usar, `CardsDosPlanos` pode virar a única cópia dos cards) quando a outra conversa que mexia nela tiver terminado: `/dashboard/seu-plano` agora abre o modal de planos. Ver [[Assinatura e checkout]].
 
 ## Nome Tilo no servidor (29/11)
 - [ ] Implantar `atlas-chat`, `atlas-search` e as funções que usam `_shared/atlas-knowledge.ts`, `atlas-context.ts`, `atlas-quota.ts`, `atlas-faq.ts` e `supportNavigation.ts`, para a IA se apresentar como Tilo. Até lá o site diz Tilo e a IA ainda pode dizer "sou o Atlas".
@@ -92,6 +98,9 @@ atualizado: 2026-11-29
 - [ ] Apagar `validapay-overdue-check` após o diagnóstico
 
 ## Produto
+- [ ] Publicar a function dos números do `/vender`: `supabase functions deploy funil-numeros --no-verify-jwt` (sem ela a etapa de números só mostra lojistas e produtos) → [[Landing e cadastro]]
+- [ ] Ao publicar o `/vender`: implantar a `validapay-checkout` (e o resto das functions que usam `_shared/coupons.ts`) para o voucher `PRIMEIROACESSO` valer (só Plano Pro, R$ 49,90 na 1ª mensalidade); sem isso o cupom é ignorado e cobra o preço cheio. Nada a criar na ValidaPay, mas **conferir num checkout de teste** que a ValidaPay aceita porcentagem com casas decimais (44,4939%) e mostra R$ 49,90 no Pro. Passar o número do WhatsApp para `src/components/vender/contatoDoFunil.ts`. Conferir no Supabase (Auth → URL Configuration → Redirect URLs) que `https://www.velods.com.br/**` está liberado: o cadastro com Google do `/vender` volta para `/checkout?plan=…&step=payment&cupom=…`; se só `/dashboard` estiver liberado, a pessoa cai na página inicial em vez do checkout. Validade em 30/06/2027 → [[Landing e cadastro]]
+- [ ] Página de vendas `/vender` (01/12/2026): VSL já no ar (`public/vender/vsl.mp4`); usar `/vender` no link dos anúncios do Meta e na bio do Instagram → [[Landing e cadastro]]
 - [ ] Repor saldo pré-pago do Google da `GEMINI_API_KEY`: a reserva direta da validação de fotos respondeu 402 em 16/11; fila continua aguardando, sem trocar modelo nem publicar sem veredito
 - [ ] Decidir se os lembretes de conta ML pendente também vão por e-mail → [[Pagamento antes da conta de vendedor]]
 - [ ] Conferir conversa real e cartão de reembolso no suporte admin (faltou acesso de admin)

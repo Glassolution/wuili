@@ -1,12 +1,12 @@
 ---
-atualizado: 2026-11-29
+atualizado: 2026-11-30
 fontes: [AGENTS.md, supabase/functions/AGENTS.md]
 ---
 # Suporte com IA
 
 - **Por onde o cliente abre** (29/11/2026, pedido do dono): o balão flutuante (`SupportFloatingWidget`) saiu do painel (o arquivo ficou, sem uso). Agora são dois caminhos:
   1. **Pelo Tilo**: `src/lib/tiloSuporte.ts` (`intencaoDeSuporte`, testes em `tiloSuporte.test.ts`). Pedido direto ("quero falar com o suporte", "abre um chamado", "falar com um humano") responde na hora, sem IA nem cota, com o cartão "Abrir atendimento"; relato de problema ("deu erro", "não está carregando") recebe a resposta normal do Tilo e o mesmo cartão junto. "Suporte" sozinho não basta quando a frase fala de produto ("suporte de celular"). Reembolso/cancelamento não contam como problema (→ [[Reembolso só pela Central de Ajuda]]). O cartão (`TiloAbrirSuporte.tsx`, ação `open_support` no `AtlasChatContext`, `AtlasDockPanel` e `AtlasChatPage`) só abre com o clique: `createSupportTicket` com categoria/assunto deduzidos da mensagem (mensagem curta leva junto o último relato da pessoa), e-mail aos admins, vira "Atendimento aberto · SR#…" com "Ver atendimento". Vale também no modo demonstração local.
-  2. **Configurações › Suporte** (`SupportTab`, `/dashboard/configuracoes?tab=Suporte`, constante `ROTA_DO_SUPORTE`). O botão "Suporte" da barra do topo em Projetos leva para lá.
+  2. **Configurações › Suporte** (`SupportTab`, `/dashboard/configuracoes?tab=Suporte`, constante `ROTA_DO_SUPORTE`). O botão "Suporte" da barra do topo em Projetos leva para lá. Desde 30/11/2026 a aba é simples (pedido do dono): à esquerda "Fale com o time da Velo" com três linhas de como funciona; à direita um formulário cinza com "Sobre o quê?" (categoria) e "Sua dúvida" e o botão preto "Enviar" (Cmd/Ctrl+Enter). O assunto do ticket sai da primeira linha da dúvida (`assuntoDaDuvida`, até 80 caracteres). Ao enviar, o chat do atendimento abre ali mesmo, dentro do modal das Configurações (`ConversaDoAtendimento`, com "Voltar"); abaixo do formulário fica a lista "Seus atendimentos". Saíram o FAQ, a busca, a exportação e o modal de chat separado.
 - Aviso de resposta do time: `AvisoDeRespostaDoSuporte.tsx` (no `DashboardLayout`, sem tela) escuta o atendimento ativo, toca o som e mostra um aviso com "Ver"; não avisa na própria aba Suporte. Ticket fechado limpa o atendimento ativo.
 - Gatilho no banco aciona `support-assistant` (Gemini com function calling).
 - Respostas **fixas** para cancelamento (`ORIENTAR_CANCELAMENTO`) e reembolso dentro do prazo (`ORIENTAR_REEMBOLSO`); o chat não faz nem nega reembolso → [[Reembolso só pela Central de Ajuda]].

@@ -1,11 +1,12 @@
 ---
-atualizado: 2026-11-29
+atualizado: 2026-11-30
 fontes: [supabase/functions/atlas-chat, src/contexts/AtlasChatContext.tsx]
 ---
 # Atlas (agora "Tilo")
 
 > **29/11/2026: o assistente se chama Tilo** (pedido do dono), e o mascote virou o Tilo, um urso azul de boina. Só o nome que aparece para a pessoa mudou (textos do site, prompts e respostas fixas do servidor, "Você é o Tilo"); rotas (`/dashboard/atlas`), funções (`atlas-chat`, `atlas-search`), componentes `Atlas*`, chaves de `localStorage` e tabelas continuam com "atlas". Avatar do chat: `src/assets/tilo-avatar.webp` em `AtlasAvatarIcon.tsx` (o antigo `atlas-compass-icon.png` ficou sem uso). Prints antigos com "Atlas" dentro de imagens não foram refeitos. Prompts do servidor só valem depois de implantar as funções → [[Próximos passos]].
 
+> **30/11/2026: bandeja da caixa do Tilo na Início** (`DashboardHomePage.tsx` + `src/components/dashboard/TiloBandeja.tsx`; antes os três botões só navegavam). **Escolher produto** (era "Escolher projeto"): manda ao Tilo "Quero escolher um produto para vender no Mercado Livre", que dispara o roteiro de `vendaNoMl.ts` ("O que você quer vender?" → vitrine do tipo → anúncio pronto). Um painel de busca com chip do produto chegou a ser feito e foi tirado no mesmo dia: o dono achou complexo demais (favoritos e filtros já ficam no Catálogo). **Produtos**: `mostrarVitrineNoChat()` + `abrir()`, a vitrine do perfil na conversa. **Integrações**: painel com o estado real do ML em `user_integrations` (sem token = "Não conectado"; `refresh_failed_at` = "A conexão expirou", ver [[Token ML morto não é renovado]]; senão "Conectado como {ml_nickname}"), botão Conectar/Reconectar (`startMercadoLivreOAuth`, nova aba; confere de novo ao abrir) e "Ver todas as conexões"; ponto verde/âmbar no ícone. O "+" da caixa continua abrindo o catálogo. Conferido no navegador em 30/11/2026 (prévia com login falso, modo demonstração); só existe no desktop.
 > **28/11/2026: criar loja pelo chat está só para admins.** Para o público, o Atlas encontra produtos e publica no Mercado Livre; pedido de loja recebe "chega em breve" → [[Criar loja só para admins]].
 > **28/11/2026: sequência nova de vender no ML.** "O que você quer vender?" → vitrine → anúncio pronto (`AtlasAnuncioPronto`, ação `ml_listing`) → Publicar abre o pagamento para quem não tem plano. Regras em `src/lib/vendaNoMl.ts` (demo) e `supabase/functions/atlas-chat/vendaNoMl.ts` (servidor) → [[Pagamento no Publicar do anúncio]].
 

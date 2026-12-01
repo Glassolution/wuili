@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-08
+atualizado: 2026-12-01
 fontes: [supabase/functions/]
 ---
 # Edge Functions (mapa por domínio)
@@ -22,7 +22,7 @@ Pasta `supabase/functions/<nome>/index.ts`. Regras: `supabase/functions/AGENTS.m
 `dropship-worker` (ponte do bot Node), `dropship-worker-control`, `dropship-request-c7drop-pix`, `dropship-confirm-c7drop-pix`, `dropship-request-payment-retry`, `dropship-expire-pending-payments`, `dropship-process-refunds`, `dropship-watch-pending-labels`, `c7drop-account`
 
 ## Catálogo → [[Catálogo]]
-`catalog`, `scrape-c7drop`, `scrape-b2drop` (antigo), `get-curated-products`, `sync-trending-products`, `img-proxy`, `landing-stats`
+`catalog`, `scrape-c7drop`, `scrape-b2drop` (antigo), `get-curated-products`, `sync-trending-products`, `img-proxy`, `landing-stats`, `funil-numeros` (números de vendas do funil `/vender`, pública, só agregados; `crescimento` = bruto mês a mês e total desde o início; `?hoje=1` = vendido hoje, cache 1 min, sem uso na página)
 
 ## Suporte e IA → [[Suporte com IA]], [[Atlas]]
 `support-assistant`, `support-chat`, `atlas-chat`, `atlas-search`, `chat`, `generate-*` (imagem, banner, personagem, página de vendas, relatório), `ai-page-create`, `ai-page-status`

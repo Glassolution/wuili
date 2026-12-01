@@ -6,6 +6,8 @@
 export type CouponRule = {
   code: string;
   percentOff: number;
+  /** Porcentagem própria de um plano (vale no lugar de `percentOff` para ele). */
+  percentOffByPlan?: Record<string, number>;
   plans: string[];
   cycles: string[];
   /** Apenas a 1ª cobrança recebe o desconto. */
@@ -23,6 +25,19 @@ export const COUPONS: CouponRule[] = [
     // Uma semana de campanha.
     expiresAt: "2026-08-10T23:59:59-03:00",
   },
+  {
+    // Voucher do funil /vender ("Oportunidade primeiro acesso", 01/12/2026):
+    // só a 1ª mensalidade e **só no Plano Pro** (pedido do dono): R$ 89,90 →
+    // R$ 49,90, ou seja R$ 40 = 44,4939% (a conta abaixo dá exatamente R$ 40,00).
+    // Chega no checkout pelo link do funil (`?cupom=`).
+    // Validade ajustável aqui E em _shared/coupons.ts.
+    code: "PRIMEIROACESSO",
+    percentOff: 44.4939,
+    plans: ["pro"],
+    cycles: ["monthly"],
+    firstChargeOnly: true,
+    expiresAt: "2027-06-30T23:59:59-03:00",
+  },
 ];
 
 export const normalizeCouponCode = (code: string) =>
@@ -32,6 +47,8 @@ export type CouponValidation = {
   ok: boolean;
   reason: "not_found" | "expired" | "plan" | "cycle" | null;
   coupon: CouponRule | null;
+  /** Porcentagem aplicada ao plano pedido (0 quando o cupom não vale). */
+  percentOff: number;
   discount: number;
   total: number;
 };
@@ -47,6 +64,7 @@ export const validateCoupon = (
     ok: false,
     reason,
     coupon: null,
+    percentOff: 0,
     discount: 0,
     total: amount,
   });
@@ -58,11 +76,13 @@ export const validateCoupon = (
   if (!coupon.cycles.includes(cycle)) return fail("cycle");
   if (!coupon.plans.includes(plan)) return fail("plan");
 
-  const discount = Math.round(amount * coupon.percentOff) / 100;
+  const percentOff = coupon.percentOffByPlan?.[plan] ?? coupon.percentOff;
+  const discount = Math.round(amount * percentOff) / 100;
   return {
     ok: true,
     reason: null,
     coupon,
+    percentOff,
     discount,
     total: Math.round((amount - discount) * 100) / 100,
   };

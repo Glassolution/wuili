@@ -4,10 +4,10 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { ImagemResponsiva } from "@/components/landing/ImagemResponsiva";
 import { LogoVelo, VitrineChamada, VitrineExemplos } from "@/components/landing/VitrineExemplos";
+import mascoteApontando from "@/assets/mascote/apontando.webp";
 import { guardarIdeiaDaLanding } from "@/lib/ideiaDaLanding";
 import { tiktokCliqueCadastro } from "@/lib/tiktokPixel";
 import { metaVeloCliqueCadastro } from "@/lib/veloMetaPixel";
-import mascoteSentado from "@/assets/mascote/timido.webp";
 
 /*
   Landing da Velo (rota "/"), no modelo da base44.com (nov/2026).
@@ -27,6 +27,13 @@ import mascoteSentado from "@/assets/mascote/timido.webp";
 
 const FONTE_TITULO = "[font-family:'Inter_Tight','Inter',ui-sans-serif,system-ui,sans-serif]";
 const TITULO = `${FONTE_TITULO} font-semibold tracking-[-0.042em] sm:tracking-[-0.055em] text-[#16181D]`;
+
+/* Seções abaixo da hero, no estilo da página do ChatGPT da OpenAI (01/12/2026, pedido do dono). */
+/* Cores da Velo: branco e azul (#2563EB, escuro #1E3A8A). A cor do texto vai em cada uso. */
+const TITULO_SECAO = "mx-auto max-w-[900px] text-center text-[clamp(30px,3.6vw,48px)] font-medium leading-[1.1] tracking-[-0.03em]";
+const SUBTITULO_SECAO = "mx-auto mt-4 max-w-[640px] text-center text-[16px] leading-[1.6] sm:text-[18px]";
+const BOTAO_AZUL =
+  "inline-flex h-10 items-center gap-1.5 rounded-full bg-[#2563EB] px-5 text-[14px] font-medium text-white transition hover:bg-[#1D4ED8] active:scale-[0.98]";
 
 /*
   Números informados pela operação em 17/11/2026 (mesmos da landing anterior):
@@ -138,23 +145,27 @@ const FORMAS = [
   },
 ];
 
-/* Itens do bloco do Tilo. Só o que o Tilo faz hoje (conferido no painel). */
+/* Itens do bloco do Tilo. Só o que o Tilo faz hoje (conferido no painel). Os 3 primeiros viram os cartões da seção. */
 const ATLAS_ITENS = [
   {
     titulo: "Sugestão de produto",
     texto: "Diga o nicho e o Tilo indica um produto específico do catálogo, com o motivo da escolha.",
+    botao: "Pedir uma sugestão",
   },
   {
     titulo: "Preço e margem",
     texto: "Ele mostra o custo no fornecedor e ajuda a definir o preço de venda antes de você publicar.",
+    botao: "Ver o preço sugerido",
   },
   {
     titulo: "Próximo passo",
     texto: "Depois da sugestão, o Tilo diz o que fazer em seguida e leva você direto ao catálogo.",
+    botao: "Começar agora",
   },
   {
     titulo: "Dúvidas no caminho",
     texto: "Pergunte sobre a sua loja, o Mercado Livre ou o painel, do jeito que você falaria com alguém.",
+    botao: "Tirar uma dúvida",
   },
 ];
 
@@ -177,15 +188,6 @@ const PASSOS = [
     texto: "Publique na sua loja, no Mercado Livre ou nos dois. Quando sair uma venda, você confirma o pedido pelo painel e o fornecedor faz o envio.",
     botao: "Começar agora",
   },
-];
-
-const RECURSOS = [
-  { titulo: "Catálogo Velo", texto: "Produtos de fornecedores brasileiros, com custo, preço sugerido e margem.", icone: "catalogo" },
-  { titulo: "Loja própria", texto: "Sua loja com seu nome e seu link, a partir de modelos prontos para editar.", icone: "loja" },
-  { titulo: "Tilo", texto: "A IA da Velo ajuda a escolher produto, preço e o próximo passo.", icone: "atlas" },
-  { titulo: "Páginas com IA", texto: "Gere a página de vendas a partir do produto do catálogo.", icone: "pagina" },
-  { titulo: "Imagens com IA", texto: "Crie variações de imagem para testar anúncios e criativos.", icone: "imagem" },
-  { titulo: "Pedidos num só painel", texto: "Veja o que foi publicado em cada canal e acompanhe cada pedido.", icone: "pedidos" },
 ];
 
 const FAQ = [
@@ -290,6 +292,271 @@ function IconeRecurso({ nome }: { nome: string }) {
     default:
       return <svg {...props}><path d="M3 7h18M3 12h18M3 17h12" /></svg>;
   }
+}
+
+/*
+  Mini telas dos passos de "Como funciona" (01/12/2026, pedido do dono: menos genérico,
+  com coisas da landing antiga, em azul e branco). Mostram o que a pessoa vê em cada
+  passo; o passo 2 é o print real do catálogo (`hero-painel-catalogo`).
+*/
+function TelaDoPasso({ indice }: { indice: number }) {
+  if (indice === 0) {
+    return (
+      <div className="flex h-full flex-col justify-center gap-3 p-5">
+        <div className="rounded-[16px] bg-white p-4 shadow-[0_10px_30px_rgba(30,58,138,0.12)]">
+          <p className="text-[14px] text-[#16181D]">
+            Quero vender acessórios para pet
+            <span aria-hidden="true" className="ml-0.5 inline-block h-[15px] w-[1.5px] translate-y-[3px] animate-pulse bg-[#2563EB]" />
+          </p>
+          <div className="mt-6 flex items-center justify-between">
+            <span aria-hidden="true" className="text-[18px] leading-none text-black/40">+</span>
+            <span className="flex items-center gap-2.5">
+              <span className="text-[12px] font-medium text-[#16181D]">Mercado Livre</span>
+              <span className="grid h-7 w-7 place-items-center rounded-full bg-[#2563EB] text-white">
+                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
+                  <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+            </span>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          {["Mercado Livre", "Encontrar produtos"].map((chip) => (
+            <span key={chip} className="rounded-full bg-white px-3 py-1.5 text-[12px] font-medium text-[#1E3A8A]">
+              {chip}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (indice === 1) {
+    return (
+      <div className="absolute inset-x-5 bottom-0 top-5 overflow-hidden rounded-t-[16px] bg-white shadow-[0_10px_30px_rgba(30,58,138,0.14)]">
+        <ImagemResponsiva
+          base="hero-painel-catalogo"
+          larguras={[480, 720]}
+          original="/hero-painel-catalogo.webp"
+          alt="Produto do catálogo da Velo com o preço sugerido e o custo no fornecedor"
+          sizes="(min-width: 1024px) 340px, 90vw"
+          className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+          style={{ objectPosition: "50% 56%" }}
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-full flex-col justify-center gap-2.5 p-5">
+      <div className="flex items-center gap-3 rounded-[16px] bg-white p-3.5 shadow-[0_10px_30px_rgba(30,58,138,0.12)]">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white">
+          <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" aria-hidden="true">
+            <path d="M6 8h12l-1 12H7L6 8Z M9 8V6a3 3 0 0 1 6 0v2" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+          </svg>
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[13px] font-semibold text-[#16181D]">Nova venda no Mercado Livre</span>
+          <span className="block text-[12px] text-black/50">Confirme o pedido com o fornecedor</span>
+        </span>
+      </div>
+      <ol className="space-y-2 rounded-[16px] bg-white/80 p-3.5 text-[12.5px] text-[#16181D]">
+        {["Pedido confirmado", "Fornecedor separa o produto", "Enviado para o cliente"].map((etapa, i) => (
+          <li key={etapa} className="flex items-center gap-2">
+            <span
+              className={`grid h-4 w-4 shrink-0 place-items-center rounded-full ${i < 2 ? "bg-[#2563EB] text-white" : "border-[1.5px] border-[#2563EB]/40"}`}
+            >
+              {i < 2 && (
+                <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" fill="none" aria-hidden="true">
+                  <path d="m2.5 6.2 2.2 2.2 4.8-4.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </span>
+            {etapa}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/* Trama da landing antiga por cima do azul (granulado). */
+function TramaAzul() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0"
+      style={{ backgroundImage: "url(/landing/textura-trama.png?v=2)", backgroundSize: "238px 238px" }}
+    />
+  );
+}
+
+/* Topo de cada cartão do mosaico de recursos: ícone azul + título + texto. */
+function TopoDoRecurso({ icone, titulo, texto, claro = false }: { icone: string; titulo: string; texto: string; claro?: boolean }) {
+  return (
+    <span className="relative block">
+      <span className={`grid h-10 w-10 place-items-center rounded-full ${claro ? "bg-white/15 text-white" : "bg-white text-[#2563EB]"}`}>
+        <IconeRecurso nome={icone} />
+      </span>
+      <span className={`mt-5 block text-[22px] font-medium leading-[1.15] tracking-[-0.02em] sm:text-[24px] ${claro ? "text-white" : "text-black"}`}>{titulo}</span>
+      <span className={`mt-2 block max-w-[420px] text-[15px] leading-[1.6] ${claro ? "text-white/85" : "text-black/60"}`}>{texto}</span>
+    </span>
+  );
+}
+
+const CARTAO_RECURSO = "group relative flex flex-col overflow-hidden rounded-[28px] p-6 text-left transition duration-300 hover:-translate-y-1 sm:p-7";
+
+/*
+  Mosaico de "Tudo o que vem depois de publicar" (01/12/2026): prints reais do produto
+  (catálogo, página de vendas, tema da loja), o Tilo em azul com o mascote, e pedidos.
+*/
+function MosaicoDeRecursos({ aoClicar }: { aoClicar: () => void }) {
+  return (
+    <div className="mx-auto mt-12 grid max-w-[1200px] gap-4 sm:mt-16 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Catálogo: print real da tela do produto. */}
+      <button type="button" onClick={aoClicar} className={`${CARTAO_RECURSO} min-h-[480px] bg-[#EEF4FF] sm:col-span-2 lg:row-span-2`}>
+        <TopoDoRecurso icone="catalogo" titulo="Catálogo Velo" texto="Produtos de fornecedores brasileiros, com custo, preço sugerido e margem à vista antes de publicar." />
+        <span className="relative -mx-1 -mb-7 mt-8 block min-h-[250px] flex-1 overflow-hidden rounded-t-[18px] bg-white shadow-[0_-10px_40px_rgba(37,99,235,0.16)] sm:-mb-8">
+          <span aria-hidden="true" className="flex h-8 items-center gap-1.5 border-b border-black/5 px-4">
+            <span className="h-2 w-2 rounded-full bg-[#2563EB]/25" />
+            <span className="h-2 w-2 rounded-full bg-[#2563EB]/25" />
+            <span className="h-2 w-2 rounded-full bg-[#2563EB]/25" />
+          </span>
+          <span className="absolute inset-x-0 bottom-0 top-8 block">
+            <ImagemResponsiva
+              base="prova-catalogo"
+              larguras={[640, 960, 1440]}
+              original="/prova-catalogo.webp"
+              alt="Tela de um produto no catálogo da Velo, com preço sugerido, custo no fornecedor e estoque"
+              sizes="(min-width: 1024px) 600px, 100vw"
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+              style={{ objectPosition: "0% 0%" }}
+            />
+          </span>
+        </span>
+      </button>
+
+      {/* Tilo: azul da Velo, trama da landing antiga e o mascote. */}
+      <button type="button" onClick={aoClicar} className={`${CARTAO_RECURSO} min-h-[480px] bg-[#2563EB] lg:row-span-2`}>
+        <TramaAzul />
+        <TopoDoRecurso icone="atlas" titulo="Tilo" texto="A IA da Velo ajuda a escolher produto, preço e o próximo passo." claro />
+        <span className="relative mt-6 block w-fit max-w-[220px] self-end rounded-[18px] rounded-br-[6px] bg-white px-4 py-3 text-[14px] leading-[1.45] text-[#16181D]">
+          Me indica um produto de pet para começar?
+        </span>
+        <img
+          src={mascoteApontando}
+          alt=""
+          width={321}
+          height={440}
+          loading="lazy"
+          className="pointer-events-none relative -mb-7 mt-auto h-auto w-[52%] max-w-[170px] select-none drop-shadow-[0_12px_18px_rgba(10,25,80,0.35)] transition-transform duration-300 group-hover:-translate-y-1.5 sm:-mb-8"
+        />
+      </button>
+
+      {/* Loja própria: imagem de tema de loja. */}
+      <button type="button" onClick={aoClicar} className={`${CARTAO_RECURSO} border border-[#2563EB]/15 bg-white`}>
+        <span className="relative block h-[120px] overflow-hidden rounded-[18px]">
+          <ImagemResponsiva
+            base="card-catalogo-fundo"
+            larguras={[800]}
+            original="/landing/card-catalogo-fundo-800.webp"
+            alt="Produtos arrumados para a vitrine de uma loja online"
+            sizes="300px"
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+          />
+        </span>
+        <span className="mt-5 block text-[20px] font-medium tracking-[-0.02em] text-black">Loja própria</span>
+        <span className="mt-1.5 block text-[14.5px] leading-[1.55] text-black/60">Sua loja com seu nome e seu link, a partir de modelos prontos.</span>
+      </button>
+
+      {/* Páginas com IA: print de uma página de vendas gerada. */}
+      <button type="button" onClick={aoClicar} className={`${CARTAO_RECURSO} bg-[#EEF4FF]`}>
+        <span className="relative block h-[120px] overflow-hidden rounded-[18px] bg-white">
+          <ImagemResponsiva
+            base="card-pagina-vendas"
+            larguras={[630]}
+            original="/landing/card-pagina-vendas-630.webp"
+            alt="Página de vendas de um fone de ouvido criada com IA na Velo"
+            sizes="300px"
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+            style={{ objectPosition: "0% 0%" }}
+          />
+        </span>
+        <span className="mt-5 block text-[20px] font-medium tracking-[-0.02em] text-black">Páginas com IA</span>
+        <span className="mt-1.5 block text-[14.5px] leading-[1.55] text-black/60">A página de vendas sai pronta a partir do produto do catálogo.</span>
+      </button>
+
+      {/* Imagens com IA: a mesma foto em variações. */}
+      <button type="button" onClick={aoClicar} className={`${CARTAO_RECURSO} border border-[#2563EB]/15 bg-white sm:flex-row sm:items-center sm:gap-6 lg:col-span-2`}>
+        <span className="block sm:w-[46%]">
+          <TopoDoRecurso icone="imagem" titulo="Imagens com IA" texto="Crie variações de imagem para testar anúncios e criativos." />
+        </span>
+        <span aria-hidden="true" className="mt-6 grid flex-1 grid-cols-3 gap-2 sm:mt-0">
+          {[
+            { posicao: "50% 25%", tom: "" },
+            { posicao: "30% 45%", tom: "bg-[#2563EB]/20 mix-blend-multiply" },
+            { posicao: "70% 20%", tom: "bg-white/25" },
+          ].map((variacao, i) => (
+            <span key={i} className={`relative block h-[150px] overflow-hidden rounded-[16px] transition-transform duration-300 ${i === 1 ? "group-hover:-translate-y-1.5" : ""}`}>
+              <ImagemResponsiva
+                base="pessoa-04"
+                larguras={[640]}
+                original="/pessoa%2004.webp"
+                alt=""
+                sizes="160px"
+                className="h-full w-full object-cover"
+                style={{ objectPosition: variacao.posicao }}
+              />
+              {variacao.tom && <span className={`absolute inset-0 ${variacao.tom}`} />}
+            </span>
+          ))}
+        </span>
+      </button>
+
+      {/* Pedidos: lista curta, sem número inventado. */}
+      <button type="button" onClick={aoClicar} className={`${CARTAO_RECURSO} bg-[#EEF4FF] sm:flex-row sm:items-center sm:gap-6 lg:col-span-2`}>
+        <span className="block sm:w-[46%]">
+          <TopoDoRecurso icone="pedidos" titulo="Pedidos num só painel" texto="Veja o que foi publicado em cada canal e acompanhe cada pedido." />
+        </span>
+        <span aria-hidden="true" className="mt-6 block flex-1 space-y-2 sm:mt-0">
+          {[
+            { canal: "Mercado Livre", status: "Novo" },
+            { canal: "Sua loja", status: "Confirmado" },
+            { canal: "Mercado Livre", status: "Enviado" },
+          ].map((pedido, i) => (
+            <span key={i} className="flex items-center justify-between gap-3 rounded-[14px] bg-white px-4 py-3 transition-transform duration-300 group-hover:translate-x-1" style={{ transitionDelay: `${i * 40}ms` }}>
+              <span className="text-[13.5px] font-medium text-[#16181D]">Pedido · {pedido.canal}</span>
+              <span
+                className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${pedido.status === "Novo" ? "bg-[#2563EB] text-white" : "bg-[#EEF4FF] text-[#1E3A8A]"}`}
+              >
+                {pedido.status}
+              </span>
+            </span>
+          ))}
+        </span>
+      </button>
+    </div>
+  );
+}
+
+/* "+" que vira "×" ao abrir (listas de perguntas e formas de vender). */
+function IconeMais({ aberto }: { aberto: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      className={`h-[18px] w-[18px] shrink-0 text-[#2563EB] transition-transform duration-200 ${aberto ? "rotate-45" : "group-hover:rotate-90"}`}
+      fill="none"
+      aria-hidden="true"
+    >
+      <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function SetaDiagonal() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
+      <path d="M5 11 11 5M6 5h5v5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
 function Secao({ id, children, className = "" }: { id?: string; children: ReactNode; className?: string }) {
@@ -801,7 +1068,8 @@ export default function Index() {
       {/* ───────── Hero ───────── */}
       <section id="top" className="relative px-4 pt-[112px] sm:px-8 sm:pt-[150px] lg:pt-[170px]">
         <div className="mx-auto max-w-[1440px] text-center">
-          <h1 className={`${TITULO} mx-auto max-w-[1300px] text-[clamp(46px,9.4vw,132px)] leading-[0.94]`}>
+          {/* Fonte de títulos da Velo (Instrument Serif, a mesma do "Olá … Por onde você quer começar?" do painel): pedido do dono, 01/12/2026. */}
+          <h1 className={`${TITULO} velo-titulo mx-auto max-w-[1300px] text-[clamp(46px,9.4vw,132px)] leading-[0.94]`}>
             Qualquer pessoa
             <br className="hidden sm:block" /> pode vender online
           </h1>
@@ -949,346 +1217,241 @@ export default function Index() {
         </div>
       </section>
 
-      {/* ───────── Faixa de quem já vende ───────── */}
-      <div className="relative border-y border-[#16181D]/10 bg-[#ECEBE6] px-4 py-5 sm:px-8">
-        <p className="mx-auto max-w-[1200px] text-center text-[15px] leading-[1.5] text-[#33363D] sm:text-[16px]">
-          <span className="font-semibold text-[#16181D]">Já vende no Mercado Livre com a Velo?</span> Continua tudo igual: catálogo, anúncios e pedidos. A loja própria é um canal a mais.
-        </p>
-      </div>
-
-      {/* ───────── Duas formas de vender (modelo "The whole stack" da Base44) ───────── */}
-      <section id="formas-de-vender" className="relative scroll-mt-20 px-4 py-20 sm:px-8 sm:py-28 lg:px-[90px] lg:py-32">
-        <div className="mx-auto grid max-w-[1720px] gap-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)] lg:gap-16">
-          <div className="flex flex-col">
-            <h2 className={`${TITULO} text-[clamp(40px,4.6vw,76px)] leading-[0.98]`}>
-              Loja ou Mercado Livre.
-              <br />
-              Você escolhe.
-            </h2>
-            <p className="mt-6 max-w-[540px] text-[16px] leading-[1.55] text-[#2A2D34] sm:text-[18px]">
-              Venda com produtos de fornecedores brasileiros, sem comprar estoque e sem montar nada do zero. Loja, anúncio e página já saem prontos da Velo.
+      {/*
+        ───────── Daqui para baixo: estilo da página do ChatGPT da OpenAI (01/12/2026, pedido do dono) ─────────
+        Fundo branco liso (a trama fica só atrás da hero), títulos centralizados em sans de peso
+        médio, caixas cinza-claro arredondadas sem sombra, botões pílula pretos e o bloco do Tilo
+        no formato "Amostras" (abas em pílula + conversa de exemplo). A hero não mudou.
+      */}
+      <div className="relative bg-white">
+        {/* ───────── Aviso para quem já vende (caixa da referência, em azul-claro) ───────── */}
+        <div className="px-4 py-16 sm:px-8 sm:py-20">
+          <div className="mx-auto flex max-w-[680px] items-start gap-3 rounded-[16px] bg-[#EEF4FF] px-5 py-4 sm:px-6 sm:py-5">
+            <svg viewBox="0 0 20 20" className="mt-[3px] h-4 w-4 shrink-0 text-[#2563EB]" fill="none" aria-hidden="true">
+              <path d="M16 7.5A6.5 6.5 0 0 0 4.2 5.6M4 12.5a6.5 6.5 0 0 0 11.8 1.9M4 3v3h3M16 17v-3h-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <p className="text-[14px] leading-[1.65] text-black">
+              <span className="font-medium text-[#1E3A8A]">Já vende no Mercado Livre com a Velo?</span> Continua tudo igual: catálogo, anúncios e pedidos. A loja própria é um canal a mais.
             </p>
-
-            {/* Colagem no lugar da engrenagem + foto + faixa laranja da referência. */}
-            <div className="mt-12 flex h-[180px] w-full max-w-[500px] sm:h-[236px] lg:mt-28">
-              <div
-                className="grid aspect-square h-full place-items-center"
-                style={{
-                  backgroundColor: "#C3CEFA",
-                  backgroundImage: "radial-gradient(rgba(43,84,238,0.18) 0.8px, transparent 1px)",
-                  backgroundSize: "3px 3px",
-                }}
-              >
-                <LogoVelo tamanho="58%" sizes="140px" />
-              </div>
-              <div className="relative h-full min-w-0 flex-1 overflow-hidden">
-                <ImagemResponsiva
-                  base="pessoa-02"
-                  larguras={[640, 960]}
-                  original="/pessoa%2002.webp"
-                  alt="Mulher sorrindo olhando o celular"
-                  sizes="(min-width: 640px) 260px, 50vw"
-                  className="absolute inset-0 h-full w-full object-cover"
-                  style={{ objectPosition: "68% 40%" }}
-                />
-              </div>
-              <div className="h-full w-[20px] bg-[#FFE600]" aria-hidden="true" />
-            </div>
           </div>
+        </div>
 
-          <ul className="border-b-[1.5px] border-[#16181D] lg:border-b-0">
-            {FORMAS.map((forma, indice) => {
-              const aberta = formaAberta === indice;
-              const ultima = indice === FORMAS.length - 1;
-              return (
-                <li key={forma.titulo} className={ultima ? "" : "border-b-[1.5px] border-[#16181D]"}>
-                  <button
-                    type="button"
-                    aria-expanded={aberta}
-                    onClick={() => setFormaAberta(aberta ? null : indice)}
-                    className="group flex w-full items-center justify-between gap-6 py-5 text-left sm:py-7"
-                  >
-                    <span className={`${FONTE_TITULO} text-[24px] font-medium leading-[1.1] tracking-[-0.03em] text-[#16181D] sm:text-[clamp(28px,2.6vw,44px)]`}>
-                      {forma.titulo}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-[2.5px] border-[#16181D] text-[#16181D] transition duration-200 group-hover:bg-[#16181D] group-hover:text-white sm:h-[54px] sm:w-[54px] sm:border-[3px] ${aberta ? "rotate-90 bg-[#16181D] text-white" : ""}`}
-                    >
-                      <svg viewBox="0 0 24 24" className="h-5 w-5 sm:h-6 sm:w-6" fill="none">
-                        <path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </span>
-                  </button>
-                  {aberta && (
-                    <p className="-mt-1 max-w-[640px] pb-6 pr-14 text-[16px] leading-[1.6] text-[#4A4F5A] sm:pb-8 sm:text-[18px]">{forma.texto}</p>
-                  )}
+        {/* ───────── Como funciona: faixa azul com a trama da landing antiga e mini telas de cada passo ───────── */}
+        <section id="como-funciona" className="relative scroll-mt-20 overflow-hidden bg-[#2563EB] px-4 py-20 sm:px-8 sm:py-28">
+          <TramaAzul />
+          <div className="relative">
+            <h2 className={`${TITULO_SECAO} text-white`}>Da ideia à primeira venda.</h2>
+            <p className={`${SUBTITULO_SECAO} text-white/80`}>Três passos para vender online com a Velo, na sua loja, no Mercado Livre ou nos dois.</p>
+
+            <ol className="mx-auto mt-12 grid max-w-[1200px] gap-4 sm:mt-16 lg:grid-cols-3">
+              {PASSOS.map((passo, indice) => (
+                <li
+                  key={passo.titulo}
+                  className="group flex flex-col rounded-[28px] border-b-[8px] border-[#1E3A8A] bg-white p-3 text-[#16181D] transition duration-300 hover:-translate-y-1"
+                >
+                  <div className="relative h-[230px] overflow-hidden rounded-[20px] bg-[#EEF4FF]">
+                    <TelaDoPasso indice={indice} />
+                  </div>
+                  <div className="flex flex-1 flex-col px-3 pb-4 pt-6 sm:px-4">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <h3 className="text-[30px] font-medium leading-[1.05] tracking-[-0.035em] sm:text-[34px]">{passo.titulo}</h3>
+                      <span className="[font-family:ui-monospace,'SF_Mono',Menlo,monospace] text-[13px] text-[#2563EB]">{passo.numero}</span>
+                    </div>
+                    <p className="mt-3 text-[15px] leading-[1.6] text-black/65 sm:text-[16px]">{passo.texto}</p>
+                    <div className="mt-auto pt-6">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (indice === 0) {
+                            escreverIdeia();
+                            return;
+                          }
+                          if (indice === 1) {
+                            irPara("recursos");
+                            return;
+                          }
+                          comecar("cta_profit_signup_click");
+                        }}
+                        className={BOTAO_AZUL}
+                      >
+                        {indice === 2 && logado ? "Ir para o painel" : passo.botao}
+                      </button>
+                    </div>
+                  </div>
                 </li>
-              );
-            })}
-          </ul>
-        </div>
-      </section>
+              ))}
+            </ol>
+          </div>
+        </section>
 
-      {/* ───────── Como funciona (modelo "What will you build?" da Base44) ───────── */}
-      <section id="como-funciona" className="relative scroll-mt-20 py-20 sm:py-28 lg:py-32">
-        <div className="px-4 sm:px-8 lg:px-[90px]">
-          <h2 className={`${TITULO} text-[clamp(40px,4.6vw,76px)] leading-[0.98]`}>Da ideia à primeira venda.</h2>
-          <p className="mt-4 max-w-[960px] text-[17px] leading-[1.5] text-[#2A2D34] sm:mt-5 sm:text-[22px]">
-            Três passos para vender online com a Velo, na sua loja, no Mercado Livre ou nos dois.
-          </p>
-        </div>
-
-        {/* Cartões de ponta a ponta da tela, com a barra de cor no pé (laranja na referência, azul da Velo aqui).
-            No hover o cartão inteiro vira azul, como na referência; o texto passa a branco para manter o contraste. */}
-        <ol className="mt-12 grid gap-4 sm:mt-20 lg:grid-cols-3 lg:gap-5">
-          {PASSOS.map((passo, indice) => (
-            <li key={passo.titulo} className="group flex min-h-[340px] flex-col border-b-[10px] border-[#2563EB] bg-[#F8F7F4] px-5 pb-10 pt-6 transition-colors duration-300 hover:bg-[#2563EB] sm:min-h-[460px] sm:px-6 lg:min-h-[520px]">
-              <div className="flex items-start justify-between gap-4">
-                <h3 className={`${FONTE_TITULO} text-[40px] font-medium leading-[1] tracking-[-0.04em] text-[#16181D] transition-colors duration-300 group-hover:text-white sm:text-[52px]`}>{passo.titulo}</h3>
-                <span className="[font-family:ui-monospace,'SF_Mono',Menlo,monospace] mt-2 text-[13px] text-[#8A8F99] transition-colors duration-300 group-hover:text-white/70">{passo.numero}</span>
-              </div>
-              <p className="mt-auto max-w-[520px] pt-16 text-[17px] leading-[1.5] text-[#2A2D34] transition-colors duration-300 group-hover:text-white sm:text-[20px]">{passo.texto}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  if (indice === 0) {
-                    escreverIdeia();
-                    return;
-                  }
-                  if (indice === 1) {
-                    irPara("recursos");
-                    return;
-                  }
-                  comecar("cta_profit_signup_click");
-                }}
-                className="mt-8 h-[44px] w-fit rounded-[7px] bg-[#2B2B2B] px-5 text-[15px] font-medium text-white transition hover:bg-[#16181D]"
-              >
-                {indice === 2 && logado ? "Ir para o painel" : passo.botao}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      {/* ───────── Tilo (modelo "Beautiful by default" da Base44) ───────── */}
-      <section id="atlas" className="relative scroll-mt-16 grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1fr)]">
-        {/* Metade azul de ponta a ponta, com a trama do fundo por cima (versão transparente, mais marcada). */}
-        <div className="relative overflow-hidden bg-[#2B54EE] px-6 py-16 sm:px-12 sm:py-24 lg:px-[90px] lg:py-32">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{ backgroundImage: "url(/landing/textura-trama.png?v=2)", backgroundSize: "238px 238px" }}
-          />
-          <div className="relative lg:sticky lg:top-32">
-            <h2 className={`${FONTE_TITULO} text-[clamp(52px,6.6vw,124px)] font-semibold leading-[0.92] tracking-[-0.05em] text-[#F3F2EF]`}>
-              Não sabe
-              <br />
-              o que vender?
-              <br />
-              Pergunte.
-            </h2>
-            <p className="mt-8 max-w-[600px] text-[18px] leading-[1.45] text-[#F3F2EF]/95 sm:text-[26px]">
+        {/*
+          ───────── Tilo no formato antigo da landing (modelo "What will you build?" da Base44) ─────────
+          Pedido do dono (01/12/2026): no lugar das abas com conversa, os cartões grandes de antes,
+          com a barra azul no pé; no hover o cartão inteiro vira azul e o texto passa a branco.
+        */}
+        <section id="atlas" className="scroll-mt-20 py-20 sm:py-28 lg:py-32">
+          <div className="px-4 sm:px-8 lg:px-[90px]">
+            <h2 className={`${TITULO} text-[clamp(40px,4.6vw,76px)] leading-[0.98]`}>Não sabe o que vender? Pergunte ao Tilo.</h2>
+            <p className="mt-4 max-w-[960px] text-[17px] leading-[1.5] text-[#2A2D34] sm:mt-5 sm:text-[22px]">
               O Tilo, a IA da Velo, olha o catálogo com você e diz qual é o próximo passo, na sua loja ou no Mercado Livre.
             </p>
           </div>
-        </div>
 
-        <ul className="px-6 py-6 sm:px-12 lg:px-[90px] lg:py-16">
-          {ATLAS_ITENS.map((item, indice) => (
-            <li key={item.titulo} className={indice === ATLAS_ITENS.length - 1 ? "" : "border-b-[1.5px] border-[#16181D]"}>
-              <button type="button" onClick={() => comecar("cta_profit_signup_click")} className="group block w-full py-10 text-left sm:py-14">
-                <span className="flex items-center gap-3 sm:gap-4">
-                  <span className={`${FONTE_TITULO} text-[28px] font-medium leading-[1.05] tracking-[-0.03em] text-[#16181D] sm:text-[clamp(32px,2.6vw,48px)]`}>
+          <ol className="mt-12 grid gap-4 sm:mt-20 lg:grid-cols-3 lg:gap-5">
+            {ATLAS_ITENS.slice(0, 3).map((item, indice) => (
+              <li
+                key={item.titulo}
+                className="group flex min-h-[340px] flex-col border-b-[10px] border-[#2563EB] bg-[#F4F7FE] px-5 pb-10 pt-6 transition-colors duration-300 hover:bg-[#2563EB] sm:min-h-[460px] sm:px-6 lg:min-h-[520px]"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <h3 className={`${FONTE_TITULO} text-[40px] font-medium leading-[1] tracking-[-0.04em] text-[#16181D] transition-colors duration-300 group-hover:text-white sm:text-[52px]`}>
                     {item.titulo}
+                  </h3>
+                  <span className="[font-family:ui-monospace,'SF_Mono',Menlo,monospace] mt-2 text-[13px] text-[#2563EB] transition-colors duration-300 group-hover:text-white/70">
+                    {String(indice + 1).padStart(2, "0")}
                   </span>
-                  <span
-                    aria-hidden="true"
-                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-[2.5px] border-[#16181D] text-[#16181D] transition duration-200 group-hover:translate-x-1 group-hover:bg-[#16181D] group-hover:text-white sm:h-[52px] sm:w-[52px] sm:border-[3px]"
-                  >
-                    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] sm:h-6 sm:w-6" fill="none">
-                      <path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </span>
-                </span>
-                <span className="mt-4 block max-w-[600px] text-[16px] leading-[1.5] text-[#2A2D34] sm:mt-5 sm:text-[21px]">{item.texto}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* ───────── Recursos (inspirado no "Built-in marketing tools" da Base44) ───────── */}
-      <section id="recursos" className="relative scroll-mt-16 pt-20 sm:pt-28 lg:pt-32">
-        <div className="px-4 sm:px-8 lg:px-[90px]">
-          <p className="text-[17px] tracking-[-0.01em] text-[#2A2D34] sm:text-[24px]">Tudo o que vem depois de publicar</p>
-          <h2 className={`${FONTE_TITULO} mt-4 max-w-[1100px] text-[30px] font-medium leading-[1.08] tracking-[-0.035em] text-[#16181D] sm:mt-5 sm:text-[clamp(36px,3vw,52px)]`}>
-            A Velo não para no anúncio. Do produto ao pedido, tudo o que você precisa para vender fica no mesmo painel.
-          </h2>
-        </div>
-
-        {/*
-          Faixa de ponta a ponta com uma foto da landing bem desfocada (só a luz e as
-          cores dela) e a trama do fundo por cima, para dar o granulado da referência.
-          A foto é a menor versão (640px): desfocada, resolução não faz diferença.
-        */}
-        <div className="relative mt-12 overflow-hidden px-4 py-14 sm:mt-16 sm:px-8 sm:py-24">
-          <div aria-hidden="true" className="absolute inset-0">
-            <ImagemResponsiva
-              base="pessoa-01"
-              larguras={[640]}
-              original="/pessoa%2001.webp"
-              alt=""
-              sizes="640px"
-              className="h-full w-full scale-125 object-cover blur-[48px] saturate-[1.15]"
-              style={{ objectPosition: "60% 45%" }}
-            />
-            <div className="absolute inset-0 bg-[#F0EEEC]/15" />
-            <div
-              className="absolute inset-0 opacity-60 mix-blend-multiply"
-              style={{ backgroundImage: "url(/landing/textura-fundo.webp?v=2)", backgroundSize: "238px 238px" }}
-            />
-          </div>
-
-          <ul className="relative mx-auto grid max-w-[1400px] gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">
-            {RECURSOS.map((recurso) => (
-              <li key={recurso.titulo}>
+                </div>
+                <p className="mt-auto max-w-[520px] pt-16 text-[17px] leading-[1.5] text-[#2A2D34] transition-colors duration-300 group-hover:text-white sm:text-[20px]">
+                  {item.texto}
+                </p>
                 <button
                   type="button"
                   onClick={() => comecar("cta_profit_signup_click")}
-                  className="group flex h-full min-h-[200px] w-full flex-col bg-[#F8F7F4] p-5 text-left transition-colors duration-200 hover:bg-white sm:min-h-[320px] sm:p-7"
+                  className="mt-8 h-[44px] w-fit rounded-[7px] bg-[#1E3A8A] px-5 text-[15px] font-medium text-white transition hover:bg-[#16181D] group-hover:bg-white group-hover:text-[#2563EB]"
                 >
-                  <span className="flex w-full items-start justify-between gap-4">
-                    <span className={`${FONTE_TITULO} max-w-[260px] text-[28px] font-medium leading-[1.08] tracking-[-0.03em] text-[#16181D] sm:text-[32px]`}>
-                      {recurso.titulo}
-                    </span>
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-[#EEF4FF] text-[#2563EB]">
-                      <IconeRecurso nome={recurso.icone} />
-                    </span>
-                  </span>
-                  <span className="mt-auto block max-w-[360px] pt-6 text-[16px] sm:pt-10 leading-[1.5] text-[#2A2D34] sm:text-[18px]">{recurso.texto}</span>
-                  <span
-                    aria-hidden="true"
-                    className="mt-5 grid h-[38px] w-[38px] place-items-center self-end sm:mt-8 rounded-full bg-[#16181D] text-white transition duration-200 group-hover:bg-[#2563EB]"
-                  >
-                    <svg width="15" height="15" viewBox="0 0 20 20" fill="none">
-                      <path d="M6 14 14 6M7 6h7v7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </span>
+                  {item.botao}
                 </button>
               </li>
             ))}
-          </ul>
-        </div>
-      </section>
+          </ol>
+        </section>
 
-      {/* ───────── Números ───────── */}
-      <section className="relative px-4 py-20 sm:px-8 sm:py-32 lg:px-[90px]">
-        <div className="mx-auto grid max-w-[1720px] gap-8 border-y border-[#16181D]/10 py-10 sm:grid-cols-3 sm:gap-6 sm:py-14">
-          {NUMEROS.map((item) => (
-            <div key={item.rotulo} className="text-center sm:text-left">
-              <p className={`${TITULO} text-[44px] leading-none sm:text-[60px]`}>{item.numero}</p>
-              <p className="mt-3 text-[15px] text-[#4A4F5A]">{item.rotulo}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+        {/* ───────── Recursos: mosaico com prints reais, o Tilo em azul e o mascote ───────── */}
+        <section id="recursos" className="scroll-mt-20 px-4 py-20 sm:px-8 sm:py-28">
+          <h2 className={`${TITULO_SECAO} text-black`}>Tudo o que vem depois de publicar</h2>
+          <p className={`${SUBTITULO_SECAO} text-black/60`}>A Velo não para no anúncio. Do produto ao pedido, tudo o que você precisa para vender fica no mesmo painel.</p>
+          <MosaicoDeRecursos aoClicar={() => comecar("cta_profit_signup_click")} />
+        </section>
 
-      {/* ───────── Perguntas (modelo "Frequently asked questions" da Base44) ───────── */}
-      <section id="perguntas-frequentes" className="relative scroll-mt-20 px-4 pb-20 sm:px-8 sm:pb-32 lg:px-[90px]">
-        <div className="mx-auto grid max-w-[1720px] gap-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)] lg:gap-16">
-          <div className="flex items-end justify-between gap-3 lg:flex-col lg:items-start lg:justify-start lg:gap-8">
-            <h2 className={`${FONTE_TITULO} text-[clamp(40px,4.6vw,76px)] font-medium leading-[1.02] tracking-[-0.04em] text-[#16181D]`}>
-              Perguntas
-              <br />
-              frequentes
-            </h2>
-            <img
-              src={mascoteSentado}
-              alt=""
-              width={291}
-              height={440}
-              loading="lazy"
-              className="pointer-events-none mr-2 h-auto w-14 shrink-0 select-none drop-shadow-[0_8px_8px_rgba(21,47,104,0.16)] sm:w-20 lg:ml-2 lg:w-28"
-            />
+        {/* ───────── Números ───────── */}
+        <section className="px-4 py-16 sm:px-8 sm:py-24">
+          <div className="mx-auto grid max-w-[1200px] gap-8 border-y border-black/10 py-10 text-center sm:grid-cols-3 sm:gap-6 sm:py-14">
+            {NUMEROS.map((item) => (
+              <div key={item.rotulo}>
+                <p className="text-[44px] font-medium leading-none tracking-[-0.035em] text-[#2563EB] sm:text-[56px]">{item.numero}</p>
+                <p className="mt-3 text-[14px] text-black/60">{item.rotulo}</p>
+              </div>
+            ))}
           </div>
-          <ul className="border-t-2 border-[#16181D]">
+        </section>
+
+        {/* ───────── Formas de vender (no fim da página, pedido do dono 01/12/2026) ───────── */}
+        <section id="formas-de-vender" className="scroll-mt-20 px-4 py-20 sm:px-8 sm:py-28">
+          <div className="mx-auto max-w-[760px]">
+            <h2 className={`${TITULO_SECAO} text-black`}>Loja ou Mercado Livre. Você escolhe.</h2>
+            <p className={`${SUBTITULO_SECAO} text-black/60`}>
+              Venda com produtos de fornecedores brasileiros, sem comprar estoque e sem montar nada do zero. Loja, anúncio e página já saem prontos da Velo.
+            </p>
+
+            <div className="relative mt-12 aspect-[16/9] overflow-hidden rounded-[24px] bg-[#EEF4FF]">
+              <ImagemResponsiva
+                base="pessoa-02"
+                larguras={[640, 960]}
+                original="/pessoa%2002.webp"
+                alt="Mulher sorrindo olhando o celular"
+                sizes="(min-width: 800px) 760px, 100vw"
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 hover:scale-[1.02]"
+                style={{ objectPosition: "60% 35%" }}
+              />
+            </div>
+
+            <ul className="mt-10 border-t border-black/10">
+              {FORMAS.map((forma, indice) => {
+                const aberta = formaAberta === indice;
+                return (
+                  <li key={forma.titulo} className="border-b border-black/10">
+                    <button
+                      type="button"
+                      aria-expanded={aberta}
+                      onClick={() => setFormaAberta(aberta ? null : indice)}
+                      className="group flex w-full items-center justify-between gap-6 py-5 text-left"
+                    >
+                      <span className="text-[17px] font-medium leading-[1.35] tracking-[-0.01em] text-black sm:text-[18px]">{forma.titulo}</span>
+                      <IconeMais aberto={aberta} />
+                    </button>
+                    {aberta && <p className="-mt-1 max-w-[640px] pb-6 pr-10 text-[15px] leading-[1.65] text-black/65 sm:text-[16px]">{forma.texto}</p>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </section>
+
+        {/* ───────── Perguntas frequentes ───────── */}
+        <section id="perguntas-frequentes" className="scroll-mt-20 px-4 py-20 sm:px-8 sm:py-28">
+          <h2 className={`${TITULO_SECAO} text-black`}>Perguntas frequentes</h2>
+          <ul className="mx-auto mt-12 max-w-[760px] border-t border-black/10">
             {FAQ.map((item, indice) => {
               const aberta = faqAberta === indice;
               return (
-                <li key={item.pergunta} className="border-b-2 border-[#16181D]">
+                <li key={item.pergunta} className="border-b border-black/10">
                   <button
                     type="button"
                     aria-expanded={aberta}
                     onClick={() => setFaqAberta(aberta ? -1 : indice)}
-                    className="group flex w-full items-center justify-between gap-6 py-6 text-left sm:py-9"
+                    className="group flex w-full items-center justify-between gap-6 py-5 text-left"
                   >
-                    <span className={`${FONTE_TITULO} text-[21px] font-medium leading-[1.2] tracking-[-0.025em] text-[#16181D] sm:text-[clamp(24px,1.9vw,34px)]`}>
-                      {item.pergunta}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-[2.5px] border-[#16181D] text-[#16181D] transition duration-200 group-hover:bg-[#16181D] group-hover:text-white sm:h-11 sm:w-11"
-                    >
-                      <svg viewBox="0 0 24 24" className={`h-[18px] w-[18px] transition-transform duration-200 sm:h-5 sm:w-5 ${aberta ? "rotate-180" : ""}`} fill="none">
-                        <path d="M12 5v13M6.5 12.5 12 18l5.5-5.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </span>
+                    <span className="text-[17px] font-medium leading-[1.35] tracking-[-0.01em] text-black sm:text-[18px]">{item.pergunta}</span>
+                    <IconeMais aberto={aberta} />
                   </button>
-                  {aberta && (
-                    <p className="-mt-2 max-w-[740px] pb-8 pr-12 text-[16px] leading-[1.6] text-[#16181D] sm:-mt-3 sm:pb-11 sm:text-[17px]">{item.resposta}</p>
-                  )}
+                  {aberta && <p className="-mt-1 max-w-[680px] pb-6 pr-10 text-[15px] leading-[1.65] text-black/65 sm:text-[16px]">{item.resposta}</p>}
                 </li>
               );
             })}
           </ul>
-        </div>
-      </section>
+        </section>
 
-      {/* ───────── Chamada final (modelo "Go ahead. Build it yourself." da Base44) ───────── */}
-      <section className="relative overflow-hidden bg-[#2B54EE] px-4 py-20 text-[#F3F2EF] sm:px-8 sm:py-24 lg:py-28">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{ backgroundImage: "url(/landing/textura-trama.png?v=2)", backgroundSize: "238px 238px" }}
-        />
-        <h2 className={`${FONTE_TITULO} relative mx-auto max-w-[1100px] text-center text-[clamp(44px,7vw,112px)] font-medium leading-[0.98] tracking-[-0.045em]`}>
-          Pode começar.
-          <br />
-          O resto a gente monta.
-        </h2>
-        <div className="relative mt-5 sm:mt-8">
-          <VitrineChamada />
-        </div>
-        <div className="relative mt-12 flex justify-center sm:mt-20">
-          <button
-            type="button"
-            onClick={() => comecar("cta_final_signup_click")}
-            className="group flex items-start gap-3 text-left sm:gap-5"
-          >
-            <span
-              aria-hidden="true"
-              className="mt-[0.35em] grid h-9 w-9 shrink-0 place-items-center rounded-full border-[2.5px] border-current transition duration-200 group-hover:bg-[#F3F2EF] group-hover:text-[#2B54EE] sm:h-14 sm:w-14 sm:border-[3.5px]"
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5 sm:h-7 sm:w-7" fill="none">
-                <path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span
-              className={`${FONTE_TITULO} text-[clamp(44px,7vw,112px)] font-medium leading-[1.05] tracking-[-0.045em] underline decoration-[0.07em] underline-offset-[0.14em] transition group-hover:decoration-transparent`}
-            >
-              {logado ? "Ir para o painel" : "Começar agora"}
-            </span>
-          </button>
-        </div>
-      </section>
+        {/* ───────── Chamada final: faixa azul com a trama, como na landing antiga ───────── */}
+        <section className="relative overflow-hidden bg-[#2563EB] px-4 pb-20 pt-16 text-white sm:px-8 sm:pb-28 sm:pt-24">
+          <TramaAzul />
+          <div className="relative">
+            <h2 className={`${TITULO_SECAO} text-white sm:text-[clamp(40px,4.4vw,64px)]`}>
+              Pode começar.
+              <br />
+              O resto a gente monta.
+            </h2>
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+              <button
+                type="button"
+                onClick={() => comecar("cta_final_signup_click")}
+                className="inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-6 text-[15px] font-medium text-[#2563EB] transition hover:bg-[#EEF4FF] active:scale-[0.98]"
+              >
+                {logado ? "Ir para o painel" : "Começar agora"}
+                <SetaDiagonal />
+              </button>
+              <button
+                type="button"
+                onClick={() => irPara("como-funciona")}
+                className="inline-flex h-10 items-center gap-1 text-[14px] font-medium text-white transition hover:text-white/75"
+              >
+                Ver como funciona
+                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
+                  <path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </div>
+            <div className="mt-14 sm:mt-20">
+              <VitrineChamada />
+            </div>
+          </div>
+        </section>
 
       {/* ───────── Rodapé (modelo da Base44: texto à esquerda, colunas à direita) ───────── */}
-      <footer className="relative px-4 pb-10 pt-16 sm:px-8 sm:pt-24 lg:px-[90px]">
-        <div className="mx-auto grid max-w-[1720px] gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:gap-16">
+      <footer className="relative border-t border-black/10 px-4 pb-10 pt-14 sm:px-8 sm:pt-20">
+        <div className="mx-auto grid max-w-[1200px] gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:gap-16">
           <div>
             <VeloLogo />
-            <p className="mt-6 max-w-[500px] text-[15px] leading-[1.6] text-[#16181D]">
+            <p className="mt-6 max-w-[460px] text-[14px] leading-[1.65] text-black/60">
               A Velo é a plataforma para qualquer pessoa vender online: na sua própria loja, no Mercado Livre ou nos dois. Você escolhe os produtos no catálogo de fornecedores brasileiros e a Velo monta a loja, as páginas e os anúncios.
             </p>
           </div>
@@ -1321,16 +1484,16 @@ export default function Index() {
               },
             ].map((coluna) => (
               <div key={coluna.titulo}>
-                <p className="text-[15px] text-[#6B6F78]">{coluna.titulo}</p>
+                <p className="text-[13px] text-black/50">{coluna.titulo}</p>
                 <ul className="mt-4 space-y-1">
                   {coluna.links.map((link) => (
                     <li key={link.rotulo}>
                       {"href" in link ? (
-                        <a href={link.href} className="inline-flex min-h-[32px] items-center text-[15px] text-[#16181D] transition hover:text-[#2563EB]">
+                        <a href={link.href} className="inline-flex min-h-[32px] items-center text-[14px] text-black transition hover:text-black/60">
                           {link.rotulo}
                         </a>
                       ) : (
-                        <button type="button" onClick={() => irPara(link.alvo)} className="inline-flex min-h-[32px] items-center text-left text-[15px] text-[#16181D] transition hover:text-[#2563EB]">
+                        <button type="button" onClick={() => irPara(link.alvo)} className="inline-flex min-h-[32px] items-center text-left text-[14px] text-black transition hover:text-black/60">
                           {link.rotulo}
                         </button>
                       )}
@@ -1341,8 +1504,9 @@ export default function Index() {
             ))}
           </nav>
         </div>
-        <p className="mx-auto mt-16 max-w-[1720px] text-[14px] text-[#16181D] sm:mt-24">© {new Date().getFullYear()} Velo. Apenas venda.</p>
+        <p className="mx-auto mt-14 max-w-[1200px] text-[13px] text-black/50 sm:mt-20">© {new Date().getFullYear()} Velo. Apenas venda.</p>
       </footer>
+      </div>
     </main>
   );
 }

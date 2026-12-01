@@ -19,6 +19,13 @@ export const ABAS_DAS_CONFIGURACOES: { id: AbaDasConfiguracoes; subtitulo: strin
   { id: "Suporte", subtitulo: "Abra um atendimento e acompanhe as respostas do time da Velo." },
 ];
 
+/* Grupos da coluna da esquerda do modal de Configurações (mesma divisão da
+   antiga página: "Conta" e "Configurações"). */
+export const GRUPOS_DAS_CONFIGURACOES: { titulo: string; abas: AbaDasConfiguracoes[] }[] = [
+  { titulo: "Conta", abas: ["Perfil", "Notificações", "Plano", "Uso", "Suporte"] },
+  { titulo: "Configurações", abas: ["Minhas Lojas", "Integrações", "Segurança"] },
+];
+
 export const ROTA_DAS_CONFIGURACOES = "/dashboard/configuracoes";
 export const ROTA_DO_USO = `${ROTA_DAS_CONFIGURACOES}?tab=Uso`;
 
@@ -27,3 +34,8 @@ export const ehAbaDasConfiguracoes = (valor: string | null): valor is AbaDasConf
 
 export const abaAtualDasConfiguracoes = (valor: string | null): AbaDasConfiguracoes =>
   ehAbaDasConfiguracoes(valor) ? valor : "Perfil";
+
+/* Só a página principal das Configurações abre como modal; a Central da
+   Assinatura (`/dashboard/configuracoes/central-da-assinatura`) segue página. */
+export const ehRotaDoModalDasConfiguracoes = (pathname: string) =>
+  /^\/dashboard\/configuracoes\/?$/i.test(pathname);

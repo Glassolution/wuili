@@ -35,6 +35,7 @@ import {
 import ActivityTracker from "@/components/ActivityTracker";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { UpgradeModalProvider } from "@/components/PlansUpgradeModal";
+import { ConfiguracoesEmModal, RotasComConfiguracoesEmModal } from "@/components/configuracoes/ConfiguracoesEmModal";
 import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
 
 /*
@@ -52,6 +53,7 @@ const AtlasChatProvider = lazy(() =>
 const Index = lazy(() => import("./pages/Index"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
+const VenderPage = lazy(() => import("./pages/VenderPage"));
 const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
 // Fluxo de cadastro/onboarding (StartChoicePage + telas /onboarding/*) removido.
 const StoreProjectsPage = lazy(() => import("./pages/StoreProjectsPage"));
@@ -101,7 +103,6 @@ const ProductDetailPage = lazy(() => import("./pages/dashboard/ProductDetailPage
 const ProdutosMLPage = lazy(() => import("./pages/dashboard/ProdutosMLPage"));
 const ReportsPage = lazy(() => import("./pages/dashboard/ReportsPage"));
 const ResultsPage = lazy(() => import("./pages/dashboard/ResultsPage"));
-const SettingsPage = lazy(() => import("./pages/dashboard/SettingsPage"));
 const SubscriptionCenterPage = lazy(() => import("./pages/dashboard/SubscriptionCenterPage"));
 const DashboardInfoPage = lazy(() => import("./pages/dashboard/DashboardInfoPage"));
 const SaldosPage = lazy(() => import("./pages/dashboard/SaldosPage"));
@@ -116,7 +117,6 @@ const DocumentacaoComunidadePage = lazy(() => import("./pages/dashboard/Document
 const SugestoesPage = lazy(() => import("./pages/dashboard/SugestoesPage"));
 const DashboardHomePage = lazy(() => import("./pages/dashboard/DashboardHomePage"));
 const ProjetosPage = lazy(() => import("./pages/dashboard/ProjetosPage"));
-const MeuPlanoPage = lazy(() => import("./pages/dashboard/MeuPlanoPage"));
 const AtlasChatPage = lazy(() => import("./pages/dashboard/AtlasChatPage"));
 const IntegracoesPage = lazy(() => import("./pages/dashboard/IntegracoesPage"));
 const ConexoesPage = lazy(() => import("./pages/dashboard/ConexoesPage"));
@@ -215,6 +215,8 @@ const DashboardShell = () => (
         progresso do guia sobrevivem à troca de rota. */}
     <AtlasChatProvider>
       <DashboardLayout />
+      {/* Configurações abrem como modal com moldura sobre a página do painel. */}
+      <ConfiguracoesEmModal />
     </AtlasChatProvider>
   </ProfileProvider>
 );
@@ -241,7 +243,11 @@ const OpenPlansModalRoute = () => {
 
   useEffect(() => {
     upgradeModal.open();
-    if (window.history.length > 1) {
+    // Volta para a tela de onde veio (o modal fica por cima dela). Aberta direto
+    // pelo link, sem histórico no app, cai no Início. O `idx` é do React Router;
+    // `history.length` contava páginas de outros sites e levava para fora do app.
+    const indice = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (indice > 0) {
       navigate(-1);
     } else {
       navigate("/dashboard", { replace: true });
@@ -293,10 +299,12 @@ const App = () => (
           <PosPagamentoRetomada />
           <Suspense fallback={<RouteFallback />}>
 
-            <Routes>
+            <RotasComConfiguracoesEmModal>
               <Route path="/" element={<Index />} />
               <Route path="/auth" element={<Navigate to="/login" replace />} />
               <Route path="/login" element={<LoginPage />} />
+              {/* Página de vendas em etapas para o Meta Ads e a bio do Instagram (01/12/2026). */}
+              <Route path="/vender" element={<VenderPage />} />
               <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
               <Route path="/__tour-lab" element={<TourLab />} />
               {/* Fluxo de cadastro/onboarding removido — rotas antigas redirecionam ao dashboard. */}
@@ -408,7 +416,8 @@ const App = () => (
                 <Route path="comissoes" element={<CommissionsPage />} />
                 <Route path="pagamentos" element={<PagamentosPage />} />
                 <Route path="planos" element={<OpenPlansModalRoute />} />
-                <Route path="seu-plano" element={<MeuPlanoPage />} />
+                {/* "Seu plano" virou o modal de planos (01/12/2026). */}
+                <Route path="seu-plano" element={<OpenPlansModalRoute />} />
                 <Route path="clientes" element={<ClientesPage />} />
                 <Route path="produtos" element={<CatalogPage />} />
                 <Route path="projetos" element={<ProjetosPage />} />
@@ -428,7 +437,9 @@ const App = () => (
                 {/* Integrações da conta (Mercado Livre…), fora das Configurações. */}
                 <Route path="conexoes" element={<ConexoesPage />} />
                 <Route path="integracoes/adicionar" element={<AdicionarLojaShopifyPage />} />
-                <Route path="configuracoes" element={<SettingsPage />} />
+                {/* Nunca desenhada: /dashboard/configuracoes abre o modal por cima da
+                    última página do painel (RotasComConfiguracoesEmModal). */}
+                <Route path="configuracoes" element={null} />
                 <Route path="configuracoes/central-da-assinatura" element={<SubscriptionCenterPage />} />
                 <Route path="criar-video" element={<CriarVideoPage />} />
                 <Route path="chat-fornecedores" element={<ChatFornecedoresPage />} />
@@ -450,7 +461,7 @@ const App = () => (
 
               <Route path="/ref/:code" element={<RefCapturePage />} />
               <Route path="*" element={<NotFound />} />
-            </Routes>
+            </RotasComConfiguracoesEmModal>
           </Suspense>
           </UpgradeModalProvider>
         </BrowserRouter>

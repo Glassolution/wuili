@@ -219,7 +219,7 @@ Deno.serve(async (req) => {
     }
 
     // Não acumula com cupom: vale o maior desconto.
-    const couponPercentOff = coupon?.coupon?.percentOff ?? 0;
+    const couponPercentOff = coupon?.percentOff ?? 0;
     const discountPercent = Math.max(couponPercentOff, referralPercentOff);
     const discountSource = discountPercent === 0
       ? null

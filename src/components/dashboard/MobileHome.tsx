@@ -362,7 +362,7 @@ const MobileAliVeloHome = ({
           </div>
         </header>
 
-        <p className="velo-fonte-inter px-5 pt-3.5 text-[28px] font-medium leading-[1.2] tracking-[-0.03em] text-[#1A1A1A]">
+        <p className="velo-fonte-inter velo-titulo px-5 pt-3.5 text-[28px] font-medium leading-[1.2] tracking-[-0.03em] text-[#1A1A1A]">
           {nome ? `Olá, ${nome}` : "Olá"} <span aria-hidden="true">👋</span>
         </p>
 

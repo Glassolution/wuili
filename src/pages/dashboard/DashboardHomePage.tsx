@@ -5,9 +5,8 @@ import { ArrowUpRight, ChevronDown, PlayCircle } from "lucide-react";
 import {
   ArrowUp02Icon,
   Files01Icon,
-  Folder01Icon,
   Mic01Icon,
-  Plug01Icon,
+  PackageIcon,
   PlusSignIcon,
 } from "hugeicons-react";
 import agenteCubo from "@/assets/agentes/cubo.png";
@@ -35,6 +34,7 @@ import MobileHome from "@/components/dashboard/MobileHome";
 import VideoTutorialModal from "@/components/dashboard/VideoTutorialModal";
 import { Button } from "@/components/ui/button";
 import { TILO_CREATE_ACTIONS } from "@/lib/tiloCreateActions";
+import { TiloIntegracoes } from "@/components/dashboard/TiloBandeja";
 
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -318,6 +318,8 @@ const DashboardHomePage = () => {
     threadId,
     abrirConversa,
     aoApagarConversa,
+    abrir: abrirAtlas,
+    mostrarVitrineNoChat,
   } = useAtlasChat();
   const reduceMotion = useReducedMotion();
   const introDecisionMade = useRef<string | null>(null);
@@ -670,17 +672,35 @@ const DashboardHomePage = () => {
 
   // Toda a conversa (mensagens, ações, envio) vive no AtlasChatProvider e é
   // desenhada pelo AtlasDockPanel. Aqui sobrou só disparar a primeira mensagem.
+  const enviarDaCaixa = () => {
+    const texto = chatInput.trim();
+    if (!texto || atlasEnviando) return;
+    setChatInput("");
+    void enviarParaAtlas(texto);
+  };
+
   const handleChatSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!chatActive) {
       setChatActive(true);
       return;
     }
-    const texto = chatInput.trim();
-    if (!texto) return;
-    setChatInput("");
-    void enviarParaAtlas(texto);
+    enviarDaCaixa();
   };
+
+  // "Escolher produto": a frase dispara o roteiro de vender no ML do Tilo
+  // (vendaNoMl.ts): "O que você quer vender?" → vitrine do tipo → anúncio pronto.
+  const escolherProdutoComTilo = () => {
+    void enviarParaAtlas("Quero escolher um produto para vender no Mercado Livre");
+  };
+
+  // "Produtos": o Tilo abre a conversa com a vitrine do perfil (a mesma do guia).
+  const abrirVitrineDoTilo = () => {
+    mostrarVitrineNoChat();
+    abrirAtlas();
+  };
+
+  const podeEnviar = Boolean(chatInput.trim());
 
   if (introState === "pending" || introState === "waiting") {
     return (
@@ -865,8 +885,8 @@ const DashboardHomePage = () => {
               <div className="flex items-center justify-between">
                 <button
                   type="button"
-                  aria-label="Escolher produto"
-                  title="Escolher produto"
+                  aria-label="Abrir o catálogo"
+                  title="Abrir o catálogo"
                   className="velo-home-btn flex h-9 w-9 items-center justify-center rounded-full text-[#18181B]"
                   onClick={(event) => {
                     event.stopPropagation();
@@ -939,18 +959,18 @@ const DashboardHomePage = () => {
                     type="button"
                     aria-label="Enviar"
                     className="velo-home-enviar ml-1 flex h-10 w-10 items-center justify-center rounded-full bg-[#2563EB] text-white"
-                    disabled={chatActive && !chatInput.trim()}
+                    disabled={chatActive && !podeEnviar}
                     onClick={() => {
                       if (!chatActive) {
                         setChatActive(true);
                         chatInputRef.current?.focus();
                         return;
                       }
-                      void enviarParaAtlas(chatInput);
+                      enviarDaCaixa();
                     }}
                     style={{
-                      opacity: chatActive && !chatInput.trim() ? 0.45 : 1,
-                      cursor: chatActive && !chatInput.trim() ? "default" : "pointer",
+                      opacity: chatActive && !podeEnviar ? 0.45 : 1,
+                      cursor: chatActive && !podeEnviar ? "default" : "pointer",
                     }}
                   >
                     <ArrowUp02Icon size={19} strokeWidth={2} aria-hidden="true" />
@@ -964,31 +984,31 @@ const DashboardHomePage = () => {
               className="relative z-[1] mx-4 -mt-6 flex h-[76px] items-end justify-between rounded-b-[22px] border border-t-0 border-[#EDEDEF] bg-[#F7F7F8] px-3 pb-3"
               onClick={(event) => event.stopPropagation()}
             >
+              {/*
+                30/11/2026 (pedido do dono): cada botão tem função no fluxo de publicação.
+                Escolher produto faz o Tilo perguntar o que a pessoa quer vender (sem painel
+                de busca: favoritos e filtros ficam no Catálogo); Produtos abre a vitrine do
+                Tilo na conversa; Integrações mostra o estado real do Mercado Livre.
+              */}
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={go("/dashboard/minha-loja")}
-                  className="velo-home-bandeja flex h-9 items-center gap-2 rounded-full px-3 text-[14px] text-[#3F3F46]"
+                  onClick={escolherProdutoComTilo}
+                  className="velo-home-bandeja flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 text-[14px] text-[#3F3F46]"
                 >
-                  <Folder01Icon size={17} strokeWidth={1.5} aria-hidden="true" />
-                  Escolher projeto
+                  <PackageIcon size={17} strokeWidth={1.5} aria-hidden="true" />
+                  Escolher produto
                 </button>
                 <button
                   type="button"
-                  onClick={go("/dashboard/catalogo")}
-                  className="velo-home-bandeja flex h-9 items-center gap-2 rounded-full px-3 text-[14px] text-[#3F3F46]"
+                  onClick={abrirVitrineDoTilo}
+                  title="O Tilo separa produtos para você"
+                  className="velo-home-bandeja flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 text-[14px] text-[#3F3F46]"
                 >
                   <Files01Icon size={17} strokeWidth={1.5} aria-hidden="true" />
                   Produtos
                 </button>
-                <button
-                  type="button"
-                  onClick={go("/dashboard/conexoes")}
-                  className="velo-home-bandeja flex h-9 items-center gap-2 rounded-full px-3 text-[14px] text-[#3F3F46]"
-                >
-                  <Plug01Icon size={17} strokeWidth={1.5} aria-hidden="true" />
-                  Integrações
-                </button>
+                <TiloIntegracoes />
               </div>
               {temHistorico ? (
                 <div ref={historyMenuRef} className="velo-home-atlas-conversas">

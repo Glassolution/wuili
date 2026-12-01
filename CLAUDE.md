@@ -147,7 +147,9 @@ vem a maior parte do público.
   vier do banco (`src/hooks/useLandingStats.ts`) ou da lista `DEPOIMENTOS`, que
   nasce vazia e, vazia, esconde a seção em produção.
 - Nenhuma promessa de ganho. A página diz o que a plataforma faz, nunca quanto a
-  pessoa vai ganhar.
+  pessoa vai ganhar. Única exceção (decisão do dono, 01/12/2026): o título da
+  abertura do `/vender` mostra o faturamento **mediano** real dos lojistas, vindo
+  da function `funil-numeros`, sempre com o aviso "não é garantia de ganho".
 - Nada de "grátis" nos botões: **não existe plano gratuito** (planos a partir de
   R$ 49,90/mês, ver `PlansUpgradeModal`).
 
@@ -166,7 +168,7 @@ Rode o script de novo. Use `<ImagemResponsiva>` em vez de `<img>` — e não use
 conferência no console. Para ligar o GA4, basta preencher `VITE_GA_MEASUREMENT_ID`.
 
 **TikTok Pixel (anúncios da Velo):** `src/lib/tiktokPixel.ts`, ID `DB63UB3C77UEG70QI8NG`.
-Roda só em `/`, `/login` e `/cadastro` (componente `MedicaoAnunciosTikTok` no
+Roda só em `/`, `/vender`, `/login` e `/cadastro` (componente `MedicaoAnunciosTikTok` no
 `App.tsx`) e no momento em que a conta é criada; nunca nas lojas dos sellers.
 Eventos: PageView, `ClickButton` nos botões de cadastro da landing e
 `CompleteRegistration` (com `event_id` = `cadastro_<user_id>`, ver `eventIdCadastro`).
@@ -179,7 +181,7 @@ Purchase sai do `validapay-webhook` com `event_id` = `purchase_<subscription_id>
 com `historyObserver: false`; sem isso ele conta visita sozinho em toda troca de rota.
 
 **Pixel da Meta (anúncios da Velo):** `src/lib/veloMetaPixel.ts`, ID `1471185231740534`
-(substituiu os antigos `2170225700534826` e `1732267104505162`). PageView em `/`, `/login`, `/cadastro`,
+(substituiu os antigos `2170225700534826` e `1732267104505162`). PageView em `/`, `/vender`, `/login`, `/cadastro`,
 `/checkout` e `/assinatura/confirmada`. Eventos: `Lead` nos botões de cadastro da
 landing, `CompleteRegistration` na conta criada (e-mail no `LoginPage`, Google em
 `atribuirCadastroOAuth`, `eventID` = `cadastro_<user_id>`), `InitiateCheckout` dentro
