@@ -1,5 +1,5 @@
 /**
- * Janela de contexto do Atlas com resumo progressivo.
+ * Janela de contexto do Tilo com resumo progressivo.
  *
  * Conversa longa reenviada por inteiro a cada mensagem é o maior custo do chat:
  * o histórico cresce, o preço por resposta cresce junto, e quase nada do começo
@@ -21,7 +21,7 @@ export const LIMITE_PARA_RESUMIR = 16;
 export const MODELO_RESUMO = "google/gemini-2.5-flash-lite";
 
 const PROMPT_RESUMO =
-  "Resuma a conversa abaixo entre um usuário e o Atlas (assistente da Velo) em no máximo 120 palavras, em português brasileiro. " +
+  "Resuma a conversa abaixo entre um usuário e o Tilo (assistente da Velo) em no máximo 120 palavras, em português brasileiro. " +
   "Escreva em tópicos curtos e registre apenas fatos que ainda importam: produto escolhido (nome e id se houver), nicho, marketplace, " +
   "etapa do fluxo (ex.: passo 2 de 4), se a conta do Mercado Livre já está conectada, dúvidas ainda abertas e decisões tomadas. " +
   "Não invente nada e não escreva conselhos.";
@@ -34,7 +34,7 @@ type ResumoDeps = {
 
 const conversaEmTexto = (messages: ContextMessage[]) =>
   messages
-    .map((m) => `${m.role === "assistant" ? "Atlas" : "Usuário"}: ${String(m.content ?? "").slice(0, 1200)}`)
+    .map((m) => `${m.role === "assistant" ? "Tilo" : "Usuário"}: ${String(m.content ?? "").slice(0, 1200)}`)
     .join("\n");
 
 /**

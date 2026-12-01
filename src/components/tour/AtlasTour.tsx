@@ -6,15 +6,15 @@ import { ArrowRight } from "lucide-react";
 import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
 
 /*
-  Tour de primeira visita, conduzido pelo próprio Atlas.
+  Tour de primeira visita, conduzido pelo próprio Tilo.
 
-  O Atlas aparece ao lado de cada área com um balão de fala, e um recorte na
-  tela destaca o que ele está explicando. O recorte e o Atlas deslizam de um
+  O Tilo aparece ao lado de cada área com um balão de fala, e um recorte na
+  tela destaca o que ele está explicando. O recorte e o Tilo deslizam de um
   alvo para o outro, então o tour lê como uma conversa andando pela tela e não
   como uma sequência de pop-ups.
 
   O último passo destaca o chat e oferece perguntas prontas. Todas acionam o
-  guia de iniciante do Atlas (ver `isBeginnerTrigger` em
+  guia de iniciante do Tilo (ver `isBeginnerTrigger` em
   supabase/functions/atlas-chat), que leva a pessoa até a primeira publicação.
 
   Cada passo tem uma rota: ao apontar uma seção da sidebar, o tour abre a
@@ -30,7 +30,7 @@ type AtlasTourStep = {
   text: string;
   /** Arredondamento do recorte, casando com o formato do alvo. */
   radius?: number;
-  /** Onde o Atlas fica em relação ao alvo. */
+  /** Onde o Tilo fica em relação ao alvo. */
   placement?: "right" | "below";
   /** Página aberta durante o passo. */
   route: string;
@@ -40,7 +40,7 @@ const INICIO = "/dashboard";
 
 const STEPS: AtlasTourStep[] = [
   {
-    text: "Oi! Eu sou o Atlas, a inteligência artificial da Velo. Em menos de um minuto te mostro onde fica cada coisa — e no final a gente já começa a vender juntos.",
+    text: "Oi! Eu sou o Tilo, a inteligência artificial da Velo. Em menos de um minuto te mostro onde fica cada coisa — e no final a gente já começa a vender juntos.",
     route: INICIO,
   },
   {
@@ -97,7 +97,7 @@ const STEPS: AtlasTourStep[] = [
 /*
   Perguntas do passo final. Todas casam com o gatilho do guia de iniciante no
   atlas-chat ("ajuda … começar", "quero … começar", "primeira vez"). Mudou o
-  texto? Confira se ainda aciona o guia, senão o Atlas responde solto.
+  texto? Confira se ainda aciona o guia, senão o Tilo responde solto.
 */
 const PERGUNTAS_DO_TOUR = [
   "Me ajuda a começar e publicar meu primeiro produto",
@@ -244,7 +244,7 @@ export default function AtlasTour({ open, onClose, onAsk }: AtlasTourProps) {
     : { top: viewport.h / 2, left: viewport.w / 2, width: 0, height: 0 };
   const radius = rect ? Math.min(current.radius ?? 12, (hole.height / 2) | 0) : 0;
 
-  // ── Posição do Atlas + balão ───────────────────────────────────────────────
+  // ── Posição do Tilo + balão ───────────────────────────────────────────────
   const groupWidth = AVATAR + 12 + BUBBLE_WIDTH;
   const estimatedHeight = isLast ? 300 : 200;
   let groupPos: { top: number; left: number };
@@ -284,7 +284,7 @@ export default function AtlasTour({ open, onClose, onAsk }: AtlasTourProps) {
       className="fixed inset-0 z-[150]"
       role="dialog"
       aria-modal="true"
-      aria-label="Tour da Velo com o Atlas"
+      aria-label="Tour da Velo com o Tilo"
       data-velo-flat-buttons=""
       initial={reduce ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -324,7 +324,7 @@ export default function AtlasTour({ open, onClose, onAsk }: AtlasTourProps) {
         ) : null}
       </motion.div>
 
-      {/* Atlas + balão de fala. */}
+      {/* Tilo + balão de fala. */}
       <motion.div
         className="absolute flex items-start gap-3"
         initial={reduce ? false : { opacity: 0, y: 12, top: groupPos.top, left: groupPos.left }}
@@ -348,7 +348,7 @@ export default function AtlasTour({ open, onClose, onAsk }: AtlasTourProps) {
           style={{ width: BUBBLE_WIDTH, boxShadow: "0 24px 60px rgba(9,14,30,0.30)" }}
           onClick={() => !terminou && pular()}
         >
-          {/* Rabinho do balão, apontando para o Atlas. */}
+          {/* Rabinho do balão, apontando para o Tilo. */}
           <span
             aria-hidden="true"
             className="absolute -left-[5px] top-[18px] h-3 w-3 rotate-45 rounded-[2px] bg-white"
@@ -356,7 +356,7 @@ export default function AtlasTour({ open, onClose, onAsk }: AtlasTourProps) {
 
           <div className="flex items-center justify-between">
             <span className="text-[12px] font-semibold" style={{ color: INK }}>
-              Atlas <span className="font-normal" style={{ color: MUTED }}>· IA da Velo</span>
+              Tilo <span className="font-normal" style={{ color: MUTED }}>· IA da Velo</span>
             </span>
             <span className="flex items-center gap-1" aria-label={`Passo ${step + 1} de ${STEPS.length}`}>
               {STEPS.map((_, i) => (
@@ -370,7 +370,7 @@ export default function AtlasTour({ open, onClose, onAsk }: AtlasTourProps) {
           </div>
 
           {/* A altura é reservada pelo texto completo (invisível), para o balão
-              não crescer enquanto o Atlas "fala". */}
+              não crescer enquanto o Tilo "fala". */}
           <p className="relative mt-2 text-[14px] leading-[1.5]" style={{ color: INK }} aria-live="polite">
             <span className="invisible">{current.text}</span>
             <span className="absolute inset-0">{mostrado}</span>

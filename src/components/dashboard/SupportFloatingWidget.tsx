@@ -73,7 +73,7 @@ const announceSupportReply = (message: SupportMessage) => {
   toast.info("Nova resposta do suporte recebida.");
 };
 
-const SupportFloatingWidget = () => {
+const SupportFloatingWidget = ({ compacto = false }: { compacto?: boolean }) => {
   const { user } = useAuth();
   const { nome } = useProfile();
   const { plan } = usePlan();
@@ -556,15 +556,15 @@ const SupportFloatingWidget = () => {
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
-        className="ml-auto grid h-14 w-14 place-items-center rounded-full bg-[#2563EB] text-white shadow-[0_8px_20px_rgba(37,99,235,0.35)] transition-colors hover:bg-[#1D4ED8] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#93C5FD]"
+        className={`ml-auto grid place-items-center rounded-full bg-[#2563EB] text-white transition-colors hover:bg-[#1D4ED8] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#93C5FD] ${compacto ? "size-9 shadow-sm" : "size-14 shadow-[0_8px_20px_rgba(37,99,235,0.35)]"}`}
         aria-label={open ? "Minimizar suporte" : "Falar com a equipe de suporte"}
         title={open ? undefined : "Falar com a equipe de suporte"}
       >
         {open ? (
-          <ChevronRight size={27} strokeWidth={2.4} className="rotate-90" />
+          <ChevronRight size={compacto ? 20 : 27} strokeWidth={2.4} className="rotate-90" />
         ) : (
           // ícone sólido: traço fino ficava serrilhado nesse tamanho
-          <ChatBubbleOvalLeftEllipsisIcon aria-hidden="true" className="h-7 w-7" />
+          <ChatBubbleOvalLeftEllipsisIcon aria-hidden="true" className={compacto ? "size-[18px]" : "size-7"} />
         )}
       </button>
     </div>
@@ -630,7 +630,7 @@ const SupportMessagesTopBar = ({
 };
 
 /*
-  Identidade do canal de suporte: o Atlas de headset (atendente), nunca o Atlas
+  Identidade do canal de suporte: o Tilo de headset (atendente), nunca o Tilo
   puro, que é o assistente de produtos. Vale para todas as respostas do canal,
   da equipe ou do assistente de suporte (support-assistant).
 */

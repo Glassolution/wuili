@@ -1,69 +1,67 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
-import { ArrowLeft, BadgeCheck, Bell, CheckCircle2, ChevronDown, CreditCard, FlaskConical, Loader2, Lock, MessageCircle, Plug, Search, Shield, Sparkles, Store, Trash2, User, Zap } from "lucide-react";
+import { useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
+import {
+  BadgeCheck,
+  ChartNoAxesCombined,
+  CheckCircle2,
+  FlaskConical,
+  Headphones,
+  Image,
+  LayoutTemplate,
+  Loader2,
+  MessageCircle,
+  Package,
+  Plus,
+  Sparkles,
+  Store,
+} from "lucide-react";
+import {
+  Call02Icon,
+  Chemistry01Icon,
+  DashboardSquare01Icon,
+  Delete02Icon,
+  File01Icon,
+  LockKeyIcon,
+  Mail01Icon,
+  Shield01Icon,
+  UserIcon,
+} from "hugeicons-react";
 import { useProfile } from "@/lib/profileContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { isAdminEmail } from "@/lib/adminAccess";
 import { supabase } from "@/integrations/supabase/client";
 import PlatformLogo from "@/components/dashboard/PlatformLogo";
 import { usePlan } from "@/hooks/usePlan";
-import { PlanBadgeIcon, useUpgradeModal } from "@/components/PlansUpgradeModal";
-import { PremiumActionButton } from "@/components/PremiumActionButton";
+import { useUpgradeModal } from "@/components/PlansUpgradeModal";
 import { MonthlyRenewalNotice } from "@/components/MonthlyRenewalNotice";
+import { PLAN_LIMITS } from "@/lib/planLimits";
+import { formatPlanPriceBRL, VELO_PLAN_PRICES } from "@/lib/planPricing";
+import { getPlanCardAction } from "@/lib/planCardAction";
+import { SettingsHeader, SettingsNavigation } from "@/components/dashboard/SettingsNavigation";
 import SupportTab from "@/components/dashboard/SupportTab";
+import UsoDaConta from "@/components/dashboard/UsoDaConta";
 import UpgradeLimitModal from "@/components/UpgradeLimitModal";
-import { usePlanLimits } from "@/hooks/usePlanLimits";
 import { fetchUserProjects, type UserProject } from "@/lib/userProjects";
 import { veloToast } from "@/components/ui/velo-toast";
-import { startMercadoLivreOAuth } from "@/lib/mercadoLivreOAuth";
-import { salvarRetornoMl } from "@/lib/mlOauthRetorno";
 import { getAdminPanelStyle, setAdminPanelStyle, type AdminPanelStyle } from "@/lib/adminPanelStyle";
 import { useSandboxMode } from "@/lib/sandboxMode";
 import MercadoPagoIntegrationCard from "@/components/dashboard/MercadoPagoIntegrationCard";
 import ShopifyIntegrationCard from "@/components/dashboard/ShopifyIntegrationCard";
 import { MlConnectedAccount, useMlAccountInfo } from "@/components/dashboard/MlConnectedAccount";
+import { useIntegracoesMarketplace } from "@/hooks/useIntegracoesMarketplace";
+import { PreferenciasDeNotificacao } from "@/pages/dashboard/NotificacoesPage";
 import {
-  DEFAULT_NOTIFICATION_PREFERENCES,
-  NOTIFICATION_PREFERENCE_OPTIONS,
-  fetchNotificationPreferences,
-  saveNotificationPreferences,
-  type NotificationPreferenceKey,
-  type NotificationPreferences,
-} from "@/lib/notifications";
-
-type TabId =
-  | "Perfil"
-  | "Minhas Lojas"
-  | "Integrações"
-  | "Plano"
-  | "Notificações"
-  | "Segurança"
-  | "Suporte";
-
-const NAV: { id: TabId; icon: typeof User }[] = [
-  { id: "Perfil", icon: User },
-  { id: "Minhas Lojas", icon: Store },
-  { id: "Integrações", icon: Plug },
-  { id: "Plano", icon: CreditCard },
-  { id: "Notificações", icon: Bell },
-  { id: "Segurança", icon: Shield },
-  { id: "Suporte", icon: MessageCircle },
-];
-
-const isTabId = (value: string | null): value is TabId => NAV.some((item) => item.id === value);
-
-const normalizeSearch = (value: string) =>
-  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  ABAS_DAS_CONFIGURACOES,
+  abaAtualDasConfiguracoes,
+} from "@/lib/abasDasConfiguracoes";
 
 const SettingsPage = () => {
   const [searchParams] = useSearchParams();
-  const { pathname, hash } = useLocation();
+  const { hash } = useLocation();
   const returnTo = useOutletContext<string | undefined>();
-  const tabParam = searchParams.get("tab");
-  const tab = isTabId(tabParam) ? tabParam : "Perfil";
-  const [query, setQuery] = useState("");
+  const tab = abaAtualDasConfiguracoes(searchParams.get("tab"));
+  const subtitulo = ABAS_DAS_CONFIGURACOES.find((item) => item.id === tab)?.subtitulo ?? "";
   const [menuOpen, setMenuOpen] = useState(false);
-  const visibleItems = NAV.filter((item) => normalizeSearch(item.id).includes(normalizeSearch(query)));
   const contentRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -77,81 +75,39 @@ const SettingsPage = () => {
   }, [tab, hash]);
 
   return (
-    <div className="flex min-h-svh flex-col text-[#111113] dark:text-white md:h-svh md:flex-row md:overflow-hidden">
-      <aside className="shrink-0 border-b border-[#E5E7EB] bg-[#F6F7F9] px-4 py-4 dark:border-white/10 dark:bg-[#17171A] md:w-60 md:overflow-y-auto md:border-b-0 md:border-r md:px-4 md:py-6 lg:w-72">
-        <div className="flex items-center justify-between gap-2 md:block">
-          <div className="mb-6 hidden items-center gap-2 px-3 text-lg font-semibold md:flex">
-            <img src="/logo.png" alt="" className="size-7 object-contain" />
-            Velo
-          </div>
-          <Link
-            to={returnTo ?? "/dashboard"}
-            replace
-            className="inline-flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/10"
-          >
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            Voltar ao painel
-          </Link>
-          <button
-            type="button"
-            aria-expanded={menuOpen}
-            aria-controls="settings-navigation"
-            onClick={() => setMenuOpen((open) => !open)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#E8EFFF] px-3 py-2.5 text-sm font-semibold text-[#1E40AF] dark:bg-blue-500/15 dark:text-blue-300 md:hidden"
-          >
-            Seções
-            <ChevronDown className={`size-4 ${menuOpen ? "rotate-180" : ""}`} aria-hidden="true" />
-          </button>
-        </div>
-        <div id="settings-navigation" className={`mt-4 md:block ${menuOpen ? "block" : "hidden"}`}>
-          <label className="flex items-center gap-2 rounded-full border border-transparent bg-[#EDEFF3] px-3 text-[#525866] focus-within:border-[#2563EB] dark:bg-white/10 dark:text-zinc-300">
-            <Search className="size-4 shrink-0" aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="Buscar seção de configurações"
-              placeholder="Buscar"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#525866] dark:placeholder:text-zinc-300"
-            />
-          </label>
-          <p className="mb-2 mt-6 px-3 text-xs font-semibold text-[#525866] dark:text-zinc-400">Configurações</p>
-          <nav aria-label="Seções de configurações" className="space-y-1">
-            {visibleItems.map(({ id, icon: Icon }) => (
-              <Link
-                key={id}
-                to={{ pathname, search: new URLSearchParams({ tab: id }).toString() }}
-                aria-current={tab === id ? "page" : undefined}
-                onClick={() => setMenuOpen(false)}
-                className={`flex min-h-10 items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${
-                  tab === id
-                    ? "bg-[#E8EFFF] font-semibold text-[#1E40AF] dark:bg-blue-500/15 dark:text-blue-300"
-                    : "hover:bg-black/5 dark:hover:bg-white/10"
-                }`}
-              >
-                <Icon className="size-[18px] shrink-0" aria-hidden="true" />
-                {id}
-              </Link>
-            ))}
-            {visibleItems.length === 0 && (
-              <p role="status" className="px-3 py-2 text-sm text-[#525866] dark:text-zinc-400">Nenhuma seção encontrada.</p>
+    <div className="flex min-h-svh flex-col bg-white text-[#18181B] dark:bg-[#111113] dark:text-white md:h-svh md:overflow-hidden">
+      <SettingsHeader
+        returnTo={returnTo ?? "/dashboard"}
+        aberto={menuOpen}
+        alternar={() => setMenuOpen((open) => !open)}
+      />
+      <div className="flex flex-1 flex-col md:min-h-0 md:flex-row">
+        <SettingsNavigation aba={tab} aberto={menuOpen} fechar={() => setMenuOpen(false)} />
+        <main ref={contentRef} className="min-w-0 flex-1 px-4 pb-16 pt-7 sm:px-8 md:overflow-y-auto md:px-10 md:pt-10 lg:pt-12">
+          <div className={`mx-auto w-full ${tab === "Plano" ? "max-w-[1180px]" : "max-w-[680px]"}`}>
+            <div className={`border-b border-slate-200/80 pb-5 dark:border-white/10 ${tab === "Plano" ? "text-center" : ""}`}>
+              <h1 className="text-[27px] font-semibold leading-[1.2] tracking-[-0.035em] sm:text-[30px]">{tab}</h1>
+              <p className="mt-2 text-[14px] leading-5 text-slate-600 dark:text-zinc-400">{tab === "Plano" ? "Compare os planos da Velo e escolha o nível ideal para sua operação." : subtitulo}</p>
+            </div>
+            {tab === "Perfil" && <ProfileTab />}
+            {tab === "Minhas Lojas" && <StoresTab />}
+            {tab === "Integrações" && <IntegrationsTab />}
+            {tab === "Plano" && <PlanTab />}
+            {tab === "Uso" && <UsoDaConta />}
+            {tab === "Notificações" && (
+              <div className="pt-6">
+                <PreferenciasDeNotificacao />
+              </div>
             )}
-          </nav>
-        </div>
-      </aside>
-
-      <main ref={contentRef} className="min-w-0 flex-1 px-4 py-6 sm:px-8 md:overflow-y-auto md:py-8 lg:px-12">
-        <div className="mx-auto w-full max-w-[880px]">
-          <h1 className="mb-8 text-[26px] font-semibold leading-tight tracking-tight md:mb-10 md:text-[30px]">{tab}</h1>
-          {tab === "Perfil" && <ProfileTab />}
-          {tab === "Minhas Lojas" && <StoresTab />}
-          {tab === "Integrações" && <IntegrationsTab />}
-          {tab === "Plano" && <PlanTab />}
-          {tab === "Notificações" && <NotificationsTab />}
-          {tab === "Segurança" && <SecurityTab />}
-          {tab === "Suporte" && <SupportTab />}
-        </div>
-      </main>
+            {tab === "Segurança" && <SecurityTab />}
+            {tab === "Suporte" && (
+              <div className="pt-6">
+                <SupportTab />
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
     </div>
   );
 };
@@ -159,19 +115,14 @@ const SettingsPage = () => {
 /* ──── shared field styles ──── */
 const secondaryBtn =
   "inline-flex items-center justify-center px-5 py-2.5 rounded-full border border-black text-[14px] font-medium text-black bg-transparent hover:bg-black hover:text-white transition-colors dark:border-white dark:text-white dark:hover:bg-white dark:hover:text-black";
-const divider = "my-6 border-t border-[#F0F0F0] dark:border-white/10";
 
 /* ──── mockup profile: underline fields + solid/outline buttons ──── */
-const fieldLabel = "block text-[13px] font-bold text-[#111113] mb-2 dark:text-white";
-const underlineInput =
-  "w-full h-10 bg-transparent border-0 border-b border-[#E2E2E2] px-0 text-[15px] text-[#0A0A0A] placeholder:text-[#B3B3B3] outline-none transition focus:border-[#2563EB] dark:border-white/15 dark:text-white dark:placeholder:text-zinc-500 dark:focus:border-[#60A5FA]";
 const saveBtn =
   "inline-flex items-center justify-center rounded-[6px] bg-[#2563EB] px-6 py-2 text-[13px] font-medium text-white transition hover:bg-[#1D4ED8] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#1D4ED8]";
 const cancelBtn =
   "inline-flex items-center justify-center rounded-[6px] border border-[#DFDFDF] bg-white px-6 py-2 text-[13px] font-medium text-[#111113] transition hover:border-[#111113] dark:border-white/20 dark:bg-transparent dark:text-white dark:hover:border-white";
 
 /* ──── enterprise settings: linhas de duas colunas + input com borda ──── */
-const rowDivider = "border-t border-[#EDEDED] dark:border-white/10";
 const enterpriseInput =
   "w-full h-[38px] rounded-[9px] border border-[#E6E6E6] bg-white px-3 text-[13px] text-[#111113] shadow-[0_1px_2px_rgba(0,0,0,0.03)] placeholder:text-[#B5B5B5] outline-none transition focus:border-[#2563EB] dark:border-white/15 dark:bg-transparent dark:text-white dark:placeholder:text-zinc-500 dark:focus:border-[#60A5FA]";
 const inputLabel = "mb-1.5 block text-[12px] font-medium tracking-[-0.005em] text-[#4A4A4A] dark:text-zinc-400";
@@ -180,29 +131,59 @@ const photoUploadBtn =
 const photoRemoveBtn =
   "inline-flex items-center justify-center rounded-[9px] border border-[#E6E6E6] bg-white px-3.5 py-[7px] text-[12.5px] font-medium text-[#111113] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition hover:border-[#111113] dark:border-white/20 dark:bg-transparent dark:text-white dark:hover:border-white";
 
-/* Linha de configuração: rótulo (semibold) + descrição em cinza à esquerda,
-   campo com micro-label à direita. Empilha no mobile. */
+/* Linha no modelo da referência: ícone de linha, título, descrição em cinza e o
+   controle à direita (no celular, o controle desce para baixo do texto). */
+const Linha = ({
+  Icone,
+  titulo,
+  texto,
+  children,
+  abaixo,
+  perigo = false,
+  larguraDoControle = "lg:w-[250px]",
+}: {
+  Icone: typeof UserIcon;
+  titulo: string;
+  texto: React.ReactNode;
+  children?: React.ReactNode;
+  abaixo?: React.ReactNode;
+  perigo?: boolean;
+  larguraDoControle?: string;
+}) => (
+  <div className="border-b border-slate-100 py-4 dark:border-white/10">
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <Icone
+          size={20}
+          strokeWidth={1.6}
+          aria-hidden="true"
+          className={`mt-0.5 shrink-0 ${perigo ? "text-[#DC2626]" : "text-[#3F3F46] dark:text-zinc-300"}`}
+        />
+        <span className="min-w-0">
+          <span className="block text-[14.5px] font-medium text-[#18181B] dark:text-white">{titulo}</span>
+          <span className="mt-0.5 block text-[13.5px] leading-[20px] text-[#71717A] dark:text-zinc-400">{texto}</span>
+        </span>
+      </div>
+      {children ? <div className={`w-full pl-8 lg:shrink-0 lg:pl-0 ${larguraDoControle}`}>{children}</div> : null}
+    </div>
+    {abaixo ? <div className="mt-4 pl-8">{abaixo}</div> : null}
+  </div>
+);
+
 const FieldRow = ({
+  Icone,
   label,
   desc,
-  fieldLabel: fieldLabelText,
   children,
 }: {
+  Icone: typeof UserIcon;
   label: string;
   desc: string;
-  fieldLabel?: string;
   children: React.ReactNode;
 }) => (
-  <div className="flex flex-col gap-2.5 py-5 md:flex-row md:items-center md:justify-between md:gap-10">
-    <div className="md:max-w-[330px]">
-      <p className="text-[13px] font-semibold tracking-[-0.005em] text-[#111113] dark:text-white">{label}</p>
-      <p className="mt-0.5 text-[12px] leading-[1.45] text-[#9A9A9A] dark:text-zinc-400">{desc}</p>
-    </div>
-    <div className="w-full md:w-[300px] md:shrink-0">
-      {fieldLabelText && <label className={inputLabel}>{fieldLabelText}</label>}
-      {children}
-    </div>
-  </div>
+  <Linha Icone={Icone} titulo={label} texto={desc}>
+    {children}
+  </Linha>
 );
 
 /* Selo do plano exibido ao lado do nome. Assinantes ganham o selo colorido do
@@ -265,7 +246,7 @@ const AdminPanelStyleField = () => {
   };
 
   return (
-    <FieldRow label="Estilo de painel admin" desc="Controle reservado para administradores." fieldLabel="Versão">
+    <FieldRow Icone={DashboardSquare01Icon} label="Estilo de painel admin" desc="Controle reservado para administradores.">
       <div className="grid h-[38px] grid-cols-2 gap-1 rounded-[9px] border border-[#E6E6E6] bg-[#F7F7F7] p-1 shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:border-white/15 dark:bg-white/5">
         {options.map((option) => {
           const active = selectedStyle === option.value;
@@ -299,9 +280,9 @@ const SandboxField = ({ accountKey }: { accountKey?: string | null }) => {
 
   return (
     <FieldRow
+      Icone={Chemistry01Icon}
       label="Sandbox"
       desc="Controle reservado para esta conta admin testar assinatura sem pagamento e reembolso fora do prazo."
-      fieldLabel="Modo"
     >
       <div className="space-y-2">
         <div className="grid h-[38px] grid-cols-2 gap-1 rounded-[9px] border border-[#E6E6E6] bg-[#F7F7F7] p-1 shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:border-white/15 dark:bg-white/5">
@@ -452,60 +433,61 @@ const ProfileTab = () => {
 
   return (
     <div data-dashboard-tour="configuracoes-perfil">
-      {/* Identidade: foto + nome com selo do plano ao lado; ações de foto abaixo */}
-      <div className="pb-5">
-        <div className="flex items-center gap-3.5">
-          <div className={`flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full text-[16px] font-semibold ${
-            sandboxIdentityEnabled
-              ? "bg-blue-50 text-[#2563EB] dark:bg-blue-500/10 dark:text-blue-300"
-              : "bg-[#2F2F2F] text-white dark:bg-white dark:text-black"
-          }`}>
-            {sandboxIdentityEnabled ? <FlaskConical size={21} /> : avatarSrc ? <img src={avatarSrc} alt="Foto de perfil" className="h-full w-full object-cover" /> : iniciais}
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[#111113] dark:text-white">
-                {sandboxIdentityEnabled ? "Conta Sandbox" : nomeEditado || nome || (user?.email?.split("@")[0] ?? "Sua conta")}
-              </p>
-              {sandboxIdentityEnabled ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-[3px] text-[11px] font-semibold leading-none text-[#2563EB]">
-                  <FlaskConical size={11} strokeWidth={2.5} />
-                  Sandbox
-                </span>
-              ) : (
-                <PlanSeal />
-              )}
+      {/* Identidade: foto, nome com selo do plano e e-mail; ações da foto à direita. */}
+      <div className="border-b border-[#F1F1F3] py-6 dark:border-white/10">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div className={`flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full text-[16px] font-semibold ${
+              sandboxIdentityEnabled
+                ? "bg-blue-50 text-[#2563EB] dark:bg-blue-500/10 dark:text-blue-300"
+                : "bg-[#2F2F2F] text-white dark:bg-white dark:text-black"
+            }`}>
+              {sandboxIdentityEnabled ? <FlaskConical size={21} /> : avatarSrc ? <img src={avatarSrc} alt="Foto de perfil" className="h-full w-full object-cover" /> : iniciais}
             </div>
-            <p className="mt-0.5 truncate text-[12px] text-[#9A9A9A] dark:text-zinc-400">
-              {sandboxIdentityEnabled ? "sandbox@velo.test" : user?.email ?? ""}
-            </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate text-[15.5px] font-semibold tracking-[-0.01em] text-[#18181B] dark:text-white">
+                  {sandboxIdentityEnabled ? "Conta Sandbox" : nomeEditado || nome || (user?.email?.split("@")[0] ?? "Sua conta")}
+                </p>
+                {sandboxIdentityEnabled ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-[3px] text-[11px] font-semibold leading-none text-[#2563EB]">
+                    <FlaskConical size={11} strokeWidth={2.5} />
+                    Sandbox
+                  </span>
+                ) : (
+                  <PlanSeal />
+                )}
+              </div>
+              <p className="mt-0.5 truncate text-[13.5px] text-[#71717A] dark:text-zinc-400">
+                {sandboxIdentityEnabled ? "sandbox@velo.test" : user?.email ?? ""}
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-col gap-1.5 sm:items-end">
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => inputRef.current?.click()} className={photoUploadBtn}>
+                Enviar foto
+              </button>
+              <button type="button" onClick={handleRemoverFoto} className={photoRemoveBtn}>
+                Remover
+              </button>
+            </div>
+            <p className="text-[12px] text-[#A1A1AA] dark:text-zinc-500">Quadrada (1:1), até 900 KB.</p>
           </div>
         </div>
 
         {sandboxIdentityEnabled && (
-          <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3 text-[12px] leading-[1.45] text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200">
+          <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3 text-[13px] leading-[1.45] text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200">
             Você está testando na Conta Sandbox. Seu nome, e-mail, plano real e cobranças reais não serão alterados.
           </div>
         )}
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => inputRef.current?.click()} className={photoUploadBtn}>
-            Enviar foto
-          </button>
-          <button type="button" onClick={handleRemoverFoto} className={photoRemoveBtn}>
-            Remover
-          </button>
-        </div>
-        <p className="mt-1.5 text-[11.5px] text-[#9A9A9A] dark:text-zinc-400">Formato quadrado (1:1), até 900 KB.</p>
-
         <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={handleFoto} />
       </div>
 
-      <div className={rowDivider} />
-
-      {/* Linhas de duas colunas */}
-      <FieldRow label="Nome" desc="Como você aparece na sua conta e nas suas lojas." fieldLabel="Nome completo">
+      <FieldRow Icone={UserIcon} label="Nome" desc="Como você aparece na sua conta e nas suas lojas.">
         <input
+          aria-label="Nome completo"
           className={enterpriseInput}
           placeholder="Seu nome"
           value={nomeEditado}
@@ -513,10 +495,9 @@ const ProfileTab = () => {
         />
       </FieldRow>
 
-      <div className={rowDivider} />
-
-      <FieldRow label="Telefone" desc="Usado para contato e recuperação da sua conta." fieldLabel="Telefone">
+      <FieldRow Icone={Call02Icon} label="Telefone" desc="Usado para contato e recuperação da sua conta.">
         <input
+          aria-label="Telefone"
           className={enterpriseInput}
           placeholder="(00) 00000-0000"
           value={telefone}
@@ -524,10 +505,9 @@ const ProfileTab = () => {
         />
       </FieldRow>
 
-      <div className={rowDivider} />
-
-      <FieldRow label="CPF/CNPJ" desc="Necessário para emissão de notas fiscais e repasses." fieldLabel="Documento">
+      <FieldRow Icone={File01Icon} label="CPF/CNPJ" desc="Necessário para emissão de notas fiscais e repasses.">
         <input
+          aria-label="CPF ou CNPJ"
           className={enterpriseInput}
           placeholder="000.000.000-00"
           value={cpfCnpj}
@@ -535,20 +515,14 @@ const ProfileTab = () => {
         />
       </FieldRow>
 
-      <div className={rowDivider} />
-
-      <FieldRow label="E-mail" desc="Endereço de login da conta. Para trocar, confirme pelo link enviado ao novo e-mail." fieldLabel="E-mail">
+      <FieldRow Icone={Mail01Icon} label="E-mail" desc="Endereço de login. Para trocar, confirme pelo link enviado ao novo e-mail.">
         <TrocarEmailField />
       </FieldRow>
-
-      <div className={rowDivider} />
 
       {isAdmin && (
         <>
           <AdminPanelStyleField />
-          <div className={rowDivider} />
           <SandboxField accountKey={user?.id ?? user?.email ?? null} />
-          <div className={rowDivider} />
         </>
       )}
 
@@ -557,7 +531,6 @@ const ProfileTab = () => {
         <button onClick={handleCancelar} className={cancelBtn}>Cancelar</button>
         <button onClick={handleSalvar} className={saveBtn}>Salvar alterações</button>
       </div>
-
     </div>
   );
 };
@@ -633,250 +606,191 @@ const StoresTab = () => {
   }, [user?.id]);
 
   return (
-    <div>
-      <h2 className="text-[18px] font-semibold text-[#0A0A0A] dark:text-white">Minhas lojas</h2>
-      <p className="mt-1 text-[13px] text-[#737373] dark:text-zinc-400">
-        Lojas completas e páginas de venda criadas pela sua conta.
-      </p>
-
-      <div className="mt-5 space-y-2.5">
+    <div className="pt-6">
+      <Cartao
+        titulo="Seus projetos"
+        acao={
+          <button
+            type="button"
+            onClick={() => navigate("/dashboard/minha-loja")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-[#E4E4E7] bg-white px-3 text-[13px] font-medium text-[#18181B] transition-colors hover:bg-[#F7F7F8] dark:border-white/15 dark:bg-transparent dark:text-white"
+          >
+            <Plus size={14} aria-hidden="true" />
+            Novo projeto
+          </button>
+        }
+      >
         {loading ? (
-          <div className="flex items-center gap-2 py-10 text-[13px] text-[#9A9A9A]">
+          <div className="flex items-center gap-2 px-5 py-8 text-[13.5px] text-[#A1A1AA]">
             <Loader2 size={14} className="animate-spin" />
             Carregando suas lojas...
           </div>
         ) : erro ? (
-          <div className="rounded-2xl border border-[#F0D2D2] bg-[#FEF6F6] p-5 text-[13px] text-[#B42318] dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300">
-            {erro}
-          </div>
+          <p className="px-5 py-6 text-[13.5px] text-[#B42318] dark:text-red-300">{erro}</p>
         ) : projects.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#D8DEE9] bg-[#F8FAFC] p-6 text-center dark:border-zinc-800 dark:bg-zinc-950">
-            <p className="text-[13px] font-medium text-[#111113] dark:text-white">Nenhuma loja criada ainda.</p>
-            <p className="mt-1 text-[12.5px] text-[#697386] dark:text-zinc-400">
+          <div className="px-5 py-8 text-center">
+            <p className="text-[14px] font-medium text-[#18181B] dark:text-white">Nenhuma loja criada ainda.</p>
+            <p className="mt-1 text-[13px] text-[#71717A] dark:text-zinc-400">
               Crie uma loja completa ou uma página de venda com IA para ela aparecer aqui.
             </p>
-            <button
-              type="button"
-              onClick={() => navigate("/dashboard/minha-loja")}
-              className="mt-4 inline-flex h-9 items-center justify-center rounded-[9px] bg-[#2563EB] px-4 text-[12.5px] font-medium text-white transition hover:bg-[#1D4ED8] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#1D4ED8]"
-            >
-              Criar projeto
-            </button>
           </div>
         ) : (
-          projects.map((project) => {
-            const isLoja = project.tipo_projeto === "loja_completa";
-            const publicado = project.status === "publicado";
-            return (
-              <button
-                key={project.id}
-                type="button"
-                onClick={() =>
-                  navigate(`/minha-loja/editor/${project.id}`, {
-                    state: { projectId: project.id, sourceId: project.source_id },
-                  })
-                }
-                className="flex w-full items-center gap-3 rounded-2xl border border-[#E5E5E5] p-4 text-left transition hover:border-[#111113] dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-white/40 sm:p-5"
-              >
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-[#F4F4F5] text-[#6B6B70] dark:bg-white/5 dark:text-zinc-300">
-                  {isLoja ? <Store size={17} /> : <Sparkles size={17} />}
-                </span>
-
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13.5px] font-medium text-[#0A0A0A] dark:text-white">
-                    {project.nome || (isLoja ? "Minha loja" : "Página de venda")}
-                  </span>
-                  <span className="mt-0.5 block truncate text-[11.5px] text-[#9A9A9A] dark:text-zinc-500">
-                    {isLoja ? "Loja completa" : "Página de venda"} · editada em{" "}
-                    {formatProjectDate(project.last_edited_at)}
-                  </span>
-                </span>
-
-                <span
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                    publicado
-                      ? "bg-[#ECFDF3] text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300"
-                      : "bg-[#F4F4F5] text-[#6B6B70] dark:bg-white/10 dark:text-zinc-300"
-                  }`}
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                  {publicado ? "Publicada" : "Rascunho"}
-                </span>
-              </button>
-            );
-          })
+          <ul>
+            {projects.map((project) => {
+              const isLoja = project.tipo_projeto === "loja_completa";
+              const publicado = project.status === "publicado";
+              return (
+                <li key={project.id} className="border-b border-[#F1F1F3] last:border-b-0 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(`/minha-loja/editor/${project.id}`, {
+                        state: { projectId: project.id, sourceId: project.source_id },
+                      })
+                    }
+                    className="flex w-full items-center gap-3.5 px-5 py-3.5 text-left transition-colors hover:bg-[#FAFAFA] dark:hover:bg-white/5"
+                  >
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[#F4F4F5] text-[#52525B] dark:bg-white/5 dark:text-zinc-300">
+                      {isLoja ? <Store size={16} /> : <Sparkles size={16} />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-medium text-[#18181B] dark:text-white">
+                        {project.nome || (isLoja ? "Minha loja" : "Página de venda")}
+                      </span>
+                      <span className="mt-0.5 block truncate text-[12.5px] text-[#A1A1AA] dark:text-zinc-500">
+                        {isLoja ? "Loja completa" : "Página de venda"} · editada em {formatProjectDate(project.last_edited_at)}
+                      </span>
+                    </span>
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${
+                        publicado
+                          ? "bg-[#ECFDF3] text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300"
+                          : "bg-[#F4F4F5] text-[#52525B] dark:bg-white/10 dark:text-zinc-300"
+                      }`}
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                      {publicado ? "Publicada" : "Rascunho"}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
-      </div>
+      </Cartao>
     </div>
   );
 };
 
-type Integration = { platform: string; label: string; connected: boolean; loading?: boolean; comingSoon?: boolean };
+/* Cartão com cabeçalho, como o "Project notifications" da referência. */
+const Cartao = ({
+  titulo,
+  acao,
+  children,
+}: {
+  titulo: string;
+  acao?: React.ReactNode;
+  children: React.ReactNode;
+}) => (
+  <section className="overflow-hidden rounded-[14px] border border-[#E4E4E7] bg-white dark:border-white/10 dark:bg-transparent">
+    <div className="flex items-center justify-between gap-3 border-b border-[#F1F1F3] px-5 py-4 dark:border-white/10">
+      <h2 className="text-[15px] font-semibold text-[#18181B] dark:text-white">{titulo}</h2>
+      {acao}
+    </div>
+    {children}
+  </section>
+);
 
 const IntegrationsTab = () => {
   const { user, role } = useAuth();
   const isAdmin = role === "admin" || isAdminEmail(user?.email);
-  const planLimits = usePlanLimits();
-  // Integrações ficam liberadas em todos os planos, inclusive no gratuito.
-  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
-  const [integrations, setIntegrations] = useState<Integration[]>([
-    { platform: "mercadolivre", label: "Mercado Livre", connected: false, loading: true },
-    { platform: "shopee",       label: "Shopee",        connected: false, comingSoon: true },
-    { platform: "amazon",       label: "Amazon",        connected: false, comingSoon: true },
-    { platform: "shopify",      label: "Shopify",       connected: false, comingSoon: true },
-  ]);
+  // Mesma regra da página própria de Integrações (`/dashboard/conexoes`).
+  const {
+    integrations,
+    handleConnect,
+    handleDisconnect,
+    upgradeModalOpen,
+    setUpgradeModalOpen,
+    marketplaceUpgradeTargetPlan,
+    marketplaceUpgradeBenefits,
+  } = useIntegracoesMarketplace();
 
   const mlConnected = integrations.some((item) => item.platform === "mercadolivre" && item.connected);
   const mlAccount = useMlAccountInfo(!!user && mlConnected);
 
-  useEffect(() => {
-    if (!user) return;
-    supabase
-      .from("user_integrations")
-      .select("platform")
-      .eq("user_id", user.id)
-      .then(({ data }) => {
-        const connected = new Set((data ?? []).map((r: { platform: string }) => r.platform));
-        setIntegrations((prev) =>
-          prev.map((i) => ({
-            ...i,
-            connected: i.platform === "mercadolivre" ? connected.has(i.platform) : false,
-            loading: false,
-          }))
-        );
-      });
-  }, [user]);
-
-  const handleConnect = async (platform: string) => {
-    if (platform === "mercadolivre" && user) {
-      const toastId = veloToast.loading("Conectando com o Mercado Livre...");
-      try {
-        // Nova aba: a pessoa autoriza no Mercado Livre e volta para esta tela.
-        salvarRetornoMl({ origem: "config" });
-        await startMercadoLivreOAuth({ novaAba: true });
-        veloToast.dismiss(toastId);
-      } catch (err) {
-        veloToast.error("Não foi possível iniciar a conexão com o Mercado Livre", { id: toastId });
-        return;
-      }
-      return;
-    }
-
-    if (platform !== "mercadolivre") {
-      if (planLimits.loading) return;
-
-      if (!planLimits.canConnectMarketplace) {
-        setUpgradeModalOpen(true);
-      }
-    }
-  };
-
-  const handleDisconnect = async (platform: string) => {
-    if (platform !== "mercadolivre" || !user) return;
-
-    setIntegrations((prev) =>
-      prev.map((item) => (item.platform === platform ? { ...item, loading: true } : item))
-    );
-    const toastId = veloToast.loading("Desconectando Mercado Livre...");
-    const { error } = await supabase
-      .from("user_integrations")
-      .delete()
-      .eq("user_id", user.id)
-      .eq("platform", platform);
-
-    if (error) {
-      veloToast.error("Não foi possível desconectar o Mercado Livre", { id: toastId });
-      setIntegrations((prev) =>
-        prev.map((item) => (item.platform === platform ? { ...item, loading: false } : item))
-      );
-      return;
-    }
-
-    veloToast.success("Mercado Livre desconectado", { id: toastId });
-    setIntegrations((prev) =>
-      prev.map((item) => (item.platform === platform ? { ...item, connected: false, loading: false } : item))
-    );
-  };
-  const marketplaceUpgradeTargetPlan: "pro" | "business" = planLimits.plan === "pro" ? "business" : "pro";
-  const marketplaceUpgradeBenefits = marketplaceUpgradeTargetPlan === "business"
-    ? ["Marketplaces ilimitados", "Produtos ilimitados", "Analytics premium", "Processamento prioritário"]
-    : ["Até 2 marketplaces", "Publicação automática", "Monitoramento básico 24h", "Suporte prioritário"];
-
   return (
-    <div>
-      <h2 className="text-[18px] font-semibold text-[#0A0A0A] dark:text-white mb-1">Integrações</h2>
-      <p className="text-[13px] text-[#737373] dark:text-zinc-400 mb-5">Conecte suas plataformas de venda e recebimento.</p>
-
+    <div className="space-y-6 pt-6">
       {isAdmin && (
-        <div className="mb-4">
-          <h3 className="mb-2 text-[13px] font-semibold text-[#0A0A0A] dark:text-white">Pagamentos</h3>
+        <div>
+          <h3 className="mb-2 text-[13.5px] font-medium text-[#71717A] dark:text-zinc-400">Pagamentos</h3>
           <MercadoPagoIntegrationCard />
         </div>
       )}
 
       {isAdmin && (
-        <div className="mb-4">
-          <h3 className="mb-2 text-[13px] font-semibold text-[#0A0A0A] dark:text-white">Loja</h3>
+        <div>
+          <h3 className="mb-2 text-[13.5px] font-medium text-[#71717A] dark:text-zinc-400">Loja</h3>
           <ShopifyIntegrationCard />
         </div>
       )}
 
-      <h3 className="mb-2 text-[13px] font-semibold text-[#0A0A0A] dark:text-white">Marketplaces</h3>
-
-      <div className="relative">
-      <div className="space-y-2.5">
-        {integrations.map((i) => (
-          <div
-            key={i.platform}
-            title={i.comingSoon ? "Disponível em breve" : undefined}
-            className={`flex flex-col gap-3 rounded-xl border border-[#E5E5E5] p-4 dark:border-zinc-800 dark:bg-zinc-950 sm:flex-row sm:items-center sm:justify-between ${
-              i.comingSoon ? "bg-[#F7F7F7] dark:bg-zinc-900" : ""
-            }`}
-          >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E5E5E5] bg-white p-1 dark:border-white/10 dark:bg-white">
-                <PlatformLogo platform={i.label} size={38} />
-              </span>
-              <div className="min-w-0">
-                <span className="block min-w-0 truncate text-[14px] font-normal text-[#0A0A0A] dark:text-white">{i.label}</span>
-                {i.platform === "mercadolivre" && i.connected && !i.loading ? (
-                  <MlConnectedAccount info={mlAccount.data} loading={mlAccount.isLoading} failed={mlAccount.isError} />
-                ) : null}
-              </div>
-            </div>
-            {i.loading ? (
-              <Loader2 size={16} className="animate-spin text-[#A3A3A3] dark:text-zinc-400" />
-            ) : i.comingSoon ? (
-              <span className="flex w-fit items-center gap-1.5 rounded-full bg-[#E5E5E5] px-2.5 py-1 text-[11px] font-normal text-[#737373] dark:bg-zinc-800 dark:text-zinc-400">
-                Em breve
-              </span>
-            ) : i.connected ? (
-              <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
-                <span className="flex min-w-0 items-center gap-1.5 rounded-full bg-[#2563EB] px-2.5 py-1 text-[11px] font-semibold text-white dark:bg-[#2563EB] dark:text-white">
-                  <CheckCircle2 size={12} /> Conectado
+      <Cartao titulo="Marketplaces">
+        <ul>
+          {integrations.map((i) => (
+            <li
+              key={i.platform}
+              title={i.comingSoon ? "Disponível em breve" : undefined}
+              className="flex flex-col gap-3 border-b border-[#F1F1F3] px-5 py-4 last:border-b-0 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className={`flex min-w-0 items-center gap-3.5 ${i.comingSoon ? "opacity-60" : ""}`}>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-[#EDEDEF] bg-white p-1 dark:border-white/10">
+                  <PlatformLogo platform={i.label} size={30} />
                 </span>
+                <div className="min-w-0">
+                  <span className="block truncate text-[14px] font-medium text-[#18181B] dark:text-white">{i.label}</span>
+                  {i.platform === "mercadolivre" && i.connected && !i.loading ? (
+                    <MlConnectedAccount info={mlAccount.data} loading={mlAccount.isLoading} failed={mlAccount.isError} />
+                  ) : (
+                    <span className="block text-[12.5px] text-[#A1A1AA] dark:text-zinc-500">
+                      {i.comingSoon ? "Disponível em breve" : i.connected ? "Conectado" : "Não conectado"}
+                    </span>
+                  )}
+                </div>
+              </div>
+              {i.loading ? (
+                <Loader2 size={16} className="animate-spin text-[#A1A1AA]" />
+              ) : i.comingSoon ? (
+                <span className="w-fit rounded-full bg-[#F4F4F5] px-2.5 py-1 text-[11.5px] font-medium text-[#71717A] dark:bg-white/10 dark:text-zinc-400">
+                  Em breve
+                </span>
+              ) : i.connected ? (
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF3] px-2.5 py-1 text-[11.5px] font-medium text-[#15803D] dark:bg-emerald-500/15 dark:text-emerald-300">
+                    <CheckCircle2 size={12} /> Conectado
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDisconnect(i.platform)}
+                    className="h-8 rounded-[9px] border border-[#E4E4E7] bg-white px-3 text-[13px] font-medium text-[#18181B] transition-colors hover:bg-[#F7F7F8] dark:border-white/15 dark:bg-transparent dark:text-white"
+                  >
+                    Desconectar
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => handleDisconnect(i.platform)}
-                  className="shrink-0 rounded-full border border-[#E5E5E5] bg-white px-3 py-1 text-[11px] font-semibold text-[#0A0A0A] transition hover:border-[#0A0A0A] dark:border-white/10 dark:bg-zinc-950 dark:text-white dark:hover:border-white"
+                  onClick={() => handleConnect(i.platform)}
+                  className="h-8 w-fit rounded-[9px] bg-blue-600 px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-blue-700"
                 >
-                  Desconectar
+                  Conectar
                 </button>
-              </div>
-            ) : (
-              <button
-                onClick={() => handleConnect(i.platform)}
-                className="w-full rounded-full bg-[#2563EB] px-3.5 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#1D4ED8] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#1D4ED8] sm:w-auto"
-              >
-                Conectar +
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-      </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Cartao>
 
-      <p className="mt-4 text-[11px] text-[#A3A3A3] dark:text-zinc-400">
+      <p className="text-[12.5px] text-[#A1A1AA] dark:text-zinc-500">
         Mercado Livre é a única integração disponível agora. Shopee, Amazon e Shopify chegam em breve.
       </p>
 
@@ -895,152 +809,75 @@ const IntegrationsTab = () => {
 
 /* ══ Plan ════════════════════════════════════════════════ */
 const PLAN_DATA = [
-  {
-    id: "gratis",
-    name: "Grátis",
-    price: "R$0",
-    period: "/mês",
-    description: "Para explorar a Velo sem compromisso antes de começar a vender.",
-    features: ["Exploração do catálogo", "Dashboard demonstrativo", "IA básica de teste"],
-  },
-  {
-    id: "base",
-    name: "Base",
-    price: "R$39,90",
-    period: "/mês",
-    description: "Pra quem quer começar a vender sem travar no operacional.",
+  { id: "base", name: "Base", description: "O essencial para começar a vender com organização.", popular: false,
     features: [
-      "Até 50 produtos publicados",
-      "1 marketplace conectado",
-      "1 página de vendas por IA",
-      "Catálogo validado completo",
-      "Analytics básico",
-    ],
-  },
-  {
-    id: "pro",
-    name: "Pro",
-    price: "R$79,80",
-    period: "/mês",
-    description: "Para validar produtos, publicar com segurança e operar com IA sem complexidade.",
+      { icon: Package, text: `Até ${PLAN_LIMITS.base.products} anúncios ativos e ${PLAN_LIMITS.base.productsPerMonth} publicações por mês` },
+      { icon: Store, text: "1 marketplace conectado · publicação manual" },
+      { icon: LayoutTemplate, text: `${PLAN_LIMITS.base.salesPages} página de vendas com IA · sem lojas` },
+      { icon: Image, text: `${PLAN_LIMITS.base.aiImagesPerMonth} imagens com IA por mês` },
+      { icon: MessageCircle, text: `${PLAN_LIMITS.base.aiCharacters} avatares · ${PLAN_LIMITS.base.atlasMessagesPerDay} mensagens/dia com o Tilo` },
+      { icon: ChartNoAxesCombined, text: "Analytics básico e suporte por e-mail" },
+    ] },
+  { id: "pro", name: "Pro", description: "Mais automação e capacidade para sua operação crescer.", popular: true,
     features: [
-      "Até 30 produtos publicados",
-      "Até 2 marketplaces conectados",
-      "Até 3 agentes IA",
-      "Automações limitadas",
-      "Analytics básico",
-    ],
-  },
-  {
-    id: "business",
-    name: "Business",
-    price: "R$189,90",
-    period: "/mês",
-    description: "Para quem quer escalar catálogo, automações e análise avançada sem limites.",
+      { icon: Package, text: `Até ${PLAN_LIMITS.pro.products} anúncios ativos e ${PLAN_LIMITS.pro.productsPerMonth} publicações por mês` },
+      { icon: Store, text: `Até ${PLAN_LIMITS.pro.marketplaces} marketplaces · lote, variações e sincronização` },
+      { icon: LayoutTemplate, text: `${PLAN_LIMITS.pro.salesPages} páginas de vendas e ${PLAN_LIMITS.pro.stores} lojas com IA` },
+      { icon: Image, text: `${PLAN_LIMITS.pro.aiImagesPerMonth} imagens e ${PLAN_LIMITS.pro.aiVideosPerMonth} vídeos com IA por mês` },
+      { icon: MessageCircle, text: `${PLAN_LIMITS.pro.aiCharacters} avatares · ${PLAN_LIMITS.pro.atlasMessagesPerDay} mensagens/dia com o Tilo` },
+      { icon: ChartNoAxesCombined, text: "Analytics básico, relatórios avançados e suporte prioritário" },
+    ] },
+  { id: "business", name: "Business", description: "Escala, análise avançada e suporte dedicado.", popular: false,
     features: [
-      "Produtos ilimitados",
-      "Marketplaces ilimitados",
-      "Agentes IA ilimitados",
-      "Automações ilimitadas",
-      "IA estratégica avançada",
-    ],
-  },
+      { icon: Package, text: "Anúncios ativos e publicações ilimitados" },
+      { icon: Store, text: "Marketplaces ilimitados · lote, variações e sincronização" },
+      { icon: LayoutTemplate, text: "Páginas de vendas e lojas ilimitadas com IA" },
+      { icon: Image, text: `${PLAN_LIMITS.business.aiImagesPerMonth} imagens e ${PLAN_LIMITS.business.aiVideosPerMonth} vídeos com IA por mês` },
+      { icon: MessageCircle, text: `${PLAN_LIMITS.business.aiCharacters} avatares · ${PLAN_LIMITS.business.atlasMessagesPerDay} mensagens/dia com o Tilo` },
+      { icon: ChartNoAxesCombined, text: "Analytics premium, relatórios avançados e acesso à API" },
+    ] },
 ];
 
 const PlanTab = () => {
   const upgradeModal = useUpgradeModal();
-  const { plan } = usePlan();
+  const { plan, loading } = usePlan();
   const { user, role } = useAuth();
   const [sandboxEnabled] = useSandboxMode(user?.id ?? user?.email ?? null);
   const sandboxPlansEnabled = sandboxEnabled && (role === "admin" || isAdminEmail(user?.email));
-  const normalizedPlan = plan;
-  const paidPlans = PLAN_DATA.filter((p) => p.id === "base" || p.id === "pro" || p.id === "business");
-
-  const openUpgrade = (planId: string) => {
+  const normalizedPlan = plan === "go" ? "base" : plan;
+  const openPlan = (planId: string) => {
     upgradeModal.open({ defaultPlan: planId === "business" ? "business" : planId === "base" ? "base" : "pro" });
   };
 
   return (
-    <div className="pb-10">
-      <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 className="text-[19px] font-semibold tracking-[-0.02em] text-[#111113] dark:text-white">
-            Escolha seu plano
-          </h2>
-          <p className="mt-1 max-w-[520px] text-[13px] leading-relaxed text-[#737373] dark:text-zinc-400">
-            Compare os três planos atuais da Velo e escolha o nível ideal para sua operação.
-          </p>
-        </div>
-        <span className="inline-flex w-fit items-center gap-2 rounded-full border border-[#E8E8E8] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#3F3F46] shadow-[0_10px_24px_rgba(15,15,15,0.04)] dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200">
-          <Zap size={12} fill="currentColor" />
-          Planos atuais
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {paidPlans.map((p) => {
+    <div className="pt-7 pb-8">
+      <div className="grid items-stretch gap-4 lg:grid-cols-3 lg:gap-5">
+        {PLAN_DATA.map((p) => {
           const isCurrent = p.id === normalizedPlan;
-          const isPro = p.id === "pro";
+          const action = getPlanCardAction(normalizedPlan as "gratis" | "base" | "pro" | "business", p.id as "base" | "pro" | "business", { loading, sandbox: sandboxPlansEnabled });
+          const price = VELO_PLAN_PRICES[p.id as "base" | "pro" | "business"].monthly;
           return (
-            <article
-              key={p.id}
-              className={`relative flex min-h-[440px] flex-col rounded-[24px] border bg-white p-5 shadow-[0_18px_54px_rgba(15,15,15,0.055)] transition duration-200 dark:bg-zinc-950 ${
-                isPro
-                  ? "border-[#111113] ring-1 ring-black/10"
-                  : isCurrent
-                    ? "border-[#111113] dark:border-white"
-                    : "border-[#E8E8E8] dark:border-white/10"
-              }`}
-            >
-              {isPro ? (
-                <span aria-hidden="true" className="absolute inset-x-5 top-0 h-[3px] rounded-b-full bg-[#111113]" />
-              ) : null}
-
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  {/* Mesmo selo do modal de planos, importado de lá para os dois
-                      não divergirem. */}
-                  <PlanBadgeIcon variant={p.id as "base" | "pro" | "business"} />
-                  <h3 className="mt-5 text-[19px] font-semibold tracking-[-0.02em] text-[#111113] dark:text-white">
-                    {p.name}
-                  </h3>
-                </div>
-                {isCurrent ? (
-                  <span className="rounded-full bg-[#111113] px-2.5 py-1 text-[10px] font-semibold text-white dark:bg-white dark:text-black">
-                    Atual
-                  </span>
-                ) : isPro ? (
-                  <span className="rounded-full bg-[#F2F2F2] px-2.5 py-1 text-[10px] font-semibold text-[#111113] dark:bg-white/10 dark:text-white">
-                    Mais escolhido
-                  </span>
-                ) : null}
+            <article key={p.id} className={`relative flex min-h-[100%] flex-col rounded-[18px] border bg-white p-5 transition duration-150 hover:-translate-y-0.5 hover:border-slate-300 focus-within:ring-2 focus-within:ring-[#2563EB]/20 sm:p-6 dark:bg-[#151518] ${p.popular ? "border-[#2563EB] ring-1 ring-[#2563EB]/20" : "border-slate-200 dark:border-white/10"}`}>
+              <div className="flex min-h-[30px] items-center justify-between gap-2">
+                <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[#18181B] dark:text-white">{p.name}</h2>
+                <span className="flex items-center gap-1.5">
+                  {isCurrent && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-medium text-slate-600 dark:bg-white/10 dark:text-zinc-300">Seu plano</span>}
+                  {p.popular && <span className="rounded-full bg-[#EFF4FF] px-2.5 py-1 text-[10px] font-semibold text-[#1E3A8A]">Mais escolhido</span>}
+                </span>
               </div>
-
-              <p className="mt-4 min-h-[54px] text-[13px] leading-relaxed text-[#737373] dark:text-zinc-400">
-                {p.description}
-              </p>
-
-              <div className="mt-5 flex items-end gap-1 text-[#111113] dark:text-white">
-                <span className="text-[34px] font-semibold leading-none tracking-[-0.045em]">{p.price}</span>
-                <span className="pb-1 text-[12px] text-[#737373] dark:text-zinc-400">{p.period}</span>
+              <p className="mt-2 min-h-[44px] text-[13px] leading-[21px] text-slate-600 dark:text-zinc-400">{p.description}</p>
+              <div className="mt-5 flex items-baseline gap-1.5">
+                <span className="text-[30px] font-semibold leading-none tracking-[-0.04em] text-[#171B24] dark:text-white">{formatPlanPriceBRL(price)}</span>
+                <span className="text-[13px] text-slate-500 dark:text-zinc-400">/mês</span>
               </div>
-
-              <PremiumActionButton
-                type="button"
-                disabled={isCurrent && !sandboxPlansEnabled}
-                onClick={() => openUpgrade(p.id)}
-                background="linear-gradient(180deg,#1F2633 0%,#111722 52%,#0B101A 100%)"
-                className="mt-5 h-10 w-full rounded-[10px] px-4 text-[12.5px] disabled:cursor-default disabled:bg-[#EFEFEF] disabled:text-[#A3A3A3] disabled:shadow-none disabled:hover:translate-y-0 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500"
-              >
-                {sandboxPlansEnabled ? "Testar no Sandbox" : isCurrent ? "Plano atual" : "Fazer upgrade"}
-              </PremiumActionButton>
-
-              {!isCurrent && !sandboxPlansEnabled && <MonthlyRenewalNotice cycle="monthly" />}
-              <ul className="mt-5 flex-1 space-y-3">
-                {p.features.map((f) => (
-                  <li key={f} className="flex items-start gap-2 text-[12px] leading-snug text-[#27272A] dark:text-zinc-200">
-                    <BadgeCheck size={14} className="mt-0.5 shrink-0 text-[#111113] dark:text-white" fill="currentColor" strokeWidth={1.8} />
-                    <span>{f}</span>
+              <button type="button" disabled={action.disabled} onClick={() => openPlan(p.id)} className={`mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-[10px] px-4 text-[14px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 disabled:cursor-default ${sandboxPlansEnabled ? "bg-[#2563EB] text-white hover:bg-[#1D4ED8]" : action.disabled ? "border border-slate-200 bg-slate-50 text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400" : "bg-[#2563EB] text-white hover:bg-[#1D4ED8] active:bg-[#1E40AF]"}`}>
+                {action.label}
+              </button>
+              <ul className="mt-6 flex-1 space-y-3.5 border-t border-slate-100 pt-5 dark:border-white/10">
+                {p.features.map(({ icon: Icon, text }) => (
+                  <li key={text} className="flex items-start gap-2.5 text-[12.5px] leading-[19px] text-slate-700 dark:text-zinc-300">
+                    <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#2563EB]" strokeWidth={1.7} aria-hidden="true" />
+                    <span>{text}</span>
                   </li>
                 ))}
               </ul>
@@ -1048,168 +885,71 @@ const PlanTab = () => {
           );
         })}
       </div>
-
-    </div>
-  );
-};
-
-/* ══ Notifications ═══════════════════════════════════════ */
-const NotificationsTab = () => {
-  const { user } = useAuth();
-  const [preferences, setPreferences] = useState<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
-  const [loading, setLoading] = useState(true);
-  const [savingKey, setSavingKey] = useState<NotificationPreferenceKey | null>(null);
-
-  useEffect(() => {
-    if (!user?.id) {
-      setLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setLoading(true);
-    fetchNotificationPreferences(user.id)
-      .then((prefs) => {
-        if (!cancelled) setPreferences(prefs);
-      })
-      .catch((error) => {
-        console.warn("[notifications] nao foi possivel carregar preferencias:", error);
-        if (!cancelled) veloToast.error("Nao foi possivel carregar suas preferencias.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.id]);
-
-  const togglePreference = async (key: NotificationPreferenceKey) => {
-    if (!user?.id || savingKey) return;
-    const next = { ...preferences, [key]: !preferences[key] };
-    const previous = preferences;
-    setPreferences(next);
-    setSavingKey(key);
-    try {
-      await saveNotificationPreferences(user.id, next);
-    } catch (error) {
-      console.warn("[notifications] nao foi possivel salvar preferencias:", error);
-      setPreferences(previous);
-      veloToast.error("Nao foi possivel salvar essa preferencia.");
-    } finally {
-      setSavingKey(null);
-    }
-  };
-
-  return (
-    <div>
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-[18px] font-semibold text-[#0A0A0A] dark:text-white mb-1">Notificações</h2>
-          <p className="text-[13px] text-[#737373] dark:text-zinc-400">Escolha quando quer ser avisado.</p>
-        </div>
-        {loading && <Loader2 size={17} className="mt-1 animate-spin text-[#9A9A9A]" />}
-      </div>
-
-      <div className="space-y-2.5">
-        {NOTIFICATION_PREFERENCE_OPTIONS.map((option) => {
-          const checked = preferences[option.key];
-          const isSaving = savingKey === option.key;
-          return (
-          <div key={option.key} className="flex items-center justify-between gap-5 rounded-xl border border-[#E5E5E5] p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
-            <span className="min-w-0">
-              <span className="block text-[14px] font-medium text-[#0A0A0A] dark:text-white">{option.label}</span>
-              <span className="mt-0.5 block text-[12px] leading-snug text-[#8A8A8A] dark:text-zinc-500">{option.description}</span>
-            </span>
-            <button
-              type="button"
-              disabled={loading || Boolean(savingKey)}
-              onClick={() => void togglePreference(option.key)}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-wait disabled:opacity-60 ${
-                checked ? "bg-[#2563EB] dark:bg-[#2563EB]" : "bg-[#E5E5E5] dark:bg-zinc-700"
-              }`}
-              aria-pressed={checked}
-              aria-label={`Alternar ${option.label}`}
-            >
-              <span
-                className={`absolute top-1 h-4 w-4 rounded-full transition-all ${
-                  checked ? "left-6 bg-white dark:bg-white" : "left-1 bg-white dark:bg-zinc-300"
-                } ${isSaving ? "scale-90" : ""}`}
-              />
-            </button>
-          </div>
-          );
-        })}
-      </div>
+      {!sandboxPlansEnabled && <div className="mx-auto mt-4 max-w-[660px] rounded-xl bg-slate-50 px-4 py-3 text-center dark:bg-white/[0.04]"><MonthlyRenewalNotice cycle="monthly" /></div>}
     </div>
   );
 };
 
 /* ══ Security ════════════════════════════════════════════ */
-const sectionTitle = "text-[16px] font-bold text-[#111113] dark:text-white";
-
 const SecurityTab = () => {
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
 
   const handleExcluirConta = async () => {
     if (deleting) return;
-    if (!window.confirm("Tem certeza? Essa acao nao pode ser desfeita. Sua conta e todos os dados serao excluidos permanentemente.")) return;
-    if (!window.confirm("Confirmacao final: excluir sua conta agora?")) return;
+    if (!window.confirm("Tem certeza? Essa ação não pode ser desfeita. Sua conta e todos os dados serão excluídos permanentemente.")) return;
+    if (!window.confirm("Confirmação final: excluir sua conta agora?")) return;
     setDeleting(true);
     try {
       const { error } = await supabase.functions.invoke("delete-account", { body: {} });
       if (error) throw error;
       await supabase.auth.signOut();
-      veloToast.success("Sua conta foi excluida.");
+      veloToast.success("Sua conta foi excluída.");
       navigate("/", { replace: true });
     } catch (e) {
       console.error("[delete-account] falha", e);
-      veloToast.error("Nao foi possivel excluir a conta. Tente novamente.");
+      veloToast.error("Não foi possível excluir a conta. Tente novamente.");
       setDeleting(false);
     }
   };
 
   return (
-    <div className="space-y-8">
-      {/* Alterar senha */}
-      <div>
-        <h2 className={sectionTitle}>Alterar senha</h2>
-        <p className="mt-1 text-[13px] text-[#737373] dark:text-zinc-400">Use uma senha forte que voce nao usa em outros lugares.</p>
-        <TrocarSenhaForm labelClass={fieldLabel} inputClass={underlineInput} btnClass={saveBtn} />
-      </div>
+    <div>
+      <Linha
+        Icone={LockKeyIcon}
+        titulo="Senha"
+        texto="Use uma senha forte que você não usa em outros lugares."
+        abaixo={<TrocarSenhaForm labelClass={inputLabel} inputClass={enterpriseInput} btnClass={saveBtn} />}
+      />
 
-      <div className={divider} />
+      {/* Ainda não existe na Velo: aparece como "Em breve", sem chave falsa. */}
+      <Linha
+        Icone={Shield01Icon}
+        titulo="Verificação em duas etapas"
+        texto="Um código extra no login, além da senha."
+        larguraDoControle="lg:w-auto"
+      >
+        <span className="inline-flex w-fit rounded-full bg-[#F4F4F5] px-2.5 py-1 text-[11.5px] font-medium text-[#71717A] dark:bg-white/10 dark:text-zinc-400">
+          Em breve
+        </span>
+      </Linha>
 
-      {/* 2FA */}
-      <div>
-        <h3 className={sectionTitle}>Autenticacao de dois fatores</h3>
-        <div className="mt-4 flex items-center justify-between border-b border-black/[0.08] pb-4 dark:border-white/10">
-          <span className="text-[14px] text-[#171717] dark:text-white">2FA ativado</span>
-          <div className="relative h-6 w-11 rounded-full bg-[#E5E5E5] dark:bg-zinc-700">
-            <div className="absolute left-1 top-1 h-4 w-4 rounded-full bg-white" />
-          </div>
-        </div>
-      </div>
-
-      <div className={divider} />
-
-      {/* Excluir conta */}
-      <div>
-        <h3 className={sectionTitle}>Excluir conta</h3>
-        <p className="mt-1 max-w-[520px] text-[13px] leading-relaxed text-[#737373] dark:text-zinc-400">
-          Ao excluir sua conta, todos os seus dados serao removidos permanentemente. Esta acao nao pode ser desfeita.
-        </p>
+      <Linha
+        Icone={Delete02Icon}
+        perigo
+        titulo="Excluir conta"
+        texto="Todos os seus dados são removidos para sempre. Esta ação não pode ser desfeita."
+        larguraDoControle="lg:w-auto"
+      >
         <button
           type="button"
           onClick={handleExcluirConta}
           disabled={deleting}
-          className="mt-5 inline-flex items-center gap-2 rounded-[10px] border border-[#ef4444]/55 bg-white px-7 py-3 text-[14px] font-semibold text-[#ef4444] transition hover:bg-[#ef4444] hover:text-white disabled:opacity-60 dark:bg-transparent"
+          className="inline-flex h-9 items-center gap-2 rounded-[9px] border border-[#FCA5A5] bg-white px-3.5 text-[13px] font-medium text-[#DC2626] transition-colors hover:bg-[#FEF2F2] disabled:opacity-60 dark:bg-transparent"
         >
-          <Trash2 size={16} /> {deleting ? "Excluindo..." : "Excluir conta"}
+          {deleting ? "Excluindo..." : "Excluir conta"}
         </button>
-      </div>
+      </Linha>
     </div>
   );
 };
@@ -1298,7 +1038,7 @@ function TrocarSenhaForm({ labelClass, inputClass, btnClass }: { labelClass: str
 
   return (
     <>
-      <div className="mt-6 space-y-6">
+      <div className="grid max-w-[360px] gap-4">
         {soGoogle ? (
           <p className="text-[13px] text-[#737373] dark:text-zinc-400">Você entra com o Google. Crie uma senha abaixo para também poder entrar com e-mail e senha.</p>
         ) : (
@@ -1307,7 +1047,7 @@ function TrocarSenhaForm({ labelClass, inputClass, btnClass }: { labelClass: str
         <div><label className={labelClass}>Nova senha</label><input type="password" autoComplete="new-password" value={nova} onChange={(e) => setNova(e.target.value)} placeholder="Mínimo de 8 caracteres" className={inputClass} /></div>
         <div><label className={labelClass}>Confirmar nova senha</label><input type="password" autoComplete="new-password" value={conf} onChange={(e) => setConf(e.target.value)} placeholder="••••••••" className={inputClass} /></div>
       </div>
-      <div className="mt-7">
+      <div className="mt-5">
         <button type="button" disabled={salvando} onClick={salvar} className={`${btnClass} disabled:opacity-60`}>{salvando ? "Salvando..." : "Salvar"}</button>
       </div>
     </>

@@ -8,7 +8,12 @@ export type NotificationPreferenceKey =
   | "product_activated"
   | "order_in_transit"
   | "weekly_report"
-  | "support_reply";
+  | "support_reply"
+  | "refund_update"
+  | "subscription_update"
+  // Canais (29/11/2026, página /dashboard/notificacoes): aviso flutuante e som.
+  | "screen_banner"
+  | "notification_sound";
 
 export type NotificationPreferences = Record<NotificationPreferenceKey, boolean>;
 
@@ -33,6 +38,10 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   order_in_transit: false,
   weekly_report: true,
   support_reply: true,
+  refund_update: true,
+  subscription_update: true,
+  screen_banner: true,
+  notification_sound: true,
 };
 
 export const NOTIFICATION_PREFERENCE_OPTIONS: Array<{
@@ -48,6 +57,18 @@ export const NOTIFICATION_PREFERENCE_OPTIONS: Array<{
   { key: "order_in_transit", label: "Pedido em trânsito", description: "Quando um pedido receber envio ou código de rastreio." },
   { key: "weekly_report", label: "Relatório semanal", description: "Resumo de vendas, produtos e pendências." },
   { key: "support_reply", label: "Respostas do suporte", description: "Quando o time responder um ticket aberto." },
+  { key: "refund_update", label: "Reembolsos", description: "Quando um pedido de reembolso mudar de situação." },
+  { key: "subscription_update", label: "Assinatura e pagamentos", description: "Pagamento confirmado, renovação ou cancelamento do plano." },
+];
+
+/** Por onde o aviso chega (além da lista, que sempre recebe tudo). */
+export const NOTIFICATION_CHANNEL_OPTIONS: Array<{
+  key: NotificationPreferenceKey;
+  label: string;
+  description: string;
+}> = [
+  { key: "screen_banner", label: "Aviso na tela", description: "Um cartão aparece no canto da tela quando algo novo chega, enquanto o painel está aberto." },
+  { key: "notification_sound", label: "Som", description: "Um toque curto acompanha o aviso na tela." },
 ];
 
 export const NOTIFICATION_PREFERENCES_EVENT = "velo-notification-preferences";
@@ -86,10 +107,8 @@ function broadcastNotificationPreferences(preferences: NotificationPreferences) 
 export function normalizeNotificationPreferences(value: unknown): NotificationPreferences {
   if (!value || typeof value !== "object" || Array.isArray(value)) return { ...DEFAULT_NOTIFICATION_PREFERENCES };
   const source = value as Partial<Record<NotificationPreferenceKey, unknown>>;
-  return NOTIFICATION_PREFERENCE_OPTIONS.reduce((acc, option) => {
-    acc[option.key] = typeof source[option.key] === "boolean"
-      ? Boolean(source[option.key])
-      : DEFAULT_NOTIFICATION_PREFERENCES[option.key];
+  return (Object.keys(DEFAULT_NOTIFICATION_PREFERENCES) as NotificationPreferenceKey[]).reduce((acc, key) => {
+    acc[key] = typeof source[key] === "boolean" ? Boolean(source[key]) : DEFAULT_NOTIFICATION_PREFERENCES[key];
     return acc;
   }, {} as NotificationPreferences);
 }
@@ -162,6 +181,8 @@ export function preferenceKeyForNotification(
   if (normalized === "order_in_transit" || normalized === "shipping_update") return "order_in_transit";
   if (normalized === "weekly_report") return "weekly_report";
   if (normalized === "support_reply" || normalized === "support") return "support_reply";
+  if (normalized === "refund") return "refund_update";
+  if (normalized === "subscription") return "subscription_update";
 
   const event = typeof metadata?.event === "string" ? metadata.event.toLowerCase() : "";
   if (event === "product_paused") return "product_paused";

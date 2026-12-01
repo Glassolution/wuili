@@ -1,7 +1,7 @@
 /**
- * Menções de navegação inline do Atlas (`#pagina`).
+ * Menções de navegação inline do Tilo (`#pagina`).
  *
- * O Atlas pode citar uma página no meio do texto — "revise no #catalogo" — e o
+ * O Tilo pode citar uma página no meio do texto — "revise no #catalogo" — e o
  * frontend troca essa marcação por um link clicável. A lista abaixo é fechada de
  * propósito: um slug que não estiver aqui continua sendo texto comum, para o
  * modelo nunca produzir um link que leva a uma rota inexistente.
@@ -58,7 +58,7 @@ const TAG_ALIASES: Record<string, keyof typeof ATLAS_ROUTE_TAGS> = {
   imagens: "imagens-ia",
   configuracao: "configuracoes",
   avatar: "avatares",
-  // Slug antigo da página de Avatares; respostas já salvas do Atlas ainda o usam.
+  // Slug antigo da página de Avatares; respostas já salvas do Tilo ainda o usam.
   tiktok: "avatares",
 };
 

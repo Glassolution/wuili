@@ -1,6 +1,6 @@
 /*
   Fonte da marca da pessoa (Google Fonts), usada nos títulos da loja montada
-  pelo Atlas. O nome já chega limpo de `nomeDaFonte` (só letras, números e
+  pelo Tilo. O nome já chega limpo de `nomeDaFonte` (só letras, números e
   espaço), mas é limpo de novo aqui porque vai numa URL.
 */
 

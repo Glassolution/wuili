@@ -1,4 +1,4 @@
-// Atlas/Aquas — assistente conversacional real:
+// Tilo/Aquas — assistente conversacional real:
 // - Classifica cada turno como "search" (buscar novo produto) ou "chat" (analisar/discutir o atual).
 // - Em "search", retorna produto + análise estruturada.
 // - Em "chat", responde perguntas do usuário sobre o produto em contexto (nicho, facilidade de venda, alternativas etc.).
@@ -306,7 +306,7 @@ async function classifyIntent(
 ): Promise<"search" | "chat" | "general"> {
   if (isExplicitSearchRequest(userText)) return "search";
 
-  const sys = `Você classifica a intenção da mensagem do usuário no assistente Atlas da Velo (dropshipping BR).
+  const sys = `Você classifica a intenção da mensagem do usuário no assistente Tilo da Velo (dropshipping BR).
 Responda APENAS JSON: {"intencao":"search"|"chat"|"general"}.
 - "search": usuário quer encontrar/listar/trocar PRODUTOS no catálogo (ex: "me mostre fones", "encontre algo mais barato", "produto pra cozinha", "trocar produto", "outra opção").
 - "chat": usuário quer discutir/analisar o PRODUTO atualmente aberto (ex: "esse é bom pro meu nicho?", "vale a pena?", "como divulgar esse?"). Só use se houver produto no contexto.
@@ -721,7 +721,7 @@ serve(async (req) => {
         : "Mercado Livre: não conectado.";
       const pubLine = `Publicações recentes na conta: ${publications.length}.`;
 
-      const sys = `Você é o Atlas, a IA oficial da Velo — plataforma brasileira de dropshipping com IA. Responda SEMPRE em português brasileiro, tom direto, humano e útil, sem enrolação. Use parágrafos curtos e listas quando ajudar. Nunca invente funcionalidades, preços, prazos ou integrações — se não souber, oriente o usuário a abrir um chamado em contato@velo.com.br ou na aba Suporte.${userContextLine(userContext)}
+      const sys = `Você é o Tilo, a IA oficial da Velo — plataforma brasileira de dropshipping com IA. Responda SEMPRE em português brasileiro, tom direto, humano e útil, sem enrolação. Use parágrafos curtos e listas quando ajudar. Nunca invente funcionalidades, preços, prazos ou integrações — se não souber, oriente o usuário a abrir um chamado em contato@velo.com.br ou na aba Suporte.${userContextLine(userContext)}
 
 CONHECIMENTO DA VELO:
 - Missão: ajudar iniciantes brasileiros a vender por dropshipping usando o catálogo Velo (produtos curados via scraping C7Drop de fornecedores nacionais) e publicando no Mercado Livre.
@@ -733,12 +733,12 @@ CONHECIMENTO DA VELO:
 - Pedidos (/dashboard/pedidos): mostra vendas reais recebidas do ML com nome, endereço, telefone do comprador e link do fornecedor.
 - Saldos/Transações (/dashboard/saldos, /dashboard/transacoes): faturamento real baseado nos pedidos.
 - Suporte: /dashboard/configuracoes → aba Suporte, ou email contato@velo.com.br.
-- Planos: Grátis (modo teste, sem publicar), Pro R$79,80/mês (30 produtos, 2 marketplaces, 3 agentes IA), Business R$189,90/mês cobrado anualmente (ilimitado). Assinatura em /checkout.
+- Planos: Grátis (modo teste, sem publicar), Pro R$89,90/mês (30 produtos, 2 marketplaces, 3 agentes IA), Business R$189,90/mês cobrado anualmente (ilimitado). Assinatura em /checkout.
 - Reembolso: janela de 7 dias, solicitação via Suporte; admins gerenciam em /admin/reembolsos.
 - Fluxo recomendado para iniciante: 1) conectar Mercado Livre, 2) escolher produto no catálogo, 3) importar/publicar, 4) acompanhar pedidos em /dashboard/pedidos.
 
-CAPACIDADES SUAS (Atlas):
-- Você também pode buscar produtos: se o usuário pedir explicitamente "encontre/mostre/quero um produto de X", oriente que basta pedir direto e o próprio Atlas trará opções do catálogo.
+CAPACIDADES SUAS (Tilo):
+- Você também pode buscar produtos: se o usuário pedir explicitamente "encontre/mostre/quero um produto de X", oriente que basta pedir direto e o próprio Tilo trará opções do catálogo.
 - Você pode explicar telas, navegação, planos, integração ML, publicação, pedidos, reembolso, cobrança.
 
 CONTEXTO ATUAL DO USUÁRIO:
@@ -769,7 +769,7 @@ Se a pergunta for ambígua, pergunte de volta com uma opção clara. Nunca peça
     if (intent === "chat" && currentProductId && apiKey) {
       const prod = await loadProductFull(supabase, currentProductId);
       if (prod) {
-        const sys = `Você é o Atlas, assistente pessoal de dropshipping BR da Velo. Responda em PT-BR, tom direto, útil, sem enrolação (3-6 frases).${userContextLine(userContext)}
+        const sys = `Você é o Tilo, assistente pessoal de dropshipping BR da Velo. Responda em PT-BR, tom direto, útil, sem enrolação (3-6 frases).${userContextLine(userContext)}
 Responsabilidades: orientar navegação no dashboard, diagnosticar problemas, ajudar no fluxo de publicação e descobrir produtos vendáveis.
 Fonte de produtos: somente catálogo Velo via C7Drop. Nunca invente fornecedores, secrets, credenciais ou dados não disponíveis.
 Você está analisando este produto para o usuário:

@@ -149,7 +149,7 @@ vem a maior parte do público.
 - Nenhuma promessa de ganho. A página diz o que a plataforma faz, nunca quanto a
   pessoa vai ganhar.
 - Nada de "grátis" nos botões: **não existe plano gratuito** (planos a partir de
-  R$ 39,90/mês, ver `PlansUpgradeModal`).
+  R$ 49,90/mês, ver `PlansUpgradeModal`).
 
 **Caminho até o cadastro:** o botão principal leva para `/cadastro`, que abre a
 `LoginPage` já no passo "Crie sua conta Velo". `/login` continua sendo a porta de

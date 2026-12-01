@@ -395,7 +395,7 @@ function Painel({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Mesma foto do chat de suporte Velo (SupportTab): bússola do Atlas num círculo branco. */
+/** Mesma foto do chat de suporte Velo (SupportTab): bússola do Tilo num círculo branco. */
 function AvatarAtendente({ pequeno = false }: { pequeno?: boolean }) {
   return (
     <span

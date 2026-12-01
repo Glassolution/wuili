@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { acoesDosCursores, estadoDoAgente, VIAGEM } from "@/lib/cursoresDaMontagem";
 import { montarMontagem } from "@/lib/montagemDaVitrine";
+import { variacoesDaVitrine } from "@/lib/variacoesDaVitrine";
 import type { DadosDoPalco } from "@/lib/palcoDoSite";
 
 const dados = (moda: boolean): DadosDoPalco => ({
@@ -25,17 +26,21 @@ describe("cursores da montagem", () => {
     const m = montarMontagem(dados(true));
     expect(m.trocas.fonte).toBeUndefined();
     expect(m.trocas.cores).toBeDefined();
-    expect(m.duracao).toBeLessThan(50000);
+    // A página inicial em menos de 50 s; com as outras páginas (catálogo, produto, busca…), pouco mais de um minuto no máximo.
+    const inicioDasPaginas = m.etapas.find((e) => e.fase === "paginas")?.t0 ?? m.duracao;
+    expect(inicioDasPaginas).toBeLessThan(50000);
+    expect(m.duracao).toBeLessThan(66000);
     expect(montarMontagem(dados(false)).trocas.fonte).toBeDefined();
   });
 
-  it("cada troca vira ação de um agente, e o Atlas desenha cada seção do modelo", () => {
+  it("cada troca vira ação de um agente, e o Tilo desenha cada seção do modelo", () => {
     expect(acoesDosCursores(montarMontagem(dados(false)), dados(false)).filter((a) => a.agente === "atlas")).toHaveLength(4);
     const d = dados(true);
     const m = montarMontagem(d);
     expect(m.modelo).toBe("vitrine-moda");
     const acoes = acoesDosCursores(m, d);
-    expect(acoes.filter((a) => a.agente === "atlas")).toHaveLength(11);
+    // Topo, capa, as seções da estrutura da página e o rodapé.
+    expect(acoes.filter((a) => a.agente === "atlas")).toHaveLength(variacoesDaVitrine(d).pagina.ordem.length + 3);
     expect(acoes.find((a) => a.alvo === "chamada-titulo")).toMatchObject({ agente: "texto", tipo: "digitar" });
     expect(acoes.find((a) => a.alvo === "categoria-0")).toMatchObject({ agente: "imagens", tipo: "imagem" });
     expect(acoes.find((a) => a.alvo === "capa-foto")).toMatchObject({ agente: "imagens", tipo: "imagem", imagem: d.capa });

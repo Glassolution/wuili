@@ -306,7 +306,7 @@ const EmptyState = () => (
     <p className="text-[14px] font-medium text-neutral-500 max-w-[360px] leading-relaxed">
       Nenhum produto disponível no catálogo ainda.{" "}
       <span className="text-neutral-900 font-semibold">
-        Pergunte ao Atlas quais produtos importar para começar.
+        Pergunte ao Tilo quais produtos importar para começar.
       </span>
     </p>
   </div>

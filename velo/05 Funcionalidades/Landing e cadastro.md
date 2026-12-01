@@ -1,8 +1,10 @@
 ---
-atualizado: 2026-11-25
+atualizado: 2026-11-28
 fontes: [CLAUDE.md §11]
 ---
 # Landing e cadastro
+
+> **28/11/2026:** o seletor do hero tem só "Mercado Livre" (padrão) e "Encontrar produtos", e o subtítulo fala só de ML sem estoque. Loja online, Página de vendas e Imagens com IA saíram enquanto a criação de loja é ajustada → [[Criar loja só para admins]]. O resto da página ainda cita loja própria.
 
 Regras completas no `CLAUDE.md` §11. Resumo:
 - `/` = `src/pages/Index.tsx`. **Desde 25/11/2026 no modelo da base44.com**, uma página só e responsiva (celular e desktop na mesma estrutura). Tema: **qualquer pessoa pode vender online** — criando a própria loja ou no Mercado Livre (os lojistas atuais continuam lá; a faixa abaixo do hero fala com eles).

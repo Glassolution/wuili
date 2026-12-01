@@ -3,7 +3,7 @@
  *
  * Como a Velo não exige mais confirmação de e-mail, esta lista é a barreira que
  * impede a criação em massa de contas gratuitas só para consumir recursos que
- * custam dinheiro (imagens com IA, Atlas). A mesma lista existe em
+ * custam dinheiro (imagens com IA, Tilo). A mesma lista existe em
  * `supabase/functions/_shared/disposableEmail.ts` — mudou aqui, mude lá.
  */
 export const DOMINIOS_DESCARTAVEIS = new Set<string>([

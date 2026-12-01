@@ -19,7 +19,7 @@ import {
 } from "@/lib/construcaoDaLoja";
 
 /**
- * Construção da loja dentro do chat do Atlas, no estilo "IA trabalhando":
+ * Construção da loja dentro do chat do Tilo, no estilo "IA trabalhando":
  * pílula com cronômetro e o que está fazendo agora; linha do tempo em que o
  * passo atual mostra as fontes sendo abertas uma a uma; passos prontos viram
  * uma linha discreta ("Abriu 4 fontes ›", com a miniatura das imagens), que
@@ -334,8 +334,8 @@ const AtlasConstrucaoDaLoja = ({ id, pedido }: { id: string; pedido: PedidoDeLoj
           <p className="text-[14px] leading-[1.7] text-[#1F1F1F]">
             {estado.erro
               ? "Deu um problema na hora de gravar. Tente de novo daqui a pouco; o que você escolheu continua aqui na conversa."
-              : estado.demo
-                ? "Assim fica a construção. Quando o Atlas de verdade estiver ligado, este botão leva direto para o editor da sua loja."
+              : estado.demo && !estado.projetoId
+                ? "Assim fica a construção. Quando o Tilo de verdade estiver ligado, este botão leva direto para o editor da sua loja."
                 : "Agora é com você: troque textos, fotos e preços no editor e publique quando quiser."}
           </p>
           <button

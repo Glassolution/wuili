@@ -26,6 +26,13 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { usePlan } from "@/hooks/usePlan";
 import { useUpgradeModal } from "@/components/PlansUpgradeModal";
 import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
+import TiloAbrirSuporte from "@/components/dashboard/TiloAbrirSuporte";
+import {
+  acaoDeAbrirSuporte,
+  intencaoDeSuporte,
+  RESPOSTA_PEDIDO_DE_SUPORTE,
+  type AtlasOpenSupportAction,
+} from "@/lib/tiloSuporte";
 import AtlasMessageText from "@/components/dashboard/AtlasMessageText";
 import AtlasThinkingText from "@/components/dashboard/AtlasThinkingText";
 import { useAuth } from "@/contexts/AuthContext";
@@ -38,6 +45,7 @@ import AtlasPublishComposer from "@/components/dashboard/AtlasPublishComposer";
 import { startMercadoLivreOAuth } from "@/lib/mercadoLivreOAuth";
 import { salvarRetornoMl } from "@/lib/mlOauthRetorno";
 import { veloToast } from "@/components/ui/velo-toast";
+import { textoDaBolha } from "@/lib/ideiaDaLanding";
 
 type ThreadRow = { id: string; title: string; updated_at: string };
 type MessageRow = {
@@ -101,6 +109,7 @@ type AtlasOpenShowcaseAction = {
 };
 
 type AtlasAction =
+  | AtlasOpenSupportAction
   | AtlasNavigationAction
   | AtlasPublishMlAction
   | AtlasProductCardAction
@@ -144,6 +153,9 @@ const isAtlasAction = (action: unknown): action is AtlasAction => {
   // ao usuário só com o atalho para o catálogo — nunca com o botão que publica.
   if (candidate.type === "publish_ml") {
     return typeof candidate.label === "string" && typeof candidate.product_id === "string";
+  }
+  if (candidate.type === "open_support") {
+    return typeof candidate.label === "string" && typeof candidate.message === "string" && !!candidate.message;
   }
   return false;
 };
@@ -294,15 +306,30 @@ const AtlasChatPage = () => {
       ]);
 
       // 2) chama edge function
-      const prior = (queryClient.getQueryData<MessageRow[]>(["atlas-messages", threadId]) ?? [])
-        .map((m) => ({ role: m.role, content: m.content, product_data: m.product_data }));
-      const { data, error } = await supabase.functions.invoke("atlas-chat", {
-        body: { messages: prior },
-      });
-      if (error) throw new Error(error.message || "Falha no Atlas");
-      const atlasResponse = data as AtlasFunctionResponse | null;
+      const historico = queryClient.getQueryData<MessageRow[]>(["atlas-messages", threadId]) ?? [];
+      const prior = historico.map((m) => ({ role: m.role, content: m.content, product_data: m.product_data }));
+      // Suporte pelo Tilo (src/lib/tiloSuporte.ts), igual ao painel do chat:
+      // pedido de suporte responde sem IA; relato de problema ganha o cartão.
+      const intencao = intencaoDeSuporte(text);
+      let atlasResponse: AtlasFunctionResponse | null;
+      if (intencao === "pedido") {
+        atlasResponse = { message: RESPOSTA_PEDIDO_DE_SUPORTE, actions: [] };
+      } else {
+        const { data, error } = await supabase.functions.invoke("atlas-chat", {
+          body: { messages: prior },
+        });
+        if (error) throw new Error(error.message || "Falha no Tilo");
+        atlasResponse = data as AtlasFunctionResponse | null;
+      }
       const reply = atlasResponse?.message;
-      const actions = normalizeAtlasActions(atlasResponse?.actions);
+      let actions = normalizeAtlasActions(atlasResponse?.actions);
+      if (intencao && !actions.some((action) => action.type === "open_support")) {
+        const relatoAnterior =
+          text.length < 40
+            ? [...historico].reverse().find((m) => m.role === "user" && m.content !== text && m.content.trim().length >= 15)?.content
+            : undefined;
+        actions = [acaoDeAbrirSuporte(relatoAnterior ? `${relatoAnterior.trim()}\n\n${text}` : text), ...actions];
+      }
       if (!reply) throw new Error(atlasResponse?.error || "Resposta vazia");
 
       // 3) insere resposta
@@ -504,6 +531,10 @@ const AtlasChatPage = () => {
             );
           }
 
+          if (action.type === "open_support") {
+            return <TiloAbrirSuporte key={`suporte-${index}`} mensagemId={message.id} texto={action.message} />;
+          }
+
           if (action.type === "publish_ml") {
             return (
               <AtlasPublishComposer
@@ -623,7 +654,7 @@ const AtlasChatPage = () => {
   };
 
   // Atalhos da tela vazia: mesmas linhas de ação que o app de chat mostra logo
-  // acima do campo, mas apontando para o que o Atlas realmente faz.
+  // acima do campo, mas apontando para o que o Tilo realmente faz.
   const sugestoesMobile = [
     {
       icon: PackageSearch,
@@ -703,11 +734,11 @@ const AtlasChatPage = () => {
                   /* Mensagem do usuário: balão azul da marca à direita, como na referência. */
                   <div key={m.id} className="flex justify-end">
                     <div className="max-w-[85%] rounded-[22px] bg-[#2563EB] px-4 py-2.5 text-[16px] leading-[1.5] text-white">
-                      <span className="whitespace-pre-wrap">{m.content}</span>
+                      <span className="whitespace-pre-wrap">{textoDaBolha(m.content)}</span>
                     </div>
                   </div>
                 ) : (
-                  /* Resposta do Atlas: texto solto, largura cheia, sem balão. */
+                  /* Resposta do Tilo: texto solto, largura cheia, sem balão. */
                   <div key={m.id} className="text-[16px] leading-[1.6]">
                     <AtlasMessageText
                       content={m.content}
@@ -769,7 +800,7 @@ const AtlasChatPage = () => {
                 }
               }}
               rows={1}
-              placeholder="Pergunte ao Atlas"
+              placeholder="Pergunte ao Tilo"
               /* 16px evita o zoom automático do iOS ao focar o campo. */
               className="max-h-[140px] min-h-[36px] flex-1 resize-none bg-transparent py-[7px] text-[16px] leading-[1.35] outline-none placeholder:text-black/40"
               disabled={isThinking}
@@ -797,7 +828,7 @@ const AtlasChatPage = () => {
             <aside className="absolute inset-y-0 left-0 flex w-[86%] max-w-[340px] flex-col bg-white shadow-[8px_0_40px_rgba(0,0,0,0.18)] animate-in slide-in-from-left duration-200">
               {/* Título e lupa, como no topo da gaveta de referência. */}
               <div className="flex shrink-0 items-center justify-between px-5 pb-1 pt-[calc(14px+env(safe-area-inset-top))]">
-                <span className="text-[26px] font-bold tracking-[-0.03em]">Atlas</span>
+                <span className="text-[26px] font-bold tracking-[-0.03em]">Tilo</span>
                 <button
                   type="button"
                   onClick={() => setBuscaVisivel((v) => !v)}
@@ -825,7 +856,7 @@ const AtlasChatPage = () => {
                 </div>
               )}
 
-              {/* Atalhos de seção. O primeiro é a saída do Atlas. */}
+              {/* Atalhos de seção. O primeiro é a saída do Tilo. */}
               <nav className="shrink-0 px-2 pt-3">
                 {atalhosDaGaveta.map((atalho) => (
                   <button
@@ -933,7 +964,7 @@ const AtlasChatPage = () => {
         <div className="flex-1 overflow-y-auto p-2">
           {threads.length === 0 && (
             <p className="text-[12px] text-neutral-400 px-3 py-4 text-center">
-              Suas conversas com o Atlas aparecerão aqui.
+              Suas conversas com o Tilo aparecerão aqui.
             </p>
           )}
           {threads.map((t) => {
@@ -974,7 +1005,7 @@ const AtlasChatPage = () => {
           <div className="flex items-center gap-2.5">
             <AtlasAvatar size={28} />
             <div>
-              <div className="text-[14px] font-bold text-neutral-900 leading-none">Atlas</div>
+              <div className="text-[14px] font-bold text-neutral-900 leading-none">Tilo</div>
               <div className="text-[11px] text-neutral-500 mt-0.5">Seu agente de vendas</div>
             </div>
           </div>
@@ -993,7 +1024,7 @@ const AtlasChatPage = () => {
             {!hasMessages && !isThinking && (
               <div className="flex flex-col items-center text-center pt-10 gap-3">
                 <AtlasAvatar size={56} />
-                <h2 className="text-[20px] font-bold text-neutral-900">Olá, eu sou o Atlas</h2>
+                <h2 className="text-[20px] font-bold text-neutral-900">Olá, eu sou o Tilo</h2>
                 <p className="text-[14px] text-neutral-500 max-w-[420px]">
                   Sou seu agente de vendas: posso ajudar a encontrar produtos, conectar o Mercado Livre e tirar dúvidas. Por onde quer começar?
                 </p>
@@ -1019,7 +1050,7 @@ const AtlasChatPage = () => {
                       {renderAtlasActions(m)}
                     </>
                   ) : (
-                    <span className="whitespace-pre-wrap">{m.content}</span>
+                    <span className="whitespace-pre-wrap">{textoDaBolha(m.content)}</span>
                   )}
                 </div>
               </div>
@@ -1047,7 +1078,7 @@ const AtlasChatPage = () => {
                 }
               }}
               rows={1}
-              placeholder="Pergunte ao Atlas…"
+              placeholder="Pergunte ao Tilo…"
               className="flex-1 bg-transparent resize-none outline-none text-[14px] text-neutral-800 placeholder:text-neutral-400 max-h-[160px] py-1"
               disabled={isThinking}
             />

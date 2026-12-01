@@ -7,7 +7,7 @@ import { LogoVelo, VitrineChamada, VitrineExemplos } from "@/components/landing/
 import { guardarIdeiaDaLanding } from "@/lib/ideiaDaLanding";
 import { tiktokCliqueCadastro } from "@/lib/tiktokPixel";
 import { metaVeloCliqueCadastro } from "@/lib/veloMetaPixel";
-import mascoteSentado from "@/assets/mascote/sentado.webp";
+import mascoteSentado from "@/assets/mascote/timido.webp";
 
 /*
   Landing da Velo (rota "/"), no modelo da base44.com (nov/2026).
@@ -40,26 +40,32 @@ const VENDAS_MES_LOJISTAS = "R$ 300 mil+";
 
 type Canal = "loja" | "mercado-livre" | "pagina" | "imagens" | "catalogo";
 
+/*
+  Desde 28/11/2026 o público só vê o que o Tilo já faz bem: publicar no Mercado
+  Livre e encontrar produtos. Loja online, Página de vendas e Imagens com IA
+  saíram do seletor enquanto a criação de loja é ajustada (fica só para admins,
+  travada também na função `atlas-chat`). Para voltar, é só devolver os itens:
+    { id: "loja", rotulo: "Loja online", inicio: "Quero criar minha loja online para vender " },
+    { id: "pagina", rotulo: "Página de vendas", inicio: "Quero uma página de vendas para " },
+    { id: "imagens", rotulo: "Imagens com IA", inicio: "Quero criar imagens com IA para " },
+*/
 const CANAIS: { id: Canal; rotulo: string; inicio: string }[] = [
-  { id: "loja", rotulo: "Loja online", inicio: "Quero criar minha loja online para vender " },
   { id: "mercado-livre", rotulo: "Mercado Livre", inicio: "Quero vender no Mercado Livre " },
-  { id: "pagina", rotulo: "Página de vendas", inicio: "Quero uma página de vendas para " },
-  { id: "imagens", rotulo: "Imagens com IA", inicio: "Quero criar imagens com IA para " },
-  { id: "catalogo", rotulo: "Sem estoque", inicio: "Quero achar um produto sem estoque no nicho de " },
+  { id: "catalogo", rotulo: "Encontrar produtos", inicio: "Quero achar um produto para vender sem estoque no nicho de " },
 ];
 
 // Exemplos que o campo do hero vai "digitando" enquanto a pessoa não escreve nada.
 const EXEMPLOS_DIGITADOS = [
-  "Quero criar uma loja online de moda fitness",
   "Quero vender acessórios para pet no Mercado Livre",
-  "Quero uma página de vendas para um fone bluetooth",
   "Quero vender produtos de beleza sem ter estoque",
+  "Quero achar um produto de cozinha para vender",
+  "Quero publicar fones bluetooth no Mercado Livre",
 ];
 
 /*
   Menu do topo no modelo da Base44: itens com seta abrem um painel ao passar o
   mouse (ou ao clicar, no toque/teclado), itens sem seta rolam até a seção, e um
-  destaque em azul entre quadradinhos (lá é "Superagents", aqui é o Atlas).
+  destaque em azul entre quadradinhos (lá é "Superagents", aqui é o Tilo).
   Todos os destinos existem nesta página ou no app: nada de âncora morta.
 */
 type ItemPainel = { titulo: string; texto: string; alvo?: string; href?: string };
@@ -99,7 +105,7 @@ const MENU_CELULAR = [
   { rotulo: "Loja online", alvo: "formas-de-vender" },
   { rotulo: "Mercado Livre", alvo: "formas-de-vender" },
   { rotulo: "Como funciona", alvo: "como-funciona" },
-  { rotulo: "Atlas IA", alvo: "atlas" },
+  { rotulo: "Tilo IA", alvo: "atlas" },
   { rotulo: "Recursos", alvo: "recursos" },
   { rotulo: "Perguntas", alvo: "perguntas-frequentes" },
 ];
@@ -127,16 +133,16 @@ const FORMAS = [
     texto: "Quando sai uma venda, você confirma o pedido com o fornecedor pelo painel e ele faz o envio. Tudo o que foi publicado e vendido fica no mesmo lugar.",
   },
   {
-    titulo: "O Atlas te ajuda a decidir",
-    texto: "Não sabe o que vender? O Atlas, a IA da Velo, sugere um produto do catálogo com o motivo e diz qual é o próximo passo.",
+    titulo: "O Tilo te ajuda a decidir",
+    texto: "Não sabe o que vender? O Tilo, a IA da Velo, sugere um produto do catálogo com o motivo e diz qual é o próximo passo.",
   },
 ];
 
-/* Itens do bloco do Atlas. Só o que o Atlas faz hoje (conferido no painel). */
+/* Itens do bloco do Tilo. Só o que o Tilo faz hoje (conferido no painel). */
 const ATLAS_ITENS = [
   {
     titulo: "Sugestão de produto",
-    texto: "Diga o nicho e o Atlas indica um produto específico do catálogo, com o motivo da escolha.",
+    texto: "Diga o nicho e o Tilo indica um produto específico do catálogo, com o motivo da escolha.",
   },
   {
     titulo: "Preço e margem",
@@ -144,7 +150,7 @@ const ATLAS_ITENS = [
   },
   {
     titulo: "Próximo passo",
-    texto: "Depois da sugestão, o Atlas diz o que fazer em seguida e leva você direto ao catálogo.",
+    texto: "Depois da sugestão, o Tilo diz o que fazer em seguida e leva você direto ao catálogo.",
   },
   {
     titulo: "Dúvidas no caminho",
@@ -156,7 +162,7 @@ const PASSOS = [
   {
     numero: "01",
     titulo: "Sua ideia",
-    texto: "Escreva do seu jeito o que quer vender: o nicho, o produto ou só a ideia. Se ainda não sabe, o Atlas, a IA da Velo, sugere por onde começar.",
+    texto: "Escreva do seu jeito o que quer vender: o nicho, o produto ou só a ideia. Se ainda não sabe, o Tilo, a IA da Velo, sugere por onde começar.",
     botao: "Escrever minha ideia",
   },
   {
@@ -176,7 +182,7 @@ const PASSOS = [
 const RECURSOS = [
   { titulo: "Catálogo Velo", texto: "Produtos de fornecedores brasileiros, com custo, preço sugerido e margem.", icone: "catalogo" },
   { titulo: "Loja própria", texto: "Sua loja com seu nome e seu link, a partir de modelos prontos para editar.", icone: "loja" },
-  { titulo: "Atlas", texto: "A IA da Velo ajuda a escolher produto, preço e o próximo passo.", icone: "atlas" },
+  { titulo: "Tilo", texto: "A IA da Velo ajuda a escolher produto, preço e o próximo passo.", icone: "atlas" },
   { titulo: "Páginas com IA", texto: "Gere a página de vendas a partir do produto do catálogo.", icone: "pagina" },
   { titulo: "Imagens com IA", texto: "Crie variações de imagem para testar anúncios e criativos.", icone: "imagem" },
   { titulo: "Pedidos num só painel", texto: "Veja o que foi publicado em cada canal e acompanhe cada pedido.", icone: "pedidos" },
@@ -201,7 +207,7 @@ const FAQ = [
   },
   {
     pergunta: "A Velo é para quem está começando?",
-    resposta: "Sim. A experiência foi pensada para quem está montando a primeira operação online: passos claros, decisões simples e o Atlas para tirar dúvidas no caminho.",
+    resposta: "Sim. A experiência foi pensada para quem está montando a primeira operação online: passos claros, decisões simples e o Tilo para tirar dúvidas no caminho.",
   },
 ];
 
@@ -401,7 +407,7 @@ export default function Index() {
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
   const [ideia, setIdeia] = useState("");
-  const [canal, setCanal] = useState<Canal>("loja");
+  const [canal, setCanal] = useState<Canal>("mercado-livre");
   const [menuCanalAberto, setMenuCanalAberto] = useState(false);
   const [menuIdeiasAberto, setMenuIdeiasAberto] = useState(false);
   const menuIdeiasRef = useRef<HTMLDivElement>(null);
@@ -586,7 +592,7 @@ export default function Index() {
   };
 
   /*
-    A ideia do campo vai direto para o chat do Atlas, que a envia sozinho e já
+    A ideia do campo vai direto para o chat do Tilo, que a envia sozinho e já
     começa a montar ou a procurar produto (src/lib/ideiaDaLanding.ts). Quem não
     está logado passa antes pelo login/cadastro; a ideia espera no sessionStorage
     da aba, nunca na URL.
@@ -723,7 +729,7 @@ export default function Index() {
               className="ml-4 flex h-10 items-center gap-2.5 px-2 text-[16px] font-medium tracking-[-0.01em] text-[#2563EB] transition hover:text-[#1E3A8A]"
             >
               <span aria-hidden="true" className="h-[5px] w-[5px] bg-current" />
-              Atlas IA
+              Tilo IA
               <span aria-hidden="true" className="h-[5px] w-[5px] bg-current" />
             </button>
           </nav>
@@ -800,7 +806,7 @@ export default function Index() {
             <br className="hidden sm:block" /> pode vender online
           </h1>
           <p className="mx-auto mt-6 max-w-[760px] text-[17px] leading-[1.5] tracking-[-0.01em] text-[#33363D] sm:mt-8 sm:text-[22px]">
-            Crie sua própria loja ou venda no Mercado Livre com a Velo. Você conta o que quer vender e a gente monta o resto, sem precisar de estoque.
+            Venda no Mercado Livre com a Velo, sem precisar de estoque. Você conta o que quer vender, o Tilo acha o produto e monta o anúncio.
           </p>
 
           {/*
@@ -1065,7 +1071,7 @@ export default function Index() {
         </ol>
       </section>
 
-      {/* ───────── Atlas (modelo "Beautiful by default" da Base44) ───────── */}
+      {/* ───────── Tilo (modelo "Beautiful by default" da Base44) ───────── */}
       <section id="atlas" className="relative scroll-mt-16 grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1fr)]">
         {/* Metade azul de ponta a ponta, com a trama do fundo por cima (versão transparente, mais marcada). */}
         <div className="relative overflow-hidden bg-[#2B54EE] px-6 py-16 sm:px-12 sm:py-24 lg:px-[90px] lg:py-32">
@@ -1083,7 +1089,7 @@ export default function Index() {
               Pergunte.
             </h2>
             <p className="mt-8 max-w-[600px] text-[18px] leading-[1.45] text-[#F3F2EF]/95 sm:text-[26px]">
-              O Atlas, a IA da Velo, olha o catálogo com você e diz qual é o próximo passo, na sua loja ou no Mercado Livre.
+              O Tilo, a IA da Velo, olha o catálogo com você e diz qual é o próximo passo, na sua loja ou no Mercado Livre.
             </p>
           </div>
         </div>
@@ -1200,8 +1206,8 @@ export default function Index() {
             <img
               src={mascoteSentado}
               alt=""
-              width={230}
-              height={320}
+              width={291}
+              height={440}
               loading="lazy"
               className="pointer-events-none mr-2 h-auto w-14 shrink-0 select-none drop-shadow-[0_8px_8px_rgba(21,47,104,0.16)] sm:w-20 lg:ml-2 lg:w-28"
             />
@@ -1293,7 +1299,7 @@ export default function Index() {
                 links: [
                   { rotulo: "Formas de vender", alvo: "formas-de-vender" },
                   { rotulo: "Como funciona", alvo: "como-funciona" },
-                  { rotulo: "Atlas IA", alvo: "atlas" },
+                  { rotulo: "Tilo IA", alvo: "atlas" },
                   { rotulo: "Recursos", alvo: "recursos" },
                 ],
               },

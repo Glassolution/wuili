@@ -21,7 +21,7 @@ import {
 
 /**
  * O site da loja sendo montado ao vivo, no fim da construção pedida no chat:
- * quatro cursores com nome (Atlas planeja, Texto escreve, Estilo pinta,
+ * quatro cursores com nome (Tilo planeja, Texto escreve, Estilo pinta,
  * Imagens coloca as fotos) trabalhando ao mesmo tempo sobre a página, que
  * começa como esqueleto cinza. Inspirado nas landings de "agentes construindo"
  * (caixas de seleção com a medida, cursor de texto piscando, paleta flutuante).

@@ -59,7 +59,7 @@ export const PromoCountdown = ({
             Promoção relâmpago — Plano Base por R$ 29,90
           </p>
           <p className="text-[11px] opacity-70 sm:text-[12px]">
-            Oferta válida por apenas 19 horas. Depois volta pra R$ 39,90.
+            Oferta válida por apenas 19 horas. Depois volta pra R$ 49,90.
           </p>
         </div>
       </div>

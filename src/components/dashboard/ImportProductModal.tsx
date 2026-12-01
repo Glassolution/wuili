@@ -50,7 +50,7 @@ import {
 
 /**
  * O tipo e as regras de publicação vivem em `@/lib/publicacaoMercadoLivre`: o
- * Atlas publica pelo chat com exatamente as mesmas, e duas cópias divergiriam.
+ * Tilo publica pelo chat com exatamente as mesmas, e duas cópias divergiriam.
  */
 export type CatalogProduct = ProdutoDoCatalogo;
 

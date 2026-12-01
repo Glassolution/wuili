@@ -1,6 +1,6 @@
 import { ATLAS_NAV_ITEMS } from "./atlas-knowledge.ts";
 
-// Reuse the Atlas catalog, but expose only verified customer pages and settings tabs.
+// Reuse the Tilo catalog, but expose only verified customer pages and settings tabs.
 const PUBLIC_IDS = new Set(["inicio", "catalogo", "produtos-em-alta", "paginas-com-ia", "gerar-pagina", "modelos", "publicacoes", "pedidos", "imagens-ia", "avatares", "pagamentos", "planos", "configuracoes", "integracoes"]);
 export const SUPPORT_PAGES = [
   ...ATLAS_NAV_ITEMS.filter((item) => PUBLIC_IDS.has(item.id)).map((item) => item.id === "integracoes"

@@ -2,7 +2,7 @@
  * Tutorial gravado da ativação da conta de vendedor no Mercado Livre.
  *
  * Fica num módulo próprio porque o mesmo vídeo é aberto em dois lugares: no
- * passo 2 do `MLAccountVerificationModal` e na mensagem do Atlas que explica a
+ * passo 2 do `MLAccountVerificationModal` e na mensagem do Tilo que explica a
  * recusa da publicação. Duplicar a URL do player faria uma das duas apontar
  * para um vídeo velho no dia em que ele for regravado.
  */

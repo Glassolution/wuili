@@ -22,7 +22,7 @@ const PRICE_ENV: Record<string, Record<string, string>> = {
 };
 
 const PLAN_AMOUNT: Record<string, Record<string, number>> = {
-  monthly: { base: 39.9, pro: 79.8, business: 189.9 },
+  monthly: { base: 49.9, pro: 89.9, business: 189.9 },
   annual: { base: 430.92, pro: 861.84, business: 2278.8 },
 };
 

@@ -10,11 +10,17 @@ import { lerRetornoMl, limparRetornoMl } from "@/lib/mlOauthRetorno";
 import { AtlasFireworks } from "@/components/dashboard/AtlasFireworks";
 import { consumirIdeiaDaLanding, mensagemParaOAtlas } from "@/lib/ideiaDaLanding";
 import { atlasEmModoDemo, respostaDemoDoAtlas } from "@/lib/atlasDemo";
+import {
+  acaoDeAbrirSuporte,
+  intencaoDeSuporte,
+  RESPOSTA_PEDIDO_DE_SUPORTE,
+  type AtlasOpenSupportAction,
+} from "@/lib/tiloSuporte";
 import type { BriefingDaLoja, PedidoDeLoja } from "@/lib/briefingDaLoja";
 
 
 /**
- * Estado do chat do Atlas, um nível acima das páginas.
+ * Estado do chat do Tilo, um nível acima das páginas.
  *
  * Antes tudo isso vivia dentro da DashboardHomePage, então qualquer navegação
  * desmontava o componente e levava junto a conversa e o progresso do guia — o
@@ -24,6 +30,16 @@ import type { BriefingDaLoja, PedidoDeLoja } from "@/lib/briefingDaLoja";
 
 /** Tempo mínimo de "Pensando..." antes de a resposta aparecer. */
 const PENSAR_NO_MINIMO_MS = 3000;
+
+/**
+ * Primeira mensagem do atendimento aberto pelo Tilo: um pedido curto ("quero
+ * falar com o suporte") leva junto o último relato da pessoa na conversa.
+ */
+const textoParaOSuporte = (mensagem: string, anteriores: AtlasMessage[]) => {
+  if (mensagem.length >= 40) return mensagem;
+  const relato = [...anteriores].reverse().find((m) => m.role === "user" && m.content.trim().length >= 15);
+  return relato ? `${relato.content.trim()}\n\n${mensagem}` : mensagem;
+};
 
 export type AtlasMessage = {
   id: string;
@@ -78,7 +94,17 @@ export type AtlasPublishMlAction = {
 /** "Criar meu site": abre o modal da loja com o briefing que a conversa montou. */
 export type AtlasCreateStoreAction = { type: "create_store"; label: string; briefing: BriefingDaLoja };
 
+/**
+ * Anúncio montado pela IA na própria conversa (AtlasAnuncioPronto, 28/11/2026):
+ * mostra o Tilo escrevendo título, preço e descrição e termina no "Publicar",
+ * que abre o modal de pagamento para quem ainda não tem plano.
+ */
+export type AtlasMlListingAction = { type: "ml_listing"; label: string; product_id: string };
+
+export type { AtlasOpenSupportAction };
+
 export type AtlasAction =
+  | AtlasOpenSupportAction
   | AtlasNavigationAction
   | AtlasProductCardAction
   | AtlasQuickReplyAction
@@ -86,10 +112,11 @@ export type AtlasAction =
   | AtlasWatchTutorialAction
   | AtlasPublishMlAction
   | AtlasOpenShowcaseAction
-  | AtlasCreateStoreAction;
+  | AtlasCreateStoreAction
+  | AtlasMlListingAction;
 
 /**
- * Saldo diário de mensagens do Atlas, devolvido pela função em toda resposta.
+ * Saldo diário de mensagens do Tilo, devolvido pela função em toda resposta.
  * `limite: null` = plano sem teto (Business).
  */
 export type AtlasQuota = {
@@ -128,6 +155,8 @@ const isAtlasAction = (action: unknown): action is AtlasAction => {
   // Sem este caso, a ação de publicar era descartada aqui e o passo 5 chegava
   // ao usuário só com o atalho para o catálogo — nunca com o botão que publica.
   if (c.type === "publish_ml") return typeof c.label === "string" && typeof c.product_id === "string";
+  if (c.type === "ml_listing") return typeof c.label === "string" && typeof c.product_id === "string" && !!c.product_id;
+  if (c.type === "open_support") return typeof c.label === "string" && typeof c.message === "string" && !!c.message;
   if (c.type === "create_store") {
     const b = c.briefing as Record<string, unknown> | null | undefined;
     return typeof c.label === "string" && !!b && typeof b.tipo === "string" && typeof b.nicho === "string";
@@ -142,15 +171,15 @@ export const getMessageActions = (message: AtlasMessage) =>
   normalizeAtlasActions(message.product_data?.actions);
 
 /**
- * Nome legível da tela atual, enviado ao Atlas junto das mensagens.
+ * Nome legível da tela atual, enviado ao Tilo junto das mensagens.
  *
  * É o que permite ele continuar guiando "de acordo com o que a pessoa está
  * vendo" em vez de responder no vácuo depois de uma navegação.
  */
 const descreverPagina = (pathname: string): { rota: string; nome: string } => {
   const mapa: Array<[RegExp, string]> = [
-    [/^\/dashboard\/atlas\/[^/]+$/, "conversa específica com o Atlas"],
-    [/^\/dashboard\/atlas/, "chat do Atlas"],
+    [/^\/dashboard\/atlas\/[^/]+$/, "conversa específica com o Tilo"],
+    [/^\/dashboard\/atlas/, "chat do Tilo"],
     [/^\/dashboard\/catalogo\/[^/]+$/, "detalhe de um produto do catálogo"],
     [/^\/dashboard\/catalogo/, "catálogo de produtos"],
     [/^\/dashboard\/produtos-ml/, "produtos do Mercado Livre"],
@@ -185,7 +214,7 @@ const descreverPagina = (pathname: string): { rota: string; nome: string } => {
   return { rota: pathname, nome: encontrado?.[1] ?? "uma tela do painel" };
 };
 
-/** O guia se identifica pelo marcador "Passo N de 5" na última fala do Atlas. */
+/** O guia se identifica pelo marcador "Passo N de 5" na última fala do Tilo. */
 export const guiaEstaAtivo = (mensagens: AtlasMessage[]) => {
   const ultimaDoAtlas = [...mensagens].reverse().find((m) => m.role === "assistant");
   return /passo\s*[1-5]\s*de\s*5/i.test(ultimaDoAtlas?.content ?? "");
@@ -206,7 +235,7 @@ export type ProdutoDoGuia = {
   nome: string;
   categoria: string;
   preco: number;
-  /** Foto do card, para o Atlas mostrar o produto e não um ícone genérico. */
+  /** Foto do card, para o Tilo mostrar o produto e não um ícone genérico. */
   imagem?: string | null;
 };
 
@@ -231,19 +260,21 @@ type AtlasChatContextValue = {
    *
    * Durante o guia, "Abrir Catálogo" mostra uma seleção feita a partir do quiz
    * de cadastro em vez de largar o iniciante na grade inteira do catálogo. A
-   * seleção entra como uma mensagem do Atlas, com o carrossel embutido.
+   * seleção entra como uma mensagem do Tilo, com o carrossel embutido.
    */
   mostrarVitrineNoChat: (nicho?: NichoDaVitrine | null) => void;
   /**
    * O Mercado Livre recusou a publicação por conta de vendedor inativa.
    *
-   * O Atlas assume a explicação na conversa, em vez de a pessoa levar um modal
+   * O Tilo assume a explicação na conversa, em vez de a pessoa levar um modal
    * de tutorial na cara sem entender o que aconteceu nem o que fazer.
    */
   avisarContaDeVendedorBloqueada: () => void;
   abrir: () => void;
   abrirLateral: () => void;
   fechar: () => void;
+  /** Fecha o chat e volta à página de onde a pessoa veio (botão ← da tela do chat). */
+  voltar: () => void;
   novaConversa: () => void;
   enviar: (
     texto: string,
@@ -368,7 +399,7 @@ export const nomeCurtoDaPagina = (rota: string) =>
 
 /**
  * Pergunta que entra no chat como se o próprio usuário tivesse escrito, assim
- * que ele chega numa página por um botão do Atlas.
+ * que ele chega numa página por um botão do Tilo.
  */
 const perguntaDaPagina = (rota: string) => `Estou na página de ${nomeCurtoDaPagina(rota)}, e agora?`;
 
@@ -394,11 +425,11 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
   const [nichoDaVitrine, setNichoDaVitrine] = useState<NichoDaVitrine | null>(null);
   const [quota, setQuota] = useState<AtlasQuota | null>(null);
   const [fogosAtivos, setFogosAtivos] = useState(false);
-  // Pergunta automática a enviar assim que a navegação por botão do Atlas concluir.
+  // Pergunta automática a enviar assim que a navegação por botão do Tilo concluir.
   const [perguntaPendente, setPerguntaPendente] = useState<{ rota: string } | null>(null);
 
   /**
-   * Coloca a vitrine na conversa como uma fala do Atlas.
+   * Coloca a vitrine na conversa como uma fala do Tilo.
    *
    * A mensagem é local: não vai para o banco porque não é conteúdo gerado, é a
    * mesma seleção que o carrossel refaz a partir do perfil sempre que a
@@ -437,7 +468,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
   }, [nichoDaVitrine]);
 
   /**
-   * Explicação da conta de vendedor bloqueada, na voz do Atlas.
+   * Explicação da conta de vendedor bloqueada, na voz do Tilo.
    *
    * O texto é fixo, não sai do modelo: são requisitos concretos do Mercado
    * Livre, e uma resposta gerada poderia inventar etapa que não existe ou
@@ -487,6 +518,18 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
     if (location.pathname.startsWith("/dashboard/atlas")) {
       navigate("/dashboard", { replace: true });
     }
+  }, [location.pathname, navigate]);
+  // Botão "←" da tela do chat (29/11/2026, pedido do dono). Fora de /dashboard/atlas
+  // o chat está por cima da própria página, então fechar já é voltar. Na rota do
+  // chat volta uma entrada no histórico do app (idx do React Router); sem histórico
+  // (link aberto direto), cai no painel inicial como o fechar.
+  const voltar = useCallback(() => {
+    setAberto(false);
+    setRotaDeAbertura(null);
+    if (!location.pathname.startsWith("/dashboard/atlas")) return;
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate("/dashboard", { replace: true });
   }, [location.pathname, navigate]);
   // Reabrir a partir da página atual volta ao modo padrão dela: reancorar a rota
   // evita o chat continuar lateral sem necessidade.
@@ -545,7 +588,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       const mensagem = texto.trim();
       if (!mensagem || enviando) return;
       if (!user?.id) {
-        veloToast.error("Entre na sua conta para conversar com o Atlas");
+        veloToast.error("Entre na sua conta para conversar com o Tilo");
         return;
       }
 
@@ -579,15 +622,28 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       }
 
       setEnviando(true);
-      // O Atlas "pensa" por pelo menos 3 s: resposta instantânea parece enlatada.
+      // O Tilo "pensa" por pelo menos 3 s: resposta instantânea parece enlatada.
       const prontoEm = Date.now() + PENSAR_NO_MINIMO_MS;
+
+      // Suporte pelo Tilo (src/lib/tiloSuporte.ts): pedido direto de suporte
+      // responde aqui mesmo, sem IA nem cota; relato de problema vai à IA e
+      // ganha o cartão "Abrir atendimento" junto da resposta.
+      const intencao = produtoDoCatalogo ? null : intencaoDeSuporte(mensagem);
+      const comCartaoDoSuporte = (lista: AtlasAction[]) =>
+        intencao && !lista.some((acao) => acao.type === "open_support")
+          ? [acaoDeAbrirSuporte(textoParaOSuporte(mensagem, anteriores)), ...lista]
+          : lista;
 
       // Modo demonstração (src/lib/atlasDemo.ts): só no `npm run dev` com
       // VITE_ATLAS_DEMO=1. Responde localmente, sem banco e sem a função.
       if (atlasEmModoDemo()) {
         let demo: Awaited<ReturnType<typeof respostaDemoDoAtlas>>;
         try {
-          demo = await respostaDemoDoAtlas(mensagem, anteriores);
+          demo =
+            intencao === "pedido"
+              ? { message: RESPOSTA_PEDIDO_DE_SUPORTE, actions: [], briefing: null }
+              : await respostaDemoDoAtlas(mensagem, anteriores, produtoDoCatalogo);
+          demo = { ...demo, actions: comCartaoDoSuporte(demo.actions) };
         } catch {
           demo = { message: "Não consegui responder agora. Tente de novo.", actions: [], briefing: null };
         }
@@ -632,26 +688,30 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
           { role: "user" as const, content: mensagem },
         ];
 
-        const { data: resposta, error: erroAtlas } = await supabase.functions.invoke("atlas-chat", {
-          // `pageContext` dá ao Atlas a noção de onde o usuário está agora.
-          body: {
-            messages: historico,
-            pageContext: contextoDaPagina ?? paginaAtual,
-            // Vai como dado, não como texto para o modelo interpretar: o guia
-            // precisa do id/preço exatos para montar os passos seguintes.
-            ...(produtoDoCatalogo ? { produtoSelecionado: produtoDoCatalogo } : {}),
-          },
-        });
-
-        const corpo = resposta as AtlasFunctionResponse | null;
-        if (isAtlasQuota(corpo?.quota)) setQuota(corpo.quota);
-        if (erroAtlas) {
-          throw new Error(
-            corpo?.error || erroAtlas.message || "Não consegui falar com o Atlas agora. Tente de novo em instantes.",
-          );
+        let corpo: AtlasFunctionResponse | null;
+        if (intencao === "pedido") {
+          corpo = { message: RESPOSTA_PEDIDO_DE_SUPORTE, actions: [] };
+        } else {
+          const { data: resposta, error: erroAtlas } = await supabase.functions.invoke("atlas-chat", {
+            // `pageContext` dá ao Tilo a noção de onde o usuário está agora.
+            body: {
+              messages: historico,
+              pageContext: contextoDaPagina ?? paginaAtual,
+              // Vai como dado, não como texto para o modelo interpretar: o guia
+              // precisa do id/preço exatos para montar os passos seguintes.
+              ...(produtoDoCatalogo ? { produtoSelecionado: produtoDoCatalogo } : {}),
+            },
+          });
+          corpo = resposta as AtlasFunctionResponse | null;
+          if (isAtlasQuota(corpo?.quota)) setQuota(corpo.quota);
+          if (erroAtlas) {
+            throw new Error(
+              corpo?.error || erroAtlas.message || "Não consegui falar com o Tilo agora. Tente de novo em instantes.",
+            );
+          }
         }
         const texto = corpo?.message;
-        const acoes = normalizeAtlasActions(corpo?.actions);
+        const acoes = comCartaoDoSuporte(normalizeAtlasActions(corpo?.actions));
         if (!texto) throw new Error(corpo?.error || "Não consegui gerar uma resposta agora");
         // Espera antes de gravar, para o horário da resposta (e o "Pensou por") já contar os 3 s.
         const falta = prontoEm - Date.now();
@@ -694,7 +754,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
           if (pedidoDeVitrine) setNichoDaVitrine(pedidoDeVitrine.niche ?? null);
         }
       } catch (e) {
-        const msg = e instanceof Error ? e.message : "Não foi possível conversar com o Atlas";
+        const msg = e instanceof Error ? e.message : "Não foi possível conversar com o Tilo";
         if (sessaoRef.current === sessionId) setErro(msg);
         veloToast.error(msg);
       } finally {
@@ -708,7 +768,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
    * Escolha de produto feita no catálogo durante o guia.
    *
    * Guarda o produto (para o card ficar destacado se o usuário voltar à tela) e
-   * manda a escolha ao Atlas com os dados estruturados, para ele seguir o guia
+   * manda a escolha ao Tilo com os dados estruturados, para ele seguir o guia
    * sem o usuário ter que descrever o produto no chat.
    */
   const selecionarProduto = useCallback(
@@ -721,7 +781,11 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
 
   const abrirConversa = useCallback(
     async (id: string) => {
-      if (!user?.id || id === threadId) return;
+      if (!user?.id) return;
+      if (id === threadId) {
+        if (!aberto) abrir();
+        return;
+      }
       sessaoRef.current += 1;
       const sessionId = sessaoRef.current;
 
@@ -731,6 +795,8 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       setMensagens([]);
       setEnviando(false);
       setConstrucao(null);
+      setProdutoSelecionado(null);
+      setNichoDaVitrine(null);
       setThreadId(id);
       setCarregandoConversa(true);
 
@@ -751,17 +817,17 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
         if (sessaoRef.current === sessionId) setCarregandoConversa(false);
       }
     },
-    [location.pathname, threadId, user?.id],
+    [aberto, abrir, location.pathname, threadId, user?.id],
   );
 
   /**
    * Navegação disparada por link interno ou por botão "ir para a página" do
-   * Atlas.
+   * Tilo.
    *
    * A thread é adotada pelo contexto antes de navegar (quem estava no chat em
    * tela cheia não perde a conversa), o painel abre em modo lateral e uma
    * pergunta entra no chat como se fosse do usuário ("Estou na página de
-   * Catálogo, e agora?"). O envio real acontece no efeito abaixo, para o Atlas
+   * Catálogo, e agora?"). O envio real acontece no efeito abaixo, para o Tilo
    * responder já com o contexto da página de destino.
    */
   const navegarPorLink = useCallback(
@@ -819,7 +885,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
    *
    * A conexão acontece na mesma aba, então o estado em memória se perde: aqui
    * reabrimos a mesma conversa, voltamos para a rota de origem e avisamos o
-   * Atlas de que a conta já está conectada, para o guia seguir do ponto certo.
+   * Tilo de que a conta já está conectada, para o guia seguir do ponto certo.
    */
   const [retornoDoMl, setRetornoDoMl] = useState<{ threadId?: string | null; conectado: boolean } | null>(null);
 
@@ -876,6 +942,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       abrir,
       abrirLateral,
       fechar,
+      voltar,
       novaConversa,
       enviar,
       abrirConversa,
@@ -887,7 +954,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
     [
       aberto, modo, mensagens, enviando, carregandoConversa, erro, threadId, guiaAtivo, paginaAtual, quota,
       produtoSelecionado, selecionarProduto, nichoDaVitrine, mostrarVitrineNoChat,
-      avisarContaDeVendedorBloqueada, abrir, abrirLateral, fechar, novaConversa, enviar, abrirConversa, navegarPorLink, aoApagarConversa,
+      avisarContaDeVendedorBloqueada, abrir, abrirLateral, fechar, voltar, novaConversa, enviar, abrirConversa, navegarPorLink, aoApagarConversa,
       construcao, criarLoja,
     ],
   );
@@ -917,7 +984,7 @@ export const useAtlasChat = () => {
 const ehRotaDoCatalogo = (rota: string) => /^\/dashboard\/catalogo\/?$/.test(rota);
 
 /**
- * Navegação disparada pelos botões do Atlas.
+ * Navegação disparada pelos botões do Tilo.
  *
  * Existe para um caso só: durante o guia, "Abrir Catálogo" mostra a vitrine de
  * produtos escolhidos pelo perfil em vez de largar o iniciante na grade inteira.

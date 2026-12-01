@@ -15,12 +15,12 @@ const readUrl = (value: unknown) => (typeof value === "string" && value.trim() ?
 /**
  * Inicia o OAuth do Mercado Livre.
  *
- * `novaAba` existe para o guia do Atlas: sair da página fecharia o chat e o
+ * `novaAba` existe para o guia do Tilo: sair da página fecharia o chat e o
  * usuário perderia o progresso do guia. A aba é aberta antes do await, senão o
  * navegador trata como popup e bloqueia.
  */
 export const startMercadoLivreOAuth = async (options?: { novaAba?: boolean }) => {
-  // Padrão: nova aba. Assim o usuário nunca perde a página (chat do Atlas, catálogo, etc.).
+  // Padrão: nova aba. Assim o usuário nunca perde a página (chat do Tilo, catálogo, etc.).
   // No celular (Safari/Chrome iOS) a aba aberta antes do await muitas vezes é
   // bloqueada ou fica em branco, então lá navegamos na mesma aba.
   const ehCelular = typeof navigator !== "undefined" && /iphone|ipad|ipod|android/i.test(navigator.userAgent);

@@ -11,7 +11,7 @@ import { corPrincipal, detectarTipoDeLoja, extrairNicho, fonteDaLoja, nomeDaFont
 
 type Msg = Parameters<typeof respostaDemoDoAtlas>[1][number];
 
-/** Simula a conversa: cada fala da pessoa recebe a resposta do Atlas. */
+/** Simula a conversa: cada fala da pessoa recebe a resposta do Tilo. */
 async function conversar(falas: string[]) {
   const historico: Msg[] = [];
   let ultima: Awaited<ReturnType<typeof respostaDemoDoAtlas>> | null = null;
@@ -57,7 +57,7 @@ describe("conversa de criar loja (demonstração)", () => {
       "Pular",
       "Usar o catálogo da Velo",
     ]);
-    // O catálogo (simulado vazio) não tem o nicho: o Atlas avisa e segue com produtos próprios.
+    // O catálogo (simulado vazio) não tem o nicho: o Tilo avisa e segue com produtos próprios.
     expect(r.message).toContain("não tem produtos de");
     expect(r.briefing?.produtos).toBe("proprios");
     expect(r.actions.some((a) => a.type === "create_store")).toBe(true);
@@ -149,7 +149,7 @@ describe("personalidade da marca", () => {
     expect(publico.briefing?.etapa).toBe("publico");
     const pers = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Mulheres que treinam cedo"]);
     expect(pers.briefing?.etapa).toBe("estilo");
-    expect(pers.message).toMatch(/se a sua marca fosse uma pessoa/);
+    expect(pers.message).toMatch(/se a sua marca fosse uma pessoa/i);
     expect(pers.message).toMatch(/\*\*Ousada:\*\*/);
     const cores = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Mulheres que treinam cedo", "Cheia de energia"]);
     expect(cores.briefing?.etapa).toBe("cores");
@@ -194,5 +194,18 @@ describe("personalidade com texto livre", () => {
     expect((await conversar(base)).message).toMatch(/marca \*\*elegante\*\*: discreta/);
     const fim = await conversar([...base, "Escolhe por mim", "Pular", "Meus próprios produtos"]);
     expect(fim.message).toContain("**Personalidade:** Elegante (bem sofisticada, discreta)\n");
+  });
+});
+
+describe("tom das perguntas", () => {
+  it("emoji no jeito do ChatGPT: ícone no começo da pergunta, nunca carinha nem enfeite no fim da frase", async () => {
+    const falas = ["quero criar uma loja de roupa fitness", "Já tenho uma marca", "preto e branco", "Não sei a fonte", "mulheres que treinam", "Minimalista", "tecido que não fica transparente", "Meus próprios produtos"];
+    for (let i = 1; i <= falas.length; i++) {
+      const { message } = await conversar(falas.slice(0, i));
+      // A lista de personalidades usa um ícone por item; fora dela, no máximo 2 por mensagem.
+      const foraDaLista = message.split("\n").filter((l) => !/^- \p{Extended_Pictographic}/u.test(l)).join("\n");
+      expect(foraDaLista.match(/\p{Extended_Pictographic}/gu)?.length ?? 0).toBeLessThanOrEqual(2);
+      expect(message).not.toMatch(/[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}]/u);
+    }
   });
 });

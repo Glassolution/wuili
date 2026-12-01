@@ -41,7 +41,7 @@ const CARDS = [
   },
   {
     id: "atlas",
-    titulo: "Atlas, seu agente de vendas",
+    titulo: "Tilo, seu agente de vendas",
     texto: "Peça ideias de produto e o próximo passo para vender.",
   },
   {
@@ -115,7 +115,7 @@ function VisualCard({ id }: { id: (typeof CARDS)[number]["id"] }) {
             larguras={[640, 960, 1360]}
             original="/prova-atlas.webp"
             sizes="80vw"
-            alt="Conversa com o Atlas sugerindo um produto do catálogo"
+            alt="Conversa com o Tilo sugerindo um produto do catálogo"
             className="h-full w-full object-cover object-[0%_0%]"
           />
         </div>

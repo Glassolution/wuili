@@ -4,6 +4,8 @@ import { ChevronDown, ChevronLeft, ChevronRight, Heart, ImageIcon, Search, Shopp
 import { progressoDaTroca, textoDaTroca, type Montagem, type SecaoDaVitrine } from "@/lib/montagemDaVitrine";
 import type { DadosDoPalco } from "@/lib/palcoDoSite";
 import { carregarFonteDoGoogle, pilhaDaFonte } from "@/lib/fonteDoGoogle";
+import { ehLetreiro, inverterNoTopo } from "@/lib/recorteDaLogo";
+import { useLogoRecortada } from "@/hooks/useLogoRecortada";
 
 /**
  * Modelo "Vitrine editorial" (catálogo em src/lib/modelosDeLoja.ts).
@@ -98,6 +100,8 @@ const VitrineEditorial = ({
   largura?: number;
 }) => {
   useFontesDoModelo();
+  // Logo sem o quadrado de fundo, aparada (recorteDaLogo.ts).
+  const logo = useLogoRecortada(dados.logo);
   const m = montagem;
   const p = (campo: string) => progressoDaTroca(m, campo, t);
   const txt = (campo: string, doModelo: string, final: string): ReactNode => {
@@ -190,17 +194,23 @@ const VitrineEditorial = ({
             ))}
           </nav>
           <div data-alvo="marca" className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5">
-            {dados.logo && p("marca.logo") > 0 && (
+            {logo && p("marca.logo") > 0 && (
               <img
-                src={dados.logo}
-                alt=""
-                className="h-10 w-10 rounded-[8px] bg-white object-contain p-0.5"
-                style={{ opacity: p("marca.logo"), transform: `scale(${0.6 + 0.4 * p("marca.logo")})` }}
+                src={logo.src}
+                alt={ehLetreiro(logo.proporcao) ? dados.nome : ""}
+                className={`block w-auto object-contain ${ehLetreiro(logo.proporcao) ? "h-[40px] max-w-[220px]" : "h-[40px] max-w-[110px]"}`}
+                style={{
+                  opacity: p("marca.logo"),
+                  transform: `scale(${0.6 + 0.4 * p("marca.logo")})`,
+                  filter: inverterNoTopo(logo.tom, corNaCapa === "#FFFFFF") ? "invert(1)" : undefined,
+                }}
               />
             )}
-            <span className="whitespace-nowrap text-[32px] font-bold tracking-[-0.01em]" style={{ fontFamily: SERIFA }}>
-              {txt("marca.nome", "Sua marca", dados.nome)}
-            </span>
+            {!(logo && p("marca.logo") > 0 && ehLetreiro(logo.proporcao)) && (
+              <span className="whitespace-nowrap text-[32px] font-bold tracking-[-0.01em]" style={{ fontFamily: SERIFA }}>
+                {txt("marca.nome", "Sua marca", dados.nome)}
+              </span>
+            )}
           </div>
           <div className="absolute top-1/2 flex -translate-y-1/2 items-center gap-5" style={{ right: margem }}>
             <User className="h-[20px] w-[20px]" strokeWidth={1.6} />

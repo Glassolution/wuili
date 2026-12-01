@@ -56,7 +56,7 @@ import AtlasProductCarousel from "@/components/dashboard/AtlasProductCarousel";
 /**
  * A vitrine do guia é parte da conversa, não um modal. Estes testes seguram
  * exatamente isso: os produtos aparecem no fluxo da mensagem e escolher um
- * responde ao Atlas, sem tela intermediária.
+ * responde ao Tilo, sem tela intermediária.
  */
 describe("AtlasProductCarousel", () => {
   beforeEach(() => {
@@ -89,7 +89,7 @@ describe("AtlasProductCarousel", () => {
     expect(screen.getByText(/Eletrônicos •/)).toBeInTheDocument();
   });
 
-  it("escolher um produto manda a escolha para o Atlas", async () => {
+  it("escolher um produto manda a escolha para o Tilo", async () => {
     render(<AtlasProductCarousel nicho={null} />);
 
     fireEvent.click(screen.getByTitle("Pulseira Loop Alpine"));

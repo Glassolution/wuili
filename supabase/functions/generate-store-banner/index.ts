@@ -47,7 +47,7 @@ serve(async (req) => {
     const { brandName, persona, salesAngle, palette, layout, scene, people, formato } = parsed.data;
     const detalhe = formato === "detalhe";
 
-    // Capa da Vitrine editorial (montagem do Atlas): foto de ponta a ponta, sem
+    // Capa da Vitrine editorial (montagem do Tilo): foto de ponta a ponta, sem
     // painel/moldura, pessoa à direita e as cores escolhidas pela pessoa, suaves.
     const telaCheia = layout === "tela-cheia";
     const paleta = typeof palette === "string" && palette.trim() ? palette.trim().slice(0, 200) : "";

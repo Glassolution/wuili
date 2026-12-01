@@ -93,21 +93,23 @@ const PerfilPerguntaCard = ({ jaPublicou }: Props) => {
   };
 
   return (
-    <div className="mb-6 rounded-2xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
+    <div className="mb-6 rounded-[16px] border border-[#EDEDEF] bg-white p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-[#8E8E87]">Uma perguntinha rápida</p>
-          <h3 className="mt-1 text-[16px] font-semibold text-[#111111]">{pergunta.label}</h3>
+          <p className="text-[13.5px] text-[#71717A]">Uma perguntinha rápida</p>
+          <h3 className="mt-0.5 text-[16px] font-medium tracking-[-0.01em] text-[#18181B]">{pergunta.label}</h3>
         </div>
         <button
           type="button"
           onClick={dispensar}
           aria-label="Dispensar pergunta"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#8E8E87] transition-colors hover:bg-black/[0.04]"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#A1A1AA] transition-colors hover:bg-[#F4F4F5] hover:text-[#52525B]"
         >
           <X size={18} strokeWidth={1.9} />
         </button>
       </div>
+      {/* As opções não usam "bg-[#0…"/"bg-[#1…" na classe nem no hover: a regra global de
+          botão escuro do index.css casa por esse trecho e punha sombra no texto. */}
       <div className="mt-3 flex flex-wrap gap-2">
         {pergunta.options.map((option) => (
           <button
@@ -115,7 +117,7 @@ const PerfilPerguntaCard = ({ jaPublicou }: Props) => {
             type="button"
             disabled={salvando}
             onClick={() => void responder(option.value)}
-            className="min-h-[44px] rounded-full border border-[#E5E7EB] px-4 text-[14px] font-medium text-[#111111] transition-colors hover:border-[#0B5FFF] hover:bg-[#0B5FFF]/[0.04] disabled:opacity-50"
+            className="h-10 rounded-full border border-[#E4E4E7] bg-white px-4 text-[14px] text-[#18181B] transition-colors hover:border-[#2563EB] hover:bg-[#EFF6FF] hover:text-[#1D4ED8] disabled:opacity-50"
           >
             {option.label}
           </button>

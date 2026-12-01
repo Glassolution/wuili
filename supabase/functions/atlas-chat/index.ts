@@ -1,4 +1,4 @@
-// Atlas Chat — assistente conversacional da Velo via Lovable AI Gateway (Gemini)
+// Tilo Chat — assistente conversacional da Velo via Lovable AI Gateway (Gemini)
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
@@ -19,6 +19,7 @@ import { resolveAtlasFaq } from "../_shared/atlas-faq.ts";
 import { checarQuotaAtlas, mensagemDeQuotaEsgotada, ATLAS_ETAPA_RESUMO } from "../_shared/atlas-quota.ts";
 import { montarJanelaDeContexto, MODELO_RESUMO, LIMITE_PARA_RESUMIR } from "../_shared/atlas-context.ts";
 import { escolherModeloDoAtlas } from "../_shared/atlas-router.ts";
+import { PERGUNTA_DO_NICHO, querVenderNoMl, responderVendaNoMl } from "./vendaNoMl.ts";
 import { comecarLoja, continuarLoja, lerBriefing, lojaNova, pedeLoja, PERGUNTA_LOJA_NOVA, NICHO_GERAL, type BriefingDaLoja } from "./roteiroDaLoja.ts";
 
 const corsHeaders = {
@@ -165,7 +166,7 @@ const isBeginnerTrigger = (message: string, userMessageCount: number) => {
   const normalized = normalizeGuideText(message);
   if (
     /\b(ajude|ajuda|quero|preciso).*\b(comecar|inicio|iniciar|zero)\b/.test(normalized) ||
-    // Aceite do convite: é o texto do botão que o Atlas oferece a quem trava.
+    // Aceite do convite: é o texto do botão que o Tilo oferece a quem trava.
     /\b((comecar|iniciar|quero|abrir|bora)( o)? guia|guia de iniciante|guia do iniciante)\b/.test(normalized) ||
     /\b(nunca fiz|sou iniciante|iniciante|primeira vez|dropshipping)\b/.test(normalized)
   ) {
@@ -659,7 +660,7 @@ type RegistroDeUso = {
 };
 
 /**
- * Grava uma linha por resposta do Atlas.
+ * Grava uma linha por resposta do Tilo.
  *
  * Nunca lança e nunca é aguardado no caminho da resposta: medir custo não pode
  * ser motivo para o chat falhar nem para o usuário esperar mais.
@@ -717,7 +718,38 @@ const authenticateRequest = async (req: Request) => {
 
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data.user?.id) return null;
-  return data.user.id;
+  return { id: data.user.id, email: data.user.email ?? null };
+};
+
+/*
+  Criar loja pelo chat: só admins por enquanto (28/11/2026).
+
+  A criação de loja ainda está sendo ajustada; para o público o Tilo fica com
+  encontrar produtos e publicar no Mercado Livre. A trava mora aqui, no
+  servidor: esconder o botão no painel não basta, porque qualquer pessoa pode
+  escrever "quero criar uma loja" no chat. Mesmas fontes de admin do painel:
+  `user_roles`, `profiles.is_admin` e a lista de e-mails de `src/lib/adminAccess.ts`.
+*/
+const EMAILS_ADMIN = new Set(["xavierluisfelipe12@gmail.com", "lucassrby@gmail.com"]);
+
+const ehAdmin = async (cliente: SupabaseClient | null, userId: string, email: string | null) => {
+  if (email && EMAILS_ADMIN.has(email.toLowerCase())) return true;
+  if (!cliente) return false;
+  const [{ data: papel }, { data: perfil }] = await Promise.all([
+    cliente.from("user_roles").select("role").eq("user_id", userId).eq("role", "admin").maybeSingle(),
+    cliente.from("profiles").select("is_admin").eq("user_id", userId).maybeSingle(),
+  ]);
+  return Boolean(papel) || (perfil as { is_admin?: boolean } | null)?.is_admin === true;
+};
+
+const LOJA_EM_BREVE: AtlasResponse = {
+  message:
+    "A criação de loja pelo Tilo ainda está sendo finalizada e chega em breve. 🙂\n\n" +
+    "Por enquanto, eu te ajudo a **encontrar um produto para vender** e a **publicar no Mercado Livre**, sem precisar de estoque. Quer começar por qual?",
+  actions: [
+    { type: "quick_reply", label: "Achar um produto", message: "Me ajuda a achar um produto para vender" },
+    { type: "quick_reply", label: "Vender no Mercado Livre", message: "Quero começar a vender no Mercado Livre" },
+  ],
 };
 
 const normalizeText = (value: string) =>
@@ -739,7 +771,7 @@ const getLastAssistantActions = (messages: ChatMessage[]) =>
  * Produto escolhido no guia, procurado na conversa inteira.
  *
  * Antes o produto só existia enquanto o card estivesse na ÚLTIMA mensagem do
- * Atlas. Bastava uma resposta livre no meio para o guia perder o produto, cair
+ * Tilo. Bastava uma resposta livre no meio para o guia perder o produto, cair
  * no modelo e ele improvisar descrição e mandar o usuário para Publicações com
  * outro produto. Uma vitrine com vários cards interrompe a busca: ali ainda não
  * houve escolha.
@@ -992,7 +1024,7 @@ const getUserMercadoLivreStatus = async (supabase: ServiceClient, userId: string
   const integration = data as MercadoLivreIntegrationRow | null;
   const expiresAt = integration?.expires_at ? new Date(String(integration.expires_at)).getTime() : 0;
   // O token do ML dura ~6h e o refresh roda em cron e de novo na hora de
-  // publicar (ml-publish). Exigir expires_at futuro fazia o Atlas dizer "não
+  // publicar (ml-publish). Exigir expires_at futuro fazia o Tilo dizer "não
   // estou enxergando a conexão" para quem a tela de Integrações mostrava como
   // conectado — basta ter access_token + refresh_token para a conta funcionar.
   const tokenValid =
@@ -1002,7 +1034,7 @@ const getUserMercadoLivreStatus = async (supabase: ServiceClient, userId: string
 };
 
 /**
- * Primeiro nome do usuário, usado para o Atlas falar com uma pessoa e não com
+ * Primeiro nome do usuário, usado para o Tilo falar com uma pessoa e não com
  * "o usuário". Volta null quando o perfil não tem nome utilizável.
  */
 /** Nomes-placeholder do cadastro: chamar alguém de "Usuario" é pior que não chamar. */
@@ -1485,7 +1517,7 @@ const maybeHandleBeginnerGuide = async (
   const guideReply = isBeginnerGuideReply(lastUserMessage) || isBeginnerTrigger(lastUserMessage, userMessageCount);
 
   // O guia é um modo de ajuda, não uma prisão. Se o usuário fizer conversa normal
-  // ou uma pergunta livre no meio dele, deixa o modelo responder como Atlas.
+  // ou uma pergunta livre no meio dele, deixa o modelo responder como Tilo.
   if (guideWasActive && (!guideReply || isConversationalAside(lastUserMessage))) {
     return null;
   }
@@ -1567,7 +1599,7 @@ const maybeHandleBeginnerGuide = async (
         `Fechado${nome ? `, ${nome}` : ""}, vamos pelo catálogo completo.\n\n**Passo 1 de 4 — escolha do produto**\n\nAbre o catálogo, usa os filtros e escolhe o produto que mais te agradar.\n\nQuando você clicar em escolher, eu sigo o guia com ele daqui.`,
       actions: [
         { type: "navigation", label: "Abrir Catálogo", route: "/dashboard/catalogo", variant: "primary" },
-        quickReply("Prefiro a seleção do Atlas", "Ver outras opções de produto"),
+        quickReply("Prefiro a seleção do Tilo", "Ver outras opções de produto"),
       ],
     };
   }
@@ -1650,7 +1682,7 @@ const maybeHandleBeginnerGuide = async (
   }
 
   // Rede de segurança do fim do guia: "já conectei" e "pode publicar" nunca
-  // podem cair no modelo. Era aí que o Atlas escrevia a descrição sozinho,
+  // podem cair no modelo. Era aí que o Tilo escrevia a descrição sozinho,
   // dizia que ia publicar e mandava o usuário para Publicações com outro
   // produto. Aqui a conexão é conferida no banco e a publicação sai amarrada ao
   // produto que a pessoa escolheu.
@@ -1821,10 +1853,11 @@ serve(async (req) => {
   }
 
   try {
-    const authenticatedUserId = await authenticateRequest(req);
-    if (!authenticatedUserId) {
+    const usuario = await authenticateRequest(req);
+    if (!usuario) {
       return jsonResponse({ error: "Não autorizado" }, 401);
     }
+    const authenticatedUserId = usuario.id;
 
     const { messages, produtoSelecionado, pageContext } = await req.json();
     if (!Array.isArray(messages) || messages.length === 0) {
@@ -1868,14 +1901,51 @@ serve(async (req) => {
     else if ((ultimaDoAtlas?.content ?? "").includes(PERGUNTA_LOJA_NOVA)) respostaDaLoja = comecarLoja(lastUserMessage);
     else if (pedeLoja(lastUserMessage))
       respostaDaLoja = /\b(?:de|da|do|das|dos|para|pra)\s+\S{3,}/i.test(lastUserMessage) ? comecarLoja(lastUserMessage) : lojaNova();
+    if (respostaDaLoja && !(await ehAdmin(serviceClient, authenticatedUserId, usuario.email))) {
+      registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: "loja_so_admin" });
+      return responder(LOJA_EM_BREVE);
+    }
     if (respostaDaLoja) {
       registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: `loja_${respostaDaLoja.briefing?.etapa ?? "inicio"}` });
       return responder({ message: respostaDaLoja.message, actions: respostaDaLoja.actions, briefing: respostaDaLoja.briefing });
     }
 
+    // Sequência "vender no Mercado Livre" (vendaNoMl.ts): vem antes do FAQ, que
+    // respondia "achar produto" só com um link para o catálogo. Produto escolhido
+    // na vitrine também entra aqui e vira o anúncio pronto (`ml_listing`).
+    const produtoDaVitrine =
+      produtoSelecionado && typeof produtoSelecionado === "object" && typeof produtoSelecionado.id === "string"
+        ? { id: String(produtoSelecionado.id), nome: String(produtoSelecionado.nome ?? "o produto escolhido").slice(0, 120) }
+        : null;
+    const respostaDaVenda = await responderVendaNoMl({
+      mensagem: lastUserMessage,
+      ultimaDoAtlas: ultimaDoAtlas?.content ?? "",
+      produto: produtoDaVitrine,
+      nome: produtoDaVitrine || querVenderNoMl(lastUserMessage) || (ultimaDoAtlas?.content ?? "").includes(PERGUNTA_DO_NICHO)
+        ? await buscarPrimeiroNome(serviceClient, authenticatedUserId)
+        : null,
+      // Tudo zero = a consulta falhou (fetchInternalCatalogSignals devolve
+      // zeros): fica sem contagem, para o Tilo não dizer "pouca coisa" à toa.
+      contarNichos: async () => {
+        const sinais = await fetchInternalCatalogSignals(serviceClient);
+        return sinais.some((sinal) => sinal.catalogCount > 0)
+          ? new Map(sinais.map((sinal) => [sinal.nicheId, sinal.catalogCount]))
+          : new Map();
+      },
+    });
+    if (respostaDaVenda) {
+      const etapa = respostaDaVenda.actions.some((a) => a.type === "ml_listing")
+        ? "venda_anuncio"
+        : respostaDaVenda.actions.some((a) => a.type === "open_showcase")
+          ? "venda_vitrine"
+          : "venda_nicho";
+      registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa });
+      return responder(respostaDaVenda);
+    }
+
     // Conversa livre ("oi, tudo bem?", "como você está?") vai para o modelo.
     // Antes caía numa resposta fixa aqui, então toda mensagem solta recebia
-    // exatamente o mesmo texto — o Atlas parecia um robô de menu.
+    // exatamente o mesmo texto — o Tilo parecia um robô de menu.
 
 
     // FAQ resolvido em código: dúvida de navegação repetida não precisa de modelo.

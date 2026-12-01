@@ -1,5 +1,5 @@
 /*
-  Roteiro de criar loja do Atlas, resolvido em código (sem modelo).
+  Roteiro de criar loja do Tilo, resolvido em código (sem modelo).
   Espelha exatamente src/lib/atlasDemo.ts + src/lib/briefingDaLoja.ts +
   src/lib/personalidadeDaMarca.ts (o front não deploya junto, por isso a cópia).
   Mudou lá? Mude aqui também. Nada aqui inventa número, oferta ou promessa.
@@ -366,6 +366,6 @@ export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: C
       : "Fechado!";
     return resumo({ ...b, produtos: origem, noCatalogo: achados > 0 ? achados : null }, abertura);
   }
-  // Resumo já mostrado e a pessoa falou de outra coisa: deixa o Atlas responder normalmente.
+  // Resumo já mostrado e a pessoa falou de outra coisa: deixa o Tilo responder normalmente.
   return null;
 }

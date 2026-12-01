@@ -1,4 +1,4 @@
-export const UPGRADE_MONTHLY_PRICES: Record<string, number> = { base: 39.9, pro: 79.8, business: 189.9 };
+export const UPGRADE_MONTHLY_PRICES: Record<string, number> = { base: 49.9, pro: 89.9, business: 189.9 };
 export function upgradeDifference(current: string, target: string): number {
   const oldPrice = UPGRADE_MONTHLY_PRICES[current];
   const newPrice = UPGRADE_MONTHLY_PRICES[target];

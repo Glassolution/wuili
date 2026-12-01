@@ -5,7 +5,7 @@ import { linkifyAtlasRouteTags, resolveAtlasRouteTag } from "@/lib/atlasRouteTag
 import { useAtlasChat } from "@/contexts/AtlasChatContext";
 
 /**
- * Texto de uma resposta do Atlas.
+ * Texto de uma resposta do Tilo.
  *
  * Resolve as menções de navegação nos dois formatos que o modelo pode produzir:
  *
@@ -30,7 +30,7 @@ const AtlasMessageText = ({ content, className = "" }: { content: string; classN
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
             event.preventDefault();
-            // Mantém a conversa viva e avisa o Atlas da nova página.
+            // Mantém a conversa viva e avisa o Tilo da nova página.
             void navegarPorLink(tag.route);
           }}
           className="rounded-[5px] font-medium text-[#2563EB] decoration-[#2563EB]/35 underline-offset-2 transition-colors hover:bg-[#2563EB]/[0.08] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30"

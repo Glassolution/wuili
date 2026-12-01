@@ -50,7 +50,7 @@ const ATALHOS: {
 
 // Perguntas que giram no placeholder e que a varinha coloca na caixa.
 const PERGUNTAS = [
-  "Pergunte ao Atlas sobre a sua loja",
+  "Pergunte ao Tilo sobre a sua loja",
   "Como publico meu primeiro produto?",
   "Escreva a descrição de um produto para mim",
   "Qual preço devo cobrar por este produto?",
@@ -115,8 +115,8 @@ const BotaoIcone = ({
 );
 
 /**
- * Caixa do Atlas da Início. Só dispara a primeira mensagem: a conversa vive no
- * AtlasChatProvider e é desenhada pelo AtlasDockPanel (lógica do Atlas intocada).
+ * Caixa do Tilo da Início. Só dispara a primeira mensagem: a conversa vive no
+ * AtlasChatProvider e é desenhada pelo AtlasDockPanel (lógica do Tilo intocada).
  */
 const AtlasPromptBox = () => {
   const navigate = useNavigate();
@@ -220,7 +220,7 @@ const AtlasPromptBox = () => {
 
           <div className="relative pr-9">
             <label htmlFor="inicio-atlas" className="sr-only">
-              Mensagem para o Atlas
+              Mensagem para o Tilo
             </label>
             <textarea
               id="inicio-atlas"
@@ -280,7 +280,7 @@ const AtlasPromptBox = () => {
               type="submit"
               disabled={!podeEnviar}
               aria-label={
-                enviando ? "Enviando para o Atlas" : "Enviar para o Atlas"
+                enviando ? "Enviando para o Tilo" : "Enviar para o Tilo"
               }
               className={`velo-atlas-enviar ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-[#000000] text-white ${
                 podeEnviar || enviando ? "" : "vazio"

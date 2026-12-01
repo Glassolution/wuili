@@ -3,6 +3,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ImagePlus, X } from "lucide-react";
 
 import { veloToast } from "@/components/ui/velo-toast";
+import { recortarLogoDaImagem } from "@/lib/recorteDaLogo";
 import {
   ROTULO_DO_TIPO,
   corPrincipal,
@@ -34,18 +35,10 @@ async function lerLogo(arquivo: File): Promise<string> {
     leitor.readAsDataURL(arquivo);
   });
   if (arquivo.type === "image/svg+xml") return dataUrl;
-  const imagem = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Imagem inválida"));
-    img.src = dataUrl;
-  });
-  const escala = Math.min(1, 256 / Math.max(imagem.width, imagem.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(imagem.width * escala));
-  canvas.height = Math.max(1, Math.round(imagem.height * escala));
-  canvas.getContext("2d")?.drawImage(imagem, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/png");
+  // Sem o quadrado de fundo e sem sobra em volta (recorteDaLogo.ts); 384px para a logo larga ficar nítida.
+  const recortada = await recortarLogoDaImagem(dataUrl, 384);
+  if (recortada.src === dataUrl) throw new Error("Imagem inválida");
+  return recortada.src;
 }
 
 type Props = {

@@ -2,7 +2,7 @@
   Roteiro dos cursores que "montam" a loja na tela do editor (AtlasEditorAoVivo).
 
   Cada troca da montagem (src/lib/montagemDaVitrine.ts) vira uma ação de um
-  agente com nome e cor: o Atlas desenha as seções do modelo; Texto digita;
+  agente com nome e cor: o Tilo desenha as seções do modelo; Texto digita;
   Imagens arrasta fotos para o lugar; Estilo troca fonte e cores. O cursor
   chega ao alvo um pouco antes da troca começar, clica e trabalha.
 
@@ -18,7 +18,7 @@ import { categoriasDosItens, fotoDaCategoria, fotoDoAtalho } from "@/lib/variaco
 export type AgenteDaMontagem = "atlas" | "texto" | "estilo" | "imagens";
 
 export const AGENTES_DA_MONTAGEM: Record<AgenteDaMontagem, { nome: string; cor: string }> = {
-  atlas: { nome: "Atlas", cor: "#111111" },
+  atlas: { nome: "Tilo", cor: "#111111" },
   texto: { nome: "Texto", cor: "#2563EB" },
   estilo: { nome: "Estilo", cor: "#8B5CF6" },
   imagens: { nome: "Imagens", cor: "#E8590C" },
@@ -38,7 +38,7 @@ export type AcaoDoCursor = {
 
 /** Quanto o cursor leva, no máximo, para ir de um alvo ao próximo. */
 export const VIAGEM = 700;
-/** O Atlas leva este tempo para desenhar a caixa de cada seção do modelo. */
+/** O Tilo leva este tempo para desenhar a caixa de cada seção do modelo. */
 export const DESENHO_DA_SECAO = 750;
 
 const ROTULO_DO_TEXTO: Record<string, string> = {
@@ -54,7 +54,7 @@ const ROTULO_DO_TEXTO: Record<string, string> = {
 export function acoesDosCursores(m: Montagem, dados: DadosDoPalco): AcaoDoCursor[] {
   const acoes: AcaoDoCursor[] = [];
 
-  // Modelo: o Atlas desenha cada seção logo depois que ela aparece.
+  // Modelo: o Tilo desenha cada seção logo depois que ela aparece.
   for (const [secao, t0] of Object.entries(m.secoes)) {
     acoes.push({ agente: "atlas", alvo: `secao:${secao}`, t0: t0 + 60, dur: DESENHO_DA_SECAO, tipo: "caixa", rotulo: m.nomesDasSecoes[secao] ?? secao });
   }

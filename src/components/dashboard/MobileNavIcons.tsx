@@ -131,7 +131,7 @@ export const NavAccountIcon = ({ active = false, size = 23 }: MobileNavIconProps
 );
 
 /**
- * Atlas — balão de conversa. Fica no círculo escuro do meio, então é só o
+ * Tilo — balão de conversa. Fica no círculo escuro do meio, então é só o
  * preenchimento branco: um chat reconhecível, sem cara de IA.
  */
 export const NavAtlasIcon = ({ size = 22 }: MobileNavIconProps) => (

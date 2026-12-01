@@ -273,7 +273,7 @@ const getBillingInterval = (subscription: SubscriptionRow) => {
     }
   }
 
-  // Os planos anuais existentes têm valor muito superior às mensalidades (R$ 39,90/R$ 79,80).
+  // Os planos anuais existentes têm valor muito superior às mensalidades (R$ 49,90/R$ 89,90).
   if (Number(subscription.amount ?? 0) >= 300) return "Anual";
   return "Mensal";
 };

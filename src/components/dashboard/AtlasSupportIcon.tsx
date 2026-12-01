@@ -1,8 +1,8 @@
 import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
 
 /*
- * O Atlas "de atendente": o mesmo ícone, com um headset por cima. Marca o
- * suporte feito pela equipe, para não ser confundido com o Atlas que
+ * O Tilo "de atendente": o mesmo ícone, com um headset por cima. Marca o
+ * suporte feito pela equipe, para não ser confundido com o Tilo que
  * conversa sozinho (a IA).
  */
 const AtlasSupportIcon = ({ size = 32, className = "" }: { size?: number; className?: string }) => (

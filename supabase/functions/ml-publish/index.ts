@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4'
 import { PLAN_LIMITS } from '../_shared/plan-limits.ts'
 import { readAccessPlan } from '../_shared/subscriptionAccess.ts'
+import { utcUsageMonth } from '../_shared/usagePeriods.ts'
 import { canAccessCatalogProduct, CATALOG_ACCESS_ERROR } from '../_shared/catalogSourcePolicy.ts'
 import { resolveCatalogLink } from '../_shared/catalogLink.ts'
 import {
@@ -116,11 +117,6 @@ const MONTHLY_PUBLISH_LIMITS: Record<PlanName, number | null> = {
   base: PLAN_LIMITS.base.mlPublicationsPerMonth,
   pro: PLAN_LIMITS.pro.mlPublicationsPerMonth,
   business: PLAN_LIMITS.business.mlPublicationsPerMonth,
-}
-
-const startOfMonthISO = () => {
-  const now = new Date()
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString()
 }
 
 function normalizePlanName(plan: unknown): PlanName {
@@ -985,7 +981,7 @@ Deno.serve(async (req) => {
         .from('user_publications')
         .select('id', { count: 'exact', head: true })
         .eq('user_id', user_id)
-        .gte('created_at', startOfMonthISO())
+        .gte('created_at', utcUsageMonth().start)
 
       if (!monthlyQuery.error && (monthlyQuery.count ?? 0) >= monthlyLimit) {
         return json({

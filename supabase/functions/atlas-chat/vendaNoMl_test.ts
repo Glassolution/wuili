@@ -1,0 +1,34 @@
+import { assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { acharNicho, PERGUNTA_DO_NICHO, querVenderNoMl, responderVendaNoMl } from "./vendaNoMl.ts";
+
+const contagem = () => Promise.resolve(new Map([["pets", 7], ["beleza-cosmeticos", 27], ["decoracao", 139]]));
+
+Deno.test("reconhece quem quer vender no ML e ignora o resto", () => {
+  assertEquals(querVenderNoMl("quero vender no mercado livre"), true);
+  assertEquals(querVenderNoMl("Me ajuda a achar um produto para vender de cozinha"), true);
+  assertEquals(querVenderNoMl("como conectar o mercado livre?"), false);
+  assertEquals(querVenderNoMl("quero criar uma loja de roupas"), false);
+});
+
+Deno.test("acha o nicho por palavra inteira", () => {
+  assertEquals(acharNicho("Quero vender acessórios para pet no Mercado Livre")?.id, "pets");
+  assertEquals(acharNicho("quero vender no mercado livre"), null);
+});
+
+Deno.test("sem nicho pergunta; com nicho abre a vitrine; produto vira anúncio", async () => {
+  const base = { ultimaDoAtlas: "", produto: null, nome: "Ana", contarNichos: contagem };
+  const pergunta = await responderVendaNoMl({ ...base, mensagem: "quero vender no mercado livre" });
+  assertEquals(pergunta?.message.includes(PERGUNTA_DO_NICHO), true);
+  assertEquals(pergunta?.actions.map((a) => a.label), ["Decoração", "Beleza e cosméticos", "Me surpreenda"]);
+
+  const vitrine = await responderVendaNoMl({ ...base, mensagem: "beleza", ultimaDoAtlas: pergunta!.message });
+  assertEquals(vitrine?.actions[0].type, "open_showcase");
+
+  const poucos = await responderVendaNoMl({ ...base, mensagem: "quero vender coisas de pet no mercado livre" });
+  assertEquals(poucos?.message.includes("pouca coisa de Pets"), true);
+
+  const anuncio = await responderVendaNoMl({ ...base, mensagem: "Escolhi", produto: { id: "p1", nome: "Escova" } });
+  assertEquals(anuncio?.actions[0].type, "ml_listing");
+
+  assertEquals(await responderVendaNoMl({ ...base, mensagem: "oi, tudo bem?" }), null);
+});

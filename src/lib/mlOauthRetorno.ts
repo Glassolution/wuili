@@ -1,7 +1,7 @@
 /**
  * Marcador de "de onde a pessoa saiu" para conectar o Mercado Livre.
  *
- * O OAuth tira o usuário do app (mesma aba, quando ele veio do chat do Atlas),
+ * O OAuth tira o usuário do app (mesma aba, quando ele veio do chat do Tilo),
  * então o estado em memória do chat se perde. Guardamos aqui a rota, a conversa
  * e a origem para reconstruir exatamente o ponto em que ele estava.
  */

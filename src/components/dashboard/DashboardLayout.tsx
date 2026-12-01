@@ -1,5 +1,5 @@
 import { Component, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import SupportFloatingWidget from "@/components/dashboard/SupportFloatingWidget";
+import AvisoDeRespostaDoSuporte from "@/components/dashboard/AvisoDeRespostaDoSuporte";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { veloToast } from "@/components/ui/velo-toast";
@@ -33,6 +33,7 @@ import { useOnlinePresence } from "@/hooks/useOnlinePresence";
 import { usePlan } from "@/hooks/usePlan";
 import { useUpgradeModal } from "@/components/PlansUpgradeModal";
 import { useProfile } from "@/lib/profileContext";
+import { ROTA_DO_USO } from "@/lib/abasDasConfiguracoes";
 import { supabase, isSupabaseEnabled } from "@/integrations/supabase/client";
 import { attachReferralToCurrentUser } from "@/lib/affiliateFunnel";
 import { atribuirCadastroOAuth } from "@/lib/signupFunnel";
@@ -41,6 +42,7 @@ import { Image as ImageIcon,
   ArrowLeft,
   Archive,
   Copy,
+  Gauge,
   Headphones,
   HelpCircle,
   Home,
@@ -62,6 +64,9 @@ import {
   type MobileNavIconProps,
 } from "@/components/dashboard/MobileNavIcons";
 import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
+import "@/pages/dashboard/ProjetosPage.css";
+
+const isProjectsPath = (pathname: string) => /^\/dashboard\/projetos\/?$/i.test(pathname);
 
 /**
  * Conteúdo das páginas do dashboard.
@@ -209,7 +214,7 @@ const MobileBottomItem = ({
 };
 
 /**
- * Botão central do Atlas.
+ * Botão central do Tilo.
  *
  * O círculo escuro da referência continua; o "+" virou um balão de conversa
  * porque o meio abre o chat, não uma ação de criar.
@@ -217,14 +222,14 @@ const MobileBottomItem = ({
 const MobileAtlasButton = ({ active }: { active: boolean }) => (
   <Link
     to="/dashboard/atlas"
-    aria-label="Abrir o Atlas"
+    aria-label="Abrir o Tilo"
     aria-current={active ? "page" : undefined}
     className="flex h-14 min-w-0 flex-1 items-center justify-center transition-transform duration-200 active:scale-90"
   >
     <span className="grid h-12 w-12 place-items-center rounded-full bg-[#2B2B2B] text-white">
       <NavAtlasIcon size={20} />
     </span>
-    <span className="sr-only">Atlas</span>
+    <span className="sr-only">Tilo</span>
   </Link>
 );
 
@@ -368,7 +373,7 @@ const MobileAccountPage = ({
             <p className="text-[11px] leading-snug text-black/50">
               {hasPaidPlan
                 ? `Plano ${planLabel}. Mais recursos para vender sem travar.`
-                : "Assine para liberar anúncios, Atlas e o catálogo."}
+                : "Assine para liberar anúncios, Tilo e o catálogo."}
             </p>
           </div>
           <span className="shrink-0 rounded-full bg-[#2563EB] px-3 py-[7px] text-[12px] font-semibold text-white">
@@ -394,6 +399,7 @@ const MobileAccountPage = ({
 
       <div className="pt-0">
         <MobileDrawerLink to="/dashboard/configuracoes" label="Configurações" icon={Settings} />
+        <MobileDrawerLink to={ROTA_DO_USO} label="Uso" icon={Gauge} />
       </div>
 
       <div className="pt-0">
@@ -440,9 +446,10 @@ const MobileDashboardChrome = ({ children }: { children: ReactNode }) => {
   const isCatalogProductDetail = /^\/dashboard\/catalogo\/[^/]+$/.test(location.pathname);
   const isCatalogList = location.pathname === "/dashboard/catalogo";
   const isOrdersList = location.pathname === "/dashboard/pedidos";
-  const isEdgeToEdgeMobile = isRootDashboard || isCatalogList || isOrdersList;
+  const isProjectsRoute = isProjectsPath(location.pathname);
+  const isEdgeToEdgeMobile = isRootDashboard || isCatalogList || isOrdersList || isProjectsRoute;
   const isModelsRoute = location.pathname.startsWith("/dashboard/modelos");
-  // O Atlas no mobile é tela cheia, no formato de um app de chat: sem a faixa
+  // O Tilo no mobile é tela cheia, no formato de um app de chat: sem a faixa
   // azul em cima nem a barra de abas embaixo, que roubavam duas faixas da
   // conversa e deixavam dois cabeçalhos empilhados.
   const isAtlasRoute = location.pathname.startsWith("/dashboard/atlas");
@@ -524,14 +531,14 @@ const MobileDashboardChrome = ({ children }: { children: ReactNode }) => {
   const isAdmin = resolvedRole === "admin";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
+    <div className={`flex min-h-0 flex-1 flex-col overflow-hidden ${isProjectsRoute ? "bg-[var(--projetos-bg)]" : "bg-white"}`}>
       {/*
         Barra de marca, no lugar do preto #050505 que havia antes: é a faixa da cor da
         marca com a logo e os ícones bare, como no cabeçalho da referência. Os ícones
         perderam a pastilha `bg-white/10` — sobre a cor cheia ela virava ruído.
       */}
       {!isRootDashboard && !isAccountPage && !isModelsRoute && !isAtlasRoute && !isCatalogList && !isOrdersList && (
-        <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between bg-[#2563EB] px-4">
+        <header className={`sticky top-0 z-40 flex shrink-0 items-center justify-between px-4 ${isProjectsRoute ? "h-12 border-b border-[var(--projetos-line)] bg-[var(--projetos-surface)] text-[var(--projetos-text)]" : "h-16 bg-[#2563EB] text-white"}`}>
           <div className="flex min-w-0 flex-1 items-center gap-3">
             {isCatalogProductDetail ? (
               /*
@@ -554,14 +561,14 @@ const MobileDashboardChrome = ({ children }: { children: ReactNode }) => {
                 <button
                   type="button"
                   onClick={() => navigate(-1)}
-                  className="-ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors active:bg-white/15"
+                  className={`-ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-inherit transition-colors ${isProjectsRoute ? "active:bg-black/5" : "active:bg-white/15"}`}
                   aria-label="Voltar"
                 >
                   <ArrowLeft size={20} />
                 </button>
                 <div className="min-w-0">
-                  <p className="truncate text-[15px] font-semibold leading-5 tracking-[-0.02em] text-white">{routeMeta.title}</p>
-                  <p className="truncate text-[11px] font-medium text-white/70">Velo mobile</p>
+                  <p className="truncate text-[15px] font-semibold leading-5 tracking-[-0.02em]">{isProjectsRoute ? "Velo" : routeMeta.title}</p>
+                  {!isProjectsRoute && <p className="truncate text-[11px] font-medium text-white/70">Velo mobile</p>}
                 </div>
               </>
             )}
@@ -579,7 +586,7 @@ const MobileDashboardChrome = ({ children }: { children: ReactNode }) => {
               </button>
             )}
             <div
-              className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full text-white [&_button]:!flex [&_button]:!h-10 [&_button]:!w-10 [&_button]:!items-center [&_button]:!justify-center [&_button]:!text-white [&_svg]:!h-[20px] [&_svg]:!w-[20px] [&_svg]:!text-white"
+              className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full [&_button]:!flex [&_button]:!h-10 [&_button]:!w-10 [&_button]:!items-center [&_button]:!justify-center [&_button]:!text-inherit [&_svg]:!h-[20px] [&_svg]:!w-[20px] [&_svg]:!text-inherit"
             >
               <NotificacoesPopover />
             </div>
@@ -596,7 +603,7 @@ const MobileDashboardChrome = ({ children }: { children: ReactNode }) => {
         style={{ WebkitOverflowScrolling: "touch" }}
       >
         {/* key pela rota: um erro numa página não pode ficar preso na tela quando
-            a pessoa (ou o tour do Atlas) navega para outra. */}
+            a pessoa (ou o tour do Tilo) navega para outra. */}
         <PageErrorBoundary key={location.pathname}>
           {isAccountPage ? (
             <MobileAccountPage
@@ -616,7 +623,7 @@ const MobileDashboardChrome = ({ children }: { children: ReactNode }) => {
 
       <nav
         data-velo-flat-buttons
-        className={`fixed inset-x-0 bottom-0 z-40 border-t border-black/[0.06] bg-white px-3 pb-[calc(18px+env(safe-area-inset-bottom))] pt-4 md:hidden ${
+        className={`fixed inset-x-0 bottom-0 z-40 border-t px-3 pb-[calc(18px+env(safe-area-inset-bottom))] pt-4 md:hidden ${isProjectsRoute ? "velo-projetos-mobile-nav border-[var(--projetos-line)] bg-[var(--projetos-surface)]" : "border-black/[0.06] bg-white"} ${
           isAtlasRoute ? "hidden" : ""
         }`}
       >
@@ -639,6 +646,7 @@ const DashboardLayoutInner = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const isSettingsRoute = /^\/dashboard\/configuracoes(?:\/central-da-assinatura)?\/?$/i.test(location.pathname);
+  const isProjectsRoute = isProjectsPath(location.pathname);
   const settingsReturnTo = useRef("/dashboard");
 
   useEffect(() => {
@@ -648,11 +656,20 @@ const DashboardLayoutInner = () => {
   }, [isSettingsRoute, location]);
 
   const { user, loading } = useAuth();
-  const { aberto: atlasAberto, enviar: enviarParaAtlas } = useAtlasChat();
+  const { aberto: atlasAberto, modo: modoDoAtlas, enviar: enviarParaAtlas } = useAtlasChat();
   const isMobile = useIsMobile();
+  // Tela do chat (29/11/2026, pedido do dono): com o Tilo aberto no meio da
+  // página (modo centralizado), a sidebar some e a conversa ocupa a janela
+  // inteira. O botão do canto esquerdo da barra do chat traz a sidebar de volta.
+  const telaDoChat = atlasAberto && modoDoAtlas === "centralizado" && !isMobile && !isProjectsRoute;
+  const [sidebarNoChat, setSidebarNoChat] = useState(false);
+  useEffect(() => {
+    if (telaDoChat) setSidebarNoChat(false);
+  }, [telaDoChat]);
+  const esconderSidebar = telaDoChat && !sidebarNoChat;
   const mobileShellRef = useRef<HTMLDivElement>(null);
   // iOS Safari: 100vh/h-screen usa o viewport "grande" (atrás da barra e da
-  // toolbar). Sem travar na visualViewport o Atlas fica cortado e a pessoa
+  // toolbar). Sem travar na visualViewport o Tilo fica cortado e a pessoa
   // precisa arrastar a página para ver o campo de mensagem.
   useLayoutEffect(() => {
     if (isSettingsRoute || !isMobile || loading || !user) return;
@@ -707,7 +724,7 @@ const DashboardLayoutInner = () => {
       setShowOnboarding(false);
       return;
     }
-    // Quem veio da landing com uma ideia vai direto ao chat do Atlas: o quiz de
+    // Quem veio da landing com uma ideia vai direto ao chat do Tilo: o quiz de
     // boas-vindas fica para a próxima visita, em vez de cobrir a conversa.
     if (temIdeiaDaLanding()) markOnboardingDeferred(user.id);
     const mostrar = shouldShowOnboarding(user);
@@ -777,7 +794,7 @@ const DashboardLayoutInner = () => {
     navigate("/dashboard/catalogo");
   };
 
-  // Tour do Atlas: primeira visita, começa no Início do desktop, só depois que o
+  // Tour do Tilo: primeira visita, começa no Início do desktop, só depois que o
   // onboarding fechou e a entrada do dashboard terminou. Depois de aberto, é o
   // próprio tour que navega pelas páginas de cada seção.
   // TEMPORÁRIO: tour desativado para testes — reative removendo a linha abaixo.
@@ -796,7 +813,7 @@ const DashboardLayoutInner = () => {
     setTourAberto(false);
   };
 
-  // Pergunta escolhida no fim do tour: abre o chat já com o Atlas respondendo.
+  // Pergunta escolhida no fim do tour: abre o chat já com o Tilo respondendo.
   const perguntarAoAtlas = (pergunta: string) => {
     fecharTour();
     void enviarParaAtlas(pergunta);
@@ -809,8 +826,8 @@ const DashboardLayoutInner = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reage só à abertura do chat
   }, [atlasAberto]);
 
-  // Moldura escondida enquanto o onboarding está aberto; na conclusão ela entra
-  // por último, depois do conteúdo da home.
+  // Moldura escondida enquanto o onboarding está aberto; na conclusão ela acompanha
+  // a entrada curta do conteúdo da home.
   const molduraAnimada = (delay: number, from: { x?: number; y?: number }) => ({
     initial: false as const,
     animate: entrada === "waiting" ? { opacity: 0, ...from } : { opacity: 1, x: 0, y: 0 },
@@ -843,22 +860,13 @@ const DashboardLayoutInner = () => {
     (rota) => location.pathname === rota || location.pathname.startsWith(`${rota}/`),
   );
   const isCatalogRoute = location.pathname.startsWith("/dashboard/catalogo");
-  const isCatalogProductDetailRoute = /^\/dashboard\/catalogo\/[^/]+$/.test(location.pathname);
   const isHelpCenterRoute = location.pathname.startsWith("/dashboard/ajuda");
   // Imagens com IA usa um cinza neutro em vez do bege do `body`: o painel da tela
   // é quase branco e, sobre bege, a diferença de temperatura ficava evidente.
   const isAiImagesRoute = location.pathname.startsWith("/dashboard/imagens-ia");
-  // As exclusões por tela existem por causa do mobile (bolha cobrindo ações
-  // importantes). No computador o chat de suporte fica sempre visível.
-  const showSupportWidget =
-    !isMobile ||
-    (location.pathname !== "/dashboard" &&
-      location.pathname !== "/colecoes" &&
-      location.pathname !== "/dashboard/catalogo" &&
-      location.pathname !== "/dashboard/pedidos" &&
-      !location.pathname.startsWith("/dashboard/atlas") &&
-      // Na ficha do produto a bolha cobria o botão de publicar, que é a ação da tela.
-      !isCatalogProductDetailRoute);
+  // O balão flutuante do suporte saiu em 29/11/2026 (pedido do dono): o suporte
+  // é aberto pelo Tilo (src/lib/tiloSuporte.ts) ou em Configurações › Suporte.
+  // O aviso de resposta do suporte ficou no AvisoDeRespostaDoSuporte.
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -867,7 +875,7 @@ const DashboardLayoutInner = () => {
       trackMobileHomeEvent(user?.id, "ml_connect_result", { detail: "success" });
       const retorno = lerRetornoMl();
 
-      // Quem começou pelo chat do Atlas volta pela própria conversa: o
+      // Quem começou pelo chat do Tilo volta pela própria conversa: o
       // AtlasChatProvider cuida da restauração, então aqui não mexemos na URL.
       if (retorno?.origem === "atlas") return;
 
@@ -935,6 +943,7 @@ const DashboardLayoutInner = () => {
     return <Navigate to="/login" replace />;
   }
 
+  // Configurações são uma página inteira, com menu próprio (pedido do dono, 29/11/2026).
   if (isSettingsRoute) {
     return (
       <div className="dashboard-inter flex min-h-svh flex-col bg-white dark:bg-[#111113]">
@@ -950,9 +959,9 @@ const DashboardLayoutInner = () => {
     return (
       <div
         ref={mobileShellRef}
-        className="dashboard-inter flex h-svh max-h-svh min-h-0 w-full max-w-full overflow-hidden flex-col"
+        className={`dashboard-inter flex h-svh max-h-svh min-h-0 w-full max-w-full overflow-hidden flex-col${isProjectsRoute ? " velo-dashboard-projetos" : ""}`}
         style={{
-          background: isStartMode ? "#FFA640" : "linear-gradient(135deg, #F7F6F4 0%, #EFEDEA 48%, #E8E7E4 100%)",
+          background: isProjectsRoute ? "var(--projetos-bg)" : isStartMode ? "#FFA640" : "linear-gradient(135deg, #F7F6F4 0%, #EFEDEA 48%, #E8E7E4 100%)",
           transition: "background-color 280ms ease",
         }}
       >
@@ -974,7 +983,7 @@ const DashboardLayoutInner = () => {
           </MobileDashboardChrome>
         </div>
         <NotificationBannerStack />
-        {showSupportWidget && !atlasAberto && <SupportFloatingWidget />}
+        <AvisoDeRespostaDoSuporte />
         <AnimatePresence>
           {showOnboarding && <OnboardingModal key="onboarding" onComplete={handleOnboardingComplete} onSkipToCatalog={handleSkipToCatalog} />}
         </AnimatePresence>
@@ -984,10 +993,10 @@ const DashboardLayoutInner = () => {
 
   return (
     <div 
-      className="dashboard-inter flex h-screen min-h-0 w-full max-w-full overflow-x-hidden flex-col" 
+      className={`dashboard-inter flex h-screen min-h-0 w-full max-w-full overflow-x-hidden flex-col${isProjectsRoute ? " velo-dashboard-projetos" : ""}`}
       style={{ 
-        // Fundo do mesmo cinza da sidebar: a página fica numa moldura branca por cima.
-        background: isStartMode ? "#FFA640" : "#F7F7F8",
+        // Fundo da mesma cor da sidebar (#FAFAFA): a página fica numa moldura branca por cima.
+        background: isProjectsRoute ? "var(--projetos-bg)" : isStartMode ? "#FFA640" : "#FAFAFA",
         paddingTop: 0,
         transition: "background-color 280ms ease"
       }}
@@ -1010,43 +1019,51 @@ const DashboardLayoutInner = () => {
           transition: "margin-top 280ms ease, border-top-left-radius 280ms ease, border-top-right-radius 280ms ease, min-height 280ms ease"
         }}
       >
-        {/* Sidebar - fora da moldura branca */}
-        <motion.div
-          className="hidden h-full min-h-0 shrink-0 md:block"
-          {...molduraAnimada(ENTRADA_POS_ONBOARDING.sidebar, { x: -20 })}
-        >
-          <DashboardSidebar />
-        </motion.div>
+        {/* Sidebar - fora da moldura branca. Some na tela do chat. */}
+        {!esconderSidebar && (
+          <motion.div
+            className="hidden h-full min-h-0 shrink-0 md:block"
+            {...molduraAnimada(ENTRADA_POS_ONBOARDING.sidebar, { x: -20 })}
+          >
+            <DashboardSidebar />
+          </motion.div>
+        )}
 
-        {/* Coluna da direita: barra do topo (busca, criar, notificações, ajuda e
-            perfil) na borda cinza e, embaixo, a moldura branca com o conteúdo. */}
+        {/* Barra de ações e conteúdo do painel. */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <motion.div className="shrink-0" {...molduraAnimada(ENTRADA_POS_ONBOARDING.banner, { y: -8 })}>
-          <BarraDoTopo />
-        </motion.div>
+        {/* A barra de ícones do topo (sino, ajuda, engrenagem) saiu em 26/11/2026 a
+            pedido do dono: a moldura sobe e fica com a mesma folga dos quatro lados.
+            O "Upgrade" foi para o pé da sidebar. Projetos mantém o topo próprio. */}
+        {isProjectsRoute && (
+          <motion.div className="relative z-30 shrink-0" {...molduraAnimada(ENTRADA_POS_ONBOARDING.banner, { y: -8 })}>
+            <BarraDoTopo emProjetos />
+          </motion.div>
+        )}
         {/* Área principal com header e conteúdo, dentro de uma moldura branca
             arredondada que acompanha a sidebar (estilo da referência do Shopify). */}
         <div
           // Todas as páginas, a Início inclusive (24/11/2026), ficam na moldura.
-          // Borda de 48px em cima (barra do topo) e 12px à direita e embaixo.
-          className="relative mb-3 mr-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[16px] border border-black/[0.07] bg-white"
-          style={{ boxShadow: "0 1px 2px rgba(16,24,40,0.04), 0 1px 3px rgba(16,24,40,0.03)" }}
+          // 12px de folga nos quatro lados. A sidebar não tem moldura: fica no
+          // canto, na mesma cor do fundo (#FAFAFA), então a folga entre as duas
+          // é contínua com ela (29/11/2026, pedido do dono).
+          className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${isProjectsRoute ? "bg-[var(--projetos-bg)]" : esconderSidebar ? "bg-white" : "m-3 rounded-[16px] border border-black/[0.07] bg-white"}`}
+          style={isProjectsRoute || esconderSidebar ? undefined : { boxShadow: "0 1px 2px rgba(16,24,40,0.04), 0 1px 3px rgba(16,24,40,0.03)" }}
         >
           {/* Aviso de plano gratuito — só acima da coluna de conteúdo, à direita
               da sidebar (a sidebar continua ocupando a altura total). */}
           <motion.div className="shrink-0" {...molduraAnimada(ENTRADA_POS_ONBOARDING.banner, { y: -12 })}>
-            <FreePlanBanner isVisible={showFreePlanBanner} />
+            {!isProjectsRoute && <FreePlanBanner isVisible={showFreePlanBanner} />}
           </motion.div>
           {/* Header - no shell cinza */}
           {showDesktopHeader && <DashboardHeader />}
           {/* Main content area - sem moldura externa */}
-          {/* Duas colunas: conteúdo à esquerda e o Atlas ancorado à direita. O
+          {/* Duas colunas: conteúdo à esquerda e o Tilo ancorado à direita. O
               painel fica FORA do <main>, então a navegação troca só o conteúdo e
               a conversa permanece na tela. */}
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
             <main
               data-dashboard-tour="dashboard-main"
-              className="flex min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden p-5 sm:p-6 lg:p-7"
+              className={`flex min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden ${isProjectsRoute ? "" : "p-5 sm:p-6 lg:p-7"}`}
               style={{
                 background: isCatalogRoute || isHelpCenterRoute
                   ? "#FFFFFF"
@@ -1056,13 +1073,16 @@ const DashboardLayoutInner = () => {
               }}
             >
               {/* key pela rota: um erro numa página não pode ficar preso na tela quando
-                  a pessoa (ou o tour do Atlas) navega para outra. */}
+                  a pessoa (ou o tour do Tilo) navega para outra. */}
               <PageErrorBoundary key={location.pathname}>
                 <PageOutlet />
               </PageErrorBoundary>
             </main>
 
-            <AtlasDockPanel />
+            <AtlasDockPanel
+              sidebarVisivel={!esconderSidebar}
+              onAlternarSidebar={telaDoChat ? () => setSidebarNoChat((v) => !v) : undefined}
+            />
           </div>
         </div>
         </div>
@@ -1072,7 +1092,7 @@ const DashboardLayoutInner = () => {
       </AnimatePresence>
       {!isMobile && <AtlasTour open={tourAberto} onClose={fecharTour} onAsk={perguntarAoAtlas} />}
       <NotificationBannerStack />
-      {showSupportWidget && !atlasAberto && <SupportFloatingWidget />}
+      <AvisoDeRespostaDoSuporte />
     </div>
   );
 };

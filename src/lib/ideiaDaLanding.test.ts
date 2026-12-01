@@ -4,10 +4,11 @@ import {
   guardarIdeiaDaLanding,
   lerIdeiaDaLanding,
   mensagemParaOAtlas,
+  textoDaBolha,
   temIdeiaDaLanding,
 } from "./ideiaDaLanding";
 
-describe("ideia da landing → Atlas", () => {
+describe("ideia da landing → Tilo", () => {
   beforeEach(() => window.sessionStorage.clear());
 
   it("guarda, lê e consome uma vez só", () => {
@@ -33,5 +34,20 @@ describe("ideia da landing → Atlas", () => {
       "Acessórios para pet\n\nQuero começar por: Mercado Livre.",
     );
     expect(mensagemParaOAtlas({ ideia: "Acessórios para pet" })).toBe("Acessórios para pet");
+  });
+});
+
+describe("textoDaBolha", () => {
+  it("mostra só o que a pessoa escreveu", () => {
+    expect(textoDaBolha(mensagemParaOAtlas({ ideia: "quero criar uma loja de roupa fitness", canal: "loja" }))).toBe(
+      "quero criar uma loja de roupa fitness",
+    );
+    expect(textoDaBolha("Acessórios para pet\n\nQuero começar por: Mercado Livre.")).toBe("Acessórios para pet");
+  });
+  it("não mexe no que a própria pessoa digitou", () => {
+    expect(textoDaBolha("Quero começar por: Loja online. E depois o Mercado Livre")).toBe(
+      "Quero começar por: Loja online. E depois o Mercado Livre",
+    );
+    expect(textoDaBolha("oi")).toBe("oi");
   });
 });

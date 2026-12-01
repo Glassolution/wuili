@@ -1,13 +1,13 @@
 /*
-  Briefing da loja montado na conversa com o Atlas.
+  Briefing da loja montado na conversa com o Tilo.
 
-  O Atlas pergunta, uma coisa por vez: que loja e do quê → já tem marca? →
+  O Tilo pergunta, uma coisa por vez: que loja e do quê → já tem marca? →
   (com marca: cores da marca → fonte da marca) → pra quem é → personalidade
   da marca → (sem marca: cores) → diferencial → produtos próprios ou do
   catálogo da Velo. A personalidade (src/lib/personalidadeDaMarca.ts) muda a
   voz dos textos, o jeito dos títulos e o clima das fotos. Quem já tem marca não
   recebe paleta pronta: a loja usa as cores, a fonte e a logo dela. O briefing vai junto da mensagem
-  do Atlas (`product_data.briefing`), então a conversa sabe em que etapa está
+  do Tilo (`product_data.briefing`), então a conversa sabe em que etapa está
   só olhando a última resposta. Com tudo respondido, a resposta traz a ação
   `create_store` ("Criar meu site"), que abre o modal e depois a construção
   passo a passo (AtlasConstrucaoDaLoja).

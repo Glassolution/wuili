@@ -1,5 +1,5 @@
 /*
-  Personalidade da marca, definida na conversa com o Atlas ("se a sua marca
+  Personalidade da marca, definida na conversa com o Tilo ("se a sua marca
   fosse uma pessoa, como ela seria?"). É o que faz duas lojas do mesmo nicho
   não saírem iguais: cada personalidade tem a sua voz (títulos, botões,
   chamada, frase), o seu jeito de título na vitrine e o clima das fotos.
@@ -27,7 +27,12 @@ export type DadosDaPersonalidade = {
   rotulo: string;
   /** Como a marca se comporta, numa linha (aparece na pergunta). */
   descricao: string;
-  /** Clima das fotos, em inglês (vai no pedido da imagem). */
+  /** Emoji da lista e da confirmação no chat (não vai no botão: o rótulo tem que chegar limpo). */
+  emoji: string;
+  /**
+   * Clima das fotos, em inglês. NÃO vai mais no pedido da imagem: em 26/11/2026 esses
+   * adjetivos pioraram as capas (ver velo/06 Decisões/Imagem do tema gerada por IA.md).
+   */
   clima: string;
   /** Use {nome} para o nome da loja. */
   voz: Voz;
@@ -37,6 +42,7 @@ export const PERSONALIDADES: DadosDaPersonalidade[] = [
   {
     id: "ousada",
     rotulo: "Ousada",
+    emoji: "🔥",
     descricao: "fala alto, frases curtas, chama atenção",
     clima: "bold, confident campaign: high contrast, punchy directional light, direct gaze, strong poses",
     voz: {
@@ -50,6 +56,7 @@ export const PERSONALIDADES: DadosDaPersonalidade[] = [
   {
     id: "elegante",
     rotulo: "Elegante",
+    emoji: "✨",
     descricao: "discreta, sofisticada, poucas palavras",
     clima: "quiet luxury: soft diffused light, muted refined tones, calm composed poses, timeless",
     voz: {
@@ -63,6 +70,7 @@ export const PERSONALIDADES: DadosDaPersonalidade[] = [
   {
     id: "acolhedora",
     rotulo: "Acolhedora",
+    emoji: "🫶",
     descricao: "próxima, conversa como uma amiga que indica",
     clima: "warm and welcoming: golden natural light, genuine smiles, relaxed real moments, soft colors",
     voz: {
@@ -76,6 +84,7 @@ export const PERSONALIDADES: DadosDaPersonalidade[] = [
   {
     id: "energia",
     rotulo: "Cheia de energia",
+    emoji: "⚡",
     descricao: "vibrante, movimento, ritmo",
     clima: "energetic: dynamic movement caught mid-motion, crisp bright daylight, lively poses",
     voz: {
@@ -89,6 +98,7 @@ export const PERSONALIDADES: DadosDaPersonalidade[] = [
   {
     id: "minimalista",
     rotulo: "Minimalista",
+    emoji: "🤍",
     descricao: "limpa, direta, sem excesso",
     clima: "minimal: clean seamless light-gray studio, simple styling, generous empty space, soft shadows",
     voz: {

@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, PackageSearch, RefreshCw, Star } from "lucid
 import { useAtlasChat, type NichoDaVitrine } from "@/contexts/AtlasChatContext";
 import { useProdutosRecomendados, type ProdutoRecomendado } from "@/hooks/useProdutosRecomendados";
 import { formatPrice } from "@/components/dashboard/ProductCard";
+import AtlasThinkingText from "@/components/dashboard/AtlasThinkingText";
 
 /**
  * Vitrine do guia, dentro da conversa.
@@ -23,7 +24,16 @@ type Props = {
   nicho?: NichoDaVitrine | null;
   /** Painel lateral tem ~400px: os cards encolhem para caber dois na dobra. */
   compacto?: boolean;
+  /**
+   * Mostra a IA procurando (catálogo → estoque → margem) por pelo menos ~2 s
+   * antes dos produtos. Só na mensagem mais recente: reabrir uma conversa
+   * antiga não repete a busca.
+   */
+  animarBusca?: boolean;
 };
+
+const PASSOS_DA_BUSCA = ["Procurando no catálogo", "Conferindo o estoque", "Calculando a margem de cada um"];
+const PASSO_DA_BUSCA_MS = 700;
 
 const CardEsqueleto = ({ largura }: { largura: number }) => (
   <div className="shrink-0" style={{ width: largura }}>
@@ -34,10 +44,19 @@ const CardEsqueleto = ({ largura }: { largura: number }) => (
   </div>
 );
 
-const AtlasProductCarousel = ({ nicho = null, compacto = false }: Props) => {
+const AtlasProductCarousel = ({ nicho = null, compacto = false, animarBusca = false }: Props) => {
   const navigate = useNavigate();
   const { selecionarProduto, enviando } = useAtlasChat();
-  const { produtos, carregando, erro, resumo, recarregar } = useProdutosRecomendados(nicho ?? null);
+  const { produtos, carregando: buscando, erro, resumo, recarregar } = useProdutosRecomendados(nicho ?? null);
+
+  const [passoDaBusca, setPassoDaBusca] = useState(animarBusca ? 0 : PASSOS_DA_BUSCA.length);
+  useEffect(() => {
+    if (passoDaBusca >= PASSOS_DA_BUSCA.length) return;
+    const timer = window.setTimeout(() => setPassoDaBusca((p) => p + 1), PASSO_DA_BUSCA_MS);
+    return () => window.clearTimeout(timer);
+  }, [passoDaBusca]);
+  const carregando = buscando || passoDaBusca < PASSOS_DA_BUSCA.length;
+  const textoDaBusca = PASSOS_DA_BUSCA[Math.min(passoDaBusca, PASSOS_DA_BUSCA.length - 1)];
 
   const trilhoRef = useRef<HTMLDivElement>(null);
   const escolhendoRef = useRef(false);
@@ -123,9 +142,13 @@ const AtlasProductCarousel = ({ nicho = null, compacto = false }: Props) => {
 
   return (
     <section className="mt-3" aria-label="Produtos recomendados para você">
-      <p className="mb-2 text-[11.5px] leading-[16px] text-[#8A8A8A]">
-        {carregando ? "Separando o que combina com o seu perfil…" : nicho ? `${nicho.label} • ${resumo}` : resumo}
-      </p>
+      {carregando && animarBusca ? (
+        <AtlasThinkingText key={textoDaBusca} className="mb-2 text-[12px] text-[#7A7A7A]" text={`${textoDaBusca}...`} />
+      ) : (
+        <p className="mb-2 text-[11.5px] leading-[16px] text-[#8A8A8A]">
+          {carregando ? "Separando o que combina com o seu perfil…" : nicho ? `${nicho.label} • ${resumo}` : resumo}
+        </p>
+      )}
 
       <div className="relative">
         <div

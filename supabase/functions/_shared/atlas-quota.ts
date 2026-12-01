@@ -1,5 +1,5 @@
 /**
- * Cota diária do Atlas, por usuário e por plano.
+ * Cota diária do Tilo, por usuário e por plano.
  *
  * Só conta o que realmente custou: linhas de `atlas_usage_logs` com
  * `origem = 'modelo'`. Resposta resolvida em código (FAQ, guia, recusa) não
@@ -20,6 +20,7 @@ type Client = {
 
 import { PLAN_LIMITS, normalizePlanKey } from "./plan-limits.ts";
 import { readAccessPlan } from "./subscriptionAccess.ts";
+import { brasiliaUsageDay } from "./usagePeriods.ts";
 
 export const ATLAS_ETAPA_RESUMO = "resumo_contexto";
 
@@ -42,25 +43,18 @@ export type AtlasQuota = {
   permitido: boolean;
 };
 
-/** Brasília não tem mais horário de verão: UTC-3 fixo. */
-const OFFSET_BRASILIA_MS = 3 * 60 * 60 * 1000;
-
-/**
- * Começo do dia no horário de Brasília, devolvido em UTC.
- *
- * O usuário enxerga o dia dele, não o dia UTC: resetar à meia-noite UTC
- * zerava a cota às 21h de Brasília, no meio da noite de trabalho dele.
- */
-const inicioDoDiaBrasilia = () => {
-  const agora = Date.now();
-  const emBrasilia = new Date(agora - OFFSET_BRASILIA_MS);
-  const meiaNoiteBrasilia = Date.UTC(
-    emBrasilia.getUTCFullYear(),
-    emBrasilia.getUTCMonth(),
-    emBrasilia.getUTCDate(),
-  );
-  return new Date(meiaNoiteBrasilia + OFFSET_BRASILIA_MS).toISOString();
-};
+export async function contarUsoDoTilo(supabase: NonNullable<Client>, userId: string, inicio: string): Promise<{
+  count: number | null;
+  error: { message: string } | null;
+}> {
+  return supabase
+    .from("atlas_usage_logs")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("origem", "modelo")
+    .neq("etapa", ATLAS_ETAPA_RESUMO)
+    .gte("created_at", inicio);
+}
 
 const normalizarPlano = (valor: unknown): string => normalizePlanKey(valor);
 
@@ -85,13 +79,7 @@ export const checarQuotaAtlas = async (supabase: Client, userId: string): Promis
     const plano = normalizarPlano(await readAccessPlan(supabase, userId));
     const limite = ATLAS_QUOTAS[plano] ?? null;
 
-    const { count, error } = await supabase
-      .from("atlas_usage_logs")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .eq("origem", "modelo")
-      .neq("etapa", ATLAS_ETAPA_RESUMO)
-      .gte("created_at", inicioDoDiaBrasilia());
+    const { count, error } = await contarUsoDoTilo(supabase, userId, brasiliaUsageDay().start);
 
     if (error) {
       console.error("atlas quota leitura falhou", error.message);
@@ -122,5 +110,5 @@ export const checarQuotaAtlas = async (supabase: Client, userId: string): Promis
 
 export const mensagemDeQuotaEsgotada = (quota: AtlasQuota) =>
   quota.plano === "gratis"
-    ? `Você já usou as ${quota.limite} mensagens de hoje com o Atlas. 😄\n\nElas voltam amanhã. Se quiser conversar sem esse limite apertado, os planos pagos liberam bem mais mensagens por dia.`
-    : `Você chegou ao limite de ${quota.limite} mensagens do Atlas por hoje no plano ${quota.plano}. Elas voltam amanhã.\n\nSe precisa conversar mais, o plano superior amplia esse limite — enquanto isso dá para seguir publicando e acompanhando seus anúncios normalmente.`;
+    ? `Você já usou as ${quota.limite} mensagens de hoje com o Tilo. 😄\n\nElas voltam amanhã. Se quiser conversar sem esse limite apertado, os planos pagos liberam bem mais mensagens por dia.`
+    : `Você chegou ao limite de ${quota.limite} mensagens do Tilo por hoje no plano ${quota.plano}. Elas voltam amanhã.\n\nSe precisa conversar mais, o plano superior amplia esse limite — enquanto isso dá para seguir publicando e acompanhando seus anúncios normalmente.`;

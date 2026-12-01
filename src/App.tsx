@@ -41,7 +41,7 @@ import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
   TourLab e AtlasChatProvider entram por lazy(): os dois só existem dentro do
   painel, mas eram importados no topo do App — ou seja, iam junto com o JavaScript
   que um visitante da landing precisa baixar antes de ver qualquer coisa.
-  O TourLab ainda puxa o GuidedTour inteiro; o Atlas puxa o histórico de conversa.
+  O TourLab ainda puxa o GuidedTour inteiro; o Tilo puxa o histórico de conversa.
   Nada disso tem uso em "/".
 */
 const TourLab = lazy(() => import("@/pages/__TourLab"));
@@ -56,6 +56,8 @@ const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
 // Fluxo de cadastro/onboarding (StartChoicePage + telas /onboarding/*) removido.
 const StoreProjectsPage = lazy(() => import("./pages/StoreProjectsPage"));
 const GeneratedStoreEditorPage = lazy(() => import("./pages/GeneratedStoreEditorPage"));
+// Loja criada pelo Tilo reabre como foi montada; os outros projetos vão para o editor.
+const EditorDoProjeto = lazy(() => import("./pages/EditorDoProjeto"));
 const StoreCatalogPage = lazy(() => import("./pages/StoreCatalogPage"));
 const PreviewPage = lazy(() => import("./pages/PreviewPage"));
 const PublicStorePage = lazy(() => import("./pages/PublicStorePage"));
@@ -92,6 +94,7 @@ const AiPageGeneratorPage = lazy(() => import("./pages/dashboard/AiPageGenerator
 const AiPagePreviewPage = lazy(() => import("./pages/dashboard/AiPagePreviewPage"));
 const TemplatesPage = lazy(() => import("./pages/dashboard/ModelosPage"));
 const OrdersPage = lazy(() => import("./pages/dashboard/OrdersPage"));
+const NotificacoesPage = lazy(() => import("./pages/dashboard/NotificacoesPage"));
 const OrderDetailPage = lazy(() => import("./pages/dashboard/OrderDetailPage"));
 const PublicationsPage = lazy(() => import("./pages/dashboard/PublicationsPage"));
 const ProductDetailPage = lazy(() => import("./pages/dashboard/ProductDetailPage"));
@@ -113,8 +116,10 @@ const DocumentacaoComunidadePage = lazy(() => import("./pages/dashboard/Document
 const SugestoesPage = lazy(() => import("./pages/dashboard/SugestoesPage"));
 const DashboardHomePage = lazy(() => import("./pages/dashboard/DashboardHomePage"));
 const ProjetosPage = lazy(() => import("./pages/dashboard/ProjetosPage"));
+const MeuPlanoPage = lazy(() => import("./pages/dashboard/MeuPlanoPage"));
 const AtlasChatPage = lazy(() => import("./pages/dashboard/AtlasChatPage"));
 const IntegracoesPage = lazy(() => import("./pages/dashboard/IntegracoesPage"));
+const ConexoesPage = lazy(() => import("./pages/dashboard/ConexoesPage"));
 const AdicionarLojaShopifyPage = lazy(() => import("./pages/dashboard/AdicionarLojaShopifyPage"));
 const Docs = lazy(() => import("./pages/Docs"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
@@ -206,7 +211,7 @@ const MarcarAppCarregado = () => {
 
 const DashboardShell = () => (
   <ProfileProvider>
-    {/* O chat do Atlas vive acima das páginas: montado aqui, a conversa e o
+    {/* O chat do Tilo vive acima das páginas: montado aqui, a conversa e o
         progresso do guia sobrevivem à troca de rota. */}
     <AtlasChatProvider>
       <DashboardLayout />
@@ -216,7 +221,7 @@ const DashboardShell = () => (
 
 // Logo após entrar, no celular, o painel inicial abre direto o catálogo.
 const DashboardIndexPosLogin = () => {
-  // Veio da landing com uma ideia escrita: fica no Início, onde o chat do Atlas
+  // Veio da landing com uma ideia escrita: fica no Início, onde o chat do Tilo
   // abre centralizado já com ela (AtlasChatProvider, src/lib/ideiaDaLanding.ts).
   if (temIdeiaDaLanding()) return <DashboardHomePage />;
   let posLogin = false;
@@ -299,7 +304,7 @@ const App = () => (
               <Route path="/onboarding/*" element={<Navigate to="/dashboard" replace />} />
               <Route path="/minha-loja" element={<Navigate to="/dashboard/minha-loja" replace />} />
               <Route path="/minha-loja/editor" element={<ProtectedRoute><ProfileProvider><GeneratedStoreEditorPage /></ProfileProvider></ProtectedRoute>} />
-              <Route path="/minha-loja/editor/:projectId" element={<ProtectedRoute><ProfileProvider><GeneratedStoreEditorPage /></ProfileProvider></ProtectedRoute>} />
+              <Route path="/minha-loja/editor/:projectId" element={<ProtectedRoute><ProfileProvider><EditorDoProjeto /></ProfileProvider></ProtectedRoute>} />
               <Route path="/minha-loja/blocos/:projectId" element={<Navigate to="/dashboard/paginas-com-ia" replace />} />
               <Route path="/produto/editor" element={<Navigate to="/dashboard/paginas-com-ia" replace />} />
               <Route path="/velods/produto/editor" element={<Navigate to="/dashboard/paginas-com-ia" replace />} />
@@ -403,10 +408,12 @@ const App = () => (
                 <Route path="comissoes" element={<CommissionsPage />} />
                 <Route path="pagamentos" element={<PagamentosPage />} />
                 <Route path="planos" element={<OpenPlansModalRoute />} />
+                <Route path="seu-plano" element={<MeuPlanoPage />} />
                 <Route path="clientes" element={<ClientesPage />} />
                 <Route path="produtos" element={<CatalogPage />} />
                 <Route path="projetos" element={<ProjetosPage />} />
                 <Route path="pedidos" element={<OrdersPage />} />
+                <Route path="notificacoes" element={<NotificacoesPage />} />
                 <Route path="orders/:id" element={<OrderDetailPage />} />
                 <Route path="publicacoes" element={<PublicationsPage />} />
                 <Route path="publicacoes/:id" element={<ProductDetailPage />} />
@@ -418,6 +425,8 @@ const App = () => (
                 <Route path="minha-conta" element={<div />} />
                 <Route path="mais" element={<MorePage />} />
                 <Route path="integracoes" element={<IntegracoesPage />} />
+                {/* Integrações da conta (Mercado Livre…), fora das Configurações. */}
+                <Route path="conexoes" element={<ConexoesPage />} />
                 <Route path="integracoes/adicionar" element={<AdicionarLojaShopifyPage />} />
                 <Route path="configuracoes" element={<SettingsPage />} />
                 <Route path="configuracoes/central-da-assinatura" element={<SubscriptionCenterPage />} />

@@ -1,6 +1,6 @@
 /*
   Nome em português da cor mais parecida com um código (#RRGGBB).
-  Usado quando a pessoa escolhe a própria cor no chat do Atlas: a mensagem sai
+  Usado quando a pessoa escolhe a própria cor no chat do Tilo: a mensagem sai
   legível ("azul-marinho (#1E3A8A)") e o resumo da loja também.
 */
 

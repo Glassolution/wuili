@@ -1,173 +1,102 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ElementType, type ReactNode } from "react";
-import { motion, useReducedMotion } from "framer-motion";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-// Hugeicons Stroke Rounded (traço 1.5), os mesmos ícones da referência "Mova".
-import { ArrowUp01Icon, ChartIncreaseIcon, File01Icon, Folder01Icon, Home01Icon, PlusSignIcon, ShoppingBag01Icon, SidebarLeftIcon, Store01Icon, TaskDone01Icon, UserGroupIcon } from "hugeicons-react";
-import { useQuery } from "@tanstack/react-query";
-import { fetchUserProjects, type UserProject } from "@/lib/userProjects";
-import { useAuth } from "@/contexts/AuthContext";
-import { isSupabaseEnabled, supabase } from "@/integrations/supabase/client";
-import { isAdminEmail } from "@/lib/adminAccess";
-import { AFFILIATE_APPLICATION_EVENT } from "@/pages/dashboard/AffiliateQuizPage";
+import { useEffect, useState, type ComponentType } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import {
+  AiImageIcon,
+  ArrowLeftDoubleIcon,
+  Notification03Icon,
+  Plug01Icon,
+  PlusSignIcon,
+  Sent02Icon,
+  Settings02Icon,
+  ShoppingCart01Icon,
+} from "hugeicons-react";
+import {
+  IconeGloboCursor,
+  IconeVarinha,
+  type IconeReferenciaProps,
+} from "@/components/dashboard/SidebarIconesReferencia";
 import SearchPalette from "@/components/dashboard/SearchPalette";
-import { useUpgradeModal } from "@/components/PlansUpgradeModal";
-import { styles } from "@/components/dashboard/DashboardSidebar.styles";
+import SidebarAccountMenu from "@/components/dashboard/SidebarAccountMenu";
+import SidebarRecentAtlasChats from "@/components/dashboard/SidebarRecentAtlasChats";
+import { useAuth } from "@/contexts/AuthContext";
+import { useUnreadNotificationCount } from "@/hooks/useUnreadNotificationCount";
+import { isSupabaseEnabled, supabase } from "@/integrations/supabase/client";
 import { ABRIR_BUSCA_EVENT } from "@/lib/abrirBusca";
-import { bestAccessSubscription, resolveAccessPlan } from "@/lib/subscriptionAccess";
-import { definirFimDoTeste } from "@/lib/prazoDoTeste";
+import { ROTA_DAS_CONFIGURACOES } from "@/lib/abasDasConfiguracoes";
+import { isAdminEmail } from "@/lib/adminAccess";
 import { definirContaNoPainel } from "@/lib/contaNoPainel";
-import { useContaSandbox } from "@/lib/contaSandbox";
-import CardsDaSidebar from "@/components/dashboard/CardsDaSidebar";
+import { definirFimDoTeste } from "@/lib/prazoDoTeste";
+import { bestAccessSubscription, resolveAccessPlan } from "@/lib/subscriptionAccess";
+import { AFFILIATE_APPLICATION_EVENT } from "@/pages/dashboard/AffiliateQuizPage";
+import "./DashboardSidebar.css";
+
+type IconeDoItem = ComponentType<IconeReferenciaProps>;
 
 type NavItem = {
   id: string;
   label: string;
-  icon: ElementType;
-  to?: string;
+  Icon: IconeDoItem;
+  to: string;
   end?: boolean;
-  dimmed?: boolean;
-  children?: NavItem[];
+  /** Abre o assistente de criação de projeto (o "New Email" da referência). */
+  state?: Record<string, unknown>;
+  /**
+   * Itens que dividem a mesma página e só mudam o `?tab=` (Notificações):
+   * o NavLink compara só o caminho e acenderia junto com Configurações.
+   */
+  ativoNaAba?: (aba: string | null) => boolean;
 };
 
-// Seção "Principal": telas do dia a dia, sem agrupamento (como "Main" da referência).
-const mainNavItems: NavItem[] = [
-  // Ordem pedida pelo dono (25/11/2026): Início, Projetos (a página dos agentes),
-  // Catálogo, Pedidos, Publicações e Produtos em alta.
-  { id: "inicio", label: "Início", icon: Home01Icon, to: "/dashboard", end: true },
-  { id: "projetos", label: "Projetos", icon: Folder01Icon, to: "/dashboard/projetos" },
-  { id: "catalogo", label: "Catálogo", icon: ShoppingBag01Icon, to: "/dashboard/catalogo" },
-  { id: "pedidos", label: "Pedidos", icon: TaskDone01Icon, to: "/dashboard/pedidos" },
-  { id: "publicacoes", label: "Publicações", icon: File01Icon, to: "/dashboard/publicacoes" },
-  { id: "produtos-em-alta", label: "Produtos em alta", icon: ChartIncreaseIcon, to: "/dashboard/produtos-em-alta" },
-  // Imagens com IA e Avatares saíram do menu (24/11/2026, a pedido do dono); as
-  // rotas /dashboard/imagens-ia e /dashboard/avatares continuam funcionando.
-  // { id: "cursos-ecommerce", label: "Cursos Ecommerce", icon: GraduationCap, to: "/dashboard/cursos-ecommerce" },
+type NavSecao = { id: string; titulo: string; itens: NavItem[] };
+
+/*
+  Sidebar no modelo "Acme AI" que o dono mandou (29/11/2026): seções com rótulo
+  cinza ("Criar" e "Operações") e ícones Hugeicons Stroke Rounded. Os que a
+  Hugeicons gratuita não tem estão em SidebarIconesReferencia.tsx.
+  Ordem pedida pelo dono: "+ Novo chat" no topo (o "New Email" da referência:
+  leva à Início, onde se começa a conversa com o Tilo, e fica aceso nela),
+  depois Catálogo e o resto. O id "inicio" segue sendo o alvo do tour.
+*/
+const SECOES: NavSecao[] = [
+  {
+    id: "criar",
+    titulo: "Criar",
+    itens: [
+      { id: "inicio", label: "Novo chat", Icon: PlusSignIcon, to: "/dashboard", end: true },
+      { id: "catalogo", label: "Catálogo", Icon: ShoppingCart01Icon, to: "/dashboard/catalogo" },
+      // Conectar o Mercado Livre é o passo sem o qual não se vende (substituiu
+      // "Modelos" a pedido do dono, 29/11/2026).
+      { id: "integracoes", label: "Integrações", Icon: Plug01Icon, to: "/dashboard/conexoes" },
+      { id: "produtos-em-alta", label: "Produtos em alta", Icon: AiImageIcon, to: "/dashboard/produtos-em-alta" },
+    ],
+  },
+  {
+    id: "operacoes",
+    titulo: "Operações",
+    itens: [
+      { id: "publicacoes", label: "Publicações", Icon: IconeVarinha, to: "/dashboard/publicacoes" },
+      { id: "projetos", label: "Projetos", Icon: IconeGloboCursor, to: "/dashboard/projetos" },
+      { id: "pedidos", label: "Pedidos", Icon: Sent02Icon, to: "/dashboard/pedidos" },
+      {
+        id: "notificacoes",
+        label: "Notificações",
+        Icon: Notification03Icon,
+        // Página própria desde 29/11/2026 (recebidas + preferências).
+        to: "/dashboard/notificacoes",
+      },
+      { id: "configuracoes", label: "Configurações", Icon: Settings02Icon, to: ROTA_DAS_CONFIGURACOES },
+    ],
+  },
 ];
 
-// Seção "Espaço de trabalho": cada workspace é um projeto (loja) da pessoa, com o
-// logo e o nome dele. Ao abrir, mostra as pastas com as áreas da loja.
-// Páginas com IA e Templates (antes no grupo Produtos) saíram do menu; as rotas
-// /dashboard/paginas-com-ia e /dashboard/modelos continuam no ar.
-const MAX_WORKSPACES = 5;
-type PastaWorkspace = { id: string; label: string; to?: string };
-const PASTAS_WORKSPACE: PastaWorkspace[] = [
-  { id: "site", label: "Site" },
-  { id: "produtos", label: "Produtos", to: "/dashboard/catalogo" },
-  { id: "pedidos", label: "Pedidos", to: "/dashboard/pedidos" },
-  { id: "agentes", label: "Agentes", to: "/dashboard/projetos" },
-];
-// Cores do logo de letra, para o workspace que ainda não tem logo da loja.
-const CORES_WORKSPACE = ["#F0507A", "#3B82F6", "#0F5132", "#7C5CFA", "#F08A24", "#0E9F6E"];
-const corDoWorkspace = (id: string) => {
-  let soma = 0;
-  for (const letra of id) soma = (soma + letra.charCodeAt(0)) % 9973;
-  return CORES_WORKSPACE[soma % CORES_WORKSPACE.length];
-};
-const logoDoProjeto = (projeto: UserProject) => {
-  const metadata = projeto.metadata;
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
-  const logo = (metadata as Record<string, unknown>).logoImage;
-  return typeof logo === "string" && logo.trim() ? logo : null;
-};
 const SIDEBAR_RECOLHIDA_KEY = "velo:sidebar:recolhida";
+
 const lerRecolhida = () => {
   try {
     return window.localStorage.getItem(SIDEBAR_RECOLHIDA_KEY) === "1";
   } catch {
     return false;
   }
-};
-
-// "Lojas": conectar/gerenciar lojas (Shopify, Mercado Livre) — leva à tela de
-// integrações. Fora da navegação por enquanto: só administradores veem o item.
-// A ROTA continua aberta de propósito — o callback do Mercado Pago devolve o
-// usuário em /dashboard/integracoes, e bloqueá-la quebraria a conexão de
-// pagamento de quem não é admin.
-const storesNavItem: NavItem = { id: "lojas", label: "Lojas", icon: Store01Icon, to: "/dashboard/integracoes" };
-
-const affiliatesNavItem: NavItem = { id: "afiliados", label: "Afiliados", icon: UserGroupIcon, to: "/dashboard/comissoes", dimmed: true };
-
-const normalizePath = (path: string) => path.split("?")[0].replace(/\/$/, "");
-
-// Transição do "sliding highlight" (pill do item ativo) e do submenu.
-const PILL_EASE = [0.4, 0, 0.2, 1] as const;
-
-// Hover/foco dos itens (inline styles não fazem :hover, então injetamos CSS).
-const NAV_CSS = `
-.velo-dashboard-sidebar.velo-fonte-inter, .velo-dashboard-sidebar.velo-fonte-inter * { font-feature-settings: normal !important; }
-.velo-nav-item, .velo-nav-sub { transition: background-color 150ms ease-out, color 150ms ease-out; }
-.velo-nav-item:hover:not([data-active="true"]) { background-color: #EFEFF1; }
-.velo-nav-sub:hover:not([data-active="true"]) { background-color: #EFEFF1; }
-.velo-nav-add { transition: color 150ms ease-out; }
-.velo-nav-add:hover { color: #3F3F46; }
-.velo-side-toggle { transition: background-color 150ms ease-out, color 150ms ease-out; }
-.velo-side-toggle:hover { background-color: #EFEFF1; color: #0B0D12; }
-.velo-nav-item:focus-visible, .velo-nav-sub:focus-visible, .velo-nav-add:focus-visible, .velo-side-toggle:focus-visible, .velo-side-card:focus-visible { outline: none; box-shadow: 0 0 0 2px #2F5BEA33, inset 0 0 0 1px #2F5BEA; }
-.velo-side-card { transition: border-color 150ms ease-out, background-color 150ms ease-out; }
-.velo-side-card:hover { border-color: #DEDEE1; background-color: #FFFFFF; }
-.velo-nav-ico { transition: transform 150ms ease-out; }
-
-.velo-settings-row { transition: background-color 140ms ease-out; }
-.velo-settings-row:hover { background-color: rgba(10,10,10,0.05); }
-.velo-profile-menu-row { transition: background-color 140ms ease-out, transform 140ms ease-out; }
-.velo-profile-menu-row:hover { background-color: rgba(10,10,10,0.045); }
-.velo-sidebar-scroll {
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-/* Barra de rolagem some até o mouse passar pela sidebar (a referência não mostra). */
-.velo-sidebar-scroll:hover { scrollbar-color: rgba(10,10,10,0.18) transparent; }
-.velo-sidebar-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.velo-sidebar-scroll::-webkit-scrollbar-track {
-  background: transparent;
-  border-radius: 999px;
-}
-.velo-sidebar-scroll::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 999px;
-}
-.velo-sidebar-scroll:hover::-webkit-scrollbar-thumb { background: rgba(10,10,10,0.18); }
-.velo-sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(10,10,10,0.28);
-}
-.velo-collapsible {
-  display: grid;
-  grid-template-rows: 0fr;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  transition: grid-template-rows 300ms ease-out;
-}
-.velo-collapsible[data-state="open"] { grid-template-rows: 1fr; }
-.velo-collapsible-inner {
-  min-height: 0;
-  overflow: hidden;
-}
-@media (prefers-reduced-motion: reduce) {
-  .velo-nav-item, .velo-nav-sub, .velo-nav-ico, .velo-collapsible-chevron { transition: none; }
-  .velo-collapsible { transition: none; }
-}
-`;
-
-const tourTargetByLabel: Record<string, string> = {
-  Início: "inicio",
-  Projetos: "projetos",
-  Catálogo: "catalogo",
-  "Produtos em alta": "produtos-em-alta",
-  Publicações: "publicacoes",
-  Pedidos: "pedidos",
-  "Imagens com IA": "imagens-ia",
-  "Cursos Ecommerce": "cursos-ecommerce",
-  Configurações: "configuracoes",
-  "Minha loja": "minha-loja",
-  "Páginas com IA": "paginas-com-ia",
-  Avatares: "avatares",
-  Templates: "modelos",
 };
 
 type SidebarSubscription = {
@@ -182,22 +111,7 @@ type SidebarSubscription = {
   created_at?: string | null;
 };
 
-const activeSubscriptionStatuses = new Set(["active", "paid", "approved", "trialing"]);
 const TRIAL_DURATION_MS = 5 * 24 * 60 * 60 * 1000;
-
-const formatTrialTimeLeft = (endsAt: string | null, now: Date) => {
-  if (!endsAt) return null;
-  const diff = new Date(endsAt).getTime() - now.getTime();
-  if (diff <= 0) return null;
-
-  const totalHours = Math.ceil(diff / (1000 * 60 * 60));
-  const days = Math.floor(totalHours / 24);
-  const hours = totalHours % 24;
-
-  if (days <= 0) return `${hours}h`;
-  if (hours <= 0) return `${days}d`;
-  return `${days}d ${hours}h`;
-};
 
 const getTrialEndsAt = (subscription: SidebarSubscription | null) => {
   if (!subscription) return null;
@@ -215,303 +129,90 @@ const getTrialEndsAt = (subscription: SidebarSubscription | null) => {
   return null;
 };
 
-// Logo oficial da Velo (public/logo.png): a cesta azul com o "C", gerada a partir
-// de "public/logo original.png" com o fundo branco removido e recortada na borda da
-// arte — por isso ela preenche a caixa inteira (object-contain) em vez de flutuar
-// numa margem vazia.
-const VeloIconOnly = () => (
-  <img
-    aria-hidden="true"
-    src="/logo.png"
-    alt=""
-    // 38px mantém a presença da marca sem deixar o topo mais pesado que a referência.
-    style={{ width: 28, height: 28, objectFit: "contain", flexShrink: 0, display: "block" }}
-  />
-);
+const SidebarNavLink = ({ item, recolhida, contador = 0 }: { item: NavItem; recolhida: boolean; contador?: number }) => {
+  const { pathname, search } = useLocation();
+  const conteudo = (
+    <>
+      <span className="velo-sidebar-nav-icon" aria-hidden="true">
+        <item.Icon size={16} strokeWidth={1.5} />
+        {recolhida && contador > 0 && <span className="velo-sidebar-dot" />}
+      </span>
+      <span className={recolhida ? "sr-only" : "velo-sidebar-link-label"}>{item.label}</span>
+      {contador > 0 && (
+        <span className={recolhida ? "sr-only" : "velo-sidebar-count"}>
+          {recolhida ? `, ${contador} não lidas` : contador > 99 ? "99+" : contador}
+        </span>
+      )}
+    </>
+  );
+  const comum = {
+    title: recolhida ? item.label : undefined,
+    "data-dashboard-tour": item.id,
+    className: "velo-sidebar-link",
+  };
 
-// Pill de fundo do item ativo. Com layoutId compartilhado, o framer desliza o
-// mesmo elemento entre os itens ao trocar de página (sliding highlight).
-const ActivePill = ({ sub, reduce }: { sub?: boolean; reduce: boolean }) => (
-  <motion.span
-    layoutId={sub ? undefined : "navActivePill"}
-    aria-hidden="true"
-    initial={sub ? { opacity: 0 } : false}
-    animate={sub ? { opacity: 1 } : undefined}
-    exit={sub ? { opacity: 0 } : undefined}
-    transition={reduce ? { duration: 0 } : { duration: 0.24, ease: PILL_EASE }}
-    style={{
-      position: "absolute",
-      inset: 0,
-      zIndex: -1,
-      borderRadius: 10,
-      background: "#FFFFFF",
-      boxShadow: "0 1px 2px rgba(0,0,0,0.06), 0 0 0 1px rgba(0,0,0,0.03)",
-    }}
-  />
-);
-
-// Logo redondo do workspace: o logo da loja (metadata.logoImage) ou, sem ele,
-// a inicial do nome num círculo colorido, como os logos da referência.
-const LogoWorkspace = ({ projeto }: { projeto: UserProject }) => {
-  const [falhou, setFalhou] = useState(false);
-  const logo = falhou ? null : logoDoProjeto(projeto);
-  const base: CSSProperties = { width: 20, height: 20, flexShrink: 0, borderRadius: 999, overflow: "hidden" };
-  if (logo) {
+  // "Novo projeto" é uma ação: nunca fica aceso.
+  if (item.state) {
     return (
-      <img
-        src={logo}
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        onError={() => setFalhou(true)}
-        style={{ ...base, objectFit: "cover", background: "#FFFFFF", boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.06)" }}
-      />
+      <li>
+        <Link to={item.to} state={item.state} {...comum}>
+          {conteudo}
+        </Link>
+      </li>
     );
   }
-  const inicial = (projeto.nome || "?").trim().charAt(0).toUpperCase() || "?";
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        ...base,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: corDoWorkspace(projeto.id),
-        color: "#FFFFFF",
-        fontSize: 11,
-        fontWeight: 600,
-        lineHeight: 1,
-      }}
-    >
-      {inicial}
-    </span>
-  );
-};
 
-const rotuloStyle: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
-
-const SidebarNavLink = ({
-  item,
-  active,
-  sub = false,
-  reduce,
-  recolhida = false,
-  leading,
-}: {
-  item: NavItem;
-  active: boolean;
-  sub?: boolean;
-  reduce: boolean;
-  recolhida?: boolean;
-  leading?: ReactNode;
-}) => {
-  const Icon = item.icon;
-  const linkStyle: CSSProperties = {
-    ...(sub ? styles.navSubLinkBase : styles.navLinkBase),
-    position: "relative",
-    isolation: "isolate",
-    color: active ? "#18181B" : "#3F3F46",
-    fontWeight: active ? 500 : 400,
-    ...(recolhida ? { justifyContent: "center", padding: 0 } : null),
-  };
+  if (item.ativoNaAba) {
+    const caminho = item.to.split("?")[0];
+    const rota = pathname.replace(/\/+$/, "");
+    const naPagina = rota === caminho || rota.startsWith(`${caminho}/`);
+    const ativo = naPagina && item.ativoNaAba(new URLSearchParams(search).get("tab"));
+    return (
+      <li>
+        <Link to={item.to} aria-current={ativo ? "page" : undefined} {...comum}>
+          {conteudo}
+        </Link>
+      </li>
+    );
+  }
 
   return (
-    <Link
-      to={item.to!}
-      aria-current={active ? "page" : undefined}
-      aria-label={recolhida ? item.label : undefined}
-      title={recolhida ? item.label : undefined}
-      data-active={active ? "true" : "false"}
-      data-dashboard-tour={tourTargetByLabel[item.label]}
-      className={sub ? "velo-nav-sub" : "velo-nav-item"}
-      style={linkStyle}
-    >
-      {active ? <ActivePill sub={sub} reduce={reduce} /> : null}
-      {leading ?? (
-        <Icon
-          className="velo-nav-ico"
-          size={sub ? 16 : 18}
-          strokeWidth={1.5}
-          color={sub ? "#71717A" : "#52525B"}
-          aria-hidden="true"
-        />
-      )}
-      {recolhida ? null : <span style={rotuloStyle}>{item.label}</span>}
-    </Link>
+    <li>
+      <NavLink to={item.to} end={item.end} {...comum}>
+        {conteudo}
+      </NavLink>
+    </li>
   );
 };
-
-// Grupo do "Espaço de trabalho": logo colorido + nome; ao clicar abre/fecha os
-// subitens logo abaixo, recuados e com ícone de pasta (como na referência).
-const SidebarCategory = ({
-  item,
-  logo,
-  open,
-  childActive,
-  onOpenChange,
-  reduce,
-  recolhida,
-  children,
-}: {
-  item: { id: string; label: string };
-  logo: ReactNode;
-  open: boolean;
-  childActive: boolean;
-  onOpenChange: (open: boolean) => void;
-  reduce: boolean;
-  recolhida: boolean;
-  children: ReactNode;
-}) => {
-  const submenuId = `sidebar-submenu-${item.id}`;
-  const btnStyle: CSSProperties = {
-    ...styles.navLinkBase,
-    width: "100%",
-    border: 0,
-    cursor: "pointer",
-    textAlign: "left",
-    position: "relative",
-    isolation: "isolate",
-    color: "#3F3F46",
-    background: "transparent",
-    ...(recolhida ? { justifyContent: "center", padding: 0 } : null),
-  };
-
-  return (
-    // O submenu fica sempre no DOM e é colapsado por CSS Grid (0fr -> 1fr),
-    // empurrando os itens de baixo em vez de sobrepor.
-    <div>
-      <button
-        type="button"
-        data-active={recolhida && childActive ? "true" : "false"}
-        aria-expanded={recolhida ? undefined : open}
-        aria-controls={recolhida ? undefined : submenuId}
-        aria-label={recolhida ? item.label : undefined}
-        title={recolhida ? item.label : undefined}
-        data-dashboard-tour={item.id}
-        className="velo-nav-item"
-        onClick={() => onOpenChange(!open)}
-        style={btnStyle}
-      >
-        {recolhida && childActive ? <ActivePill reduce={reduce} /> : null}
-        {logo}
-        {recolhida ? null : <span style={rotuloStyle}>{item.label}</span>}
-      </button>
-      {recolhida ? null : (
-        <div id={submenuId} className="velo-collapsible" data-state={open ? "open" : "closed"}>
-          <div className="velo-collapsible-inner">
-            <div style={styles.subWrap}>{children}</div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-const SectionLabel = ({ children, action }: { children: ReactNode; action?: ReactNode }) => (
-  <div style={styles.sectionLabel}>
-    <span>{children}</span>
-    {action}
-  </div>
-);
 
 const DashboardSidebar = () => {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const upgradeModal = useUpgradeModal();
   const { user, role } = useAuth();
-  const reduce = !!useReducedMotion();
   const [plan, setPlan] = useState("gratis");
   const [subscription, setSubscription] = useState<SidebarSubscription | null>(null);
-  const [now, setNow] = useState(() => new Date());
   const [isAdmin, setIsAdmin] = useState(false);
-  // "Afiliados" só aparece depois que o usuário envia a solicitação.
   const [hasAffiliateApplication, setHasAffiliateApplication] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const metadataRole =
-    (user?.app_metadata?.role as string | undefined) ??
-    (user?.user_metadata?.role as string | undefined) ??
-    null;
-  const [openCategories, setOpenCategories] = useState<Set<string>>(() => new Set());
   const [recolhida, setRecolhida] = useState(lerRecolhida);
-  const [espacoAberto, setEspacoAberto] = useState(true);
-  // Mesma leitura da Início e da página Projetos (RPC get_user_projects), sem consulta nova.
-  const projetosQuery = useQuery({
-    queryKey: ["home-projetos-da-loja", user?.id],
-    enabled: Boolean(user?.id),
-    staleTime: 60_000,
-    queryFn: fetchUserProjects,
-  });
-  const projetosOrdenados = useMemo(
-    () =>
-      [...(projetosQuery.data ?? [])].sort(
-        (a, b) => new Date(b.updated_at ?? b.created_at).getTime() - new Date(a.updated_at ?? a.created_at).getTime(),
-      ),
-    [projetosQuery.data],
-  );
-  // Na conta Sandbox a seção fica vazia (só "Adicionar workspace"), para o dono ver
-  // o estado de quem ainda não criou nenhum projeto. Os projetos continuam salvos.
-  const contaSandbox = useContaSandbox();
-  const workspaces = useMemo(
-    () => (contaSandbox ? [] : projetosOrdenados.slice(0, MAX_WORKSPACES)),
-    [contaSandbox, projetosOrdenados],
-  );
-  // O workspace mais recente já vem aberto, uma vez, quando a lista chega.
-  const primeiroAberto = useRef(false);
-  useEffect(() => {
-    if (primeiroAberto.current || workspaces.length === 0) return;
-    primeiroAberto.current = true;
-    setOpenCategories((atual) => new Set(atual).add(workspaces[0].id));
-  }, [workspaces]);
-  const alternarRecolhida = () =>
-    setRecolhida((atual) => {
-      const proxima = !atual;
-      try {
-        window.localStorage.setItem(SIDEBAR_RECOLHIDA_KEY, proxima ? "1" : "0");
-      } catch {
-        // Sem armazenamento: vale só nesta visita.
-      }
-      return proxima;
-    });
-  const abrirProjeto = (projeto: UserProject) =>
-    navigate(`/minha-loja/editor/${projeto.id}`, { state: { projectId: projeto.id, sourceId: projeto.source_id } });
+  const metadataRole = user?.app_metadata?.role ?? user?.user_metadata?.role;
 
-  const visibleNavItems = useMemo(() => {
-    const items = [...mainNavItems];
-    if (isAdmin || hasAffiliateApplication) {
-      // Depois de "Produtos em alta", para não quebrar a sequência pedida pelo dono.
-      // Ancorado pelo vizinho, e não por índice fixo.
-      const depoisDeEmAlta = items.findIndex((item) => item.id === "produtos-em-alta") + 1;
-      items.splice(depoisDeEmAlta || items.length, 0, affiliatesNavItem);
-    }
-    if (isAdmin) {
-      items.push(storesNavItem);
-      // "Editar minha loja (beta)" removido da sidebar; o fluxo principal começa em /comecar.
-    }
-    return items;
-  }, [hasAffiliateApplication, isAdmin]);
+  const notificacoesNaoLidas = useUnreadNotificationCount(user?.id);
 
-  const isActive = (item: NavItem) => {
-    if (!item.to) return false;
-    const currentPath = normalizePath(location.pathname);
-    const itemPath = normalizePath(item.to);
-    return item.end ? currentPath === itemPath : currentPath === itemPath || currentPath.startsWith(`${itemPath}/`);
+  const alternarRecolhida = () => {
+    const proxima = !recolhida;
+    setRecolhida(proxima);
+    try {
+      window.localStorage.setItem(SIDEBAR_RECOLHIDA_KEY, proxima ? "1" : "0");
+    } catch {
+      // O botão continua funcionando quando o navegador bloqueia o armazenamento.
+    }
   };
-
-  const setCategoryOpen = (id: string, isOpen: boolean) =>
-    setOpenCategories((current) => {
-      const next = new Set(current);
-      if (isOpen) next.add(id);
-      else next.delete(id);
-      return next;
-    });
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (event.key !== "/") return;
+      if (event.key !== "/" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;
-      if (target?.isContentEditable || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (target?.isContentEditable || target?.closest('[role="menu"]') || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       event.preventDefault();
       setSearchOpen(true);
     };
@@ -530,12 +231,12 @@ const DashboardSidebar = () => {
     let active = true;
 
     supabase
-        .from("subscriptions")
-        .select("plan,status,provider,purchase_kind,is_trial,trial_ends_at,current_period_end,next_charge_at,updated_at,created_at")
-        .eq("user_id", user.id)
-        .order("updated_at", { ascending: false, nullsFirst: false })
-        .order("created_at", { ascending: false })
-        .then((subscriptionResult) => {
+      .from("subscriptions")
+      .select("plan,status,provider,purchase_kind,is_trial,trial_ends_at,current_period_end,next_charge_at,updated_at,created_at")
+      .eq("user_id", user.id)
+      .order("updated_at", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false })
+      .then((subscriptionResult) => {
         if (!active) return;
         if (subscriptionResult.error) return;
 
@@ -543,7 +244,7 @@ const DashboardSidebar = () => {
         const currentSubscription = bestAccessSubscription(subscriptions) ?? null;
         setSubscription(currentSubscription);
 
-        if (active) setPlan(resolveAccessPlan(subscriptions));
+        setPlan(resolveAccessPlan(subscriptions));
       });
 
     return () => {
@@ -556,17 +257,10 @@ const DashboardSidebar = () => {
     definirFimDoTeste(getTrialEndsAt(subscription));
   }, [subscription]);
 
-  // A barra do topo (perfil) lê o plano e o admin daqui, sem consulta nova.
+  // O menu da conta e a barra superior compartilham a mesma leitura.
   useEffect(() => {
     definirContaNoPainel({ plano: plan, ehAdmin: isAdmin });
   }, [plan, isAdmin]);
-
-  useEffect(() => {
-    const trialEndsAt = getTrialEndsAt(subscription);
-    if (!trialEndsAt) return;
-    const interval = window.setInterval(() => setNow(new Date()), 60_000);
-    return () => window.clearInterval(interval);
-  }, [subscription]);
 
   useEffect(() => {
     if (!user) {
@@ -645,163 +339,70 @@ const DashboardSidebar = () => {
     };
   }, [user?.id]);
 
-  const normalizedPlan = plan === "plus" ? "pro" : plan;
-  const trialTimeLeft = formatTrialTimeLeft(getTrialEndsAt(subscription), now);
-  const showUpgradeCard = Boolean(trialTimeLeft) || !["base", "pro", "business"].includes(normalizedPlan);
+  const renderizarItem = (item: NavItem) => (
+    <SidebarNavLink
+      key={item.id}
+      item={item}
+      recolhida={recolhida}
+      contador={item.id === "notificacoes" ? notificacoesNaoLidas : 0}
+    />
+  );
+  const rotuloRecolher = recolhida ? "Expandir barra lateral" : "Recolher barra lateral";
 
   return (
-    <aside
-      className="velo-dashboard-sidebar velo-fonte-inter"
-      data-recolhida={recolhida ? "true" : "false"}
-      style={{
-        ...styles.sidebar,
-        width: recolhida ? 72 : styles.sidebar.width,
-        ...(recolhida ? { padding: "0 12px 16px" } : null),
-      }}
-    >
-      <style>{NAV_CSS}</style>
-      {/* Topo: marca e botão de recolher, com filete embaixo (como na referência). */}
-      <header style={{ ...styles.header, justifyContent: recolhida ? "center" : "space-between", ...(recolhida ? { padding: "0 14px" } : null) }}>
-        {recolhida ? null : (
-          <Link to="/dashboard" style={styles.brand}>
-            <VeloIconOnly />
-            <span style={styles.brandText}>Velo</span>
+    <aside className="velo-dashboard-sidebar" data-recolhida={recolhida}>
+      <div className="velo-sidebar-cartao">
+        <header className="velo-sidebar-header">
+          <Link to="/dashboard" className="velo-sidebar-marca" aria-label="Velo, ir para o início">
+            <img
+              src="/landing/logo-96.webp"
+              onError={(evento) => {
+                const img = evento.currentTarget;
+                if (!img.src.endsWith("/logo.png")) img.src = "/logo.png";
+              }}
+              alt=""
+              width={22}
+              height={22}
+            />
+            {!recolhida && <span>Velo</span>}
           </Link>
-        )}
-        <button
-          type="button"
-          onClick={alternarRecolhida}
-          aria-label={recolhida ? "Expandir barra lateral" : "Recolher barra lateral"}
-          title={recolhida ? "Expandir" : "Recolher"}
-          className="velo-side-toggle"
-          style={styles.collapseButton}
-        >
-          <SidebarLeftIcon size={18} strokeWidth={1.5} color="#A1A1AA" aria-hidden="true" />
-        </button>
-      </header>
+          <button
+            type="button"
+            className="velo-sidebar-icon-button velo-sidebar-toggle"
+            aria-label={rotuloRecolher}
+            aria-expanded={!recolhida}
+            aria-controls="velo-sidebar-navigation"
+            title={rotuloRecolher}
+            onClick={alternarRecolhida}
+          >
+            <ArrowLeftDoubleIcon size={18} strokeWidth={1.5} aria-hidden="true" />
+          </button>
+        </header>
 
-      {/* Barra de busca removida da sidebar. A paleta de busca continua
-          acessível pelo atalho de teclado "/". */}
-      <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} isAdmin={isAdmin} />
+        <SidebarAccountMenu
+          recolhida={recolhida}
+          mostrarAfiliados={isAdmin || hasAffiliateApplication}
+          mostrarLojas={isAdmin}
+        />
 
-      <div className="velo-sidebar-scroll" style={styles.scrollArea}>
-        <nav aria-label="Navegação principal" style={styles.nav}>
-          {recolhida ? null : <SectionLabel>Principal</SectionLabel>}
-          {visibleNavItems.map((item) => (
-            <SidebarNavLink key={item.id} item={item} active={isActive(item)} reduce={reduce} recolhida={recolhida} />
+        <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} isAdmin={isAdmin} />
+
+        <nav id="velo-sidebar-navigation" className="velo-sidebar-navigation" aria-label="Navegação principal">
+          {SECOES.map((secao) => (
+            <section key={secao.id} className="velo-sidebar-section" aria-labelledby={`velo-sidebar-${secao.id}`}>
+              <h2 id={`velo-sidebar-${secao.id}`} className={recolhida ? "sr-only" : "velo-sidebar-section-label"}>
+                {secao.titulo}
+              </h2>
+              <ul className="velo-sidebar-links">
+                {secao.itens
+                  .filter((item) => item.id !== "projetos" || isAdmin)
+                  .map(renderizarItem)}
+              </ul>
+            </section>
           ))}
-
-          <div style={styles.sectionDivider} />
-
-          {recolhida ? null : (
-            <SectionLabel
-              action={
-                <button
-                  type="button"
-                  onClick={() => setEspacoAberto((aberto) => !aberto)}
-                  aria-label={espacoAberto ? "Recolher espaço de trabalho" : "Mostrar espaço de trabalho"}
-                  aria-expanded={espacoAberto}
-                  className="velo-side-toggle"
-                  style={styles.sectionToggle}
-                >
-                  <ArrowUp01Icon
-                    size={14}
-                    strokeWidth={1.5}
-                    color="#A1A1AA"
-                    aria-hidden="true"
-                    style={{ transform: espacoAberto ? "none" : "rotate(180deg)", transition: reduce ? "none" : "transform 200ms ease-out" }}
-                  />
-                </button>
-              }
-            >
-              Espaço de trabalho
-            </SectionLabel>
-          )}
-          {(espacoAberto || recolhida) && (
-            <>
-              {workspaces.map((projeto) => (
-                <SidebarCategory
-                  key={projeto.id}
-                  item={{ id: `workspace-${projeto.id}`, label: projeto.nome }}
-                  logo={<LogoWorkspace projeto={projeto} />}
-                  open={openCategories.has(projeto.id)}
-                  childActive={false}
-                  onOpenChange={(aberto) => {
-                    if (recolhida) {
-                      abrirProjeto(projeto);
-                      return;
-                    }
-                    setCategoryOpen(projeto.id, aberto);
-                  }}
-                  reduce={reduce}
-                  recolhida={recolhida}
-                >
-                  {PASTAS_WORKSPACE.map((pasta) => (
-                    <button
-                      key={pasta.id}
-                      type="button"
-                      onClick={() => (pasta.to ? navigate(pasta.to) : abrirProjeto(projeto))}
-                      className="velo-nav-sub"
-                      title={`${pasta.label} · ${projeto.nome}`}
-                      style={{ ...styles.navSubLinkBase, width: "100%", border: 0, background: "transparent", cursor: "pointer", textAlign: "left", color: "#3F3F46" }}
-                    >
-                      <Folder01Icon className="velo-nav-ico" size={18} strokeWidth={1.5} color="#52525B" aria-hidden="true" />
-                      <span style={rotuloStyle}>{pasta.label}</span>
-                    </button>
-                  ))}
-                </SidebarCategory>
-              ))}
-
-              {recolhida ? null : (
-                <>
-                  {!contaSandbox && projetosOrdenados.length > MAX_WORKSPACES && (
-                    <button type="button" onClick={() => navigate("/dashboard/minha-loja")} className="velo-nav-add" style={styles.navAdd}>
-                      <Folder01Icon size={16} strokeWidth={1.5} aria-hidden="true" />
-                      Ver todos os projetos
-                    </button>
-                  )}
-                  {/* Cria um workspace (projeto) pelo criador que já existe, com nome e logo. */}
-                  <button
-                    type="button"
-                    onClick={() => navigate("/dashboard/minha-loja", { state: { abrirCriacao: true } })}
-                    className="velo-nav-add"
-                    style={styles.navAdd}
-                  >
-                    <PlusSignIcon size={16} strokeWidth={1.5} aria-hidden="true" />
-                    Adicionar workspace
-                  </button>
-                </>
-              )}
-            </>
-          )}
-
-          {/* Seção "Suporte" (Comunidade e Ajuda, Indique e ganhe) saiu da sidebar por
-              enquanto (24/11/2026): vai para outro lugar. /dashboard/comunidade segue no ar. */}
+          {!recolhida && user && <SidebarRecentAtlasChats userId={user.id} />}
         </nav>
-
-      {/* Bloco inferior: só ocupa o resto da área rolável. */}
-      <div style={styles.footer} />
       </div>
-
-      {/* Pé da sidebar (25/11/2026): cards em carrossel no modelo da referência
-          "Integrations". O card do plano (teste ou upgrade) virou o primeiro deles. */}
-      {recolhida ? null : (
-        <div style={{ flexShrink: 0, paddingTop: 12 }}>
-          <CardsDaSidebar
-            cardDoPlano={
-              showUpgradeCard
-                ? {
-                    titulo: trialTimeLeft ? "Teste ativo" : "Escolha seu plano",
-                    texto: trialTimeLeft
-                      ? `Seu teste termina em ${trialTimeLeft}. Assine para continuar publicando.`
-                      : "Publique sem limites e personalize sua marca.",
-                    acao: () => upgradeModal.open(),
-                  }
-                : null
-            }
-          />
-        </div>
-      )}
     </aside>
   );
 };

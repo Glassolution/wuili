@@ -1,5 +1,5 @@
 /*
-  Catálogo dos modelos que o Atlas usa para montar a loja na tela do editor
+  Catálogo dos modelos que o Tilo usa para montar a loja na tela do editor
   (AtlasEditorAoVivo). Cada modelo diz o que dá para personalizar; a montagem
   primeiro desenha o modelo "puro" (cinza, textos de exemplo) e depois troca
   cada ponto pelas escolhas e produtos da pessoa.

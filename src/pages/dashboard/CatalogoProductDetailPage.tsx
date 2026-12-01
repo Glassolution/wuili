@@ -10,7 +10,6 @@ import {
   ChevronDown,
   ExternalLink,
   FilePlus2,
-  PackagePlus,
   BadgeDollarSign,
   Boxes,
   Factory,
@@ -21,7 +20,7 @@ import {
 } from "lucide-react";
 import { formatPrice } from "@/components/dashboard/ProductCard";
 import ImportProductModal from "@/components/dashboard/ImportProductModal";
-import { getPremiumActionButtonStyle } from "@/components/PremiumActionButton";
+import BotaoPublicarComMascote from "@/components/dashboard/BotaoPublicarComMascote";
 import { getActiveStore } from "@/components/dashboard/FirstStoreOnboarding";
 import { veloToast } from "@/components/ui/velo-toast";
 import { marcarProdutoEscolhido } from "@/lib/primeiroProduto";
@@ -141,10 +140,6 @@ function mapProduct(p: CatalogProductRow): DetailedProduct {
 // Altura máxima da descrição do fornecedor antes de recolher com "Expandir descrição".
 const DESC_COLLAPSED_MAX = 340;
 
-const PRODUCT_IMPORT_BUTTON_STYLE = getPremiumActionButtonStyle({
-  background: "linear-gradient(180deg,#4F83F8 0%,#2563EB 62%,#1D4ED8 100%)",
-});
-
 const formatCategoryLabel = (category: string | null | undefined) =>
   category ? category.charAt(0).toUpperCase() + category.slice(1).toLowerCase() : "Produto";
 
@@ -183,7 +178,7 @@ const CatalogoProductDetailPage = () => {
   const [descOverflows, setDescOverflows] = useState(false);
   const descRef = useRef<HTMLDivElement>(null);
 
-  // O Atlas manda o usuário para cá com ?publicar=1 no fim do guia de iniciante:
+  // O Tilo manda o usuário para cá com ?publicar=1 no fim do guia de iniciante:
   // o modal de publicação abre sozinho para ele não ter que procurar o botão.
   useEffect(() => {
     if (!rawProduct) return;
@@ -741,16 +736,14 @@ const CatalogoProductDetailPage = () => {
               </div>
 
               <div className="mt-5 grid gap-2">
-                <button
-                  type="button"
-                  onClick={() => openImportFlow("publish_desktop")}
-                  data-dashboard-tour="produto-importar"
-                  style={PRODUCT_IMPORT_BUTTON_STYLE}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[9px] px-5 text-[14px] font-semibold text-white transition hover:brightness-105"
-                >
-                  <PackagePlus size={17} strokeWidth={1.9} />
-                  Publicar produto
-                </button>
+                {/*
+                  Botão principal (29/11/2026, pedido do dono: visual atual). Azul elétrico
+                  sólido da marca no lugar do degradê com sombra pesada: cantos 12, brilho
+                  fino no topo, sombra curta azulada, seta que avança no hover e leve
+                  afundada no clique. Testado em preto no mesmo dia; o dono preferiu azul.
+                  No hover/foco o mascote da Velo espia por trás dele (BotaoPublicarComMascote).
+                */}
+                <BotaoPublicarComMascote onClick={() => openImportFlow("publish_desktop")} />
                 <button
                   type="button"
                   onClick={handleCreateSalesPage}

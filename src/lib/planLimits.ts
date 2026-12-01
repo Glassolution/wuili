@@ -31,7 +31,7 @@ export type OperationalPlanLimits = {
   aiVideosPerMonth: LimitValue;
   /** Personagens/influencers de IA na biblioteca. */
   aiCharacters: LimitValue;
-  /** Mensagens do Atlas com modelo, por dia. */
+  /** Mensagens do Tilo com modelo, por dia. */
   atlasMessagesPerDay: LimitValue;
   analytics: "none" | "basic" | "premium";
   monitoring: "none" | "basic" | "premium";

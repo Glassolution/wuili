@@ -102,9 +102,11 @@ const AtlasHistoryMenu = ({
       return thread;
     },
     onSuccess: (thread) => {
-      queryClient.setQueryData<AtlasThreadSummary[]>(atlasThreadsQueryKey(userId), (current) =>
-        (current ?? []).filter((item) => item.id !== thread.id),
+      const queryKey = atlasThreadsQueryKey(userId);
+      queryClient.setQueriesData<AtlasThreadSummary[]>({ queryKey }, (current) =>
+        current?.filter((item) => item.id !== thread.id),
       );
+      void queryClient.invalidateQueries({ queryKey });
       queryClient.removeQueries({ queryKey: atlasMessagesQueryKey(thread.id) });
       setPendingDelete(null);
       onThreadDeleted(thread.id);
@@ -221,7 +223,7 @@ const AtlasHistoryMenu = ({
 
               {!isLoading && !threadsQuery.isError && threads.length === 0 && (
                 <p className="px-4 py-6 text-center text-[12.5px] leading-5 text-[#8A8A8A]">
-                  Suas conversas com o Atlas aparecerão aqui.
+                  Suas conversas com o Tilo aparecerão aqui.
                 </p>
               )}
 

@@ -452,16 +452,8 @@ const SupportTab = () => {
 
   return (
     <div className="pb-8">
-      {/* ── Cabeçalho ── */}
-      <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div className="md:max-w-[320px]">
-          <h2 className="text-[22px] font-bold tracking-[-0.03em] text-[#0A0A0A] dark:text-white">
-            Tickets de suporte
-          </h2>
-          <p className="mt-1 text-[13px] leading-[1.45] text-[#737373] dark:text-zinc-400">
-            Quando algo não sai como esperado, você abre um ticket e nosso time resolve.
-          </p>
-        </div>
+      {/* ── Busca ── (o título e o subtítulo vêm do cabeçalho das Configurações, 29/11/2026) */}
+      <div className="mb-5 flex justify-end">
 
         <div className="flex h-9 items-center gap-2 rounded-full border border-[#E6E6E6] bg-white px-3.5 md:w-[210px] dark:border-white/10 dark:bg-[#0f0f0f]">
           <Search size={14} className="shrink-0 text-[#9A9A9A]" />

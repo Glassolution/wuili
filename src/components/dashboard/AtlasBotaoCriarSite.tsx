@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 
 /**
- * Botão "Criar meu site" do resumo do Atlas.
+ * Botão "Criar meu site" do resumo do Tilo.
  *
  * Preto, com um ícone de página (janela com cabeçalho e blocos). No hover um
  * brilho atravessa o botão e a seta anda. No clique: o botão afunda, o brilho

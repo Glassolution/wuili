@@ -25,7 +25,7 @@ export const markTourSeen = (userId: string): void => {
   }
 };
 
-// Tour do Atlas pendente: gravado ao concluir o onboarding, para o tour abrir
+// Tour do Tilo pendente: gravado ao concluir o onboarding, para o tour abrir
 // assim que o dashboard terminar de entrar — e continuar valendo se a pessoa
 // recarregar a página antes de vê-lo.
 const tourPendingKey = (userId: string) => `velo-tour-pending:${userId}`;

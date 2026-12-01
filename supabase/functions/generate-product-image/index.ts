@@ -7,6 +7,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { PLAN_LIMITS, normalizePlanKey } from "../_shared/plan-limits.ts";
 import { readAccessPlan, type SubscriptionReadClient } from "../_shared/subscriptionAccess.ts";
+import { utcUsageMonth } from "../_shared/usagePeriods.ts";
 import { emailEhDescartavel, MENSAGEM_EMAIL_DESCARTAVEL } from "../_shared/disposableEmail.ts";
 
 const corsHeaders = {
@@ -101,11 +102,6 @@ async function urlParaDataUrl(url: string): Promise<string | undefined> {
  */
 export const LIMITE_MENSAL_GRATUITO = PLAN_LIMITS.gratis.aiImagesPerMonth ?? 3;
 
-const inicioDoMes = () => {
-  const agora = new Date();
-  return new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), 1)).toISOString();
-};
-
 /**
  * Cota do usuário no mês corrente. Roda com service role: o cliente não pode
  * inserir nem apagar linhas de consumo, então o número não é contornável pelo
@@ -119,7 +115,7 @@ async function lerCota(admin: SubscriptionReadClient, userId: string) {
     .from("ai_image_generations")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
-    .gte("created_at", inicioDoMes());
+    .gte("created_at", utcUsageMonth().start);
 
   const usadas = count ?? 0;
   return {

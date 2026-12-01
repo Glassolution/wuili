@@ -25,7 +25,7 @@ import {
 } from "@/lib/publicacaoMercadoLivre";
 
 /**
- * Este módulo é o que o modal do catálogo e o Atlas compartilham. Se ele mudar
+ * Este módulo é o que o modal do catálogo e o Tilo compartilham. Se ele mudar
  * de comportamento, um anúncio publicado pelo chat sai diferente do publicado
  * pelo catálogo — que é exatamente o que a extração veio evitar.
  */

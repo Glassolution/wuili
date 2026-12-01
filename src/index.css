@@ -367,7 +367,7 @@
 }
 
 @layer utilities {
-  /* Carrossel de produtos do Atlas: a barra de rolagem corta os cards e o
+  /* Carrossel de produtos do Tilo: a barra de rolagem corta os cards e o
      movimento já é indicado pelas setas e pelo card que aparece pela metade. */
   .velo-scroll-oculto {
     scrollbar-width: none;
@@ -419,7 +419,9 @@
   }
 
   .dashboard-inter .velo-dashboard-sidebar,
-  .dashboard-inter .velo-dashboard-sidebar * {
+  .dashboard-inter .velo-dashboard-sidebar *,
+  .velo-sidebar-font,
+  .velo-sidebar-font * {
     font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
   }
 
@@ -1311,7 +1313,7 @@
 @keyframes vfSpin { to { transform: rotate(360deg); } }
 .velo-flow .vf-spin { animation: vfSpin 1s linear infinite; }
 
-/* "Pensando..." do Atlas: onda por letra, limpa e sem balão. */
+/* "Pensando..." do Tilo: onda por letra, limpa e sem balão. */
 @keyframes veloThinkingLetterWave {
   0%,
   100% {
@@ -1488,7 +1490,7 @@ button[class*="bg-[#1"]:hover:not(:disabled) {
   filter: brightness(1.05);
 }
 
-/* Exceções: editor, vitrine, catálogo e o chat do Atlas voltam ao botão chapado. */
+/* Exceções: editor, vitrine, catálogo e o chat do Tilo voltam ao botão chapado. */
 [data-canvas-ui] button,
 [data-editor-ignore] button,
 .store-editor-preview button,
@@ -1501,11 +1503,13 @@ button[class*="bg-[#1"]:hover:not(:disabled) {
   text-shadow: none;
 }
 
-[data-canvas-ui] button:hover,
-[data-editor-ignore] button:hover,
-.store-editor-preview button:hover,
-[data-atlas-chat] button:hover,
-[data-velo-flat-buttons] button:hover {
+/* O :not(:disabled) iguala a especificidade da regra do pulinho acima; sem ele
+   a exceção perdia e o botão subia 1px mesmo nessas áreas (corrigido 30/11/2026). */
+[data-canvas-ui] button:hover:not(:disabled),
+[data-editor-ignore] button:hover:not(:disabled),
+.store-editor-preview button:hover:not(:disabled),
+[data-atlas-chat] button:hover:not(:disabled),
+[data-velo-flat-buttons] button:hover:not(:disabled) {
   transform: none;
 }
 
@@ -1519,8 +1523,7 @@ button[class*="bg-[#1"]:hover:not(:disabled) {
   transform: none !important;
 }
 
-/* Atlas: corpo PNG com olhos vivos por CSS. A imagem continua transparente,
-   mas as pupilas ficam em uma camada abaixo do PNG e aparecem pelos recortes. */
+/* Tilo: rosto do urso de boina em PNG (os olhos já vêm na imagem). */
 .atlas-avatar-icon {
   position: relative;
   display: inline-block;
@@ -1543,71 +1546,6 @@ button[class*="bg-[#1"]:hover:not(:disabled) {
   user-select: none;
 }
 
-.atlas-avatar-eye {
-  position: absolute;
-  z-index: 1;
-  top: 38.4%;
-  width: 12.7%;
-  height: 20.6%;
-  overflow: hidden;
-  border-radius: 999px;
-  background:
-    radial-gradient(circle at 42% 28%, rgba(255, 255, 255, 0.98), rgba(244, 250, 255, 0.98) 62%, rgba(219, 237, 255, 0.98));
-  box-shadow:
-    inset 0 -0.08em 0.18em rgba(37, 99, 235, 0.16),
-    0 0.02em 0.08em rgba(15, 23, 42, 0.08);
-}
-
-.atlas-avatar-eye--left {
-  left: 42.2%;
-}
-
-.atlas-avatar-eye--right {
-  left: 60.7%;
-}
-
-.atlas-avatar-lid {
-  position: absolute;
-  z-index: 3;
-  top: 38.4%;
-  width: 12.7%;
-  height: 20.6%;
-  border-radius: 999px;
-  background:
-    radial-gradient(circle at 35% 18%, #75C7FF 0%, #2D83FF 52%, #1763F1 100%);
-  box-shadow: inset 0 -0.08em 0.16em rgba(8, 58, 190, 0.24);
-  transform: scaleY(0);
-  transform-origin: 50% 50%;
-}
-
-.atlas-avatar-lid--left {
-  left: 42.2%;
-}
-
-.atlas-avatar-lid--right {
-  left: 60.7%;
-}
-
-.atlas-avatar-icon--animated .atlas-avatar-lid {
-  animation: atlas-avatar-blink 5s cubic-bezier(0.55, 0, 0.2, 1) infinite;
-}
-
-.atlas-avatar-icon--animated .atlas-avatar-lid--right {
-  animation-delay: 35ms;
-}
-
-@keyframes atlas-avatar-blink {
-  0%, 88%, 100% {
-    transform: scaleY(0);
-  }
-  91%, 94% {
-    transform: scaleY(1);
-  }
-  97% {
-    transform: scaleY(0);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   button.bg-black:hover,
   button.bg-neutral-900:hover,
@@ -1617,12 +1555,10 @@ button[class*="bg-[#1"]:hover:not(:disabled) {
     transform: none !important;
   }
 
-  .atlas-avatar-icon--animated .atlas-avatar-lid {
-    animation: none !important;
-  }
-
   .landing-mobile-offer,
   .landing-mobile-offer__arrow {
     animation: none !important;
   }
 }
+
+

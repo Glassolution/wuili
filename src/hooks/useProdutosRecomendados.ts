@@ -17,7 +17,7 @@ import {
  * Seleção de produtos do guia, cruzando o quiz de cadastro com o catálogo.
  *
  * Vive num hook, e não dentro do componente, porque a mesma seleção aparece em
- * dois lugares: no painel lateral do Atlas e no chat em tela cheia. Antes essa
+ * dois lugares: no painel lateral do Tilo e no chat em tela cheia. Antes essa
  * lógica morava no modal da vitrine — quando a vitrine virou carrossel dentro
  * da conversa, a busca ficou aqui para os dois renderizadores usarem a mesma.
  */
@@ -47,6 +47,8 @@ type LinhaDoCatalogo = {
 
 /** Quantos cards entram no carrossel. */
 const QUANTIDADE_DE_CARDS = 8;
+
+const normalizarBusca = (texto: string) => texto.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
 
 /**
  * Teto de produtos da mesma categoria.
@@ -209,10 +211,17 @@ export const useProdutosRecomendados = (
         if (doNichoDoQuiz.error) throw doNichoDoQuiz.error;
         if (gerais.error) throw gerais.error;
 
+        // O `ilike %termo%` do banco casa pedaço de palavra ("pet" em
+        // "Repetidor de Wi-Fi"). Aqui só fica o que tem o termo no começo de
+        // uma palavra do título ou da categoria ("pet", "pets", "petisco").
+        const temOTermo = (linha: LinhaDoCatalogo) => {
+          const texto = ` ${normalizarBusca(`${linha.title ?? ""} ${linha.category ?? ""}`)}`;
+          return termos.some((termo) => new RegExp(`[^a-z0-9]${normalizarBusca(termo).replace(/[^a-z0-9 ]/g, "")}`).test(texto));
+        };
         const linhasDoNicho = [
           ...(((melhoresDoNicho.data as LinhaDoCatalogo[]) ?? [])),
           ...(((recentesDoNicho.data as LinhaDoCatalogo[]) ?? [])),
-        ];
+        ].filter(temOTermo);
         const linhasDoQuiz = (doNichoDoQuiz.data as LinhaDoCatalogo[]) ?? [];
         const linhasGerais = (gerais.data as LinhaDoCatalogo[]) ?? [];
         const idsDoNichoDaConversa = new Set(linhasDoNicho.map((linha) => linha.id));

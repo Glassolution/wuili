@@ -173,7 +173,7 @@ const CheckoutPage = () => {
   const checkoutPrice = isTrial ? TRIAL_AMOUNT_BRL : recurringPrice;
   const checkoutPeriodLabel = isTrial ? `por ${TRIAL_DAYS} dias` : billingCycle === "lifetime" ? "uma vez" : "por mês";
   const checkoutDescription = isTrial
-    ? `Trial de ${TRIAL_DAYS} dias do plano Pro. Depois, sua assinatura continua automaticamente no plano Pro (R$79,80/mês).`
+    ? `Trial de ${TRIAL_DAYS} dias do plano Pro. Depois, sua assinatura continua automaticamente no plano Pro (R$89,90/mês).`
     : `Assinatura ${recurringCycleLabel} do plano ${plan.name}`;
 
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>("credit_card");

@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 
 /*
-  Plano e permissão de admin da conta, para a barra do topo do painel.
+  Plano e permissão de admin compartilhados no painel.
 
   Quem descobre os dois é a DashboardSidebar, que já lê a assinatura e confere o
-  admin. Ela publica aqui e a barra do topo (perfil) lê, sem uma segunda consulta
-  ao banco. Fica só em memória, como o prazo do teste (`prazoDoTeste.ts`).
+  admin. O menu da conta e a barra superior leem a mesma informação, sem outra
+  consulta ao banco. Fica só em memória, como o prazo do teste (`prazoDoTeste.ts`).
 */
 export type ContaNoPainel = {
   plano: string;

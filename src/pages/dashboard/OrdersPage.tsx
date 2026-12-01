@@ -65,12 +65,27 @@ const statusStyles: Record<string, string> = {
 const getStatusStyle = (status: string | null | undefined) =>
   statusStyles[(status ?? "").toLowerCase()] ?? "border-black/[0.08] bg-[#F5F5F5] text-[#404040]";
 
-const pageFont = {
-  fontFamily: '"Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, sans-serif',
+// Status da linha do desktop (29/11/2026): ponto colorido + texto, como em Publicações.
+const coresDoStatus = (status: string | null | undefined): { texto: string; ponto: string } => {
+  const chave = (status ?? "").toLowerCase();
+  if (["paid", "approved"].includes(chave)) return { texto: "text-[#15803D]", ponto: "bg-[#22C55E]" };
+  if (["delivered", "completed"].includes(chave)) return { texto: "text-[#3F3F46]", ponto: "bg-[#16A34A]" };
+  if (["shipped", "in_transit"].includes(chave)) return { texto: "text-[#1D4ED8]", ponto: "bg-[#3B82F6]" };
+  if (["pending", "in_process", "processing"].includes(chave)) return { texto: "text-[#B45309]", ponto: "bg-[#F59E0B]" };
+  if (statusStyles[chave]) return { texto: "text-[#B91C1C]", ponto: "bg-[#EF4444]" };
+  return { texto: "text-[#52525B]", ponto: "bg-[#A1A1AA]" };
 };
 
+// Foto do pedido; se o link não carregar, mostra o ícone no lugar da imagem quebrada.
+const FotoDoPedido = ({ src }: { src: string | null | undefined }) => {
+  const [falhou, setFalhou] = useState(false);
+  if (!src || falhou) return <Package size={20} strokeWidth={1.5} className="text-[#A1A1AA]" />;
+  return <img src={src} alt="" className="h-full w-full object-contain p-1.5 mix-blend-multiply" loading="lazy" referrerPolicy="no-referrer" onError={() => setFalhou(true)} />;
+};
+
+// md:min-w: em tela estreita a tabela rola para o lado dentro do painel em vez de vazar.
 const mlOrdersGridClass =
-  "md:grid-cols-[minmax(200px,1.45fr)_minmax(110px,0.8fr)_88px_minmax(72px,0.55fr)_76px_104px_96px_0px] 2xl:grid-cols-[minmax(300px,1.6fr)_minmax(150px,0.75fr)_112px_144px_96px_132px_180px_24px]";
+  "md:min-w-[880px] 2xl:min-w-0 md:grid-cols-[minmax(200px,1.45fr)_minmax(110px,0.8fr)_88px_minmax(72px,0.55fr)_76px_104px_96px_0px] 2xl:grid-cols-[minmax(300px,1.6fr)_minmax(150px,0.75fr)_112px_144px_96px_132px_180px_24px]";
 
 const formatBRL = (value: number | null | undefined) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value ?? 0));
@@ -79,7 +94,7 @@ const formatDate = (dateStr: string | null | undefined): string => {
   if (!dateStr) return "—";
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
+  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" }).replace(/ de /g, " ");
 };
 
 const clean = (value: string | number | null | undefined) => {
@@ -462,8 +477,10 @@ const SupplierButton = ({
 }) => {
   const href = supplierHref(url);
   const classes = compact
-    ? "inline-flex h-8 max-w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#2563EB] px-3 text-[11px] font-semibold text-white transition hover:bg-[#1D4ED8]"
-    : "inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-4 text-[13px] font-semibold text-white transition hover:bg-[#1D4ED8]";
+    ? // blue-600/700 = #2563EB/#1D4ED8. Em classe nomeada para a regra global de botão
+      // escuro do index.css (que casa "bg-[#1…") não pôr relevo e sombra no texto.
+      "inline-flex h-9 max-w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-blue-600 px-3.5 text-[13px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(30,58,138,0.25)] transition-colors hover:bg-blue-700"
+    : "inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-blue-600 px-4 text-[14px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(30,58,138,0.25)] transition-colors hover:bg-blue-700";
   const label = compact ? (
     <>
       <span className="hidden 2xl:inline">Comprar no Fornecedor</span>
@@ -481,7 +498,7 @@ const SupplierButton = ({
             <button
               type="button"
               disabled
-              className={`${classes} cursor-not-allowed opacity-40`}
+              className={`${classes} cursor-not-allowed !bg-[#F4F4F5] !text-[#A1A1AA] !shadow-none`}
             >
               <ShoppingBag size={15} strokeWidth={1.5} />
               {label}
@@ -1374,7 +1391,7 @@ const TrackingCodeBadge = ({ code }: { code: string | null | undefined }) => {
   const trackingCode = code?.trim();
 
   if (!trackingCode) {
-    return <span className="text-[13px] font-semibold text-[#A3A3A3]">—</span>;
+    return <span className="text-[14px] text-[#D4D4D8]">—</span>;
   }
 
   const handleCopy = async (event: MouseEvent<HTMLButtonElement>) => {
@@ -1389,7 +1406,7 @@ const TrackingCodeBadge = ({ code }: { code: string | null | undefined }) => {
 
   return (
     <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#DBEAFE] bg-[#EFF6FF] px-2.5 py-1 text-[#1D4ED8]" title={trackingCode}>
-      <span className="truncate text-[12px] font-black">{shortenTrackingCode(trackingCode)}</span>
+      <span className="truncate text-[12.5px] font-medium">{shortenTrackingCode(trackingCode)}</span>
       <button
         type="button"
         onClick={handleCopy}
@@ -1487,30 +1504,27 @@ const OrderRow = ({
             onSelect();
           }
         }}
-        className={`group hidden cursor-pointer grid-cols-1 gap-4 border-b border-[#EFEFEB] bg-white px-4 py-4 outline-none transition hover:bg-[#F7F7F8] focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 md:grid ${mlOrdersGridClass} md:items-center`}
+        className={`group hidden cursor-pointer grid-cols-1 gap-4 border-b border-[#F1F1F3] bg-white px-6 py-4 outline-none transition-colors last:border-b-0 hover:bg-[#FAFAFA] focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 md:grid ${mlOrdersGridClass} md:items-center`}
       >
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-[#EFEFEC]">
-            {image ? (
-              <img src={image} alt={getProductName(order)} className="h-full w-full object-contain p-1 mix-blend-multiply" />
-            ) : (
-              <Package size={20} strokeWidth={1.5} className="text-[#A3A3A3]" />
-            )}
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-[#F4F4F5]">
+            <FotoDoPedido key={image ?? "sem-foto"} src={image} />
           </div>
           <div className="min-w-0">
-            <p className="line-clamp-1 text-[14px] font-semibold tracking-[-0.03em] text-[#111111]">{getProductName(order)}</p>
-            <p className="mt-1 text-[12px] text-[#777771]">Qtd. {clean(order.quantity)} · ML {getOrderCode(order)}</p>
+            <p className="line-clamp-1 text-[14.5px] text-[#18181B]" title={getProductName(order)}>{getProductName(order)}</p>
+            <p className="mt-1 truncate text-[13px] text-[#A1A1AA]">Qtd. {clean(order.quantity)} · ML {getOrderCode(order)}</p>
           </div>
         </div>
 
         <div className="min-w-0">
           <p className="text-[12px] font-medium uppercase text-[#A3A3A3] md:hidden">Comprador</p>
-          <p className="truncate text-[13px] font-semibold text-[#0A0A0A]">{clean(order.buyer_name)}</p>
+          <p className="truncate text-[14px] text-[#18181B]">{clean(order.buyer_name)}</p>
         </div>
 
         <div className="min-w-0 md:flex md:justify-center">
           <p className="text-[12px] font-medium uppercase text-[#A3A3A3] md:hidden">Status</p>
-          <span className={`inline-flex h-7 items-center rounded-full border px-2.5 text-[12px] font-semibold ${getStatusStyle(order.status)}`}>
+          <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[14px] ${coresDoStatus(order.status).texto}`}>
+            <span className={`h-2 w-2 shrink-0 rounded-full ${coresDoStatus(order.status).ponto}`} />
             {getStatusLabel(order.status)}
           </span>
         </div>
@@ -1522,28 +1536,28 @@ const OrderRow = ({
 
         <div className="min-w-0 md:text-right">
           <p className="text-[12px] font-medium uppercase text-[#A3A3A3] md:hidden">Valor</p>
-          <p className="text-[13px] font-semibold text-[#0A0A0A]">{formatBRL(order.total_amount ?? order.sale_price)}</p>
+          <p className="whitespace-nowrap text-[14px] font-medium tabular-nums text-[#18181B]">{formatBRL(order.total_amount ?? order.sale_price)}</p>
         </div>
 
         <div className="min-w-0 md:text-right">
           <p className="text-[12px] font-medium uppercase text-[#A3A3A3] md:hidden">Data</p>
-          <p className="text-[13px] font-medium text-[#525252]">{formatDate(order.ordered_at ?? order.created_at)}</p>
+          <p className="whitespace-nowrap text-[14px] text-[#52525B]">{formatDate(order.ordered_at ?? order.created_at)}</p>
         </div>
 
         <div className="flex items-center gap-2 md:justify-end">
           <SupplierButton url={order.supplier_url} compact manual={!useBotPurchase} onOpen={() => onSupplierPurchase(order)} />
         </div>
 
-        <ChevronRight size={18} strokeWidth={1.5} className="hidden text-[#A3A3A3] transition group-hover:translate-x-0.5 group-hover:text-[#0A0A0A] 2xl:block" />
+        <ChevronRight size={18} strokeWidth={1.5} className="hidden text-[#D4D4D8] transition group-hover:translate-x-0.5 group-hover:text-[#18181B] 2xl:block" />
       </div>
     </>
   );
 };
 
 const OrderSkeleton = () => (
-  <div className="rounded-2xl border border-[#E5E7EB] bg-white">
+  <div>
     {[1, 2, 3, 4].map((item) => (
-      <div key={item} className={`grid gap-4 border-b border-[#EFEFEB] px-4 py-4 last:border-b-0 ${mlOrdersGridClass} md:items-center`}>
+      <div key={item} className={`grid gap-4 border-b border-[#F1F1F3] px-6 py-4 last:border-b-0 ${mlOrdersGridClass} md:items-center`}>
         <div className="flex items-center gap-3">
           <Skeleton className="h-12 w-12 rounded-lg" />
           <div className="flex-1 space-y-2">
@@ -1630,10 +1644,10 @@ const StoreOrdersList = ({ userId, useBotPurchase }: { userId: string; useBotPur
   if (isLoading) return <OrderSkeleton />;
   if (!data || data.length === 0) {
     return (
-      <div className="flex min-h-48 flex-col items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F7F7F8]/45 p-6 text-center">
-        <MascoteVelo pose="sentado" altura={76} />
-        <p className="mt-3 text-[14px] font-semibold tracking-[-0.03em] text-[#111111]">Nenhum pedido da sua loja ainda</p>
-        <p className="mt-1 max-w-md text-[12px] font-medium text-[#777771]">
+      <div className="flex min-h-56 flex-col items-center justify-center rounded-[12px] bg-[#FAFAFA] p-6 text-center">
+        <MascoteVelo pose="timido" altura={76} />
+        <p className="mt-3 text-[15px] font-medium text-[#18181B]">Nenhum pedido da sua loja ainda</p>
+        <p className="mt-1 max-w-md text-[13.5px] text-[#71717A]">
           Quando um cliente comprar em uma das suas páginas de vendas, o pedido aparece aqui automaticamente.
         </p>
       </div>
@@ -1642,8 +1656,8 @@ const StoreOrdersList = ({ userId, useBotPurchase }: { userId: string; useBotPur
 
   return (
     <>
-      <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white">
-        <div className="hidden grid-cols-[minmax(0,1.45fr)_minmax(140px,0.9fr)_64px_104px_124px_112px_190px] border-b border-[#EFEFEB] bg-[#F7F7F8] px-4 py-3 text-[11px] font-semibold uppercase text-[#777771] md:grid">
+      <div className="overflow-x-auto">
+        <div className="hidden min-w-[960px] grid-cols-[minmax(0,1.45fr)_minmax(140px,0.9fr)_64px_104px_124px_112px_190px] gap-3 rounded-[10px] bg-[#F7F7F8] px-6 py-3 text-[13px] text-[#71717A] md:grid">
           <span>Produto</span>
           <span>Comprador</span>
           <span>Qtd.</span>
@@ -1655,10 +1669,10 @@ const StoreOrdersList = ({ userId, useBotPurchase }: { userId: string; useBotPur
         {data.map((order) => {
           const hasAddress = addressLines(normalizeShippingAddress(order.shipping_address)).length > 0;
           return (
-            <div key={order.id} className="grid gap-3 border-b border-[#EFEFEB] px-4 py-4 last:border-b-0 md:grid-cols-[minmax(0,1.45fr)_minmax(140px,0.9fr)_64px_104px_124px_112px_190px] md:items-center">
+            <div key={order.id} className="grid gap-3 border-b border-[#F1F1F3] px-6 py-4 last:border-b-0 md:min-w-[960px] md:grid-cols-[minmax(0,1.45fr)_minmax(140px,0.9fr)_64px_104px_124px_112px_190px] md:items-center">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-[3px] bg-[#EFEFEC]">
-                  {order.product_image_url ? <img src={order.product_image_url} alt="" className="h-full w-full object-contain p-1 mix-blend-multiply" /> : <Package size={20} className="text-[#A3A3A3]" />}
+                <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-[12px] bg-[#F4F4F5]">
+                  <FotoDoPedido key={order.product_image_url ?? "sem-foto"} src={order.product_image_url} />
                 </div>
                 <div className="min-w-0">
                   <p className="line-clamp-1 text-[14px] font-semibold tracking-[-0.03em] text-[#111111]">{order.product_title}</p>
@@ -2044,52 +2058,45 @@ const OrdersPage = () => {
       </div>
 
       <div className="hidden md:block">
-      <DashboardPageShell
-        title="Pedidos"
-        className="overflow-visible"
-        panelClassName="overflow-visible"
-        style={pageFont}
-      >
-
-        <div className="mobile-hide-scrollbar mb-5 flex gap-2 overflow-x-auto md:mb-7 md:items-center xl:overflow-visible" data-dashboard-tour="pedidos-filtros">
-          <div className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-black/[0.08] bg-white px-4 text-[12px] font-semibold text-[#111111] shadow-[0_8px_18px_rgba(17,17,17,0.035)]">
-            <Calendar size={14} strokeWidth={1.8} className="text-[#8E8E87]" />
-            <span>{activeTabCount}</span>
-            <span className="text-[#8E8E87]">{activeTabCount === 1 ? "pedido" : "pedidos"}</span>
+      {/*
+        Pedidos (29/11/2026, pedido do dono: tinha "uma moldura em cima da outra",
+        e depois ainda "uma moldura dentro de uma moldura"): sem painel próprio, o
+        conteúdo fica direto na moldura da página. Em cima, as abas de canal e a
+        contagem; a tabela tem só o cabeçalho cinza arredondado e as linhas.
+      */}
+      <DashboardPageShell title="Pedidos" bare>
+      <section>
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4" data-dashboard-tour="pedidos-filtros">
+          <div role="tablist" aria-label="Canal de venda" className="inline-flex items-center gap-1 rounded-[12px] bg-[#F4F4F5] p-1">
+            {([
+              { chave: "ml" as const, rotulo: "Mercado Livre" },
+              { chave: "loja" as const, rotulo: "Minha Loja" },
+            ]).map((aba) => (
+              <button
+                key={aba.chave}
+                type="button"
+                role="tab"
+                aria-selected={tab === aba.chave}
+                onClick={() => setTab(aba.chave)}
+                className={`inline-flex h-8 items-center rounded-[9px] px-3.5 text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/35 ${
+                  tab === aba.chave
+                    ? "bg-white font-medium text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06),0_0_0_1px_rgba(0,0,0,0.04)]"
+                    : "text-[#71717A] hover:text-[#18181B]"
+                }`}
+              >
+                {aba.rotulo}
+              </button>
+            ))}
           </div>
-
-          <div className="inline-flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setTab("ml")}
-              className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-4 text-[12px] font-semibold transition-all duration-200 ${
-                tab === "ml"
-                  ? "border-[#2563EB] bg-[#2563EB] text-white shadow-[0_6px_14px_rgba(37,99,235,0.16)]"
-                  : "border-black/[0.08] bg-white text-[#111111] hover:border-black/15 hover:bg-[#F7F7F8]"
-              }`}
-            >
-              <span className={tab === "ml" ? "text-white/65" : "text-[#8E8E87]"}>Canal</span>
-              <span>Mercado Livre</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("loja")}
-              className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-4 text-[12px] font-semibold transition-all duration-200 ${
-                tab === "loja"
-                  ? "border-[#2563EB] bg-[#2563EB] text-white shadow-[0_6px_14px_rgba(37,99,235,0.16)]"
-                  : "border-black/[0.08] bg-white text-[#111111] hover:border-black/15 hover:bg-[#F7F7F8]"
-              }`}
-            >
-              <span className={tab === "loja" ? "text-white/65" : "text-[#8E8E87]"}>Canal</span>
-              <span>Minha Loja</span>
-            </button>
-          </div>
-
-          <div className="hidden xl:block xl:flex-1" />
+          <p className="inline-flex items-center gap-2 text-[14px] text-[#71717A]">
+            <Calendar size={15} strokeWidth={1.8} aria-hidden="true" />
+            <span className="font-medium tabular-nums text-[#18181B]">{activeTabCount}</span>
+            {activeTabCount === 1 ? "pedido" : "pedidos"}
+          </p>
         </div>
 
         {useBotPurchase ? (
-          <div className="hidden md:block">
+          <div className="hidden pb-4 md:block">
           <C7DropAccountBanner
             account={c7DropAccount}
             onOpen={() => {
@@ -2108,16 +2115,16 @@ const OrdersPage = () => {
         ) : isLoading ? (
           <OrderSkeleton />
         ) : isEmpty ? (
-          <div className="flex min-h-48 flex-col items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F7F7F8]/45 p-6 text-center">
-            <MascoteVelo pose="sentado" altura={76} />
-            <p className="mt-3 text-[14px] font-semibold tracking-[-0.03em] text-[#111111]">Nenhum pedido encontrado</p>
-            <p className="mt-1 max-w-md text-[12px] font-medium text-[#777771]">
+          <div className="flex min-h-56 flex-col items-center justify-center rounded-[12px] bg-[#FAFAFA] p-6 text-center">
+            <MascoteVelo pose="timido" altura={76} />
+            <p className="mt-3 text-[15px] font-medium text-[#18181B]">Nenhum pedido encontrado</p>
+            <p className="mt-1 max-w-md text-[13.5px] text-[#71717A]">
               Seus pedidos do Mercado Livre aparecerão aqui quando a sincronização registrar vendas na view.
             </p>
           </div>
         ) : (
-          <div data-dashboard-tour="pedidos-lista" className="space-y-3 bg-transparent md:space-y-0 md:overflow-hidden md:rounded-2xl md:border md:border-[#E5E7EB] md:bg-white">
-            <div className={`hidden gap-4 border-b border-[#EFEFEB] bg-[#F7F7F8] px-4 py-3 text-[11px] font-semibold uppercase text-[#777771] md:grid ${mlOrdersGridClass}`}>
+          <div data-dashboard-tour="pedidos-lista" className="overflow-x-auto">
+            <div className={`hidden gap-4 rounded-[10px] bg-[#F7F7F8] px-6 py-3 text-[13px] text-[#71717A] md:grid ${mlOrdersGridClass}`}>
               <span>Produto</span>
               <span>Comprador</span>
               <span className="text-center">Status</span>
@@ -2153,6 +2160,7 @@ const OrdersPage = () => {
             ))}
           </div>
         )}
+      </section>
       </DashboardPageShell>
       </div>
       <C7DropAccountManageModal

@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-08
+atualizado: 2026-11-29
 fontes: [supabase/functions/dropship-*, _shared/c7dropBotDispatch.ts]
 ---
 # Pedidos e dropshipping
@@ -12,5 +12,6 @@ fontes: [supabase/functions/dropship-*, _shared/c7dropBotDispatch.ts]
 6. Rastreio: `/admin/rastreio`. Cancelamentos ML tratados (migration `20261017030000_fix_dropship_ml_cancellations`).
 
 Telas: `/dashboard/pedidos`, `/dashboard/orders/:id` (`OrdersPage`, `OrderDetailPage`, `MobileOrdersView`).
+Visual do desktop (29/11/2026, mesmo padrão de Publicações): sem painel próprio, direto na moldura da página (o dono achou o painel interno "uma moldura dentro de uma moldura"); cabeçalho da tabela é uma barra cinza arredondada, abas Mercado Livre / Minha Loja em segmento cinza e "N pedidos" à direita; tabela sem borda própria com cabeçalho `#FAFAFA` em letra normal, foto 56px (ícone se o link quebrar), status com ponto colorido, data curta ("24 jun. 2026"), "Comprar" azul sem relevo (cinza quando não há fornecedor vinculado). Em tela estreita a tabela rola para o lado dentro do painel. O celular (`MobileOrdersView`) não mudou.
 
 Tabelas: [[Tabelas - Pedidos e dropshipping]]. Fornecedor: [[C7Drop]].

@@ -35,7 +35,7 @@ const categoryLabels = {
   catalogo: "Catálogo",
   paginas_ia: "Páginas com IA",
   integracoes: "Integrações",
-  atlas: "Atlas",
+  atlas: "Tilo",
   checkout: "Checkout",
   templates: "Templates",
 } satisfies Record<SuggestionCategory, string>;

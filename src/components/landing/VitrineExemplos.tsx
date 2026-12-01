@@ -10,7 +10,7 @@ import agenteFolha from "@/assets/agentes/grandes/folha.webp";
 /*
   Faixa de exemplos logo abaixo do hero, no modelo da base44.com: cartões soltos,
   cada um uma miniatura desenhada de algo que dá para fazer na Velo (loja, margem
-  do produto, anúncio do Mercado Livre, página de vendas, Atlas, pedido). Alturas
+  do produto, anúncio do Mercado Livre, página de vendas, Tilo, pedido). Alturas
   diferentes, alinhados pelo topo, 10px entre eles e os quadradinhos pretos de
   "seleção" nos cantos de cima, rolando devagar para a esquerda.
 
@@ -280,7 +280,7 @@ function CartaoPagina() {
   );
 }
 
-/* ── 6. Atlas ───────────────────────────────────────────────── */
+/* ── 6. Tilo ───────────────────────────────────────────────── */
 // Pontos decorativos (não é gráfico de dados): posições fixas para não mudar a cada render.
 const PONTOS_ATLAS = Array.from({ length: 64 }, (_, i) => {
   const x = 12 + ((i * 37) % 250);
@@ -295,7 +295,7 @@ function CartaoAtlas() {
         <p className="text-[17px] font-medium leading-[1.05] tracking-[-0.02em]">
           Pergunte
           <br />
-          ao Atlas
+          ao Tilo
         </p>
         <svg viewBox="0 0 270 150" className="mt-1 w-full flex-1" aria-hidden="true">
           {PONTOS_ATLAS.map((p, i) => (
@@ -310,7 +310,7 @@ function CartaoAtlas() {
       </div>
       <div className="flex w-[170px] flex-col rounded-[2px] bg-white p-2.5">
         <p className={`${MONO} flex items-center gap-1 text-[7.5px] text-[#16181D]`}>
-          <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" /> Atlas
+          <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" /> Tilo
         </p>
         <p className={`${MONO} text-[6.5px] text-[#6B6F78]`}>seu agente de vendas</p>
         <p className="ml-auto mt-3 max-w-[120px] rounded-[6px] bg-[#16181D] px-2 py-1.5 text-[7.5px] leading-snug text-white">
@@ -383,7 +383,7 @@ export function VitrineExemplos() {
   return (
     <div
       role="img"
-      aria-label="Exemplos do que dá para fazer na Velo: loja online, margem do produto, anúncio no Mercado Livre, página de vendas, Atlas e acompanhamento de pedido"
+      aria-label="Exemplos do que dá para fazer na Velo: loja online, margem do produto, anúncio no Mercado Livre, página de vendas, Tilo e acompanhamento de pedido"
       className="relative isolate w-full overflow-hidden pt-[60px] motion-reduce:overflow-x-auto max-sm:[zoom:0.72]"
     >
       <style>{`
@@ -423,7 +423,7 @@ function CartaoPainelPreco() {
           <span>Catálogo</span>
           <span>Loja</span>
           <span>Pedidos</span>
-          <span>Atlas</span>
+          <span>Tilo</span>
         </span>
       </div>
       <div className="mt-3.5 flex gap-6">

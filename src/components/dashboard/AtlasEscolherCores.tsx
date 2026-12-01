@@ -7,7 +7,7 @@ import { nomeDaCor, normalizarHex } from "@/lib/nomeDaCor";
 /**
  * "Escolher minha cor": na etapa das cores do roteiro de criar loja, a pessoa
  * escolhe a cor principal (e uma de apoio, opcional) num seletor, em vez de
- * ficar presa às combinações prontas. Envia uma mensagem legível para o Atlas:
+ * ficar presa às combinações prontas. Envia uma mensagem legível para o Tilo:
  * "Minhas cores: azul-marinho (#1E3A8A) e creme (#F5F0E6)".
  */
 

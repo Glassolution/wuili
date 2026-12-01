@@ -4,7 +4,7 @@ import { supabase, supabaseAnonKey, supabaseUrl } from "@/integrations/supabase/
  * Núcleo da publicação no Mercado Livre.
  *
  * Vive aqui, e não dentro do modal do catálogo, porque agora existem dois
- * lugares que publicam: o modal de sempre e o Atlas, que conduz a publicação
+ * lugares que publicam: o modal de sempre e o Tilo, que conduz a publicação
  * dentro da própria conversa. Inferência de marca, montagem de atributos e a
  * chamada da `ml-publish` precisam ser as mesmas nos dois — um anúncio publicado
  * pelo chat não pode sair diferente do publicado pelo catálogo.

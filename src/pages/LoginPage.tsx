@@ -110,7 +110,7 @@ const destinoPosLogin = () => {
     const seguro = oauthReturnPath(next);
     if (seguro !== "/") return seguro;
   }
-  // Com ideia escrita na landing: /dashboard leva ao chat do Atlas (App.tsx).
+  // Com ideia escrita na landing: /dashboard leva ao chat do Tilo (App.tsx).
   // Fica /dashboard (e não /dashboard/atlas) porque é o retorno já liberado no OAuth do Google.
   if (temIdeiaDaLanding()) return "/dashboard";
   return window.matchMedia("(max-width: 767px)").matches ? "/dashboard/catalogo" : "/dashboard";

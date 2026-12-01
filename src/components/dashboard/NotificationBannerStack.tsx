@@ -144,7 +144,9 @@ const NotificationBannerStack = () => {
           const row = payload.new as NotificationRow;
           void queryClient.invalidateQueries({ queryKey: ["notifications", user.id] });
           if (!shouldAnnounceNotification(row, preferencesRef.current)) return;
-          playSoftNotificationSound();
+          // Canais escolhidos em /dashboard/notificacoes (som e aviso na tela).
+          if (preferencesRef.current.notification_sound) playSoftNotificationSound();
+          if (!preferencesRef.current.screen_banner) return;
           setItems((current) => [
             { ...row, isFresh: true },
             ...current.filter((item) => item.id !== row.id),

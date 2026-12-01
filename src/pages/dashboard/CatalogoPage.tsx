@@ -954,7 +954,7 @@ const CatalogoPage = () => {
   const selectionCollectionName = searchParams.get("collectionName") || "coleção";
   const isCollectionSelectionMode = Boolean(selectionCollectionId);
   // `?categoria=<key>` permite chegar aqui já filtrado — é o que os atalhos de
-  // categoria do guia do Atlas usam. Chave desconhecida cai em "todos" em vez de
+  // categoria do guia do Tilo usam. Chave desconhecida cai em "todos" em vez de
   // deixar a tela num estado que o dropdown não sabe representar.
   const categoriaDaUrl = searchParams.get("categoria");
   // Aceita o valor da URL como veio: ele é o próprio valor do banco, então não
@@ -991,7 +991,7 @@ const CatalogoPage = () => {
   const [collectionToggleLoadingId, setCollectionToggleLoadingId] = useState<string | null>(null);
   const [atlasResults, setAtlasResults] = useState<AtlasResults | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
-  // Recebe resultados Atlas vindos de outra página (ex: DashboardHomePage)
+  // Recebe resultados Tilo vindos de outra página (ex: DashboardHomePage)
   useEffect(() => {
     const incoming = (location.state as { atlasResults?: AtlasResults } | null)?.atlasResults;
     if (incoming && incoming.ids.length > 0) {
@@ -1004,7 +1004,7 @@ const CatalogoPage = () => {
 
   const ITEMS_PER_PAGE = 24;
 
-  // Quando o Atlas lateral está aberto o espaço do catálogo reduz; diminuímos
+  // Quando o Tilo lateral está aberto o espaço do catálogo reduz; diminuímos
   // o número de colunas para os cards ficarem maiores e visualmente confortáveis.
   const catalogGridClasses = atlasAberto
     ? "grid h-auto grid-cols-2 gap-x-3 gap-y-7 overflow-visible md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4"
@@ -1115,7 +1115,7 @@ const CatalogoPage = () => {
     };
   };
 
-  // Buscar produtos principais paginados (ou resultados do Atlas)
+  // Buscar produtos principais paginados (ou resultados do Tilo)
   useEffect(() => {
     const fetchProducts = async () => {
       setIsLoading(true);
@@ -1154,7 +1154,7 @@ const CatalogoPage = () => {
           return;
         }
 
-        // Modo Atlas: substitui o grid pelos IDs retornados, preservando a ordem
+        // Modo Tilo: substitui o grid pelos IDs retornados, preservando a ordem
         if (atlasResults) {
           if (atlasResults.ids.length === 0) {
             setProducts([]);
@@ -1582,7 +1582,7 @@ const CatalogoPage = () => {
                   onClick={abrirLateral}
                   data-dashboard-tour="catalogo-atlas"
                   className="group grid h-10 w-10 place-items-center rounded-full bg-transparent text-[#2563EB] transition-transform duration-200 hover:-translate-y-0.5"
-                  aria-label="Abrir conversa com o Atlas"
+                  aria-label="Abrir conversa com o Tilo"
                 >
                   <span className="grid h-9 w-9 place-items-center rounded-full transition-transform duration-300 group-hover:-rotate-12 group-hover:scale-105">
                     <AtlasAvatarIcon size={28} />
@@ -1636,7 +1636,7 @@ const CatalogoPage = () => {
               </div>
             ) : products.length === 0 ? (
               <div className="flex min-h-40 flex-col items-center justify-center rounded-2xl border border-gray-200 bg-gray-50/30 p-6 text-center text-gray-500 w-full col-span-full">
-                <MascoteVelo pose={activeCategory === "favoritos" ? "pulando" : "deitado"} altura={activeCategory === "favoritos" ? 70 : 58} className="mb-3" />
+                <MascoteVelo pose={activeCategory === "favoritos" ? "pulando" : "timido"} altura={activeCategory === "favoritos" ? 70 : 58} className="mb-3" />
                 {activeCategory === "favoritos" ? (
                   <>
                     <p className="font-medium text-[#111111]">Você ainda não favoritou nenhum produto.</p>

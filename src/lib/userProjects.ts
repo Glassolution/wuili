@@ -28,6 +28,28 @@ export async function fetchUserProjects(): Promise<UserProject[]> {
   return (data ?? []) as UserProject[];
 }
 
+export async function deleteOwnedProjects(userId: string, projectIds: string[]): Promise<string[]> {
+  const deletedIds: string[] = [];
+  const batchSize = 100;
+
+  // O filtro do PostgREST vai na URL. Lotes limitam seu tamanho e preservam
+  // os IDs confirmados se uma solicitação posterior falhar.
+  for (let start = 0; start < projectIds.length; start += batchSize) {
+    const batch = projectIds.slice(start, start + batchSize);
+    try {
+      const { data, error } = await withFreshSupabaseSession(() =>
+        supabase.from("user_projects").delete().eq("user_id", userId).in("id", batch).select("id"),
+      );
+      if (error) break;
+      deletedIds.push(...(data ?? []).map(({ id }) => id));
+    } catch {
+      break;
+    }
+  }
+
+  return deletedIds;
+}
+
 export function slugify(text: string): string {
   return text
     .normalize("NFD")

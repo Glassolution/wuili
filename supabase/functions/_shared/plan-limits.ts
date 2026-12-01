@@ -31,7 +31,7 @@ export type PlanLimits = {
   aiVideosPerMonth: number | null;
   /** Avatares de IA (página Avatares) na biblioteca. */
   aiCharacters: number | null;
-  /** Mensagens do Atlas que chamam modelo, por dia. */
+  /** Mensagens do Tilo que chamam modelo, por dia. */
   atlasMessagesPerDay: number | null;
   /** Páginas de venda geradas por IA. */
   salesPages: number | null;

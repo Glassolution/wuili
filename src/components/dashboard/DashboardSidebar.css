@@ -1,0 +1,668 @@
+/*
+  Sidebar do painel (29/11/2026), cópia do modelo "Acme AI" que o dono mandou:
+  coluna cinza-clara sem moldura, no canto, na cor do fundo do painel; no topo a
+  marca + « de recolher; logo abaixo o seletor da conta (card branco com o
+  ladrilho verde-limão e as setas ⌃⌄); depois seções com rótulo cinza
+  ("Criar", "Operações", "Conversas recentes") e itens de 34px em Inter 14,5px
+  com ícones Hugeicons Stroke Rounded de 16px. Ativo = pílula cinza.
+*/
+.velo-dashboard-sidebar {
+  --sidebar-bg: #fafafa;
+  --sidebar-ink: #48484c;
+  --sidebar-ink-strong: #111113;
+  --sidebar-icon: #48484c;
+  --sidebar-muted: #a1a1a3;
+  --sidebar-hover: #f0f0f0;
+  --sidebar-active: #ededed;
+  --sidebar-line: #ececeb;
+  --sidebar-focus: #2563eb;
+  display: flex;
+  flex-shrink: 0;
+  width: 268px;
+  height: 100dvh;
+  /* Sem cartão nem borda: a sidebar fica no canto, na mesma cor do fundo do
+     painel (DashboardLayout), e só a página tem moldura. */
+  background: var(--sidebar-bg);
+  font-family: Inter, system-ui, sans-serif;
+  transition: width 200ms ease-out;
+}
+
+.velo-dashboard-sidebar[data-recolhida="true"] {
+  width: 64px;
+}
+
+.velo-sidebar-cartao {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
+  overflow: hidden;
+}
+
+[data-recolhida="true"] .velo-sidebar-cartao {
+  padding: 0 8px;
+}
+
+.velo-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 60px;
+  padding: 4px 6px 0 8px;
+}
+
+.velo-sidebar-marca {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  border-radius: 8px;
+  color: var(--sidebar-ink-strong);
+  font-size: 16.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.velo-sidebar-marca img {
+  display: block;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.velo-sidebar-marca:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+.velo-sidebar-icon-button,
+.velo-sidebar-link,
+.velo-sidebar-section-action,
+.velo-conta-card {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: 10px;
+  color: var(--sidebar-ink);
+  transition: background-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.velo-sidebar-icon-button:hover,
+.velo-sidebar-link:hover,
+.velo-sidebar-section-action:hover {
+  background: var(--sidebar-hover);
+}
+
+.velo-sidebar-icon-button:focus-visible,
+.velo-sidebar-link:focus-visible,
+.velo-sidebar-section-action:focus-visible,
+.velo-conta-card:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: -2px;
+}
+
+.velo-sidebar-icon-button {
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: #4a4a4c;
+}
+
+.velo-sidebar-icon-button:hover {
+  color: var(--sidebar-ink-strong);
+}
+
+[data-recolhida="true"] .velo-sidebar-toggle svg {
+  transform: rotate(180deg);
+}
+
+.velo-sidebar-navigation {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -12px;
+  padding: 0 14px 18px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+[data-recolhida="true"] .velo-sidebar-navigation {
+  margin: 0 -8px;
+  padding: 0 8px 18px;
+}
+
+.velo-sidebar-navigation:hover {
+  scrollbar-color: #d6d6d4 transparent;
+}
+
+.velo-sidebar-links {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.velo-sidebar-link {
+  gap: 13px;
+  height: 34px;
+  padding: 0 10px 0 13px;
+  font-size: 14.5px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.velo-sidebar-link[aria-current] {
+  background: var(--sidebar-active);
+  color: var(--sidebar-ink-strong);
+}
+
+.velo-sidebar-link-label {
+  min-width: 0;
+  flex: 1;
+  /* Altura de linha própria: com o line-height 1 do link, o overflow cortava
+     as descendentes ("g" de Catálogo, "p" de Publicações). */
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.velo-sidebar-nav-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--sidebar-icon);
+}
+
+.velo-sidebar-nav-icon > svg {
+  display: block;
+}
+
+.velo-sidebar-link:hover .velo-sidebar-nav-icon,
+.velo-sidebar-link[aria-current] .velo-sidebar-nav-icon {
+  color: var(--sidebar-ink-strong);
+}
+
+.velo-sidebar-count {
+  flex-shrink: 0;
+  min-width: 20px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgb(24 24 27 / 6%);
+  color: var(--sidebar-ink);
+  font-size: 11.5px;
+  font-weight: 550;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.velo-sidebar-dot {
+  position: absolute;
+  top: -1px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--sidebar-bg);
+  border-radius: 50%;
+  background: #ef4444;
+}
+
+/* Rótulo cinza da seção ("Create"/"Operations" da referência). */
+.velo-sidebar-section {
+  margin-top: 34px;
+}
+
+.velo-sidebar-section:first-child {
+  margin-top: 25px;
+}
+
+[data-recolhida="true"] .velo-sidebar-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--sidebar-line);
+}
+
+[data-recolhida="true"] .velo-sidebar-section:first-child {
+  margin-top: 14px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.velo-sidebar-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.velo-sidebar-section-label {
+  margin: 0 0 9px;
+  padding-left: 10px;
+  color: var(--sidebar-muted);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+
+.velo-sidebar-section-head .velo-sidebar-section-label {
+  margin-bottom: 0;
+}
+
+.velo-sidebar-section-action {
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  border-radius: 6px;
+  color: var(--sidebar-muted);
+  opacity: 0;
+}
+
+.velo-sidebar-section-head:hover .velo-sidebar-section-action,
+.velo-sidebar-section-action:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .velo-sidebar-section-action {
+    opacity: 1;
+  }
+}
+
+.velo-sidebar-section-action:hover {
+  color: var(--sidebar-ink-strong);
+}
+
+.velo-sidebar-recent-link .velo-sidebar-nav-icon {
+  color: var(--sidebar-muted);
+}
+
+.velo-sidebar-recent-status {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--sidebar-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/*
+  Fora da sidebar desde 29/11/2026 (o modelo "Vizually" não tem cards no pé);
+  ficam aqui para o CardsDaSidebar voltar sem refazer o visual.
+  Cards do pé da sidebar (CardsDaSidebar), no modelo "Connect your apps" da
+  referência: card branco, topo em degradê pastel com cinco quadradinhos
+  brancos (o do meio maior, com etiqueta escura e cursor), título, texto e dois
+  botões. Altura fixa para todos os cards medirem o mesmo.
+*/
+.velo-sidebar-cards {
+  flex-shrink: 0;
+  padding-top: 10px;
+}
+
+.velo-cards {
+  overflow: hidden;
+  border: 1px solid #ebe8e4;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(17 17 20 / 4%), 0 8px 20px -14px rgb(17 17 20 / 18%);
+}
+
+.velo-cards-arte {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 110px;
+  padding-bottom: 18px;
+  background:
+    linear-gradient(180deg, transparent 62%, rgb(255 255 255 / 85%) 92%, #fff 100%),
+    radial-gradient(55% 80% at 8% 22%, #8f9ff8 0%, transparent 72%),
+    radial-gradient(45% 70% at 92% 10%, #f08fc6 0%, transparent 70%),
+    radial-gradient(55% 70% at 70% 58%, #ffb98c 0%, transparent 72%),
+    radial-gradient(50% 65% at 34% 62%, #a9c2ff 0%, transparent 72%),
+    radial-gradient(40% 55% at 52% 18%, #d6c4ff 0%, transparent 75%),
+    #e9e3fb;
+}
+
+/* Granulado leve, como na referência. */
+.velo-cards-arte::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+  mix-blend-mode: soft-light;
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.velo-cards-fileira {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.velo-cards-tile {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #fff;
+  color: #1f1f1f;
+  box-shadow: 0 1px 2px rgb(17 17 20 / 8%), 0 4px 10px -4px rgb(17 17 20 / 14%);
+}
+
+.velo-cards-tile-grande {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  box-shadow: 0 2px 4px rgb(17 17 20 / 8%), 0 10px 18px -8px rgb(17 17 20 / 28%);
+}
+
+.velo-cards-meio {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.velo-cards-dica {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #161616;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  box-shadow: 0 4px 10px -4px rgb(0 0 0 / 35%);
+}
+
+.velo-cards-cursor {
+  position: absolute;
+  right: -9px;
+  bottom: -9px;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 25%));
+}
+
+.velo-cards-corpo {
+  padding: 4px 14px 14px;
+}
+
+.velo-cards-titulo {
+  margin: 0;
+  overflow: hidden;
+  color: #1a1a1a;
+  font-size: 15.5px;
+  font-weight: 550;
+  line-height: 21px;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.velo-cards-texto {
+  display: -webkit-box;
+  height: 38px;
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: #77736e;
+  font-size: 13px;
+  line-height: 19px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.velo-cards-botoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.velo-cards-botao {
+  height: 32px;
+  border: 1px solid #e7e4e0;
+  border-radius: 999px;
+  background: #fff;
+  color: #1f1f1f;
+  font-size: 13px;
+  font-weight: 550;
+  transition: background-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.velo-cards-botao:hover {
+  background: #faf9f7;
+}
+
+.velo-cards-botao-principal {
+  border-color: transparent;
+  background: linear-gradient(180deg, #2b2b2b, #0f0f0f);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 1px 2px rgb(0 0 0 / 20%);
+}
+
+.velo-cards-botao-principal:hover {
+  background: linear-gradient(180deg, #3a3a3a, #161616);
+}
+
+.velo-cards-botao:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+/* Seletor da conta no topo (o "Ace Studio 2.0" da referência). */
+.velo-conta-card {
+  flex-shrink: 0;
+  gap: 11px;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px 0 8px;
+  border: 1px solid #eaeaea;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(17 17 19 / 4%);
+  text-align: left;
+}
+
+.velo-conta-card:hover,
+.velo-conta-card[data-state="open"] {
+  border-color: #e2e2e2;
+  box-shadow: 0 1px 3px rgb(17 17 19 / 7%);
+}
+
+.velo-conta-ladrilho {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #d4f04c;
+  box-shadow: inset 0 0 0 1px rgb(17 17 19 / 8%);
+  color: #111113;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.velo-conta-ladrilho img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.velo-conta-card .velo-conta-nome-card {
+  flex: 1;
+  font-size: 15.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.velo-conta-nome {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sidebar-ink-strong, #18181b);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.velo-conta-seta {
+  flex-shrink: 0;
+  color: #6b6b6e;
+}
+
+[data-recolhida="true"] .velo-sidebar-header {
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  height: auto;
+  padding: 16px 0 12px;
+}
+
+[data-recolhida="true"] .velo-sidebar-link,
+[data-recolhida="true"] .velo-conta-card {
+  justify-content: center;
+  width: 100%;
+  padding-inline: 0;
+}
+
+[data-recolhida="true"] .velo-conta-card {
+  height: 40px;
+}
+
+/* Menu da conta (modelo do menu de conta do Claude): e-mail no topo, lista
+   simples, linhas finas entre os grupos. */
+.velo-conta-menu {
+  z-index: 75;
+  width: min(268px, calc(100vw - 24px));
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid #e7e7ea;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(17 17 20 / 4%), 0 12px 32px -12px rgb(17 17 20 / 22%);
+  font-family: Inter, system-ui, sans-serif;
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  animation: velo-conta-menu-entra 160ms ease-out;
+}
+
+.velo-conta-submenu {
+  width: min(224px, calc(100vw - 24px));
+}
+
+@keyframes velo-conta-menu-entra {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.velo-conta-email-topo {
+  overflow: hidden;
+  padding: 7px 9px 6px;
+  color: #8a8a8f;
+  font-size: 13px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.velo-conta-divisor {
+  height: 1px;
+  margin: 5px 9px;
+  background: #ececee;
+}
+
+.velo-conta-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  color: #27272a;
+  font-size: 14px;
+  font-weight: 400;
+  outline: none;
+  cursor: pointer;
+}
+
+.velo-conta-item > svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  color: #3f3f46;
+}
+
+/* Plano atual em cinza à direita, como os atalhos da referência. */
+.velo-conta-item-detalhe {
+  flex-shrink: 0;
+  color: #8a8a8f;
+  font-size: 13px;
+}
+
+.velo-conta-item-texto {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.velo-conta-item[data-highlighted],
+.velo-conta-item[data-state="open"] {
+  background: #f4f4f5;
+  color: #18181b;
+}
+
+/* Atalho de teclado só em texto cinza, sem moldura. */
+.velo-conta-tecla {
+  flex-shrink: 0;
+  color: #8a8a8f;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .velo-dashboard-sidebar,
+  .velo-sidebar-icon-button,
+  .velo-sidebar-link,
+  .velo-sidebar-section-action,
+  .velo-conta-card,
+  .velo-conta-seta,
+  .velo-cards-botao {
+    transition: none;
+  }
+
+  .velo-conta-menu {
+    animation: none;
+  }
+}
+

@@ -1,6 +1,6 @@
 /*
   "Palco": o site da loja sendo montado ao vivo por vários cursores, no fim da
-  construção pedida no chat do Atlas (ver src/lib/construcaoDaLoja.ts).
+  construção pedida no chat do Tilo (ver src/lib/construcaoDaLoja.ts).
 
   Tudo aqui é função do tempo: `montarRoteiro` gera o roteiro uma vez e o
   componente AtlasPalcoDoSite só pergunta "o que aparece no instante t?".
@@ -18,7 +18,7 @@ export const PAPEL = { largura: 1040, altura: 660 } as const;
 export type AgenteDoPalco = "atlas" | "texto" | "estilo" | "imagens";
 
 export const AGENTES: Record<AgenteDoPalco, { nome: string; cor: string }> = {
-  atlas: { nome: "Atlas", cor: "#111111" },
+  atlas: { nome: "Tilo", cor: "#111111" },
   texto: { nome: "Texto", cor: "#2563EB" },
   estilo: { nome: "Estilo", cor: "#8B5CF6" },
   imagens: { nome: "Imagens", cor: "#E8590C" },
@@ -50,12 +50,17 @@ export type DadosDoPalco = {
    * cards de categoria (pelo nome da categoria) e atalhos (posição 1 e 2; a 0 é a capa).
    */
   fotos?: { categorias?: Record<string, string>; atalhos?: (string | null)[] };
-  /** Nome do estilo criativo que o Atlas definiu para a loja ("Terraço na hora dourada"). */
+  /** Nome do estilo criativo que o Tilo definiu para a loja ("Terraço na hora dourada"). */
   estiloCriativo?: string;
   /** Fonte da marca que a pessoa já tem (Google Fonts); vale nos títulos da loja. */
   fonteDaMarca?: string | null;
   /** Personalidade da marca: voz dos textos e jeito dos títulos (src/lib/personalidadeDaMarca.ts). */
   personalidade?: Personalidade | null;
+  /**
+   * Número sorteado quando a loja é criada: com o nome, escolhe o modelo da Vitrine moda
+   * (variacoesDaVitrine). Duas lojas com o mesmo nome saem diferentes; sem ele, a escolha antiga.
+   */
+  variante?: number | null;
   /** Diferencial nas palavras da pessoa; vira a frase da marca na vitrine. */
   diferencial?: string | null;
 };
@@ -174,7 +179,7 @@ export function montarRoteiro(dados: DadosDoPalco): Roteiro {
 
   const L = LAYOUT;
 
-  // Atlas: planeja a página desenhando as três partes.
+  // Tilo: planeja a página desenhando as três partes.
   const atlas = agente("atlas", 150);
   atlas.ir(L.topo.x + 6, L.topo.y + 4, 600).falar("Planejando o topo", 1300).caixa(L.topo).marco("esqueleto.topo");
   atlas.ir(L.hero.x + 24, L.hero.y + 12, 420).falar("Planejando a capa", 1100).caixa({ x: 24, y: 76, w: 992, h: 308 }).marco("esqueleto.hero");
@@ -232,7 +237,7 @@ export function montarRoteiro(dados: DadosDoPalco): Roteiro {
   }
   estilo.ir(840, 380, 700);
 
-  // Atlas confere tudo no fim.
+  // Tilo confere tudo no fim.
   const fimDoTrabalho = Math.max(texto.t, imagens.t, estilo.t);
   atlas.ate(fimDoTrabalho - 900).ir(20, 18, 520).falar("Conferindo a página", 1500).caixa({ x: 12, y: 8, w: 1016, h: 644 }, 900).esperar(200);
   r.marcos.pronto = Math.max(atlas.t, fimDoTrabalho) + 250;

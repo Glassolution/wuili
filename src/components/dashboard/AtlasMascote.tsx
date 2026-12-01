@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion, useSpring } from "framer-motion";
 import mascoteImg from "@/assets/mascote-velo-espiando.webp";
 
-// Medidas tiradas da imagem recortada (mascote-velo-espiando.webp, 264x214).
+// Tilo, o urso de boina (29/11/2026). Medidas da imagem recortada
+// (mascote-velo-espiando.webp, 360x280, olhos apagados para serem desenhados aqui).
 const LARGURA = 120;
-const ALTURA = 97;
-// A parte de baixo dos dedos passa da borda reta do corpo: é o quanto "segura" a caixa.
+// As patas passam 8% da borda reta do corpo: é o quanto "seguram" a caixa.
 const DEDOS = 7;
+// Centro de cada olho na imagem (em %) e o tamanho do olho oval em relação à largura.
 const OLHOS = [
-  { x: 39.46, y: 59.15 },
-  { x: 69.45, y: 51.52 },
+  { x: 32.2, y: 54.97 },
+  { x: 66.12, y: 51.76 },
 ];
-const TAMANHO_OLHO = 9;
+const OLHO_LARGURA = Math.round(LARGURA * 0.05 * 10) / 10;
+const OLHO_ALTURA = Math.round(LARGURA * 0.059 * 10) / 10;
 const DESVIO_MAXIMO = 2.1;
 
 type Props = {
@@ -19,14 +21,20 @@ type Props = {
   digitando: boolean;
   enviando: boolean;
   onClick: () => void;
+  tamanhoReduzido?: boolean;
 };
 
 /**
- * Mascote da Velo espiando por cima da caixa do Atlas, com as mãos na borda.
+ * Tilo, o mascote da Velo, espiando por cima da caixa do chat, com as patas na borda.
  * Os olhos são desenhados por cima da imagem para seguir o cursor e piscar.
  */
-const AtlasMascote = ({ focada, digitando, enviando, onClick }: Props) => {
+const AtlasMascote = ({ focada, digitando, enviando, onClick, tamanhoReduzido = false }: Props) => {
   const reduceMotion = useReducedMotion();
+  const largura = tamanhoReduzido ? 96 : LARGURA;
+  const altura = Math.round((largura * 280) / 360);
+  // No tamanho reduzido, faz o corpo cruzar a borda alguns pixels para a base
+  // reta da imagem encostar no contorno em vez de parecer suspensa acima dele.
+  const dedos = tamanhoReduzido ? 5 : DEDOS;
   const corpoRef = useRef<HTMLButtonElement>(null);
   const [piscando, setPiscando] = useState(false);
   const [pulo, setPulo] = useState(0);
@@ -100,12 +108,14 @@ const AtlasMascote = ({ focada, digitando, enviando, onClick }: Props) => {
     // Janela com overflow escondido: o mascote "sai" de trás da borda da caixa.
     <div
       className="pointer-events-none absolute left-4 z-[2] overflow-hidden"
-      style={{ bottom: `calc(100% - ${DEDOS}px)`, width: LARGURA, height: ALTURA + 30 }}
+      style={{ bottom: `calc(100% - ${dedos}px)`, width: largura, height: altura + 30 }}
     >
       <motion.div
         className="absolute bottom-0 left-0"
-        style={{ width: LARGURA, height: ALTURA, transformOrigin: "50% 100%" }}
-        initial={reduceMotion ? false : { y: ALTURA }}
+        style={{ width: largura, height: altura, transformOrigin: "50% 100%" }}
+        // Mantém a base presa ao topo do chat desde a primeira frame; a animação
+        // anterior subia o corpo depois da caixa e dava a impressão de flutuar.
+        initial={false}
         animate={animacaoCorpo}
         transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 240, damping: 20, delay: 0.35 }}
       >
@@ -117,8 +127,8 @@ const AtlasMascote = ({ focada, digitando, enviando, onClick }: Props) => {
             setPulo((n) => n + 1);
             onClick();
           }}
-          aria-label="Falar com o Atlas"
-          className="pointer-events-auto relative block h-full w-full cursor-pointer rounded-t-[60px] outline-none focus-visible:ring-2 focus-visible:ring-[#7C5CFA]/40"
+          aria-label="Falar com o Tilo"
+          className="pointer-events-auto relative block h-full w-full cursor-pointer rounded-t-[54px] outline-none focus-visible:ring-2 focus-visible:ring-[#7C5CFA]/40"
           style={{ background: "transparent", boxShadow: "none", transformOrigin: "50% 100%" }}
           initial={reduceMotion || pulo === 0 ? false : { scaleY: 1 }}
           animate={reduceMotion || pulo === 0 ? undefined : { scaleY: [1, 1.09, 0.97, 1], scaleX: [1, 0.97, 1.02, 1] }}
@@ -129,8 +139,8 @@ const AtlasMascote = ({ focada, digitando, enviando, onClick }: Props) => {
             src={mascoteImg}
             alt=""
             draggable={false}
-            width={LARGURA}
-            height={ALTURA}
+            width={largura}
+            height={altura}
             className="block h-full w-full select-none"
           />
           {OLHOS.map((olho, i) => (
@@ -141,10 +151,10 @@ const AtlasMascote = ({ focada, digitando, enviando, onClick }: Props) => {
               style={{
                 left: `${olho.x}%`,
                 top: `${olho.y}%`,
-                width: TAMANHO_OLHO,
-                height: TAMANHO_OLHO,
-                marginLeft: -TAMANHO_OLHO / 2,
-                marginTop: -TAMANHO_OLHO / 2,
+                width: OLHO_LARGURA * (largura / LARGURA),
+                height: OLHO_ALTURA * (largura / LARGURA),
+                marginLeft: -(OLHO_LARGURA * (largura / LARGURA)) / 2,
+                marginTop: -(OLHO_ALTURA * (largura / LARGURA)) / 2,
                 x: olhoX,
                 y: olhoY,
                 background: "radial-gradient(circle at 38% 34%, #3A3A40 0%, #0A0A0C 55%, #000 100%)",
@@ -155,7 +165,7 @@ const AtlasMascote = ({ focada, digitando, enviando, onClick }: Props) => {
             >
               <span
                 className="absolute rounded-full bg-white"
-                style={{ width: 2.6, height: 2.6, right: 1.7, top: 1.4, opacity: piscando ? 0 : 0.95 }}
+                style={{ width: 1.8 * (largura / LARGURA), height: 1.8 * (largura / LARGURA), right: 1.2, top: 1.2, opacity: piscando ? 0 : 0.9 }}
               />
             </motion.span>
           ))}

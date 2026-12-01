@@ -7,8 +7,9 @@
 
   Passos: entender → modelo/cores/fonte → imagem do tema (IA, função
   `generate-store-banner`) → produtos (catálogo e/ou os da pessoa) → criar o
-  rascunho em `user_projects`. No modo demonstração (src/lib/atlasDemo.ts) o
-  último passo não grava nada.
+  rascunho em `user_projects`, que aparece em Projetos. Grava também no modo
+  demonstração (src/lib/atlasDemo.ts), desde que a pessoa esteja logada: a loja
+  montada fica em `metadata.vitrineDoAtlas` e reabre igual (EditorDoProjeto).
 
   Imagem do tema: gerada por IA, não copiada do Pinterest ou do Google — foto
   de lá tem dono e não pode ir para a loja de alguém sem licença.
@@ -23,6 +24,7 @@ import {
   cenasDosAtalhos,
   menuDaLojaDeModa,
   modelosDaFoto,
+  pessoasDaCapa,
   variacoesDaVitrine,
 } from "@/lib/variacoesDaVitrine";
 import { arquivoParaDataUrl, prepararCapa } from "@/lib/imagemDaCapa";
@@ -223,7 +225,6 @@ export function iniciarConstrucao(id: string, pedido: PedidoDeLoja) {
 
 async function construir(id: string, pedido: PedidoDeLoja) {
   const { briefing } = pedido;
-  const demo = estados.get(id)?.demo ?? false;
   const r = {
     capa: null as string | null,
     /** Imagens dos cards e atalhos, no estilo criativo da loja (moda). */
@@ -253,6 +254,8 @@ async function construir(id: string, pedido: PedidoDeLoja) {
   // Quem já tem marca: a fonte dela; senão, a que combina com o estilo.
   const fonte = fonteDaLoja(briefing);
   const personalidade = personalidadeDe(briefing.estilo);
+  // Sorteado uma vez por loja: com o nome, escolhe o modelo (duas "Founder" não saem iguais).
+  const variante = Math.floor(Math.random() * 1_000_000_000);
   const fonteDaMarca = briefing.marca?.tem ? (briefing.marca.fonte ?? null) : null;
   await passo(id, "visual", "Comparando os modelos da Velo", async () => {
     await abrir(id, "visual", { tipo: "modelo", nome: "modelo_vitrine_classica" });
@@ -269,29 +272,32 @@ async function construir(id: string, pedido: PedidoDeLoja) {
 
   const lojaDeModa = briefing.tipo === "fisico" && ehModa(briefing.nicho, pedido.descricao);
   const usaCatalogo = tipoUsaCatalogo(briefing.tipo) && briefing.produtos !== "proprios";
-  // 3. Imagens (geradas por IA; ver a nota no topo). Na loja de moda o Atlas define um
+  // 3. Imagens (geradas por IA; ver a nota no topo). Na loja de moda o Tilo define um
   //    estilo criativo (cenário, luz, paleta e look) e faz nele a capa e as imagens dos
   //    cards, como fotos da mesma campanha.
-  const variacoes = lojaDeModa ? variacoesDaVitrine({ nome: pedido.nome, etiqueta: etiquetaDaLoja(briefing.nicho) }) : null;
-  const cena = variacoes ? cenaDaCapa({ capa: variacoes.capa, lado: variacoes.lado, nicho: briefing.nicho, semente: variacoes.semente }) : null;
+  const variacoes = lojaDeModa ? variacoesDaVitrine({ nome: pedido.nome, etiqueta: etiquetaDaLoja(briefing.nicho), personalidade, variante }) : null;
+  const cena = variacoes ? cenaDaCapa({ capa: variacoes.capa, lado: variacoes.lado, nicho: briefing.nicho, semente: variacoes.semente, modelo: variacoes.modelo }) : null;
   // Cards de categoria só para os produtos da pessoa (os do catálogo já têm foto).
   const categoriasParaFoto =
     lojaDeModa && !usaCatalogo
       ? categoriasDosItens(pedido.produtosPlanejados.map((titulo) => ({ titulo, categoria: categoriaDoProduto(titulo) })), 6)
       : [];
-  // Personalidade da marca: o clima das fotos; o público que a pessoa descreveu vira a persona.
+  // O público que a pessoa descreveu vira a persona. A personalidade vai só como "estilo X":
+  // os adjetivos de clima ("poses animadas", "muito espaço vazio") pioraram as capas em
+  // 26/11/2026 (5 modelos misturados, fundo liso); a direção de arte da cena manda na foto.
   const corpoDaImagem = {
     brandName: pedido.nome,
     persona: briefing.publico || `pessoas interessadas em ${briefing.nicho}`,
     salesAngle: [
       `loja de ${briefing.nicho}`,
-      personalidade ? `brand personality: ${personalidade} — ${dadosDaPersonalidade(personalidade).clima}` : `estilo ${briefing.estilo ?? "moderno"}`,
+      `estilo ${personalidade ? dadosDaPersonalidade(personalidade).rotulo.toLowerCase() : (briefing.estilo ?? "moderno")}`,
       `cores ${briefing.cores ?? "neutras"}`,
     ].join("; "),
     // De ponta a ponta, nas cores da pessoa (suaves); ver generate-store-banner.
     palette: paletaDaCapa(briefing.cores),
     layout: "tela-cheia",
-    ...(lojaDeModa ? { people: modelosDaFoto(briefing.nicho) } : {}),
+    // Mesmo número de pessoas da cena: "models" sem número enchia a capa de gente.
+    ...(lojaDeModa ? { people: cena ? pessoasDaCapa(cena, briefing.nicho) : modelosDaFoto(briefing.nicho) } : {}),
   };
   /** Pede uma imagem; devolve o link da versão leve salva no `assets` (ou null). */
   const gerarImagem = async (extra: Record<string, string>, larguraMaxima?: number): Promise<string | null> => {
@@ -382,14 +388,14 @@ async function construir(id: string, pedido: PedidoDeLoja) {
     ...dadosDoPalco(pedido, { capa: r.capa, produtos: r.produtos, destaque: cor.hex, fonte }),
     ...(fonteDaMarca ? { fonteDaMarca } : {}),
     ...(personalidade ? { personalidade } : {}),
+    ...(lojaDeModa ? { variante } : {}),
     ...(briefing.diferencial ? { diferencial: briefing.diferencial } : {}),
     ...(r.estiloCriativo ? { fotos: r.fotos, estiloCriativo: r.estiloCriativo } : {}),
   };
-  const duracao = montarMontagem(dados).duracao;
+  const { duracao, modelo: modeloDaVitrine } = montarMontagem(dados);
   atualizar(id, (e) => ({ ...e, palco: { dados, comecouEm: Date.now(), duracao } }));
   await passo(id, "criar", "Montando o site", async () => {
     await abrir(id, "criar", { tipo: "dados", nome: `${arquivo(pedido.nome)}/config.json` }, 0);
-    if (demo) return;
     try {
       const projeto = await createUserProject({
         nome: pedido.nome,
@@ -407,6 +413,9 @@ async function construir(id: string, pedido: PedidoDeLoja) {
         tipoDeLoja: briefing.tipo,
         briefingDoAtlas: briefing,
         produtosPlanejados: pedido.produtosPlanejados,
+        // A loja como foi montada: Projetos reabre exatamente esta vitrine (EditorDoProjeto).
+        // `modelo` aqui é o da vitrine (vitrine-moda/editorial), não o template antigo (loja-1/loja-2).
+        vitrineDoAtlas: { modelo: modeloDaVitrine, dados },
       });
       r.projetoId = projeto.id;
     } catch (e) {
@@ -416,11 +425,9 @@ async function construir(id: string, pedido: PedidoDeLoja) {
   mudarPasso(
     id,
     "criar",
-    demo
-      ? { status: "feito", detalhe: "Demonstração: nada foi gravado. Com o Atlas de verdade, a loja vira um rascunho em Projetos." }
-      : r.erro
-        ? { status: "aviso", detalhe: `Não consegui criar a loja: ${r.erro}` }
-        : { status: "feito", detalhe: "Rascunho salvo em Projetos. Só você vê até publicar." },
+    r.erro
+      ? { status: "aviso", detalhe: `Não consegui salvar a loja em Projetos: ${r.erro === "not_authenticated" ? "entre na sua conta" : r.erro}` }
+      : { status: "feito", detalhe: "Rascunho salvo em Projetos. Só você vê até publicar." },
   );
 
   atualizar(id, (e) => ({ ...e, terminou: true, terminouEm: Date.now(), projetoId: r.projetoId, erro: r.erro }));

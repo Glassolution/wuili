@@ -1,7 +1,19 @@
 ---
-atualizado: 2026-11-28
+atualizado: 2026-11-29
 ---
 # Próximos passos
+
+## Nome Tilo no servidor (29/11)
+- [ ] Implantar `atlas-chat`, `atlas-search` e as funções que usam `_shared/atlas-knowledge.ts`, `atlas-context.ts`, `atlas-quota.ts`, `atlas-faq.ts` e `supportNavigation.ts`, para a IA se apresentar como Tilo. Até lá o site diz Tilo e a IA ainda pode dizer "sou o Atlas".
+
+## Preço novo dos planos (29/11)
+- [ ] Criar na ValidaPay os preços mensais Base R$ 49,90 e Pro R$ 89,90 e trocar os secrets `VALIDAPAY_PRICE_BASE`/`VALIDAPAY_PRICE_PRO`.
+- [ ] Só depois: publicar o site e implantar `validapay-checkout`, `admin-sandbox-subscription`, `support-assistant`, `support-chat`, `atlas-search` e as funções que usam `_shared/atlas-knowledge.ts`/`planUpgradePolicy.ts`. Ver [[Planos e preços]].
+
+## Atlas: vender no ML (28/11)
+- [ ] Implantar a função `atlas-chat` (trava de loja só para admins + sequência nova). Sem isso, produção segue com o guia antigo.
+- [ ] Descrição da IA leva ~20 s (prompt de 300+ palavras em `gerarDescricaoComIa`, o mesmo do catálogo). Avaliar uma versão mais curta só para o anúncio do Atlas.
+- [ ] Catálogo fraco em Pets (7), Roupas (5), Esportivos (4), Calçados/Perfumaria/Jardinagem (1): esses nichos não aparecem nos botões.
 
 ## Utmify (27/11)
 - [x] Correção 28/11: somente Meta Ads com origem/meio pago/campanha, filtro compartilhado com dry-run; seis funções publicadas, 31 Deno + 8 Vitest passaram; nenhum envio ou reenvio nesta correção.
@@ -22,9 +34,15 @@ atualizado: 2026-11-28
 - [ ] Capa da loja a partir de foto de banco com licença comercial (Pexels/Unsplash) + IA só ajustando cores/proporção → [[Imagem do tema gerada por IA]]; precisa de chave da API (secret)
 - [ ] Vitrine editorial virar template de verdade ("loja-3"): editor `GeneratedStoreEditorPage`, loja pública, página de produto e conta; e a loja criada pelo Atlas gravar com ele
 - [ ] Chat de baixo do `AtlasEditorAoVivo` pedir mudanças na loja (hoje o enviar fica desligado)
+- [x] Páginas da loja de moda do Atlas (26/11/2026): catálogo, busca, produto, entrar/conta, sacola, favoritos, sobre e contato, navegáveis na prévia (`LojaModa`) → [[Atlas]]
+- [ ] Loja de moda do Atlas na rota pública `/loja/:slug` (hoje só a prévia em Projetos mostra as páginas novas)
+- [ ] Conta de cliente de verdade nas lojas (hoje fica só no navegador: e-mail + nome, sem senha nem confirmação; decidir como o cliente final entra sem misturar com as contas dos sellers) e pedidos reais na "Minha conta"
+- [ ] "Finalizar compra" da sacola ligada ao checkout da loja publicada (com várias peças; o `SalesCheckoutPage` de hoje é de uma peça)
+- [ ] Canais de atendimento da loja (e-mail, WhatsApp, Instagram) cadastráveis no editor para a página Contato
 - [x] **Lovable (26/11/2026, feito em c70f3782):** `atlas-chat` segue o roteiro de criar loja (marca, fonte, público, personalidade, cores, diferencial, produtos, resumo + `create_store`), em `supabase/functions/atlas-chat/roteiroDaLoja.ts`.
 - [x] **Lovable (26/11/2026, feito em f1f633b9):** no `roteiroDaLoja.ts`, o `pedeLoja` só pode abrir o roteiro com pedido de criar loja nova ("quero mudar o banner da minha loja" hoje vira "loja de: mudar o banner…"); e copiar do `atlasDemo.ts` as correções de 26/11 ("uma marca **elegante**: discreta…" e o resumo sem repetir a descrição quando a personalidade veio em texto livre) — prompt colado no chat do Claude.
 - [x] **Lovable (26/11/2026, feito):** publicar a `generate-store-banner` com o Gemini direto (`GEMINI_API_KEY`, gateway de reserva) e confirmar que a chave tem cobrança ativada para imagem; conferir `provedor: "gemini"` numa imagem de teste — prompt colado no chat do Claude.
+- [ ] Lovable: copiar para `supabase/functions/atlas-chat/roteiroDaLoja.ts` os textos novos do roteiro (com emoji e linguagem simples) de `src/lib/atlasDemo.ts` e o `emoji` de cada personalidade — prompt colado no chat do Claude.
 - [ ] Loja por tipo de verdade: entrega digital (infoproduto), área do aluno (curso), campos de nick/ID no checkout (jogo), agendamento (serviço) — hoje o editor só tem os modelos de loja física
 - [ ] Banco de fotos com licença (Pexels/Unsplash) como alternativa à imagem gerada por IA
 
@@ -85,3 +103,4 @@ atualizado: 2026-11-28
 - Reexecutar `admin-close-aliexpress-listings` (execute, `retry_failed: true`) para os 32 anúncios AliExpress de vendedores com conexão ML expirada quando reconectarem, e para os 49 em análise caso o ML os reative.
 - [x] **Lovable (26/11/2026, feito no commit 75f572fc):** em `generate-store-banner`, tirar do `promptTelaCheia` as frases que fixam o título à esquerda ("The left side is simply more of that same background" e "(the left side, or around the center…)") para valer o lado que vem na `scene`; e trocar 4K por 2K. Com a pessoa à esquerda, o texto fixo às vezes faz a IA dividir a imagem.
 - [x] **Lovable (26/11/2026, feito em f3746a49):** `generate-store-banner` aceitar `formato: "detalhe"` (imagens dos cards e atalhos no estilo criativo da loja): prompt próprio (foto de detalhe da mesma campanha, sem espaço para título), 4:3 em 1K no Pro com queda para o Flash. Até lá o campo é descartado pelo zod e o detalhe sai como capa 16:9 (prompt colado no chat do Claude; a Lovable fez só a parte do lado esquerdo e do 2K em 75f572fc — reenviar só este pedido).
+- **Editar a loja criada pelo Atlas** (26/11/2026): a Vitrine moda/editorial já fica salva em Projetos e reabre como foi montada (`EditorDoProjeto`), mas só para ver; trocar texto, foto e preço dela no editor (e publicar) ainda não existe — o `GeneratedStoreEditorPage` só conhece os templates loja-1/loja-2.

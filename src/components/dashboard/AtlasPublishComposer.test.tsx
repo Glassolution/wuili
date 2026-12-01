@@ -69,7 +69,7 @@ import AtlasPublishComposer from "@/components/dashboard/AtlasPublishComposer";
 
 /**
  * O ponto do componente é publicar sem tirar a pessoa da conversa. Os testes
- * seguram o caminho inteiro: o Atlas pede título e preço, oferece escrever a
+ * seguram o caminho inteiro: o Tilo pede título e preço, oferece escrever a
  * descrição, e o botão final publica de fato.
  */
 describe("AtlasPublishComposer", () => {
@@ -133,14 +133,14 @@ describe("AtlasPublishComposer", () => {
   });
 
   it("oferece gerar a descrição e traz o texto para edição", async () => {
-    gerarDescricaoComIa.mockResolvedValue("Descrição escrita pelo Atlas.");
+    gerarDescricaoComIa.mockResolvedValue("Descrição escrita pelo Tilo.");
     await carregar();
 
     fireEvent.click(screen.getByRole("button", { name: /Agora a descrição/ }));
     fireEvent.click(screen.getByRole("button", { name: /Escreve pra mim/ }));
 
     await waitFor(() =>
-      expect(screen.getByDisplayValue("Descrição escrita pelo Atlas.")).toBeInTheDocument(),
+      expect(screen.getByDisplayValue("Descrição escrita pelo Tilo.")).toBeInTheDocument(),
     );
     expect(gerarDescricaoComIa).toHaveBeenCalledWith({
       titulo: "Fone Bluetooth TWS Com Case De Carga",
@@ -178,7 +178,7 @@ describe("AtlasPublishComposer", () => {
     );
   });
 
-  it("passa a explicação para o Atlas quando a conta de vendedor não está ativa", async () => {
+  it("passa a explicação para o Tilo quando a conta de vendedor não está ativa", async () => {
     // É assim que o Mercado Livre avisa que a conta não pode anunciar.
     invoke.mockResolvedValue({ data: { connected: true, canList: false } });
     await carregar();
@@ -187,13 +187,13 @@ describe("AtlasPublishComposer", () => {
     fireEvent.click(screen.getByRole("button", { name: /Revisar antes de publicar/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Publicar no Mercado Livre$/ }));
 
-    // O Atlas assume a explicação na conversa, e nada é publicado.
+    // O Tilo assume a explicação na conversa, e nada é publicado.
     await waitFor(() => expect(avisarContaDeVendedorBloqueada).toHaveBeenCalledTimes(1));
     expect(publicarNoMercadoLivre).not.toHaveBeenCalled();
     expect(await screen.findByText(/conta de vendedor ainda não está ativa/)).toBeInTheDocument();
   });
 
-  it("também avisa o Atlas quando o bloqueio só aparece na resposta da publicação", async () => {
+  it("também avisa o Tilo quando o bloqueio só aparece na resposta da publicação", async () => {
     const { ErroDePublicacao } = await import("@/lib/publicacaoMercadoLivre");
     publicarNoMercadoLivre.mockRejectedValue(
       new ErroDePublicacao("Conta não habilitada", "ML_SELLER_CANNOT_LIST"),

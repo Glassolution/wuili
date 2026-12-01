@@ -4,7 +4,8 @@ import { ptBR } from "date-fns/locale";
 import { useNavigate } from "react-router-dom";
 import { useUpgradeModal } from "@/components/PlansUpgradeModal";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUpRight, Brain, Check, Copy, MoreHorizontal, Mic, Plus, Send, Maximize2, PackageSearch, PlayCircle, SquarePen, ThumbsDown, ThumbsUp, X as CloseIcon } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Brain, Check, ChevronDown, Copy, MoreHorizontal, Mic, Minimize2, Plus, Maximize2, PackageSearch, PlayCircle, SquarePen, ThumbsDown, ThumbsUp, X as CloseIcon } from "lucide-react";
+import { Crown02Icon, SidebarLeftIcon } from "hugeicons-react";
 
 import AtlasHistoryMenu from "@/components/dashboard/AtlasHistoryMenu";
 import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
@@ -15,6 +16,8 @@ import { startMercadoLivreOAuth } from "@/lib/mercadoLivreOAuth";
 import { salvarRetornoMl } from "@/lib/mlOauthRetorno";
 import { veloToast } from "@/components/ui/velo-toast";
 import AtlasPublishComposer from "@/components/dashboard/AtlasPublishComposer";
+import AtlasAnuncioPronto from "@/components/dashboard/AtlasAnuncioPronto";
+import TiloAbrirSuporte from "@/components/dashboard/TiloAbrirSuporte";
 import AtlasProductCarousel from "@/components/dashboard/AtlasProductCarousel";
 import AtlasCriarLojaModal from "@/components/dashboard/AtlasCriarLojaModal";
 import AtlasBotaoCriarSite from "@/components/dashboard/AtlasBotaoCriarSite";
@@ -23,6 +26,13 @@ import AtlasConstrucaoDaLoja from "@/components/dashboard/AtlasConstrucaoDaLoja"
 import type { BriefingDaLoja } from "@/lib/briefingDaLoja";
 import VideoTutorialModal from "@/components/dashboard/VideoTutorialModal";
 import { TUTORIAL_CONTA_VENDEDOR } from "@/lib/tutorialMercadoLivre";
+import { TILO_CREATE_ACTIONS } from "@/lib/tiloCreateActions";
+import { textoDaBolha } from "@/lib/ideiaDaLanding";
+import { useContaNoPainel } from "@/lib/contaNoPainel";
+import { useContaSandbox } from "@/lib/contaSandbox";
+import { usePlan } from "@/hooks/usePlan";
+import { ofertaValendo, OFERTA_BOAS_VINDAS } from "@/lib/ofertaBoasVindas";
+import { useFimDoTeste } from "@/lib/prazoDoTeste";
 import {
   getMessageActions,
   useAtlasChat,
@@ -35,7 +45,7 @@ import {
 } from "@/contexts/AtlasChatContext";
 
 /**
- * Painel do Atlas ancorado à direita.
+ * Painel do Tilo ancorado à direita.
  *
  * Fica montado no layout, e não dentro de uma página, para que a conversa
  * sobreviva à navegação: o usuário clica num atalho, a rota muda, e o painel
@@ -84,7 +94,7 @@ const IconePensando = ({ className = "" }: { className?: string }) => (
 const RotuloPensou = ({ segundos }: { segundos: number | null }) => (
   <div className="mb-2 flex items-center gap-2 text-[13px] text-[#8A8A8A]">
     <IconePensando className="h-4 w-4 shrink-0" />
-    <span>{segundos ? `Pensou por ${segundos}s` : "Atlas"}</span>
+    <span>{segundos ? `Pensou por ${segundos}s` : "Tilo"}</span>
   </div>
 );
 
@@ -115,13 +125,6 @@ const BotaoDaResposta = ({
   </button>
 );
 
-const IconeHexagono = ({ className = "" }: { className?: string }) => (
-  <svg aria-hidden viewBox="0 0 16 16" fill="none" className={className}>
-    <path d="M8 1.6 13.5 4.8v6.4L8 14.4 2.5 11.2V4.8L8 1.6Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-    <circle cx="8" cy="8" r="2.1" stroke="currentColor" strokeWidth="1.3" />
-  </svg>
-);
-
 const BotaoDaBarra = ({
   rotulo,
   onClick,
@@ -139,7 +142,7 @@ const BotaoDaBarra = ({
     title={rotulo}
     aria-label={rotulo}
     aria-pressed={ativo}
-    className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-[8px] transition-colors hover:bg-black/[0.05] hover:text-[#1F1F1F] ${ativo ? "bg-black/[0.05] text-[#1F1F1F]" : "text-[#5C5C5C]"}`}
+    className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/[0.06] hover:text-[#1F1F1F] ${ativo ? "bg-black/[0.07] text-[#1F1F1F]" : "text-[#3F3F46]"}`}
   >
     {children}
   </button>
@@ -156,9 +159,13 @@ const ItemDoMenu = ({ onClick, children }: { onClick: () => void; children: Reac
   </button>
 );
 
-/** Atalhos do "+": só preenchem a caixa, a pessoa completa e envia. */
+/**
+ * Atalhos do "+": só preenchem a caixa, a pessoa completa e envia.
+ * "Criar uma loja" (`soAdmin`) aparece só para admins desde 28/11/2026: a
+ * criação de loja ainda está em ajuste e a função `atlas-chat` também a trava.
+ */
 const COMECOS = [
-  { rotulo: "Criar uma loja", texto: "Quero criar uma loja de " },
+  { rotulo: "Criar uma loja", texto: "Quero criar uma loja de ", soAdmin: true },
   { rotulo: "Achar um produto para vender", texto: "Me ajuda a achar um produto para vender de " },
   { rotulo: "Criar uma página de vendas", texto: "Quero uma página de vendas para " },
   { rotulo: "Vender no Mercado Livre", texto: "Quero começar a vender no Mercado Livre" },
@@ -192,10 +199,20 @@ const formatPrice = (price?: number | null) =>
     ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(price)
     : null;
 
-const AtlasDockPanel = () => {
+type AtlasDockPanelProps = {
+  /**
+   * Tela do chat (modo centralizado, desktop): a sidebar some quando a conversa
+   * começa e volta pelo botão do canto esquerdo da barra do topo.
+   */
+  sidebarVisivel?: boolean;
+  onAlternarSidebar?: () => void;
+};
+
+const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockPanelProps) => {
   const navigate = useNavigate();
   const upgradeModal = useUpgradeModal();
   const { user } = useAuth();
+  const { ehAdmin } = useContaNoPainel();
   const reduzirMovimento = useReducedMotion();
   const {
     aberto, modo, mensagens, enviando, carregandoConversa, erro, threadId, quota,
@@ -208,7 +225,21 @@ const AtlasDockPanel = () => {
   const [texto, setTexto] = useState("");
   const [conectandoMl, setConectandoMl] = useState(false);
   const [copiadoId, setCopiadoId] = useState<string | null>(null);
-  const [menuAberto, setMenuAberto] = useState<"iniciar" | "mais" | null>(null);
+  const [menuAberto, setMenuAberto] = useState<"iniciar" | "mais" | "criar" | null>(null);
+  const [menuDoTitulo, setMenuDoTitulo] = useState(false);
+  const tituloRef = useRef<HTMLDivElement>(null);
+  // Pílula do topo (o "30% off" da referência): a oferta de boas-vindas quando
+  // vale para a pessoa; senão "Upgrade", que some no Business pago.
+  const { plano } = useContaNoPainel();
+  const { plan: planoAtual } = usePlan();
+  const fimDoTeste = useFimDoTeste();
+  const previaDaOferta = useContaSandbox();
+  const comOferta = ofertaValendo({
+    contaCriadaEm: user?.created_at,
+    jaPagou: planoAtual !== "gratis" && !fimDoTeste,
+    previa: previaDaOferta,
+  });
+  const mostrarPilulaDePlano = comOferta || plano !== "business";
   const [ouvindo, setOuvindo] = useState(false);
   const barraRef = useRef<HTMLDivElement>(null);
   const ditadoRef = useRef<ReconhecimentoDeVoz | null>(null);
@@ -230,6 +261,22 @@ const AtlasDockPanel = () => {
       document.removeEventListener("keydown", esc);
     };
   }, [menuAberto]);
+
+  useEffect(() => {
+    if (!menuDoTitulo) return;
+    const fora = (e: MouseEvent) => {
+      if (!tituloRef.current?.contains(e.target as Node)) setMenuDoTitulo(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuDoTitulo(false);
+    };
+    document.addEventListener("mousedown", fora);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", fora);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [menuDoTitulo]);
 
   // Para de ouvir se o painel fechar.
   useEffect(() => {
@@ -286,7 +333,7 @@ const AtlasDockPanel = () => {
 
   const copiarConversa = async () => {
     const tudo = mensagens
-      .map((m) => `${m.role === "user" ? "Você" : "Atlas"}: ${m.content}`)
+      .map((m) => `${m.role === "user" ? "Você" : "Tilo"}: ${m.content}`)
       .join("\n\n");
     try {
       await navigator.clipboard.writeText(tudo);
@@ -334,7 +381,7 @@ const AtlasDockPanel = () => {
     if (conectandoMl) return;
     setConectandoMl(true);
     try {
-      // Mesma aba: ao voltar, o Atlas reabre a conversa exatamente onde parou.
+      // Mesma aba: ao voltar, o Tilo reabre a conversa exatamente onde parou.
       salvarRetornoMl({
         origem: "atlas",
         rota: `${window.location.pathname}${window.location.search}`,
@@ -356,7 +403,8 @@ const AtlasDockPanel = () => {
     void enviar(conteudo);
   };
 
-  const titulo = mensagens.find((m) => m.role === "user")?.content ?? "Conversa com o Atlas";
+  const primeira = mensagens.find((m) => m.role === "user")?.content;
+  const titulo = primeira ? textoDaBolha(primeira) : "Conversa com o Tilo";
   // Declarado antes de `renderAcoes` porque o carrossel de produtos usa a
   // largura do painel para decidir o tamanho dos cards.
   const lateral = modo === "lateral";
@@ -408,6 +456,12 @@ const AtlasDockPanel = () => {
             );
           }
 
+          // Sequência nova (src/lib/vendaNoMl.ts): o Tilo monta o anúncio sozinho
+          // e o "Publicar" abre o pagamento para quem ainda não tem plano.
+          if (acao.type === "ml_listing") {
+            return <AtlasAnuncioPronto key={`anuncio-${acao.product_id}-${i}`} produtoId={acao.product_id} compacto={lateral} />;
+          }
+
           if (acao.type === "connect_ml") {
             return (
               <button
@@ -438,10 +492,29 @@ const AtlasDockPanel = () => {
             );
           }
 
+          // Suporte pelo Tilo (src/lib/tiloSuporte.ts): cartão que abre o atendimento.
+          if (acao.type === "open_support") {
+            return (
+              <TiloAbrirSuporte
+                key={`suporte-${i}`}
+                mensagemId={mensagem.id}
+                texto={acao.message}
+                compacto={lateral}
+              />
+            );
+          }
+
           // A vitrine do guia é parte da mensagem: o carrossel entra aqui
           // mesmo, em vez de um botão que abria um modal por cima da conversa.
           if (acao.type === "open_showcase") {
-            return <AtlasProductCarousel key={`vitrine-${i}`} nicho={acao.niche ?? null} compacto={lateral} />;
+            return (
+              <AtlasProductCarousel
+                key={`vitrine-${i}`}
+                nicho={acao.niche ?? null}
+                compacto={lateral}
+                animarBusca={mensagens[mensagens.length - 1]?.id === mensagem.id}
+              />
+            );
           }
 
           const produto = acao.product;
@@ -545,7 +618,7 @@ const AtlasDockPanel = () => {
       {aberto && (
         <motion.aside
           key={lateral ? "atlas-lateral" : "atlas-centralizado"}
-          aria-label="Assistente Atlas"
+          aria-label="Assistente Tilo"
           initial={painelInicial}
           animate={painelAnimado}
           exit={painelSaida}
@@ -576,49 +649,142 @@ const AtlasDockPanel = () => {
                 "absolute inset-0 z-[60] flex flex-col bg-[#FBFBFA]"
           }
         >
+      {lateral ? (
       <header className="flex h-[56px] shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] px-4 sm:px-5">
-        <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium tracking-[-0.01em] text-[#1F1F1F]">
-          {titulo}
-        </span>
-        <div className="flex shrink-0 items-center gap-0.5 text-[#555]">
-          <AtlasHistoryMenu
-            userId={user?.id}
-            activeThreadId={threadId}
-            onSelectThread={abrirConversa}
-            onThreadDeleted={aoApagarConversa}
-          />
-          <button
-            type="button"
-            onClick={novaConversa}
-            className="grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6B6B] transition-colors hover:bg-black/[0.05] hover:text-[#1F1F1F]"
-            aria-label="Nova conversa"
-          >
-            <SquarePen className="h-[17px] w-[17px]" strokeWidth={1.8} />
-          </button>
-          {/* Leva a conversa junto. Sem o id, a tela cheia abre sem thread,
-              cria uma "Nova conversa" vazia e a pessoa acha que perdeu tudo —
-              a conversa continuava no histórico, mas fora da tela. */}
-          <button
-            type="button"
-            onClick={() => navigate(threadId ? `/dashboard/atlas/${threadId}` : "/dashboard/atlas")}
-            className="grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6B6B] transition-colors hover:bg-black/[0.05] hover:text-[#1F1F1F]"
-            aria-label="Abrir em tela cheia"
-          >
-            <Maximize2 className="h-[17px] w-[17px]" strokeWidth={1.8} />
-          </button>
-          <button
-            type="button"
-            onClick={fechar}
-            className="grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6B6B] transition-colors hover:bg-black/[0.05] hover:text-[#1F1F1F]"
-            aria-label="Fechar o Atlas"
-          >
-            <CloseIcon className="h-[18px] w-[18px]" strokeWidth={1.8} />
-          </button>
-        </div>
-      </header>
+          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium tracking-[-0.01em] text-[#1F1F1F]">
+            {titulo}
+          </span>
+          <div className="flex shrink-0 items-center gap-0.5 text-[#555]">
+            <AtlasHistoryMenu
+              userId={user?.id}
+              activeThreadId={threadId}
+              onSelectThread={abrirConversa}
+              onThreadDeleted={aoApagarConversa}
+            />
+            <button
+              type="button"
+              onClick={novaConversa}
+              className="grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6B6B] transition-colors hover:bg-black/[0.05] hover:text-[#1F1F1F]"
+              aria-label="Nova conversa"
+            >
+              <SquarePen className="h-[17px] w-[17px]" strokeWidth={1.8} />
+            </button>
+            {/* Leva a conversa junto. Sem o id, a tela cheia abre sem thread,
+                cria uma "Nova conversa" vazia e a pessoa acha que perdeu tudo —
+                a conversa continuava no histórico, mas fora da tela. */}
+            <button
+              type="button"
+              onClick={() => navigate(threadId ? `/dashboard/atlas/${threadId}` : "/dashboard/atlas")}
+              className="grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6B6B] transition-colors hover:bg-black/[0.05] hover:text-[#1F1F1F]"
+              aria-label="Abrir em tela cheia"
+            >
+              <Maximize2 className="h-[17px] w-[17px]" strokeWidth={1.8} />
+            </button>
+            <button
+              type="button"
+              onClick={fechar}
+              className="grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6B6B] transition-colors hover:bg-black/[0.05] hover:text-[#1F1F1F]"
+              aria-label="Fechar o Tilo"
+            >
+              <CloseIcon className="h-[18px] w-[18px]" strokeWidth={1.8} />
+            </button>
+          </div>
+        </header>
+      ) : (
+        /* Barra do topo do chat: um controle para a sidebar, marca, título da
+           conversa e, à direita, a pílula do plano e o minimizar. */
+        <header className="relative z-20 flex h-[56px] shrink-0 items-center justify-between gap-3 border-b border-black/[0.07] px-3 sm:px-4">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {onAlternarSidebar && (
+              <button
+                type="button"
+                onClick={onAlternarSidebar}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] text-[#6B6B6B] transition-colors hover:bg-black/[0.05] hover:text-[#1F1F1F]"
+                aria-label={sidebarVisivel ? "Esconder a barra lateral" : "Mostrar a barra lateral"}
+                aria-pressed={sidebarVisivel}
+                title={sidebarVisivel ? "Esconder a barra lateral" : "Mostrar a barra lateral"}
+              >
+                <SidebarLeftIcon size={18} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            )}
+            <img
+              src="/landing/logo-96.webp"
+              onError={(evento) => {
+                const img = evento.currentTarget;
+                if (!img.src.endsWith("/logo.png")) img.src = "/logo.png";
+              }}
+              alt="Velo"
+              width={24}
+              height={24}
+              className="mx-1 h-6 w-6 shrink-0 object-contain"
+            />
+            <span aria-hidden className="mx-2 h-5 w-px shrink-0 bg-black/[0.1]" />
+            <div ref={tituloRef} className="relative min-w-0">
+              <button
+                type="button"
+                onClick={() => setMenuDoTitulo((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={menuDoTitulo}
+                className="flex min-w-0 max-w-[min(440px,45vw)] items-center gap-2 rounded-[8px] py-1 pl-1 pr-1.5 transition-colors hover:bg-black/[0.04]"
+              >
+                <span className="min-w-0 truncate text-[15px] font-medium tracking-[-0.01em] text-[#1F1F1F]">{titulo}</span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#6B6B6B]" strokeWidth={1.8} aria-hidden />
+              </button>
+              {menuDoTitulo && (
+                <div
+                  role="menu"
+                  className="absolute left-0 top-full z-10 mt-1.5 w-[240px] rounded-[12px] border border-black/[0.08] bg-white p-1.5 shadow-[0_12px_32px_-8px_rgba(16,24,40,0.18)]"
+                >
+                  <ItemDoMenu
+                    onClick={() => {
+                      setMenuDoTitulo(false);
+                      novaConversa();
+                    }}
+                  >
+                    Nova conversa
+                  </ItemDoMenu>
+                  <ItemDoMenu
+                    onClick={() => {
+                      setMenuDoTitulo(false);
+                      void copiarConversa();
+                    }}
+                  >
+                    Copiar a conversa
+                  </ItemDoMenu>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {mostrarPilulaDePlano && (
+              <button
+                type="button"
+                onClick={() =>
+                  comOferta
+                    ? upgradeModal.open({ origin: "atlas-topo-oferta", ciclo: "annual" })
+                    : upgradeModal.open({ origin: "atlas-topo" })
+                }
+                className="inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-[14.5px] font-medium text-[#EA6A12] transition-colors hover:bg-[#FFF4EC]"
+              >
+                <Crown02Icon size={17} strokeWidth={1.6} aria-hidden="true" />
+                {comOferta ? `${OFERTA_BOAS_VINDAS.percentOff}% off` : "Upgrade"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={fechar}
+              className="grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6B6B] transition-colors hover:bg-black/[0.05] hover:text-[#1F1F1F]"
+              aria-label="Minimizar a conversa"
+              title="Minimizar"
+            >
+              <Minimize2 className="h-[17px] w-[17px]" strokeWidth={1.8} />
+            </button>
+          </div>
+        </header>
+      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-6">
-        <div className={`flex flex-col gap-7 ${lateral ? "" : "mx-auto w-full max-w-[640px] pt-2"}`}>
+        <div className={`flex flex-col gap-7 ${lateral ? "" : "mx-auto w-full max-w-[720px] pt-2"}`}>
           {mensagens.map((mensagem, indice) => (
             <Fragment key={mensagem.id}>
             <article className={mensagem.role === "user" ? "flex flex-col items-end gap-2" : "block"}>
@@ -633,7 +799,7 @@ const AtlasDockPanel = () => {
                   <div
                     className={`whitespace-pre-wrap break-words rounded-[10px] bg-[#F0F0EE] px-3.5 py-2.5 text-[#1F1F1F] ${lateral ? "max-w-[88%] text-[13px] leading-[1.55]" : "max-w-[75%] text-[14px] leading-[1.6]"}`}
                   >
-                    {mensagem.content}
+                    {textoDaBolha(mensagem.content)}
                   </div>
                 </>
               ) : (
@@ -698,17 +864,17 @@ const AtlasDockPanel = () => {
         </div>
       </div>
 
-      {/* Sem borda superior: a barra do chat encosta na conversa sem risco separando. */}
+      {/* Composer seguindo a referência do Work, adaptado para a paleta clara da Velo. */}
       <div className="shrink-0 px-3 pb-3 sm:px-6 sm:pb-5">
         <form
           data-atlas-composer
           onSubmit={submeter}
-          className={`rounded-[14px] border border-black/[0.1] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.12)] transition-[border-color,box-shadow] focus-within:border-black/[0.18] focus-within:shadow-[0_1px_2px_rgba(16,24,40,0.05),0_10px_28px_-12px_rgba(16,24,40,0.18)] ${lateral ? "" : "mx-auto w-full max-w-[640px]"}`}
+          className={`rounded-[28px] border border-black/[0.08] bg-white px-4 pb-[7px] pt-3.5 shadow-[0_8px_28px_-18px_rgba(0,0,0,0.28)] transition-[border-color,box-shadow] focus-within:border-black/[0.14] focus-within:shadow-[0_10px_32px_-18px_rgba(0,0,0,0.3)] ${lateral ? "" : "mx-auto w-full max-w-[768px]"}`}
         >
           <textarea
             ref={campoRef}
             value={texto}
-            rows={lateral ? 2 : 3}
+            rows={1}
             onChange={(e) => setTexto(e.target.value)}
             onKeyDown={(e) => {
               // Enter envia; Shift+Enter quebra a linha.
@@ -717,41 +883,66 @@ const AtlasDockPanel = () => {
                 submeter(e);
               }
             }}
-            placeholder={enviando ? "Quer pedir mais alguma coisa enquanto isso?" : "Pergunte qualquer coisa..."}
-            aria-label="Mensagem para o Atlas"
+            placeholder={enviando ? "O Tilo está respondendo…" : "Trabalhe com o Tilo"}
+            aria-label="Mensagem para o Tilo"
             autoComplete="off"
-            className="block max-h-[200px] w-full resize-none border-0 bg-transparent px-4 pt-3.5 text-[14px] leading-[1.55] text-[#1F1F1F] outline-none placeholder:text-[#9A9A9A]"
+            className="block max-h-[160px] min-h-[28px] w-full resize-none border-0 bg-transparent px-0 text-[16px] leading-[1.5] text-[#1F1F1F] outline-none placeholder:text-[#6B6B6B]"
           />
-          <div ref={barraRef} className="relative flex items-center justify-between gap-2 px-2.5 pb-2.5 pt-1">
-            <div className="flex min-w-0 items-center gap-1.5">
+          <div ref={barraRef} className="relative -mx-2 mt-3 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1">
               <BotaoDaBarra
                 rotulo="Por onde começar"
                 ativo={menuAberto === "iniciar"}
                 onClick={() => setMenuAberto((m) => (m === "iniciar" ? null : "iniciar"))}
               >
-                <Plus className="h-[18px] w-[18px]" strokeWidth={1.7} />
+                <Plus className="h-[21px] w-[21px]" strokeWidth={1.7} />
               </BotaoDaBarra>
-              <span className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-black/[0.1] px-2.5 text-[12.5px] font-medium text-[#2A2A2A]">
-                <IconeHexagono className="h-4 w-4 text-[#3A3A3A]" />
-                Atlas
-              </span>
-              <button
-                type="button"
-                onClick={() => preencher("Quero criar uma loja de ")}
-                className="inline-flex h-8 items-center rounded-[8px] border border-black/[0.1] px-2.5 text-[12.5px] font-medium text-[#2A2A2A] transition-colors hover:border-black/[0.18] hover:bg-[#F7F7F5]"
-              >
-                Criar
-              </button>
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
-              <BotaoDaBarra
-                rotulo="Mais opções"
-                ativo={menuAberto === "mais"}
-                onClick={() => setMenuAberto((m) => (m === "mais" ? null : "mais"))}
-              >
-                <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={1.7} />
-              </BotaoDaBarra>
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={menuAberto === "criar"}
+                  onClick={() => setMenuAberto((atual) => (atual === "criar" ? null : "criar"))}
+                  className="flex h-9 items-center gap-1.5 rounded-full px-2 text-[14px] text-[#18181B] transition-colors hover:bg-black/[0.05]"
+                >
+                  <span className="font-medium">Tilo</span>
+                  <span className="text-[#8A8A8A]">Criar</span>
+                  <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-[#8A8A8A]" strokeWidth={2} />
+                </button>
+                {menuAberto === "criar" && (
+                  <div
+                    role="menu"
+                    className="absolute bottom-full right-0 z-20 mb-2 w-[220px] rounded-[14px] border border-[#E4E4E7] bg-white p-1 shadow-[0_10px_30px_rgba(17,17,20,0.1)]"
+                  >
+                    {TILO_CREATE_ACTIONS.map((acao) => (
+                      <button
+                        key={acao.id}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuAberto(null);
+                          navigate(acao.rota);
+                        }}
+                        className="flex h-9 w-full items-center rounded-[10px] px-2.5 text-left text-[14px] text-[#18181B] transition-colors hover:bg-[#F4F4F5] focus-visible:bg-[#F4F4F5] focus-visible:outline-none"
+                      >
+                        {acao.rotulo}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {lateral && (
+                <BotaoDaBarra
+                  rotulo="Mais opções"
+                  ativo={menuAberto === "mais"}
+                  onClick={() => setMenuAberto((m) => (m === "mais" ? null : "mais"))}
+                >
+                  <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={1.7} />
+                </BotaoDaBarra>
+              )}
               {ditadoDisponivel && (
                 <BotaoDaBarra
                   rotulo={ouvindo ? "Parar de ouvir" : "Falar em vez de digitar"}
@@ -759,24 +950,39 @@ const AtlasDockPanel = () => {
                   onClick={alternarDitado}
                 >
                   <Mic className={`h-[17px] w-[17px] ${ouvindo ? "text-rose-600" : ""}`} strokeWidth={1.7} />
-                  {ouvindo && <span aria-hidden className="absolute right-1.5 top-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500" />}
+                  {ouvindo && <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500" />}
                 </BotaoDaBarra>
               )}
               <button
                 type="submit"
                 disabled={!texto.trim() || enviando}
-                className="ml-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[#0A0A0A] text-white transition-[background-color,transform] hover:bg-[#262626] active:scale-95 disabled:bg-[#EDEDEB] disabled:text-black/30"
-                aria-label={enviando ? "O Atlas está respondendo" : "Enviar"}
+                className="ml-0.5 grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full bg-[#2563EB] text-white transition-[background-color,transform] hover:bg-[#3478F6] active:scale-95 disabled:cursor-default disabled:bg-[#2563EB] disabled:text-white"
+                aria-label={enviando ? "O Tilo está respondendo" : "Enviar"}
               >
-                {enviando ? (
-                  <span aria-hidden className="h-2.5 w-2.5 rounded-[2px] bg-current" />
-                ) : (
-                  <Send className="h-[15px] w-[15px] -translate-x-px translate-y-px" strokeWidth={1.8} />
-                )}
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={enviando ? "loading" : texto.trim() ? "send" : "voice"}
+                    initial={reduzirMovimento ? false : { opacity: 0, scale: 0.78, y: 2 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={reduzirMovimento ? undefined : { opacity: 0, scale: 0.82, y: -2 }}
+                    transition={{ duration: reduzirMovimento ? 0 : 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    className="grid h-5 w-5 place-items-center"
+                  >
+                    {enviando ? (
+                      <span aria-hidden className="h-2.5 w-2.5 rounded-[2px] bg-current" />
+                    ) : texto.trim() ? (
+                      <ArrowUp className="h-[20px] w-[20px]" strokeWidth={1.7} aria-hidden="true" />
+                    ) : (
+                      <svg aria-hidden="true" viewBox="0 0 20 20" className="h-[19px] w-[19px]" fill="none">
+                        <path d="M4 10v.2M7 7.2v5.6M10 4.8v10.4M13 7v6M16 8.6v2.8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                      </svg>
+                    )}
+                  </motion.span>
+                </AnimatePresence>
               </button>
             </div>
 
-            {menuAberto && (
+            {(menuAberto === "iniciar" || menuAberto === "mais") && (
               <div
                 role="menu"
                 className={`absolute bottom-full z-10 mb-2 w-[260px] rounded-[12px] border border-black/[0.08] bg-white p-1.5 shadow-[0_12px_32px_-8px_rgba(16,24,40,0.18)] ${menuAberto === "iniciar" ? "left-2" : "right-2"}`}
@@ -784,7 +990,7 @@ const AtlasDockPanel = () => {
                 {menuAberto === "iniciar" ? (
                   <>
                     <p className="px-2.5 pb-1 pt-1.5 text-[11.5px] font-medium text-[#8A8A8A]">Por onde começar</p>
-                    {COMECOS.map((c) => (
+                    {COMECOS.filter((c) => ehAdmin || !("soAdmin" in c)).map((c) => (
                       <ItemDoMenu key={c.rotulo} onClick={() => preencher(c.texto)}>
                         {c.rotulo}
                       </ItemDoMenu>

@@ -4,7 +4,7 @@
  * acionável: o que falta na conta e onde preencher.
  *
  * Vive num módulo próprio porque o mesmo mapeamento alimenta o modal exibido
- * em todos os fluxos de publicação (catálogo, Atlas e produtos próprios).
+ * em todos os fluxos de publicação (catálogo, Tilo e produtos próprios).
  */
 
 export type InfoFaltanteMl = {

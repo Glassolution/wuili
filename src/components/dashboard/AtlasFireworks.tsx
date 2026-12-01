@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
  * Fogos de artifício em canvas, subindo da parte de baixo da tela.
  *
  * Overlay puramente decorativo (pointer-events: none) usado no easter egg do
- * Atlas. Fica montado só enquanto `ativo` for verdadeiro.
+ * Tilo. Fica montado só enquanto `ativo` for verdadeiro.
  */
 type Particula = {
   x: number;

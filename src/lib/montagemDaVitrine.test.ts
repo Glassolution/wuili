@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { etapaAtual, montarMontagem, progressoDaTroca, textoDaTroca, textosDaVitrineModa } from "@/lib/montagemDaVitrine";
+import { etapaAtual, montarMontagem, paginaDaMontagem, paginasDaMontagem, progressoDaTroca, textoDaTroca, textosDaVitrineModa } from "@/lib/montagemDaVitrine";
 import type { DadosDoPalco } from "@/lib/palcoDoSite";
 
 const dados: DadosDoPalco = {
@@ -104,5 +104,29 @@ describe("personalidade da marca na vitrine", () => {
   it("o diferencial da pessoa vira a frase da marca", () => {
     const t = textosDaVitrineModa({ ...dados, moda: true, personalidade: "minimalista", diferencial: "Zero transparência nas leggings." });
     expect(t.frase).toBe("Zero transparência nas leggings.");
+  });
+});
+
+describe("outras páginas da loja na montagem (Vitrine moda)", () => {
+  it("depois da página inicial, cria catálogo, produto, busca, login, sacola e contato, nessa ordem", () => {
+    const m = montarMontagem({ ...dados, moda: true });
+    const paginas = paginasDaMontagem(m);
+    expect(paginas.map((p) => p.pagina)).toEqual(["catalogo", "produto", "busca", "entrar", "sacola", "contato"]);
+    // Começa só quando a página inicial termina (a última etapa de personalização é o rodapé).
+    const fimDaInicial = Math.max(...m.etapas.filter((e) => e.fase !== "paginas").map((e) => e.t1));
+    expect(paginas[0].t0).toBeGreaterThanOrEqual(fimDaInicial);
+    for (let i = 1; i < paginas.length; i++) expect(paginas[i].t0).toBe(paginas[i - 1].t1);
+    expect(m.duracao).toBeGreaterThan(paginas[paginas.length - 1].t1);
+    // No meio da etapa, a página da vez e o progresso; no fim, nenhuma.
+    const meio = (paginas[1].t0 + paginas[1].t1) / 2;
+    expect(paginaDaMontagem(m, meio)).toMatchObject({ pagina: "produto", progresso: 0.5 });
+    expect(etapaAtual(m, meio)?.fase).toBe("paginas");
+    expect(paginaDaMontagem(m, m.duracao)).toBeNull();
+    expect(paginaDaMontagem(m, paginas[0].t0 - 1)).toBeNull();
+  });
+
+  it("sem produtos não há página de produto; a loja comum (editorial) não tem a fase", () => {
+    expect(paginasDaMontagem(montarMontagem({ ...dados, moda: true, itens: [] })).map((p) => p.pagina)).not.toContain("produto");
+    expect(paginasDaMontagem(montarMontagem(dados))).toEqual([]);
   });
 });

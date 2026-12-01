@@ -1,5 +1,5 @@
 /**
- * FAQ do Atlas resolvido em código.
+ * FAQ do Tilo resolvido em código.
  *
  * A maior parte das perguntas de navegação é sempre a mesma ("onde conecto o
  * Mercado Livre?", "como cancelo minha assinatura?"). Responder isso com um

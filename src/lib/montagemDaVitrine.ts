@@ -13,7 +13,7 @@
 
 import type { DadosDoPalco } from "@/lib/palcoDoSite";
 import { dadosDaPersonalidade } from "@/lib/personalidadeDaMarca";
-import { categoriasDosItens, dadosDaCapa, escolher, variacoesDaVitrine } from "@/lib/variacoesDaVitrine";
+import { atalhosDoDesenho, capaComFrase, categoriasDosItens, dadosDaCapa, escolher, variacoesDaVitrine, type DesenhoDaPagina, type SecaoDaModa } from "@/lib/variacoesDaVitrine";
 
 /** A folha do editor leva ~0,7 s para cobrir a tela; a montagem começa depois. */
 export const ESPERA_DA_TRANSICAO = 900;
@@ -24,12 +24,18 @@ export type IdDoModelo = "vitrine-editorial" | "vitrine-moda";
 /** Id da seção (`data-secao` no componente do modelo). */
 export type SecaoDaVitrine = string;
 
+/** Outras páginas da loja que a montagem cria depois da página inicial (só na Vitrine moda). */
+export type PaginaDaMontagem = "catalogo" | "produto" | "busca" | "entrar" | "sacola" | "contato";
+
 export type EtapaDaMontagem = {
   t0: number;
   t1: number;
-  fase: "modelo" | "personalizacao";
+  /** "paginas" (27/11/2026): depois da página inicial, o Tilo cria catálogo, produto, busca, login… */
+  fase: "modelo" | "personalizacao" | "paginas";
   rotulo: string;
   secao: SecaoDaVitrine;
+  /** Na fase "paginas": qual página está sendo criada. */
+  pagina?: PaginaDaMontagem;
 };
 
 export type Montagem = {
@@ -37,7 +43,7 @@ export type Montagem = {
   duracao: number;
   /** Quando cada seção do modelo aparece. */
   secoes: Record<SecaoDaVitrine, number>;
-  /** Nome de cada seção (aparece na caixa que o Atlas desenha). */
+  /** Nome de cada seção (aparece na caixa que o Tilo desenha). */
   nomesDasSecoes: Record<SecaoDaVitrine, string>;
   etapas: EtapaDaMontagem[];
   /** Quando cada ponto muda: `t0` e quanto dura a troca (texto digitado ou foto entrando). */
@@ -73,11 +79,16 @@ function linhaDoTempo(modelo: IdDoModelo, nomeDoModelo: string, secoes: [SecaoDa
     const dur = Math.min(teto, Math.max(320, texto.length * msPorLetra));
     troca(campo, dur);
   };
+  /** Uma página inteira da loja (catálogo, produto…), montada bloco a bloco em `dur` ms. */
+  const pagina = (rotulo: string, qual: PaginaDaMontagem, dur: number) => {
+    m.etapas.push({ t0: t, t1: t + dur, fase: "paginas", rotulo, secao: `pagina:${qual}`, pagina: qual });
+    t += dur;
+  };
   const fechar = () => {
     m.duracao = t + 900;
     return m;
   };
-  return { m, etapa, troca, digitar, fechar };
+  return { m, etapa, troca, digitar, pagina, fechar };
 }
 
 /* ----- Vitrine editorial ----- */
@@ -238,23 +249,33 @@ export function textosDaVitrineModa(dados: DadosDoPalco) {
   };
 }
 
+const NOMES_DAS_SECOES: Record<SecaoDaModa, string> = {
+  categorias: "Categorias",
+  chamada: "Chamada",
+  novidades: "Novidades",
+  essenciais: "Essenciais",
+  atalhos: "Atalhos",
+  avaliacoes: "Avaliações",
+  frase: "Frase da marca",
+  newsletter: "Newsletter",
+};
+
+/** Atalhos que cada desenho mostra: três cartões ou duas fotos lado a lado (as geradas no estilo da loja). */
+
 function montarModa(dados: DadosDoPalco): Montagem {
   const textos = textosDaVitrineModa(dados);
-  const { etapa, troca, digitar, fechar } = linhaDoTempo(
+  const pagina = textos.variacoes.pagina;
+  // Loja de esporte, estúdio, premium e elegante: modelo inteiro próprio (VitrineEsporte, VitrineEstudio, VitrinePremium, VitrineElegante).
+  const modeloProprio = { classico: null, esporte: "Esporte", premium: "Premium", elegante: "Elegante", estudio: "Estúdio", suave: "Suave", solar: "Solar", cuidado: "Cuidado", vibrante: "Vibrante", terra: "Terra", grafite: "Grafite" }[textos.variacoes.modelo];
+  const { etapa, troca, digitar, pagina: criarPagina, fechar } = linhaDoTempo(
     "vitrine-moda",
     "Vitrine moda",
     [
-      ["topo", `Topo · ${textos.variacoes.nomeDoTopo}`],
-      ["capa", `Capa · ${textos.variacoes.nomeDaCapa}`],
-      ["categorias", "Categorias"],
-      ["chamada", "Chamada"],
-      ["novidades", "Novidades"],
-      ["essenciais", "Essenciais"],
-      ["atalhos", "Atalhos"],
-      ["avaliacoes", "Avaliações"],
-      ["frase", "Frase da marca"],
-      ["newsletter", "Newsletter"],
-      ["rodape", "Rodapé"],
+      ["topo", `Topo · ${modeloProprio ?? textos.variacoes.nomeDoTopo}`],
+      ["capa", `Capa · ${modeloProprio ?? textos.variacoes.nomeDaCapa}`],
+      // A estrutura da página (variacoesDaVitrine) decide quais seções entram e em que ordem.
+      ...pagina.ordem.map((id): [string, string] => [id, NOMES_DAS_SECOES[id]]),
+      ["rodape", `Rodapé · página ${(modeloProprio ?? pagina.nome).toLowerCase()}`],
     ],
     560,
     380,
@@ -276,20 +297,15 @@ function montarModa(dados: DadosDoPalco): Montagem {
     const capa = dadosDaCapa(textos.variacoes.capa);
     digitar("capa.etiqueta", textos.capaEtiqueta, 55, 700);
     digitar("capa.titulo", textos.capaTitulo, 55, 1400);
-    if (capa.comTexto) digitar("capa.texto", textos.capaTexto, 28, 1500);
+    // Capa com letreiro de campanha (foto com o texto de um lado): frase em todos, menos no "gigante".
+    // As outras capas têm o desenho delas (comTexto).
+    if (capaComFrase(textos.variacoes)) digitar("capa.texto", textos.capaTexto, 28, 1500);
     digitar("capa.botao", textos.botao, 60, 700);
     if (capa.doisBotoes) digitar("capa.botao2", textos.botao2, 60, 700);
   });
-  if (textos.categorias.length > 0)
-    etapa("Organizando as categorias", "categorias", () => textos.categorias.forEach((_, i) => troca(`categoria.${i}`, 450, 520)));
-  etapa("Escrevendo a chamada da loja", "chamada", () => {
-    digitar("chamada.titulo", textos.chamadaTitulo, 45, 900);
-    digitar("chamada.texto", textos.chamadaTexto, 30, 1200);
-    digitar("chamada.botao", textos.chamadaBotao, 60, 600);
-  });
-
-  // Novidades: os 4 primeiros itens; Essenciais: os próximos 4. Foto e preço entram juntos.
+  // Cada seção é preenchida na ordem em que aparece na página.
   const itens = dados.itens.slice(0, 8);
+  // Novidades: os 4 primeiros itens; Essenciais: os próximos 4. Foto e preço entram juntos.
   const grade = (secao: "novidades" | "essenciais", titulo: string, de: number) => {
     const daVez = itens.slice(de, de + 4);
     etapa(daVez.length > 0 ? `Adicionando ${secao === "novidades" ? "as novidades" : "os essenciais"}` : `Preparando ${titulo.toLowerCase()}`, secao, () => {
@@ -301,19 +317,43 @@ function montarModa(dados: DadosDoPalco): Montagem {
       });
     });
   };
-  grade("novidades", textos.novidades, 0);
-  grade("essenciais", textos.essenciais, 4);
-
-  etapa("Montando os atalhos", "atalhos", () => [0, 1, 2].forEach((i) => troca(`destaque.${i}`, 900, 700)));
-  etapa("Preparando as avaliações", "avaliacoes", () => troca("avaliacoes", 700));
-  etapa("Escrevendo a frase da marca", "frase", () => {
-    digitar("frase", textos.frase, 28, 1600);
-    digitar("frase.botao", dados.botao, 60, 600);
-  });
+  const preencher: Record<SecaoDaModa, () => void> = {
+    categorias: () => {
+      if (textos.categorias.length > 0)
+        etapa("Organizando as categorias", "categorias", () => textos.categorias.forEach((_, i) => troca(`categoria.${i}`, 450, 520)));
+    },
+    chamada: () =>
+      etapa("Escrevendo a chamada da loja", "chamada", () => {
+        digitar("chamada.titulo", textos.chamadaTitulo, 45, 900);
+        digitar("chamada.texto", textos.chamadaTexto, 30, 1200);
+        digitar("chamada.botao", textos.chamadaBotao, 60, 600);
+      }),
+    novidades: () => grade("novidades", textos.novidades, 0),
+    essenciais: () => grade("essenciais", textos.essenciais, 4),
+    atalhos: () => etapa("Montando os atalhos", "atalhos", () => atalhosDoDesenho(textos.variacoes.atalhos).forEach((i) => troca(`destaque.${i}`, 900, 700))),
+    avaliacoes: () => etapa("Preparando as avaliações", "avaliacoes", () => troca("avaliacoes", 700)),
+    frase: () =>
+      etapa("Escrevendo a frase da marca", "frase", () => {
+        digitar("frase", textos.frase, 28, 1600);
+        digitar("frase.botao", dados.botao, 60, 600);
+      }),
+    // A newsletter é escrita junto com o rodapé, no fim.
+    newsletter: () => {},
+  };
+  pagina.ordem.forEach((secao) => preencher[secao]());
   etapa("Fechando a página", "rodape", () => {
     digitar("newsletter", textos.newsletter, 30, 900);
     digitar("rodape", textos.rodape, 22, 1000);
   });
+  // 27/11/2026, pedido do dono: a loja não é só a página inicial. Depois dela, o Tilo mostra
+  // cada página que a loja ganhou (as de src/components/modelos-de-loja/PaginasDaLojaModa.tsx)
+  // sendo criada na tela, bloco a bloco. A página de produto só entra quando há produto.
+  criarPagina("Criando o catálogo", "catalogo", 2800);
+  if (dados.itens.length > 0) criarPagina("Criando a página de produto", "produto", 2800);
+  criarPagina("Criando a busca", "busca", 2400);
+  criarPagina("Criando o login dos clientes", "entrar", 2200);
+  criarPagina("Criando a sacola", "sacola", 2000);
+  criarPagina("Criando a página de contato", "contato", 2000);
   return fechar();
 }
 
@@ -330,6 +370,15 @@ export function progressoDaTroca(m: Montagem, campo: string, t: number): number 
   if (t <= troca.t0) return 0;
   return Math.min(1, (t - troca.t0) / troca.dur);
 }
+
+/** Página da fase "paginas" no instante t e quanto dela já foi montado (0 → 1); null fora da fase. */
+export function paginaDaMontagem(m: Montagem, t: number): { pagina: PaginaDaMontagem; progresso: number; rotulo: string } | null {
+  const e = m.etapas.find((x) => x.fase === "paginas" && t >= x.t0 && t < x.t1);
+  return e?.pagina ? { pagina: e.pagina, progresso: (t - e.t0) / (e.t1 - e.t0), rotulo: e.rotulo } : null;
+}
+
+/** Páginas que a montagem cria, na ordem (para a barra de páginas do editor). */
+export const paginasDaMontagem = (m: Montagem) => m.etapas.filter((e) => e.fase === "paginas").map((e) => ({ pagina: e.pagina as PaginaDaMontagem, t0: e.t0, t1: e.t1 }));
 
 export const etapaAtual = (m: Montagem, t: number) =>
   m.etapas.find((e) => t >= e.t0 && t < e.t1) ?? (t >= m.duracao - 600 ? null : m.etapas[0]);

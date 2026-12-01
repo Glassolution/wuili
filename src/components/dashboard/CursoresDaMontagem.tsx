@@ -116,7 +116,7 @@ const CursoresDaMontagem = ({ montagem, dados, t, escala }: { montagem: Montagem
       }
     }
 
-    // A caixa que o Atlas arrasta sobre a seção, com a medida.
+    // A caixa que o Tilo arrasta sobre a seção, com a medida.
     const cx = caixa.current;
     if (cx) {
       const achado = desenhando ? caixaDe(desenhando.para.alvo) : null;
@@ -141,7 +141,7 @@ const CursoresDaMontagem = ({ montagem, dados, t, escala }: { montagem: Montagem
 
   return (
     <div ref={raiz} aria-hidden className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
-      {/* Caixa do Atlas */}
+      {/* Caixa do Tilo */}
       <div
         ref={caixa}
         className="absolute left-0 top-0 rounded-[2px] bg-[#2563EB]/[0.035]"

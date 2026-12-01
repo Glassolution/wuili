@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 
 import { PLAN_LIMITS, normalizePlanName } from "@/lib/planLimits";
 import { readAccessPlan } from "../../supabase/functions/_shared/subscriptionAccess";
+import { utcUsageMonth } from "../../supabase/functions/_shared/usagePeriods";
 
 /** Espelha o teto do plano grátis na edge function `generate-product-image`. */
 export const LIMITE_MENSAL_GRATUITO = PLAN_LIMITS.gratis.aiImagesPerMonth ?? 3;
@@ -15,11 +16,6 @@ export type AiImageQuota = {
   usadas: number;
   ilimitado: boolean;
   carregando: boolean;
-};
-
-const inicioDoMesISO = () => {
-  const agora = new Date();
-  return new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), 1)).toISOString();
 };
 
 /**
@@ -49,7 +45,7 @@ export const useAiImageQuota = () => {
         .from("ai_image_generations")
         .select("id", { count: "exact", head: true })
         .eq("user_id", user.id)
-        .gte("created_at", inicioDoMesISO()),
+        .gte("created_at", utcUsageMonth().start),
     ]);
 
     const plano = normalizePlanName(accessPlan);

@@ -1,50 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ExternalLink, FolderOpen, LayoutGrid, Link2, List, MoreHorizontal, Plus, Search, Settings2 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { BriefcaseBusiness, CirclePlus, ExternalLink, Link2, MoreHorizontal, Search, Settings2, Star, Trash2 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
-import { fetchUserProjects, type UserProject } from "@/lib/userProjects";
+import { deleteOwnedProjects, fetchUserProjects, type UserProject } from "@/lib/userProjects";
+import { useLocalFavorites } from "@/hooks/useLocalFavorites";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { veloToast } from "@/components/ui/velo-toast";
 import MascoteVelo from "@/components/MascoteVelo";
-
-/*
-  Projetos (`/dashboard/projetos`), 25/11/2026: a lista dos sites da pessoa, no modelo
-  de grade de cards da referência do dono (adaptado ao tema claro da Velo). Cada card
-  mostra status, logo (ou inicial), nome e tipo; clicar entra no editor, onde o site
-  é configurado. O menu "..." tem abrir e configurar, ver o site e copiar o link.
-  Grade ou lista, busca pelo nome e "Carregar mais" de 18 em 18.
-
-  Sem projetos: só um botão grande no meio da página, com o mascote, para criar o
-  primeiro (abre o assistente de criação da Minha loja).
-
-  Tudo vem do RPC `get_user_projects` (`fetchUserProjects`), sem consulta nova.
-*/
-
-const PAGINA_CSS = `
-.velo-proj-root, .velo-proj-root * { font-feature-settings: normal !important; }
-.velo-proj-root h1 { font-family: "Inter", ui-sans-serif, system-ui, sans-serif !important; }
-.velo-proj-card { transition: border-color 150ms ease-out, box-shadow 200ms ease-out, transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
-.velo-proj-card:hover { border-color: #D4D4D8 !important; box-shadow: 0 12px 28px -18px rgba(16,24,40,0.28) !important; transform: translateY(-2px); }
-.velo-proj-card:hover .velo-proj-logo { transform: scale(1.05); }
-.velo-proj-logo { transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1); }
-.velo-proj-icone { transition: background-color 120ms ease-out, color 120ms ease-out; }
-.velo-proj-icone:hover { background: #F1F1F3 !important; color: #18181B !important; }
-.velo-proj-item { transition: background-color 120ms ease-out; }
-.velo-proj-item:hover { background: #F4F4F5 !important; }
-.velo-proj-azul { transition: background-color 150ms ease-out, transform 120ms ease-out; }
-.velo-proj-azul:hover { background: #1D4ED8 !important; }
-.velo-proj-azul:active { transform: scale(0.98); }
-.velo-proj-contorno { transition: background-color 120ms ease-out, border-color 120ms ease-out; }
-.velo-proj-contorno:hover { background: #F4F4F5 !important; border-color: #D4D4D8 !important; }
-.velo-proj-linha { transition: background-color 120ms ease-out; }
-.velo-proj-linha:hover { background: #FAFAFB !important; }
-.velo-proj-criar { transition: border-color 200ms ease-out, box-shadow 250ms ease-out, transform 250ms cubic-bezier(0.22, 1, 0.36, 1); }
-.velo-proj-criar:hover { border-color: #93B4F7 !important; box-shadow: 0 24px 48px -28px rgba(37,99,235,0.45) !important; transform: translateY(-3px); }
-.velo-proj-criar:hover .velo-proj-criar-botao { background: #1D4ED8 !important; }
-.velo-proj-busca:focus-within { border-color: #93B4F7 !important; box-shadow: 0 0 0 3px rgba(37,99,235,0.12) !important; }
-.velo-proj-root button:focus-visible { outline: none; box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px rgba(37,99,235,0.45) !important; }
-`;
 
 const POR_PAGINA = 18;
 
@@ -81,32 +53,68 @@ const dataCurta = (iso: string) => {
 };
 
 const LogoDoProjeto = ({ projeto, tamanho }: { projeto: UserProject; tamanho: number }) => {
+  const [logoComErro, setLogoComErro] = useState<string | null>(null);
   const logo = logoDoProjeto(projeto);
+  const mostrarLogo = logo && logo !== logoComErro;
+
   return (
     <span
-      className="velo-proj-logo grid shrink-0 place-items-center overflow-hidden font-semibold text-white"
+      aria-hidden="true"
+      className="grid shrink-0 place-items-center overflow-hidden rounded-[10px] font-semibold text-white"
       style={{
         width: tamanho,
         height: tamanho,
-        borderRadius: Math.round(tamanho * 0.26),
-        fontSize: Math.round(tamanho * 0.4),
-        background: logo ? "#FFFFFF" : corDoProjeto(projeto.id),
-        boxShadow: logo ? "inset 0 0 0 1px #E4E4E7" : "inset 0 -2px 0 rgba(0,0,0,0.12), 0 6px 14px -8px rgba(16,24,40,0.35)",
+        fontSize: Math.round(tamanho * 0.43),
+        background: mostrarLogo ? "var(--projetos-hover)" : corDoProjeto(projeto.id),
       }}
     >
-      {logo ? <img src={logo} alt="" className="h-full w-full object-contain p-1.5" /> : (projeto.nome || "P").trim().charAt(0).toUpperCase()}
+      {mostrarLogo ? (
+        <img src={logo} alt="" onError={() => setLogoComErro(logo)} className="h-full w-full object-contain" />
+      ) : (projeto.nome || "P").trim().charAt(0).toUpperCase()}
     </span>
   );
 };
 
-const SeloStatus = ({ publicado }: { publicado: boolean }) => (
-  <span
-    className="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2 text-[11.5px] font-medium"
-    style={publicado ? { background: "#ECFDF5", color: "#047857" } : { background: "#F4F4F5", color: "#52525B" }}
-  >
-    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: publicado ? "#10B981" : "#A1A1AA" }} />
-    {publicado ? "No ar" : "Rascunho"}
-  </span>
+const AcoesDoProjeto = ({
+  nome,
+  selecionado,
+  podeExcluir,
+  favorito,
+  onSelecionar,
+  onFavoritar,
+}: {
+  nome: string;
+  selecionado: boolean;
+  podeExcluir: boolean;
+  favorito: boolean;
+  onSelecionar: () => void;
+  onFavoritar: () => void;
+}) => (
+  <div className="velo-projetos-card-controls relative flex shrink-0 items-center">
+    <label
+      title={podeExcluir ? "Selecionar para excluir" : "Só o proprietário pode excluir"}
+      className="grid size-7 cursor-pointer place-items-center rounded-full hover:bg-[var(--projetos-hover)] has-[:disabled]:cursor-not-allowed"
+    >
+      <input
+        type="checkbox"
+        aria-label={`Selecionar ${nome} para excluir`}
+        checked={selecionado}
+        disabled={!podeExcluir}
+        onChange={onSelecionar}
+        className="size-3.5 cursor-pointer accent-[var(--projetos-accent)] disabled:cursor-not-allowed disabled:opacity-50"
+      />
+    </label>
+    <button
+      type="button"
+      aria-label={`Favoritar ${nome}`}
+      aria-pressed={favorito}
+      title={favorito ? "Remover dos favoritos" : "Favoritar projeto"}
+      onClick={onFavoritar}
+      className="grid size-7 place-items-center rounded-full text-[var(--projetos-muted)] transition-colors hover:bg-[var(--projetos-hover)] aria-pressed:text-amber-600"
+    >
+      <Star aria-hidden="true" size={15} fill={favorito ? "currentColor" : "none"} />
+    </button>
+  </div>
 );
 
 // Menu "..." do card: abrir e configurar, ver o site e copiar o link (os dois últimos só no ar).
@@ -163,15 +171,14 @@ const MenuDoProjeto = ({
   ];
 
   return (
-    <div ref={caixa} className="relative" onClick={(e) => e.stopPropagation()}>
+    <div ref={caixa} className="velo-projetos-menu-wrap relative">
       <button
         type="button"
         onClick={onAlternar}
         aria-label={`Opções de ${projeto.nome}`}
         aria-haspopup="menu"
         aria-expanded={aberto}
-        className="velo-proj-icone grid h-7 w-7 place-items-center rounded-full text-[#71717A]"
-        style={{ background: aberto ? "#F1F1F3" : "transparent", boxShadow: "none" }}
+        className="grid size-8 place-items-center rounded-full text-[var(--projetos-muted)] transition-colors hover:bg-[var(--projetos-hover)] hover:text-[var(--projetos-text)] aria-expanded:bg-[var(--projetos-hover)]"
       >
         <MoreHorizontal aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
       </button>
@@ -183,8 +190,7 @@ const MenuDoProjeto = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: -2 }}
             transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute right-0 top-8 z-20 w-[196px] origin-top-right rounded-[12px] border border-[#E4E4E7] bg-white p-1"
-            style={{ boxShadow: "0 16px 36px -16px rgba(16,24,40,0.28)" }}
+            className="velo-projetos-menu absolute right-0 top-9 z-20 w-[196px] origin-top-right rounded-xl border border-[var(--projetos-line)] bg-[var(--projetos-surface)] p-1 text-[var(--projetos-text)] shadow-lg"
           >
             {itens.map(({ rotulo, Icone, acao }) => (
               <button
@@ -192,10 +198,9 @@ const MenuDoProjeto = ({
                 type="button"
                 role="menuitem"
                 onClick={acao}
-                className="velo-proj-item flex h-9 w-full items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13px] text-[#27272A]"
-                style={{ background: "transparent", boxShadow: "none" }}
+                className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors hover:bg-[var(--projetos-hover)]"
               >
-                <Icone aria-hidden="true" className="h-4 w-4 text-[#71717A]" strokeWidth={1.8} />
+                <Icone aria-hidden="true" className="size-4 text-[var(--projetos-muted)]" strokeWidth={1.8} />
                 {rotulo}
               </button>
             ))}
@@ -209,11 +214,27 @@ const MenuDoProjeto = ({
 const ProjetosPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const { favoritedIds, removeFavorites, toggleFavorite } = useLocalFavorites("velo-project-favorites", "velo:project-favorites-changed");
   const reduzir = !!useReducedMotion();
   const [visao, setVisao] = useState<"grade" | "lista">("grade");
   const [busca, setBusca] = useState("");
   const [quantos, setQuantos] = useState(POR_PAGINA);
   const [menuAberto, setMenuAberto] = useState<string | null>(null);
+  const [selecionados, setSelecionados] = useState<Set<string>>(() => new Set());
+  const [confirmacao, setConfirmacao] = useState<UserProject[] | null>(null);
+  const buscaRef = useRef<HTMLInputElement>(null);
+  const tituloRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    const focarBusca = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || !buscaRef.current) return;
+      event.preventDefault();
+      buscaRef.current.focus();
+    };
+    window.addEventListener("keydown", focarBusca);
+    return () => window.removeEventListener("keydown", focarBusca);
+  }, []);
 
   // Mesma leitura da sidebar e da tela "Minha loja" (RPC get_user_projects), sem consulta nova.
   const projetosDaLoja = useQuery({
@@ -223,11 +244,46 @@ const ProjetosPage = () => {
     queryFn: fetchUserProjects,
   });
 
+  const favoritos = useMemo(() => new Set(favoritedIds), [favoritedIds]);
   const projetos = useMemo(() => {
     const lista = [...(projetosDaLoja.data ?? [])];
-    lista.sort((a, b) => new Date(quandoMexeu(b)).getTime() - new Date(quandoMexeu(a)).getTime());
+    lista.sort((a, b) =>
+      Number(favoritos.has(b.id)) - Number(favoritos.has(a.id)) ||
+      new Date(quandoMexeu(b)).getTime() - new Date(quandoMexeu(a)).getTime(),
+    );
     return lista;
-  }, [projetosDaLoja.data]);
+  }, [projetosDaLoja.data, favoritos]);
+
+  const projetosSelecionados = projetos.filter((projeto) => projeto.user_id === user?.id && selecionados.has(projeto.id));
+  const exclusao = useMutation({
+    mutationFn: ({ userId, ids }: { userId: string; ids: string[] }) => deleteOwnedProjects(userId, ids),
+    onSuccess: async (idsExcluidos, { userId, ids }) => {
+      const excluidos = new Set(idsExcluidos);
+      const queryKey = ["home-projetos-da-loja", userId];
+      if (excluidos.size > 0) {
+        await queryClient.cancelQueries({ queryKey });
+        queryClient.setQueryData<UserProject[]>(queryKey, (atual) => atual?.filter((projeto) => !excluidos.has(projeto.id)));
+        if (user?.id === userId) {
+          setSelecionados((atual) => new Set([...atual].filter((id) => !excluidos.has(id))));
+          removeFavorites(excluidos);
+        }
+      }
+      void queryClient.invalidateQueries({ queryKey });
+      setConfirmacao(null);
+
+      if (excluidos.size === 0) {
+        veloToast.error("Não foi possível excluir os projetos selecionados.");
+      } else if (excluidos.size < ids.length) {
+        veloToast.error(
+          excluidos.size === 1
+            ? "1 projeto excluído. A exclusão dos demais não foi confirmada."
+            : `${excluidos.size} projetos excluídos. A exclusão dos demais não foi confirmada.`,
+        );
+      } else {
+        veloToast.success(excluidos.size === 1 ? "Projeto excluído." : `${excluidos.size} projetos excluídos.`);
+      }
+    },
+  });
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase();
@@ -251,230 +307,248 @@ const ProjetosPage = () => {
           transition: { delay: atraso, duration: 0.35, ease: [0.22, 1, 0.36, 1] as const },
         };
 
-  return (
-    <main className="velo-proj-root velo-fonte-inter flex shrink-0 flex-col overflow-auto bg-[#F7F7F8] text-[#18181B] -m-5 min-h-[calc(100%+2.5rem)] sm:-m-6 sm:min-h-[calc(100%+3rem)] lg:-m-7 lg:min-h-[calc(100%+3.5rem)]">
-      <style>{PAGINA_CSS}</style>
+  const menuDoProjeto = (projeto: UserProject) => (
+    <MenuDoProjeto
+      projeto={projeto}
+      aberto={menuAberto === projeto.id}
+      onAlternar={() => setMenuAberto((atual) => (atual === projeto.id ? null : projeto.id))}
+      onFechar={() => setMenuAberto(null)}
+      onAbrir={() => abrirEditor(projeto)}
+    />
+  );
 
-      <div className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-8 pb-10 pt-8">
-        {/* Barra do topo: título, grade/lista, busca e novo projeto. */}
-        <motion.div {...entrada(0)} className="flex items-center gap-4 border-b border-[#E7E7EA] pb-5">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] border border-[#E4E4E7] bg-white text-[#3F3F46]">
-              <FolderOpen aria-hidden="true" className="h-4 w-4" strokeWidth={1.9} />
-            </span>
-            <h1 className="m-0 text-[17px] font-semibold tracking-[-0.015em]">Projetos</h1>
-            {projetos.length > 0 ? (
-              <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-[#EDEDF0] px-1.5 text-[11.5px] font-medium text-[#52525B]">{projetos.length}</span>
-            ) : null}
+  const acoesDoProjeto = (projeto: UserProject) => (
+    <AcoesDoProjeto
+      nome={projeto.nome}
+      selecionado={selecionados.has(projeto.id) && projeto.user_id === user?.id}
+      podeExcluir={projeto.user_id === user?.id}
+      favorito={favoritos.has(projeto.id)}
+      onSelecionar={() => {
+        setSelecionados((atuais) => {
+          const proximos = new Set(atuais);
+          if (proximos.has(projeto.id)) proximos.delete(projeto.id);
+          else proximos.add(projeto.id);
+          return proximos;
+        });
+      }}
+      onFavoritar={() => toggleFavorite(projeto.id)}
+    />
+  );
+
+  return (
+    <section aria-labelledby="projetos-titulo" className="velo-projetos-page velo-fonte-inter flex flex-1 flex-col">
+      <div className="velo-projetos-container">
+        <motion.header {...entrada(0)} className="velo-projetos-toolbar">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <BriefcaseBusiness aria-hidden="true" className="size-[17px] shrink-0 text-[var(--projetos-muted)]" />
+            <h1 id="projetos-titulo" ref={tituloRef} tabIndex={-1} className="m-0 text-sm font-semibold">Projetos</h1>
           </div>
 
-          {!semProjetos ? (
+          {!semProjetos && (
             <>
-              <div role="tablist" aria-label="Modo de exibição" className="flex shrink-0 items-center rounded-full border border-[#E4E4E7] bg-white p-1">
-                {(
-                  [
-                    { id: "grade", rotulo: "Grade", Icone: LayoutGrid },
-                    { id: "lista", rotulo: "Lista", Icone: List },
-                  ] as const
-                ).map(({ id, rotulo, Icone }) => {
-                  const ativo = visao === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="tab"
-                      aria-selected={ativo}
-                      onClick={() => setVisao(id)}
-                      className="relative flex h-7 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium"
-                      style={{ background: "transparent", boxShadow: "none", color: ativo ? "#FFFFFF" : "#52525B" }}
-                    >
-                      {ativo ? (
-                        <motion.span
-                          layoutId="projetos-visao-ativa"
-                          aria-hidden="true"
-                          className="absolute inset-0 rounded-full bg-[#18181B]"
-                          transition={reduzir ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 38 }}
-                        />
-                      ) : null}
-                      <Icone aria-hidden="true" className="relative h-3.5 w-3.5" strokeWidth={2} />
-                      <span className="relative">{rotulo}</span>
-                    </button>
-                  );
-                })}
+              <div role="group" aria-label="Modo de exibição" className="velo-projetos-views">
+                {(["lista", "grade"] as const).map((modo) => (
+                  <button
+                    key={modo}
+                    type="button"
+                    aria-pressed={visao === modo}
+                    onClick={() => {
+                      setVisao(modo);
+                      setMenuAberto(null);
+                    }}
+                  >
+                    {modo === "lista" ? "Lista" : "Grade"}
+                  </button>
+                ))}
               </div>
 
-              <div className="flex flex-1 items-center justify-end gap-2.5">
-                <label className="velo-proj-busca flex h-9 w-[220px] items-center gap-2 rounded-full border border-[#E4E4E7] bg-white px-3.5 transition-shadow">
-                  <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-[#A1A1AA]" strokeWidth={2} />
+              <div className="velo-projetos-actions">
+                <label className="velo-projetos-search">
+                  <Search aria-hidden="true" className="size-3.5 shrink-0" />
                   <input
+                    ref={buscaRef}
                     type="search"
                     value={busca}
                     onChange={(e) => {
                       setBusca(e.target.value);
                       setQuantos(POR_PAGINA);
+                      setMenuAberto(null);
                     }}
-                    placeholder="Buscar projeto"
+                    placeholder="Buscar"
                     aria-label="Buscar projeto pelo nome"
-                    className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-[#18181B] outline-none placeholder:text-[#A1A1AA] focus:ring-0"
+                    aria-keyshortcuts="Meta+K Control+K"
                   />
+                  {!busca && <kbd aria-hidden="true">⌘ K</kbd>}
                 </label>
-                <button
-                  type="button"
-                  onClick={criarProjeto}
-                  className="velo-proj-azul flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium text-white"
-                  style={{ background: "#2563EB", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 1px 2px rgba(16,24,40,0.12)" }}
-                >
-                  <Plus aria-hidden="true" className="h-4 w-4" strokeWidth={2.2} />
+                <button type="button" onClick={criarProjeto} className="velo-projetos-primary">
+                  <CirclePlus aria-hidden="true" className="size-3.5 shrink-0" />
                   Novo projeto
                 </button>
               </div>
             </>
-          ) : null}
-        </motion.div>
+          )}
+        </motion.header>
+
+        <AlertDialog open={confirmacao !== null} onOpenChange={(aberto) => {
+          if (aberto) {
+            setMenuAberto(null);
+            setConfirmacao(projetosSelecionados);
+          } else if (!exclusao.isPending) {
+            setConfirmacao(null);
+          }
+        }}>
+          {projetosSelecionados.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--projetos-line)] bg-white px-3 py-2">
+              <span aria-live="polite" className="text-xs font-medium">
+                {projetosSelecionados.length === 1 ? "1 selecionado" : `${projetosSelecionados.length} selecionados`}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setSelecionados(new Set())} className="min-h-8 rounded-full px-2.5 text-xs text-[var(--projetos-muted)] hover:bg-[var(--projetos-hover)]">
+                  Limpar seleção
+                </button>
+                <AlertDialogTrigger asChild>
+                  <button type="button" className="flex min-h-8 items-center gap-1.5 rounded-full bg-red-50 px-3 text-xs font-semibold text-red-700 hover:bg-red-100">
+                    <Trash2 aria-hidden="true" size={14} />
+                    Excluir
+                  </button>
+                </AlertDialogTrigger>
+              </div>
+            </div>
+          )}
+          {confirmacao && (
+            <AlertDialogContent
+              className="w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-white text-[#18181b]"
+              onEscapeKeyDown={(event) => { if (exclusao.isPending) event.preventDefault(); }}
+              onCloseAutoFocus={(event) => {
+                if (projetosSelecionados.length === 0) {
+                  event.preventDefault();
+                  tituloRef.current?.focus();
+                }
+              }}
+            >
+              <AlertDialogTitle>{confirmacao.length === 1 ? "Excluir projeto?" : `Excluir ${confirmacao.length} projetos?`}</AlertDialogTitle>
+              <AlertDialogDescription className="text-[#62626d]">A exclusão é permanente.</AlertDialogDescription>
+              <ul className="m-0 max-h-40 list-disc overflow-y-auto break-words pl-5 text-sm">
+                {confirmacao.map((projeto) => <li key={projeto.id}>{projeto.nome}</li>)}
+              </ul>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={exclusao.isPending}>Cancelar</AlertDialogCancel>
+                <button
+                  type="button"
+                  disabled={exclusao.isPending}
+                  className="min-h-10 rounded-md bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+                  onClick={() => {
+                    if (user?.id && confirmacao.every((projeto) => projeto.user_id === user.id)) {
+                      exclusao.mutate({ userId: user.id, ids: confirmacao.map(({ id }) => id) });
+                    }
+                  }}
+                >
+                  {exclusao.isPending ? "Excluindo…" : "Confirmar exclusão"}
+                </button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          )}
+        </AlertDialog>
 
         {carregando ? (
-          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6" aria-hidden="true">
+          <div className="velo-projetos-grid" aria-hidden="true">
             {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="flex h-[188px] flex-col items-center rounded-[16px] border border-[#E7E7EA] bg-white p-3">
-                <span className="h-5 w-16 self-start animate-pulse rounded-full bg-[#F1F3F6]" />
-                <span className="mt-6 h-12 w-12 animate-pulse rounded-[13px] bg-[#F1F3F6]" />
-                <span className="mt-5 h-3 w-24 animate-pulse rounded-full bg-[#F1F3F6]" />
-                <span className="mt-2 h-2.5 w-16 animate-pulse rounded-full bg-[#F5F6F8]" />
+              <div key={i} className="velo-projetos-card animate-pulse motion-reduce:animate-none">
+                <span className="row-start-2 size-10 place-self-center rounded-lg bg-[var(--projetos-hover)]" />
+                <span className="h-7 w-2/3 place-self-center rounded bg-[var(--projetos-hover)]" />
               </div>
             ))}
           </div>
         ) : projetosDaLoja.isError ? (
-          <p className="m-0 mt-8 text-center text-[14px] text-[#71717A]">Não foi possível carregar seus projetos agora. Tente de novo em instantes.</p>
+          <p role="status" className="velo-projetos-message">Não foi possível carregar seus projetos agora. Tente de novo em instantes.</p>
         ) : semProjetos ? (
-          /* Sem projetos: um botão grande no meio da página, com o mascote. */
           <div className="grid flex-1 place-items-center py-12">
-            <motion.button
-              type="button"
-              onClick={criarProjeto}
-              {...entrada(0.08)}
-              className="velo-proj-criar flex w-full max-w-[400px] flex-col items-center rounded-[24px] border-2 border-dashed border-[#C9D6F2] bg-white px-10 pb-9 pt-8 text-center"
-              style={{ boxShadow: "0 1px 2px rgba(16,24,40,0.04)" }}
-            >
+            <motion.div {...entrada(0.08)} className="flex w-full max-w-[350px] flex-col items-center rounded-2xl border border-dashed border-[var(--projetos-line)] bg-[var(--projetos-surface)] px-6 py-8 text-center">
               <MascoteVelo pose="acenando" altura={116} atraso={0.15} />
-              <span className="mt-5 text-[18px] font-semibold tracking-[-0.015em] text-[#18181B]">Crie seu primeiro projeto</span>
-              <span className="mt-1.5 max-w-[300px] text-[13.5px] leading-5 text-[#71717A]" style={{ textWrap: "balance" }}>
-                Monte o site da sua loja ou uma página de venda. Os agentes ajudam em cada passo.
-              </span>
-              <span
-                className="velo-proj-criar-botao mt-6 inline-flex h-10 items-center gap-2 rounded-full px-5 text-[14px] font-medium text-white"
-                style={{ background: "#2563EB", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 1px 2px rgba(16,24,40,0.12)", transition: "background-color 150ms ease-out" }}
-              >
-                <Plus aria-hidden="true" className="h-4 w-4" strokeWidth={2.2} />
+              <h2 className="mt-5 text-lg font-semibold">Crie seu primeiro projeto</h2>
+              <button type="button" onClick={criarProjeto} className="velo-projetos-primary mt-5">
+                <CirclePlus aria-hidden="true" className="size-3.5" />
                 Criar projeto
-              </span>
-            </motion.button>
+              </button>
+            </motion.div>
           </div>
         ) : filtrados.length === 0 ? (
-          <p className="m-0 mt-10 text-center text-[14px] text-[#71717A]">Nenhum projeto com “{busca.trim()}”.</p>
+          <p role="status" className="velo-projetos-message">Nenhum projeto com “{busca.trim()}”.</p>
         ) : visao === "grade" ? (
-          /* Grade de cards, como a referência. */
-          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {visiveis.map((projeto, i) => {
-              const publicado = projeto.status === "publicado";
-              return (
-                <motion.div
-                  key={projeto.id}
-                  {...entrada(0.05 + Math.min(i, 12) * 0.03)}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => abrirEditor(projeto)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      abrirEditor(projeto);
-                    }
-                  }}
+          <ul aria-label="Projetos" className="velo-projetos-grid">
+            {visiveis.map((projeto, i) => (
+              <motion.li
+                key={projeto.id}
+                {...entrada(0.035 + Math.min(i, 12) * 0.015)}
+                className="velo-projetos-card"
+                data-selecionado={selecionados.has(projeto.id) && projeto.user_id === user?.id}
+                style={{ zIndex: menuAberto === projeto.id ? 10 : undefined }}
+              >
+                <button
+                  type="button"
+                  className="velo-projetos-open"
                   aria-label={`Abrir e configurar ${projeto.nome}`}
-                  className="velo-proj-card relative flex h-[188px] cursor-pointer flex-col rounded-[16px] border border-[#E7E7EA] bg-white p-3 outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/40"
-                  style={{ boxShadow: "0 1px 2px rgba(16,24,40,0.04)", zIndex: menuAberto === projeto.id ? 10 : undefined }}
+                  onClick={() => abrirEditor(projeto)}
+                />
+                <div className="velo-projetos-card-top">
+                  {acoesDoProjeto(projeto)}
+                  {menuDoProjeto(projeto)}
+                </div>
+
+                <div className="grid place-items-center">
+                  <LogoDoProjeto projeto={projeto} tamanho={40} />
+                </div>
+
+                <div className="min-w-0 text-center">
+                  <p title={projeto.nome} className="m-0 truncate text-xs font-semibold">{projeto.nome}</p>
+                  <p className="m-0 mt-1 truncate text-[11px] text-[var(--projetos-muted)]">{TIPO[projeto.tipo_projeto] ?? "Projeto"}</p>
+                </div>
+              </motion.li>
+            ))}
+          </ul>
+        ) : (
+          <motion.ul aria-label="Projetos" {...entrada(0.05)} className="velo-projetos-list">
+            {visiveis.map((projeto) => {
+              const slug = slugDoProjeto(projeto);
+              return (
+                <li
+                  key={projeto.id}
+                  className="velo-projetos-row"
+                  data-selecionado={selecionados.has(projeto.id) && projeto.user_id === user?.id}
+                  style={{ zIndex: menuAberto === projeto.id ? 10 : undefined }}
                 >
-                  <div className="flex items-center justify-between">
-                    <SeloStatus publicado={publicado} />
-                    <MenuDoProjeto
-                      projeto={projeto}
-                      aberto={menuAberto === projeto.id}
-                      onAlternar={() => setMenuAberto((atual) => (atual === projeto.id ? null : projeto.id))}
-                      onFechar={() => setMenuAberto(null)}
-                      onAbrir={() => abrirEditor(projeto)}
-                    />
-                  </div>
-                  <div className="grid flex-1 place-items-center">
-                    <LogoDoProjeto projeto={projeto} tamanho={48} />
-                  </div>
-                  <p className="m-0 truncate text-center text-[13.5px] font-semibold text-[#18181B]">{projeto.nome}</p>
-                  <p className="m-0 mt-0.5 truncate text-center text-[12px] text-[#71717A]">{TIPO[projeto.tipo_projeto] ?? "Projeto"}</p>
-                </motion.div>
+                  <button
+                    type="button"
+                    className="velo-projetos-open"
+                    aria-label={`Abrir e configurar ${projeto.nome}`}
+                    onClick={() => abrirEditor(projeto)}
+                  />
+                  {acoesDoProjeto(projeto)}
+                  <LogoDoProjeto projeto={projeto} tamanho={34} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-semibold">{projeto.nome}</span>
+                    <span className="block truncate text-xs text-[var(--projetos-muted)]">
+                      {TIPO[projeto.tipo_projeto] ?? "Projeto"}
+                      {slug ? ` · /loja/${slug}` : ""}
+                    </span>
+                  </span>
+                  <span className="hidden w-[76px] shrink-0 text-right text-xs text-[var(--projetos-muted)] sm:block">{dataCurta(quandoMexeu(projeto))}</span>
+                  {menuDoProjeto(projeto)}
+                </li>
               );
             })}
-          </div>
-        ) : (
-          /* Lista: as mesmas informações em linhas, com a data. */
-          <motion.div {...entrada(0.05)} className="mt-6 rounded-[16px] border border-[#E7E7EA] bg-white" style={{ boxShadow: "0 1px 2px rgba(16,24,40,0.04)" }}>
-            <ul className="m-0 list-none p-0">
-              {visiveis.map((projeto) => {
-                const slug = slugDoProjeto(projeto);
-                return (
-                  <li
-                    key={projeto.id}
-                    className="velo-proj-linha relative flex cursor-pointer items-center gap-3.5 border-t border-[#F0F0F2] px-4 py-3 first:rounded-t-[16px] first:border-t-0 last:rounded-b-[16px]"
-                    style={{ zIndex: menuAberto === projeto.id ? 10 : undefined }}
-                    onClick={() => abrirEditor(projeto)}
-                  >
-                    <LogoDoProjeto projeto={projeto} tamanho={36} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-semibold text-[#18181B]">{projeto.nome}</span>
-                      <span className="block truncate text-[12px] text-[#71717A]">
-                        {TIPO[projeto.tipo_projeto] ?? "Projeto"}
-                        {slug ? ` · /loja/${slug}` : ""}
-                      </span>
-                    </span>
-                    <SeloStatus publicado={projeto.status === "publicado"} />
-                    <span className="hidden w-[90px] shrink-0 text-right text-[12.5px] text-[#71717A] sm:block">{dataCurta(quandoMexeu(projeto))}</span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        abrirEditor(projeto);
-                      }}
-                      className="velo-proj-contorno h-8 shrink-0 rounded-full border border-[#E4E4E7] px-3.5 text-[12.5px] font-medium text-[#27272A]"
-                      style={{ background: "#FFFFFF", boxShadow: "none" }}
-                    >
-                      Abrir
-                    </button>
-                    <MenuDoProjeto
-                      projeto={projeto}
-                      aberto={menuAberto === projeto.id}
-                      onAlternar={() => setMenuAberto((atual) => (atual === projeto.id ? null : projeto.id))}
-                      onFechar={() => setMenuAberto(null)}
-                      onAbrir={() => abrirEditor(projeto)}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          </motion.div>
+          </motion.ul>
         )}
 
-        {/* Carregar mais, de 18 em 18. */}
-        {!carregando && filtrados.length > quantos ? (
-          <div className="mt-8 flex justify-center">
-            <button
-              type="button"
-              onClick={() => setQuantos((q) => q + POR_PAGINA)}
-              className="velo-proj-contorno h-9 rounded-full border border-[#E4E4E7] px-5 text-[13px] font-medium text-[#27272A]"
-              style={{ background: "#FFFFFF", boxShadow: "none" }}
-            >
+        {!carregando && filtrados.length > quantos && (
+          <div className="mt-6 flex justify-center">
+            <button type="button" onClick={() => setQuantos((q) => q + POR_PAGINA)} className="velo-projetos-secondary">
               Carregar mais ({filtrados.length - quantos})
             </button>
           </div>
-        ) : null}
+        )}
       </div>
-    </main>
+    </section>
   );
 };
 

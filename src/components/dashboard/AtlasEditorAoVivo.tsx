@@ -4,16 +4,19 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, Check, Mic, Plus, Send } from "lucide-react";
 
 import CursoresDaMontagem from "@/components/dashboard/CursoresDaMontagem";
+import MontagemDasPaginas from "@/components/dashboard/MontagemDasPaginas";
+import LojaModa from "@/components/modelos-de-loja/PaginasDaLojaModa";
 import VitrineEditorial, { LARGURA_DA_VITRINE } from "@/components/modelos-de-loja/VitrineEditorial";
 import VitrineModa from "@/components/modelos-de-loja/VitrineModa";
-import { etapaAtual, montarMontagem, type Montagem } from "@/lib/montagemDaVitrine";
+import type { DestinoDaLoja } from "@/lib/lojaModa";
+import { etapaAtual, montarMontagem, paginaDaMontagem, paginasDaMontagem, type Montagem, type PaginaDaMontagem } from "@/lib/montagemDaVitrine";
 import type { DadosDoPalco } from "@/lib/palcoDoSite";
 
 /**
  * Tela do editor onde a loja vai ser montada ao vivo (parte 1: só a tela).
  *
  * Quando a construção chega em "Montando a loja", o chat "vira" o editor: uma
- * folha em branco cresce a partir do painel do Atlas até ocupar a tela toda e
+ * folha em branco cresce a partir do painel do Tilo até ocupar a tela toda e
  * a caixa de mensagem desliza do lugar dela no chat para o rodapé, no centro.
  * Na página em branco, primeiro aparece o modelo "Vitrine editorial" puro e
  * depois a personalização troca logo, nome, fonte, cores, capa, chamada,
@@ -72,17 +75,73 @@ function useTempoDaMontagem(ligado: boolean, comecouEm: number, duracao: number,
   return parado ? duracao : Math.max(0, agora - comecouEm);
 }
 
+/** Nome curto de cada página criada na fase "Páginas" (barra de páginas e caixa do Tilo). */
+const NOME_DA_PAGINA: Record<PaginaDaMontagem, string> = {
+  catalogo: "Catálogo",
+  produto: "Produto",
+  busca: "Busca",
+  entrar: "Login",
+  sacola: "Sacola",
+  contato: "Contato",
+};
+
+const destinoDaPagina = (pagina: PaginaDaMontagem): DestinoDaLoja =>
+  pagina === "produto" ? { tipo: "produto", indice: 0 } : pagina === "catalogo" ? { tipo: "catalogo" } : { tipo: pagina };
+
+/** Na busca, o Tilo digita a primeira palavra do primeiro produto (a busca mostra as peças de verdade). */
+function termoDaBusca(dados: DadosDoPalco, progresso: number) {
+  const palavra = dados.itens[0]?.titulo.trim().split(/\s+/)[0] ?? "";
+  const k = Math.min(1, Math.max(0, (progresso - 0.3) / 0.3));
+  return palavra.slice(0, Math.round(palavra.length * k));
+}
+
+/** Barra no alto da folha durante a fase "Páginas": as páginas da loja, feitas, em criação ou na fila. */
+const BarraDePaginas = ({ montagem, t }: { montagem: Montagem; t: number }) => {
+  const paginas = paginasDaMontagem(montagem);
+  if (paginas.length === 0) return null;
+  const visivel = t >= paginas[0].t0 - 400 && t < montagem.duracao - 600;
+  return (
+    <AnimatePresence>
+      {visivel && (
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.35, ease: SUAVE }}
+          className="absolute left-1/2 top-4 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border border-black/[0.07] bg-white/95 p-1 text-[12px] shadow-[0_6px_20px_-10px_rgba(16,24,40,0.3)] backdrop-blur"
+        >
+          {[{ pagina: null as PaginaDaMontagem | null, t0: 0, t1: 0 }, ...paginas].map(({ pagina, t0, t1 }) => {
+            const feita = !pagina || t >= t1;
+            const agora = !!pagina && t >= t0 && t < t1;
+            return (
+              <span
+                key={pagina ?? "inicio"}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 transition-colors ${agora ? "bg-[#2563EB] text-white" : feita ? "text-[#1F1F1F]" : "text-[#A3A3A3]"}`}
+              >
+                {feita && !agora && <Check className="h-3 w-3 text-[#16A34A]" strokeWidth={3} />}
+                {pagina ? NOME_DA_PAGINA[pagina] : "Início"}
+              </span>
+            );
+          })}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};
+
 /** A loja na página do editor: o modelo escalado para a largura da folha, rolando até a seção da vez. */
 const PaginaEmMontagem = ({ dados, montagem, t, reduzir }: { dados: DadosDoPalco; montagem: Montagem; t: number; reduzir: boolean }) => {
   const folha = useRef<HTMLDivElement>(null);
   const loja = useRef<HTMLDivElement>(null);
   const [medidas, setMedidas] = useState({ largura: 0, altura: 0 });
   const etapa = etapaAtual(montagem, t);
-  // Seção da vez: no modelo, a última que o Atlas desenhou; na personalização, a da etapa.
+  // Seção da vez: no modelo, a última que o Tilo desenhou; na personalização, a da etapa.
   const secaoDoModelo = Object.entries(montagem.secoes)
     .filter(([, t0]) => t >= t0)
     .sort((a, b) => b[1] - a[1])[0]?.[0];
   const secao = etapa?.fase === "personalizacao" ? etapa.secao : etapa?.fase === "modelo" ? secaoDoModelo ?? null : null;
+  // Fase "Páginas": a página da vez (catálogo, produto…) no lugar da página inicial.
+  const naPagina = montagem.modelo === "vitrine-moda" ? paginaDaMontagem(montagem, t) : null;
 
   useEffect(() => {
     const f = folha.current;
@@ -107,6 +166,12 @@ const PaginaEmMontagem = ({ dados, montagem, t, reduzir }: { dados: DadosDoPalco
     f.scrollTo({ top: Math.max(0, topo - 16), behavior: reduzir ? "auto" : "smooth" });
   }, [secao, reduzir]);
 
+  // Cada página nova começa do alto.
+  const paginaDaVez = naPagina?.pagina ?? null;
+  useEffect(() => {
+    if (paginaDaVez) folha.current?.scrollTo({ top: 0, behavior: "auto" });
+  }, [paginaDaVez]);
+
   // Pronta: volta ao topo para mostrar a loja do começo.
   const pronta = t >= montagem.duracao - 600;
   useEffect(() => {
@@ -120,12 +185,24 @@ const PaginaEmMontagem = ({ dados, montagem, t, reduzir }: { dados: DadosDoPalco
     <div ref={folha} data-folha className="h-full overflow-y-auto overflow-x-hidden [scrollbar-width:thin]">
       <div style={{ height: medidas.altura * escala + FOLGA_DO_CHAT, opacity: escala > 0 ? 1 : 0 }} className="relative">
         <div ref={loja} style={{ width: largura, transform: `scale(${escala})`, transformOrigin: "top left" }} className="absolute left-0 top-0">
-          {montagem.modelo === "vitrine-moda" ? (
+          {naPagina ? (
+            <LojaModa
+              dados={dados}
+              montagem={montagem}
+              largura={largura}
+              chave="velo-montagem-ao-vivo"
+              mostrar={destinoDaPagina(naPagina.pagina)}
+              termoDaBusca={naPagina.pagina === "busca" ? termoDaBusca(dados, naPagina.progresso) : undefined}
+            />
+          ) : montagem.modelo === "vitrine-moda" ? (
             <VitrineModa dados={dados} montagem={montagem} t={t} largura={largura} />
           ) : (
             <VitrineEditorial dados={dados} montagem={montagem} t={t} largura={largura} />
           )}
-          {!reduzir && !pronta && <CursoresDaMontagem montagem={montagem} dados={dados} t={t} escala={escala} />}
+          {!reduzir && !pronta && !naPagina && <CursoresDaMontagem montagem={montagem} dados={dados} t={t} escala={escala} />}
+          {!reduzir && naPagina && (
+            <MontagemDasPaginas key={naPagina.pagina} progresso={naPagina.progresso} rotulo={`Página · ${NOME_DA_PAGINA[naPagina.pagina]}`} escala={escala} folha={folha.current} />
+          )}
         </div>
       </div>
     </div>
@@ -206,6 +283,7 @@ const AtlasEditorAoVivo = ({
                   className="absolute inset-0 bg-white"
                 >
                   <PaginaEmMontagem dados={palco.dados} montagem={montagem} t={t} reduzir={reduzir} />
+                  {!reduzir && <BarraDePaginas montagem={montagem} t={t} />}
                 </motion.div>
               )}
 
@@ -231,7 +309,7 @@ const AtlasEditorAoVivo = ({
                 transition={{ duration: reduzir ? 0.2 : 0.7, ease: SUAVE, delay: reduzir ? 0 : 0.06 }}
                 className="absolute rounded-[26px] border border-black/[0.09] bg-white/95 shadow-[0_2px_4px_rgba(16,24,40,0.05),0_16px_40px_-12px_rgba(16,24,40,0.28)] backdrop-blur transition-[border-color] focus-within:border-black/[0.18]"
               >
-                {/* O que o Atlas está fazendo agora, logo acima do chat. */}
+                {/* O que o Tilo está fazendo agora, logo acima do chat. */}
                 {montagem && (etapa || terminou) && (
                   <motion.div
                     initial={{ opacity: 0 }}
@@ -253,7 +331,7 @@ const AtlasEditorAoVivo = ({
                           <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="2.4" />
                           <path d="M10 2.5a7.5 7.5 0 0 1 7.5 7.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
                         </svg>
-                        <span className="font-medium text-[#2563EB]">{etapa?.fase === "modelo" ? "Modelo" : "Personalizando"}</span>
+                        <span className="font-medium text-[#2563EB]">{etapa?.fase === "modelo" ? "Modelo" : etapa?.fase === "paginas" ? "Páginas" : "Personalizando"}</span>
                         <span className="truncate text-[#4A4A4A]">{etapa?.rotulo}</span>
                       </>
                     )}
@@ -268,7 +346,7 @@ const AtlasEditorAoVivo = ({
                     value={texto}
                     onChange={(e) => setTexto(e.target.value)}
                     placeholder="Pergunte qualquer coisa..."
-                    aria-label="Mensagem para o Atlas"
+                    aria-label="Mensagem para o Tilo"
                     autoComplete="off"
                     className="min-w-0 flex-1 border-0 bg-transparent px-1.5 text-[14px] text-[#1F1F1F] outline-none placeholder:text-[#9A9A9A]"
                   />

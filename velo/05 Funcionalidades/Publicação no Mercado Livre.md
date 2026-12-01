@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-16
+atualizado: 2026-11-29
 fontes: [roadmap.md, AGENTS.md]
 ---
 # Publicação no Mercado Livre
@@ -20,6 +20,8 @@ Fluxo mobile em 4 etapas: **detalhes → conexão → revisão → plano → pag
 - Notificação após publicação e ticket de suporte após 24h; rotina gerenciada a cada 5 minutos. Crons de auditoria, geração, conformidade e correção de imagens em lote estão pausados; correções manuais não reanalisam fotos.
 
 ## Onde está no código
+Tela de Publicações (`/dashboard/publicacoes`, `PublicationsPage.tsx`, refeita em 29/11/2026 no modelo "All Product List" que o dono mandou): um painel branco com a barra (busca, "Ordenar" = Mais recentes/Maior margem/Maior preço/Nome, filtro de status Todas/Ativas/Rascunhos/Arquivadas com o total e "Nova publicação" escuro → Catálogo), a faixa "Resumo das publicações" que recolhe (ativas de total, maior lucro por venda com a foto, margem média com medidor, em revisão, arquivadas) e a lista em linhas: foto, nome + "Mercado Livre · MLB…", margem (rótulo Ótima ≥40%/Boa ≥20%/Baixa/Negativa/Sem custo, % e lucro em R$, medidor de meia-lua com tracinhos cheio em 60%), preço com custo, status com ponto e ações (editar, abrir no ML, ⋯ com Ver no fornecedor e Excluir). 10 por página (Anterior / Página X de Y / Próxima). Tudo vem de `user_publications` (preço e custo reais). Abaixo de 1180px de tela a linha encolhe: preço e status sob o nome e só o medidor com %. Saiu a grade de cards e a troca grade/lista. Foto que não carrega vira ícone de pacote.
+
 Front: `src/lib/publicacaoMercadoLivre.ts`, `publicacaoPendente.ts`, `src/pages/dashboard/PublicationsPage.tsx`. Servidor: `ml-publish` + `_shared/ml-*`, `catalogLink.ts`, `refundCooldown.ts`.
 
 Ver também: [[Mercado Livre]], [[Tabelas - Publicações ML]].

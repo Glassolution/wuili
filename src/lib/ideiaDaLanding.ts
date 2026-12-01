@@ -3,7 +3,7 @@
 
   Caminho: landing → login/cadastro → /dashboard (Início) → o AtlasChatProvider
   envia a ideia sozinho como primeira mensagem de uma conversa nova, no mesmo
-  chat da caixa do Início (centralizado), e o Atlas já começa a montar ou a
+  chat da caixa do Início (centralizado), e o Tilo já começa a montar ou a
   procurar produto. A página antiga /dashboard/atlas não é usada.
 
   Vive no sessionStorage da aba, NUNCA na URL: o Pixel da Meta envia a URL
@@ -60,7 +60,7 @@ export function consumirIdeiaDaLanding(): IdeiaDaLanding | null {
   return dado;
 }
 
-/** Texto enviado ao Atlas: a ideia como a pessoa escreveu + por onde quer começar. */
+/** Texto enviado ao Tilo: a ideia como a pessoa escreveu + por onde quer começar. */
 export function mensagemParaOAtlas({ ideia, canal }: IdeiaDaLanding) {
   const rotulo = canal ? ROTULO_DO_CANAL[canal] : undefined;
   // O seletor já escreve o começo da frase ("Quero vender no Mercado Livre..."):
@@ -68,3 +68,15 @@ export function mensagemParaOAtlas({ ideia, canal }: IdeiaDaLanding) {
   if (!rotulo || ideia.toLowerCase().includes(rotulo.toLowerCase())) return ideia;
   return `${ideia}\n\nQuero começar por: ${rotulo}.`;
 }
+
+const PS_DO_CANAL = new RegExp(
+  `\\s*Quero começar por: (?:${Object.values(ROTULO_DO_CANAL).map((r) => r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\.\\s*$`,
+);
+
+/**
+ * O que aparece na bolha da pessoa: só o que ela escreveu. O "Quero começar
+ * por: Loja online." que `mensagemParaOAtlas` acrescenta continua indo para o
+ * Tilo (ele usa o canal), mas não foi a pessoa que digitou.
+ */
+export const textoDaBolha = (conteudo: string) => conteudo.replace(PS_DO_CANAL, "");
+

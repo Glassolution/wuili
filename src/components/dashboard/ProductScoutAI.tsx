@@ -1138,7 +1138,7 @@ const ProductScoutAI = ({
           disabled={busy}
           data-dashboard-tour="catalogo-atlas"
           className="group grid h-10 w-10 place-items-center rounded-full bg-transparent text-[#2563EB] transition-transform duration-200 hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70"
-          aria-label="Abrir conversa com o Atlas"
+          aria-label="Abrir conversa com o Tilo"
         >
           <span className="grid h-9 w-9 place-items-center rounded-full transition-transform duration-300 group-hover:-rotate-12 group-hover:scale-105">
             <AtlasAvatarIcon size={28} />

@@ -39,10 +39,10 @@ import {
 } from "@/lib/publicacaoMercadoLivre";
 
 /**
- * Publicação no Mercado Livre conduzida dentro da conversa do Atlas.
+ * Publicação no Mercado Livre conduzida dentro da conversa do Tilo.
  *
  * Antes o botão do chat abria o modal do catálogo por cima da conversa: a
- * pessoa saía do fio do guia justamente no passo final. Aqui o Atlas pergunta o
+ * pessoa saía do fio do guia justamente no passo final. Aqui o Tilo pergunta o
  * que precisa em etapas — título e lucro, depois a descrição, depois a revisão
  * — e publica de dentro do chat. As regras de publicação são as mesmas do
  * catálogo, importadas de `@/lib/publicacaoMercadoLivre`.
@@ -50,7 +50,7 @@ import {
 
 type Props = {
   produtoId: string;
-  /** Rótulo que veio do Atlas; usado no botão final. */
+  /** Rótulo que veio do Tilo; usado no botão final. */
   label?: string;
   /** No painel lateral (~400px) tudo empilha em vez de dividir em duas colunas. */
   compacto?: boolean;
@@ -84,7 +84,7 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
   const { user } = useAuth();
   const planLimits = usePlanLimits();
   const upgradeModal = useUpgradeModal();
-  // Quem explica a conta de vendedor bloqueada é o Atlas, na conversa — antes
+  // Quem explica a conta de vendedor bloqueada é o Tilo, na conversa — antes
   // era um modal de tutorial que aparecia sem contexto nenhum.
   const { avisarContaDeVendedorBloqueada } = useAtlasChat();
 
@@ -122,7 +122,7 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
   useEffect(() => {
     let ativo = true;
     if (!produtoId) {
-      setErroDeCarga("Não consegui identificar o produto. Escolha o produto de novo com o Atlas.");
+      setErroDeCarga("Não consegui identificar o produto. Escolha o produto de novo com o Tilo.");
       setEtapa("specs");
       return;
     }
@@ -629,7 +629,7 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
                 ))}
               </dl>
 
-              {/* A explicação completa fica na fala do Atlas, logo abaixo. Aqui
+              {/* A explicação completa fica na fala do Tilo, logo abaixo. Aqui
                   vai só o suficiente para o botão não parecer que falhou à toa —
                   e ele continua ativo, para tentar de novo depois de resolver. */}
               {contaBloqueada && (

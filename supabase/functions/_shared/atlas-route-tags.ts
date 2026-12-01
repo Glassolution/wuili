@@ -1,5 +1,5 @@
 /**
- * Slugs de navegação inline (`#pagina`) que o Atlas pode usar no meio do texto.
+ * Slugs de navegação inline (`#pagina`) que o Tilo pode usar no meio do texto.
  *
  * Esta lista existe só para o prompt: é o que o modelo pode escrever. Quem
  * valida e transforma em link é o frontend, em `src/lib/atlasRouteTags.ts` —
