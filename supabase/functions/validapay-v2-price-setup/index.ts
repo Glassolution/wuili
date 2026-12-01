@@ -54,6 +54,33 @@ Deno.serve(async (req) => {
     return json(result);
   }
 
+  if (body?.action === "create_business") {
+    const result = await validaPayFetch<{
+      productId?: string;
+      prices?: Array<{ priceId?: string; amount?: number; recurrenceType?: string }>;
+    }>("/v1/products", {
+      method: "POST",
+      scope: "products/write products/read checkouts/write checkouts/read",
+      body: JSON.stringify({
+        name: "Velo Business v2",
+        description: "Assinatura do plano Business da Velo",
+        type: "RECURRING",
+        statementDescriptor: "VELO BUSINESS",
+        isActive: true,
+        prices: [
+          { title: "Mensal", amount: 189.9, currency: "BRL", recurrenceType: "MONTHLY", recurrenceInterval: 1 },
+          { title: "Anual", amount: 2278.8, currency: "BRL", recurrenceType: "YEARLY", recurrenceInterval: 1 },
+        ],
+      }),
+    });
+    const monthly = result.prices?.find((price) => price.recurrenceType === "MONTHLY");
+    const annual = result.prices?.find((price) => price.recurrenceType === "YEARLY");
+    if (!monthly?.priceId || monthly.amount !== 189.9 || !annual?.priceId || annual.amount !== 2278.8) {
+      throw new Error("Resposta inesperada ao criar os preços Business");
+    }
+    return json({ ok: true, created: { monthly, annual } });
+  }
+
   if (body?.action === "create_base_pro") {
     const created: Record<string, unknown> = {};
     for (const [plan, amount] of [["base", 49.9], ["pro", 89.9]] as const) {
