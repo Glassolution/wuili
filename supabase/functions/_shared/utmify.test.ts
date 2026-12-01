@@ -246,6 +246,30 @@ Deno.test("privacy filter removes email CPF phone IP and personal names but keep
   assert.equal(safeUtm("Campanha Pessoa", ["Pessoa"]), null);
   assert.equal(safeUtm("Campanha|1234567890123456"), "Campanha|1234567890123456");
 });
+Deno.test("literal and encoded Meta placeholders become absent, while a valid campaign stays unchanged", () => {
+  const placeholders = [
+    "{{campaign.name}}|{{campaign.id}}",
+    "{{adset.name}}|{{adset.id}}",
+    "{{ad.name}}|{{ad.id}}",
+    "{{placement}}",
+    "{campaign_name}",
+    "%7Bcampaign_name%7D",
+  ];
+  for (const raw of placeholders) assert.equal(safeUtm(raw), null);
+  const body = buildUtmifyBody(sub, {
+    ...profile,
+    utm_source: "FB",
+    utm_campaign: placeholders[0],
+    utm_medium: placeholders[1],
+    utm_content: placeholders[2],
+    utm_term: placeholders[3],
+  }, input, { feePercent: 0, isTest: true, now });
+  assert.deepEqual(body.trackingParameters, {
+    src: null, sck: null, utm_source: "FB", utm_campaign: null,
+    utm_medium: null, utm_content: null, utm_term: null,
+  });
+  assert.equal(safeUtm("Velo modelos 04|120253447419590351"), "Velo modelos 04|120253447419590351");
+});
 Deno.test("every activation gets an auditable outcome while renewals stay blocked", () => {
   const selection = { subscriptionId: sub.id, wasActiveBefore: false, cancelAtPeriodEnd: false, event: "payment.success", approvedAt: input.approvedAt, sendRenewals: false };
   assert.equal(utmifyWebhookInput(selection).triggerSource, "webhook_first_purchase");

@@ -80,9 +80,15 @@ const ORIGEM_KEY = "velo_signup_origin";
 const ORIGEM_ULTIMA_KEY = "velo_signup_origin_last";
 export const PRIMEIRO_TOQUE_VALIDADE_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** Macros de anúncio não substituídas não são uma origem real. */
+export function limparUtm(valor: string | null | undefined): string | null {
+  const limpo = valor?.trim().slice(0, 300) || null;
+  return !limpo || /[{}]|%7[bd]/i.test(limpo) ? null : limpo;
+}
+
 /** UTMs de anúncio guardadas há menos de 30 dias. Registro antigo sem data não é protegido. */
 export function primeiroToqueVigente(origem: Pick<OrigemCadastro, "utm_source" | "origem_capturada_em">, agora: number): boolean {
-  if (!origem.utm_source || !origem.origem_capturada_em) return false;
+  if (!limparUtm(origem.utm_source) || !origem.origem_capturada_em) return false;
   const em = new Date(origem.origem_capturada_em).getTime();
   return Number.isFinite(em) && agora - em <= PRIMEIRO_TOQUE_VALIDADE_MS;
 }
@@ -125,9 +131,9 @@ const ORIGEM_VAZIA: OrigemCadastro = {
 export function captureOrigin(): void {
   try {
     const params = new URLSearchParams(window.location.search);
-    const ler = (chave: string) => params.get(chave)?.trim().slice(0, 300) || null;
+    const ler = (chave: string) => limparUtm(params.get(chave));
     const utm_source = ler("utm_source");
-    const ttclid = ler("ttclid");
+    const ttclid = params.get("ttclid")?.trim().slice(0, 300) || null;
     const jaTem = localStorage.getItem(ORIGEM_KEY);
     if (jaTem && !utm_source && !ttclid) return;
 

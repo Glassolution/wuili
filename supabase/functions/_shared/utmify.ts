@@ -47,6 +47,8 @@ export function safeUtm(value: unknown, personal: Array<string | null | undefine
   if (typeof value !== "string" || !value.trim()) return null;
   let text = value.trim();
   try { text = decodeURIComponent(text); } catch { /* Some campaign names are not URI encoded. */ }
+  // Unreplaced ad macros are absent attribution, never campaign names.
+  if (/[{}]|%7[bd]/i.test(text)) return null;
   // Campaign IDs are allowed; emails, CPF/CNPJ, formatted phones and IPs are not.
   if (/@|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\b\d{1,3}(?:\.\d{1,3}){3}\b|\+\d[\d\s()-]{8,}|\(\d{2}\)\s*\d{4,5}-?\d{4}|(?<!\d)\d{11}(?!\d)|(?<!\d)\d{14}(?!\d)/.test(text)) return null;
   if (personal.some(v => v && v.trim().length >= 3 && text.toLowerCase().includes(v.trim().toLowerCase()))) return null;

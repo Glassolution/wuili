@@ -13,7 +13,7 @@
 */
 import { supabase } from "@/integrations/supabase/client";
 import { lerCliqueMeta } from "@/lib/veloMetaClique";
-import { getVisitorId, readOrigin } from "@/lib/signupFunnel";
+import { getVisitorId, limparUtm, readOrigin } from "@/lib/signupFunnel";
 
 const VISITOR_KEY = "velo_visitor_id";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,7 +82,7 @@ export function adotarVisitorIdDaUrl(): void {
 export function registrarOrigemVisitante(): void {
   try {
     const url = new URLSearchParams(window.location.search);
-    const ler = (c: string) => url.get(c)?.trim().slice(0, 300) || null;
+    const ler = (c: string) => limparUtm(url.get(c));
     const fbclid = url.get("fbclid")?.trim().slice(0, 500) || null;
     if (!ler("utm_source") && !fbclid) return;
     const visitante = getVisitorId();

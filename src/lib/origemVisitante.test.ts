@@ -40,7 +40,7 @@ describe("URL de saída leva a origem", () => {
   });
 });
 
-import { PRIMEIRO_TOQUE_VALIDADE_MS, captureOrigin, primeiroToqueVigente, readOrigin } from "./signupFunnel";
+import { PRIMEIRO_TOQUE_VALIDADE_MS, captureOrigin, limparUtm, primeiroToqueVigente, readOrigin } from "./signupFunnel";
 
 describe("first-touch por 30 dias", () => {
   const agora = Date.UTC(2026, 10, 30);
@@ -53,6 +53,9 @@ describe("first-touch por 30 dias", () => {
   it("registro antigo sem data não é protegido", () => {
     expect(primeiroToqueVigente({ utm_source: "FB", origem_capturada_em: null }, agora)).toBe(false);
   });
+  it("placeholder antigo também não protege o primeiro toque", () => {
+    expect(primeiroToqueVigente({ utm_source: "{{campaign.name}}", origem_capturada_em: new Date(agora).toISOString() }, agora)).toBe(false);
+  });
   it("segunda visita com outra UTM não troca a primeira", () => {
     localStorage.clear();
     window.history.replaceState({}, "", "/?utm_source=FB&utm_campaign=Camp%7C1");
@@ -62,5 +65,61 @@ describe("first-touch por 30 dias", () => {
     expect(readOrigin().utm_source).toBe("FB");
     expect(readOrigin().utm_campaign).toBe("Camp|1");
     expect(JSON.parse(localStorage.getItem("velo_signup_origin_last") ?? "{}").utm_source).toBe("google");
+  });
+});
+
+describe("placeholders de UTM", () => {
+  it("descarta macros literais e codificadas, mas preserva campanha válida", () => {
+    const placeholders = [
+      "{{campaign.name}}|{{campaign.id}}",
+      "{{adset.name}}|{{adset.id}}",
+      "{{ad.name}}|{{ad.id}}",
+      "{{placement}}",
+      "{campaign_name}",
+      "%7Bcampaign_name%7D",
+    ];
+    for (const placeholder of placeholders) expect(limparUtm(placeholder)).toBeNull();
+    expect(limparUtm("Velo modelos 04|120253447419590351")).toBe("Velo modelos 04|120253447419590351");
+  });
+
+  it("captura placeholders como ausentes e deixa um clique válido posterior corrigir a origem", () => {
+    localStorage.clear();
+    const placeholders = {
+      utm_source: "FB",
+      utm_campaign: "{{campaign.name}}|{{campaign.id}}",
+      utm_medium: "{{adset.name}}|{{adset.id}}",
+      utm_content: "{{ad.name}}|{{ad.id}}",
+      utm_term: "{{placement}}",
+    };
+    window.history.replaceState({}, "", `/?${new URLSearchParams(placeholders)}`);
+    captureOrigin();
+    expect(readOrigin()).toMatchObject({
+      utm_source: "FB",
+      utm_campaign: null,
+      utm_medium: null,
+      utm_content: null,
+      utm_term: null,
+      origem_capturada_em: expect.any(String),
+    });
+
+    localStorage.clear();
+    window.history.replaceState({}, "", `/?${new URLSearchParams({ ...placeholders, utm_source: "{{campaign_name}}" })}`);
+    captureOrigin();
+    expect(readOrigin()).toMatchObject({
+      utm_source: null,
+      utm_campaign: null,
+      utm_medium: null,
+      utm_content: null,
+      utm_term: null,
+      origem_capturada_em: null,
+    });
+
+    window.history.replaceState({}, "", `/?${new URLSearchParams({
+      utm_source: "FB",
+      utm_campaign: "Velo modelos 04|120253447419590351",
+    })}`);
+    captureOrigin();
+    expect(readOrigin().utm_source).toBe("FB");
+    expect(readOrigin().utm_campaign).toBe("Velo modelos 04|120253447419590351");
   });
 });
