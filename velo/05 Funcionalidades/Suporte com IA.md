@@ -16,5 +16,6 @@ fontes: [AGENTS.md, supabase/functions/AGENTS.md]
 - Histórico completo orienta a IA; apenas repetições consecutivas da última resposta (incluindo suas partes) são suprimidas no envio. Orientações antigas podem voltar após outra resposta. Aviso de espera só no primeiro encaminhamento.
 - Não lido: calculado no banco → [[Não lido do suporte calculado no banco]].
 - Lista admin: RPC paginada (abertos + 50 fechados), histórico só do ticket aberto, polling pausa com aba oculta.
+- Admin também puxa conversa: o botão "Contatar" de `/admin/reembolsos` (`src/components/admin/BotaoContatoCliente.tsx`) oferece WhatsApp (wa.me com `profiles.whatsapp`) ou ticket. O ticket sai em nome do cliente, sem IA, categoria `reembolso`, com a mensagem como `sender: "admin"`; sempre abre ticket novo, nunca reaproveita um aberto. `/admin/suporte?ticket=<id>` abre direto esse ticket.
 
 Front: `src/lib/support.ts`, `supportUnread.ts`, `supportLinks.tsx`. Tabelas: [[Tabelas - Suporte e Central de Ajuda]].

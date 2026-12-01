@@ -1422,6 +1422,7 @@ const CatalogoPage = () => {
         selectionCollectionName={selectionCollectionName}
         onFinishCollection={() => navigate("/colecoes")}
         onExitCollection={() => navigate("/dashboard/catalogo", { replace: true })}
+        onOpenTutorial={() => setTutorialOpen(true)}
       />
     </div>
     <div className="-m-5 hidden min-h-[calc(100%+2.5rem)] w-[calc(100%+2.5rem)] overflow-visible bg-white p-5 sm:-m-6 sm:min-h-[calc(100%+3rem)] sm:w-[calc(100%+3rem)] sm:p-6 md:block lg:-m-7 lg:min-h-[calc(100%+3.5rem)] lg:w-[calc(100%+3.5rem)] lg:p-7" style={{ fontFamily: '"Plus Jakarta Sans", sans-serif' }}>

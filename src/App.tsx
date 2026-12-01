@@ -15,6 +15,7 @@ import { captureOrigin } from "@/lib/signupFunnel";
 import { rotaTemPixelTikTok, tiktokVisualizacao } from "@/lib/tiktokPixel";
 import { medirMetaVelo } from "@/lib/veloMetaPixel";
 import { capturarCliqueMeta } from "@/lib/veloMetaClique";
+import { adotarVisitorIdDaUrl, registrarOrigemVisitante } from "@/lib/origemVisitante";
 import AdminRoute from "@/components/AdminRoute";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import {
@@ -181,9 +182,12 @@ const MedicaoAnunciosTikTok = () => {
   const { pathname } = useLocation();
 
   useEffect(() => {
+    adotarVisitorIdDaUrl();
     if (pathname === "/auth" || rotaTemPixelTikTok(pathname)) captureOrigin();
     // Clique de anúncio da Meta (fbclid): em qualquer página, não só nas do pixel.
     capturarCliqueMeta();
+    // Primeiro toque com UTM/fbclid vai para o banco, ligado ao visitor_id.
+    registrarOrigemVisitante();
     if (rotaTemPixelTikTok(pathname)) tiktokVisualizacao();
     medirMetaVelo("PageView");
   }, [pathname]);

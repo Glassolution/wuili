@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, Lock, XCircle, UserRound, Clock, ShieldCheck, RotateCcw } from "lucide-react";
+import BotaoContatoCliente from "@/components/admin/BotaoContatoCliente";
 import { veloToast as toast } from "@/components/ui/velo-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -36,7 +37,7 @@ type SubRow = {
 };
 
 type TabKey = "pending" | "processing" | "eligible" | "approved" | "rejected";
-type UserProfile = { display_name: string | null; avatar_url: string | null; email: string | null };
+type UserProfile = { display_name: string | null; avatar_url: string | null; email: string | null; whatsapp?: string | null };
 
 const REFUND_WINDOW_DAYS = 7;
 
@@ -178,13 +179,26 @@ const AdminRefundsPage = () => {
     enabled: isAdmin && userIds.length > 0,
     queryFn: async () => {
       const map: Record<string, UserProfile> = {};
-      const { data } = await supabase.from("profiles").select("user_id, display_name, avatar_url, email").in("user_id", userIds);
-      (data || []).forEach((p: any) => {
-        map[p.user_id] = { display_name: p.display_name ?? null, avatar_url: p.avatar_url ?? null, email: p.email ?? null };
-      });
+      // Em lotes: com centenas de IDs numa consulta só, a URL passa do limite e nada carrega.
+      const CHUNK = 100;
+      for (let i = 0; i < userIds.length; i += CHUNK) {
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("user_id, display_name, avatar_url, email, whatsapp")
+          .in("user_id", userIds.slice(i, i + CHUNK));
+        if (error) {
+          console.error("[admin-refunds] falha ao carregar profiles direto", error);
+          continue;
+        }
+        (data || []).forEach((p) => {
+          map[p.user_id] = { display_name: p.display_name ?? null, avatar_url: p.avatar_url ?? null, email: p.email ?? null, whatsapp: p.whatsapp ?? null };
+        });
+      }
 
+      const faltando = userIds.filter((id) => !map[id]?.email);
+      if (!faltando.length) return map;
       const { data: fnData, error: fnError } = await supabase.functions.invoke("admin-list-profiles", {
-        body: { user_ids: userIds },
+        body: { user_ids: faltando },
       });
       if (fnError) {
         console.error("[admin-refunds] falha ao carregar perfis", fnError);
@@ -202,6 +216,7 @@ const AdminRefundsPage = () => {
               display_name: nomeGenerico(base.display_name) ? profile.display_name ?? base.display_name : base.display_name,
               avatar_url: base.avatar_url ?? profile.avatar_url,
               email: base.email ?? profile.email,
+              whatsapp: base.whatsapp ?? profile.whatsapp ?? null,
             }
           : profile;
       });
@@ -353,10 +368,13 @@ const UserCell = ({
   p,
   fallback,
   chargeId,
+  userId,
 }: {
   p?: UserProfile;
   fallback: string;
   chargeId?: string | null;
+  /** Dono da linha: usado para abrir ticket no nome dele. */
+  userId?: string | null;
 }) => {
   const email = p?.email?.trim() || null;
   const rawName = p?.display_name?.trim() || "";
@@ -380,6 +398,7 @@ const UserCell = ({
         <p className="mt-0.5 max-w-[220px] truncate font-mono text-[10.5px] font-semibold text-[#2563EB]">
           charge_id: {chargeId?.trim() ? chargeId : "—"}
         </p>
+        <BotaoContatoCliente clienteId={userId} nome={displayName} whatsapp={p?.whatsapp ?? null} />
       </div>
     </div>
   );
@@ -434,7 +453,7 @@ const EligibleTable = ({
             return (
               <tr key={s.id} className="hover:bg-[#F8FAFC]">
                 <td className="px-4 py-3">
-                  <UserCell p={profiles[s.user_id]} fallback={s.user_id.slice(0, 8)} chargeId={s.validapay_charge_id} />
+                  <UserCell userId={s.user_id} p={profiles[s.user_id]} fallback={s.user_id.slice(0, 8)} chargeId={s.validapay_charge_id} />
                 </td>
                 <td className="px-4 py-3 font-semibold text-[#171715]">{s.plan || "—"}</td>
                 <td className="px-4 py-3">
@@ -531,7 +550,7 @@ const RefundsTable = ({
                 className={`align-top transition hover:bg-[#F8FAFC] ${overdue ? "bg-red-50" : ""}`}
               >
                 <td className={`px-4 py-4 ${overdue ? "border-l-4 border-l-red-500" : ""}`}>
-                  <UserCell p={p} fallback={r.user_id.slice(0, 8)} chargeId={r.charge_id ?? s?.validapay_charge_id ?? null} />
+                  <UserCell userId={r.user_id} p={p} fallback={r.user_id.slice(0, 8)} chargeId={r.charge_id ?? s?.validapay_charge_id ?? null} />
                 </td>
                 <td className="px-4 py-4 font-semibold text-[#171715]">{s?.plan || "—"}</td>
                 <td className="px-4 py-4">

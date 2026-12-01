@@ -388,7 +388,10 @@ const AdminSupportPage = () => {
   const { user, loading } = useAuth();
   const qc = useQueryClient();
   const chatEndRef = useRef<HTMLDivElement>(null);
-  const [openTicketId, setOpenTicketId] = useState<string | null>(null);
+  // ?ticket=<id> vem do "Ver no suporte" (contato pelo reembolso): o admin pediu para abrir esse ticket.
+  const [openTicketId, setOpenTicketId] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("ticket"),
+  );
   const [reply, setReply] = useState("");
   const [replyTarget, setReplyTarget] = useState<SupportReplyReference | null>(null);
   const [replyImage, setReplyImage] = useState<File | null>(null);
@@ -448,6 +451,8 @@ const AdminSupportPage = () => {
   const visibleTickets = tickets;
 
   useEffect(() => {
+    // Lista ainda carregando: não fecha o ticket pedido por ?ticket=.
+    if (!ticketPage) return;
     if (visibleTickets.length === 0) {
       setOpenTicketId(null);
       return;
@@ -457,7 +462,7 @@ const AdminSupportPage = () => {
     if (openTicketId && !visibleTickets.some((ticket) => ticket.id === openTicketId)) {
       setOpenTicketId(null);
     }
-  }, [openTicketId, visibleTickets]);
+  }, [openTicketId, visibleTickets, ticketPage]);
 
   useEffect(() => {
     if (!openTicketId && mobilePanel !== "inbox") {

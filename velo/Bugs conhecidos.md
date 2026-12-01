@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-30
+atualizado: 2026-12-01
 ---
 # Bugs conhecidos
 
@@ -30,6 +30,7 @@ Fonte: `00_maestro_relatorio.md` (18–19/08/2026). Verificar no código antes d
 - Muito código morto (páginas `*Old`, `DashboardRedesignPage`, ~37 componentes, ~34 pacotes).
 
 ## Resolvidos
+- Dry-run do `utmify-backfill` incluía pedidos já enviados: agora qualquer evento `result='sent'` exclui o pedido da prévia e do envio, e `order_ids` restringe uma execução aos IDs explícitos. Cinco testes e Deno check passaram; commit `b4e496f0`, somente backfill publicado. Dry-run listou os quatro pedidos autorizados e cada envio retornou HTTP 200 — 2026-11-29.
 - Reserva de fotos confundia veredito `structured-pt-v3-*` incompatível com análise em andamento: leitura compartilhada com CAS e lease real, preservando reprovações válidas e reanalisando ambiguidades somente por Gemini. UUID/código do catálogo unificados na fila. Migration 0073 e `ml-publish`/`auto-publish-pending` publicadas; 45 testes Deno e 15 Vitest passaram. 160 pedidos reprocessados (159 + Raquete), 136 resolvidos; tentativas preservadas. Fila total 796 → 660, imagens 233 → 98; os 24 restantes estão listados em Abertos — 2026-11-26.
 - Configurações não rolava no celular quando aberta a partir do painel: o React reaproveita a `<div>` do layout mobile e ela mantinha o `position: fixed` com a altura da tela, colocado à mão pela trava do Atlas (iOS). A limpeza do efeito em `DashboardLayout.tsx` agora remove esses estilos — 2026-11-23.
 - Status ValidaPay ativos com período vencido: 620 confirmados EXPIRED e 222 DEFAULT corrigidos em 23/11/2026, com backup reversível e exclusão de PAID recente/vitalícios/incertos. Nenhum período ou provedor legado alterado. Código de acesso compartilhado pronto, aguardando publicação.

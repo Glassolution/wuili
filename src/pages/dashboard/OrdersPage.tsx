@@ -30,6 +30,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { veloToast } from "@/components/ui/velo-toast";
 import DashboardPageShell from "@/components/dashboard/DashboardPageShell";
 import { MobileOrdersView } from "@/components/dashboard/MobileOrdersView";
+import GuiaPosVenda from "@/components/dashboard/GuiaPosVenda";
 import { isAdminEmail } from "@/lib/adminAccess";
 import { usePlan, type PlanName } from "@/hooks/usePlan";
 import MascoteVelo from "@/components/MascoteVelo";
@@ -2064,7 +2065,7 @@ const OrdersPage = () => {
         conteúdo fica direto na moldura da página. Em cima, as abas de canal e a
         contagem; a tabela tem só o cabeçalho cinza arredondado e as linhas.
       */}
-      <DashboardPageShell title="Pedidos" bare>
+      <DashboardPageShell title="Pedidos" bare actions={<GuiaPosVenda variante="desktop" />}>
       <section>
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4" data-dashboard-tour="pedidos-filtros">
           <div role="tablist" aria-label="Canal de venda" className="inline-flex items-center gap-1 rounded-[12px] bg-[#F4F4F5] p-1">

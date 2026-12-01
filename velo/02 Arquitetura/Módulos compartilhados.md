@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-08
+atualizado: 2026-11-29
 fontes: [supabase/functions/_shared/]
 ---
 # Módulos compartilhados (`supabase/functions/_shared`)
@@ -21,6 +21,7 @@ Regras de negócio do servidor. Antes de reescrever lógica numa função, procu
 | `catalogLink.ts` | Vincular anúncio ao produto do catálogo → [[Vínculo anúncio-catálogo]] |
 | `c7dropBotDispatch.ts` | Resolve SKU C7Drop e grava `dropship_orders` → [[C7Drop]] |
 | `ml-compliance-precheck.ts`, `ml-content-sanitizer.ts`, `ml-image-vision.ts`, `ml-variations.ts`, `mlPackage.ts`, `mlShippingLabel.ts`, `mlBuyerDetails.ts` | Publicação e logística ML |
+| `variationCompletionPreview.ts` | Prévia pura para completar opções antigas: custo × 2 por opção, estoque, correspondência com variações, ambiguidade, vendas e `family_name`; não executa escrita |
 | `supportNavigation.ts`, `supportCancellation.ts`, `supportRefundContext.ts` | Suporte: mapa de páginas reais, respostas fixas → [[Suporte com IA]] |
 | `atlas-*.ts` | Contexto, cota, roteamento e base do [[Atlas]] |
 | `tiktokEvents.ts` | Eventos de servidor TikTok (dedupe) → [[Pixels e medição]] |

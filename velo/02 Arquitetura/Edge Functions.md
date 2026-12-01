@@ -8,9 +8,9 @@ Pasta `supabase/functions/<nome>/index.ts`. Regras: `supabase/functions/AGENTS.m
 
 ## Mercado Livre → [[Mercado Livre]]
 - Conta: `ml-connect`, `ml-callback` (salva token), `ml-account-info`, `ml-seller-status`, `ml-seller-readiness-refresh`, `ml-setup-webhook`
-- Anúncios: `ml-publish`, `ml-update-listing`, `ml-delete-listing`, `ml-item-details`, `ml-search`, `ml-sync-listings-status`, `ml-sync-stock` (estoque e custo C7), `auto-publish-pending`
+- Anúncios: `ml-publish`, `ml-update-listing`, `ml-delete-listing`, `ml-item-details`, `ml-search`, `ml-sync-listings-status`, `ml-sync-stock` (estoque e custo C7; fila por prioridade em `priority.ts` → [[Mercado Livre]]), `auto-publish-pending`
 - Pedidos: `ml-orders-webhook-v2` (ack rápido → fila), `ml-webhook-processor` (cron 1 min), `ml-orders-webhook` (antigo), `ml-sync-orders`, `ml-retry-shipping-labels`, `ml-backfill-*`
-- Conformidade/ajustes: `ml-compliance-*`, `ml-catalog-*`, `ml-fix-*`, `ml-audit-variations`, `ml-republish-legacy-shipping`, `cleanup-ml-duplicates`
+- Conformidade/ajustes: `ml-compliance-*`, `ml-catalog-*`, `ml-fix-*`, `ml-audit-variations`, `ml-variation-completion-preview` (admin, somente leitura, até 10 IDs), `ml-republish-legacy-shipping`, `cleanup-ml-duplicates`
 
 ## Pagamentos e assinatura → [[ValidaPay]]
 `validapay-checkout`, `validapay-webhook`, `subscription-sync-self`, `expire-pending-charges`, `payments-reconcile` (cron 5 min), `validapay-cancel-sweep`, `validapay-refund-status`, `validapay-audit-subscriptions`, `validapay-diag`, `validapay-overdue-check` (**temporária**, nov/2026, apagar depois), `cancel-subscription`, `regularize-subscriptions`, `regularization-expire`, `lembrete-planos`, `migrate-subscriptions-to-validapay`
@@ -31,4 +31,4 @@ Pasta `supabase/functions/<nome>/index.ts`. Regras: `supabase/functions/AGENTS.m
 `admin-users`, `admin-user-*`, `admin-list-profiles`, `admin-overview`, `admin-wallet-finance`, `admin-pay-seller`, `admin-frete-check`, `admin-sandbox-subscription`
 
 ## Outros
-E-mail: `send-*-email` → [[E-mail]] · Medição: `tiktok-events` → [[Pixels e medição]] · Afiliados: `create-referral`, `accept-referral` → [[Afiliados]] · Conta: `delete-account`, `auth-email-exists`, `get-user-details` · `mcp` (gerado de `src/lib/mcp/`) → [[MCP somente leitura]] · Legado: `cj-*`, `mp-*`, `stripe-webhook`, `aliexpress-*`, `shopify-*`, `tiktok-shop-*`, `create-checkout-session` → [[Integrações legadas]]
+E-mail: `send-*-email` → [[E-mail]] · Medição: `tiktok-events`, `utmify-backfill` → [[Pixels e medição]] · Afiliados: `create-referral`, `accept-referral` → [[Afiliados]] · Conta: `delete-account`, `auth-email-exists`, `get-user-details` · `mcp` (gerado de `src/lib/mcp/`) → [[MCP somente leitura]] · Legado: `cj-*`, `mp-*`, `stripe-webhook`, `aliexpress-*`, `shopify-*`, `tiktok-shop-*`, `create-checkout-session` → [[Integrações legadas]]

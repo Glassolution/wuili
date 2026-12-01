@@ -23,7 +23,8 @@ import {
 } from "../_shared/referral-rewards.ts";
 import { loadTikTokUser, trackTikTokEvent } from "../_shared/tiktokEvents.ts";
 import { trackMetaPurchase } from "../_shared/metaCapi.ts";
-import { scheduleUtmifyTask, sendUtmifyOrder, utmifyWebhookInput, type UtmifyInput } from "../_shared/utmify.ts";
+import { hadEarlierPaidCharge } from "./firstPurchase.ts";
+import { prepareUtmifyOrder, scheduleUtmifyTask, utmifyWebhookInput, type PreparedUtmifyOrder } from "../_shared/utmify.ts";
 import { sendSubscriptionConfirmationEmailOnce } from "../_shared/transactional-email-templates.ts";
 
 
@@ -315,6 +316,8 @@ Deno.serve(async (req) => {
   };
 
 
+  let utmifyAttempt: PreparedUtmifyOrder | null = null;
+  let utmifyScheduled = false;
   try {
     // 2) Verificação server-side na própria API da ValidaPay
     let verifiedStatus: string | null = null;
@@ -468,7 +471,6 @@ Deno.serve(async (req) => {
       return json({ received: true, ignored: "lifetime_has_no_subscription_cycle" });
     }
 
-    let utmifyNotice: UtmifyInput | null = null;
     switch (event) {
       case "oneoff.payment.success":
       case "payment.success":
@@ -518,19 +520,27 @@ Deno.serve(async (req) => {
         // Primeira cobrança paga desta assinatura? (antes de ativar, que
         // sobrescreve current_period_start). event_id estável por assinatura:
         // renovações e avisos repetidos nunca geram outro Purchase.
-        const wasActiveBefore = subscription.status === "active";
+        const earlierCharge = await hadEarlierPaidCharge(admin, {
+          validapaySubscriptionId: subscription.validapay_subscription_id ?? payload.subscriptionId ?? null,
+          currentEventId: eventRow.id, chargeId: canonicalChargeId,
+        });
+        // Leitura falhou: trata como não-primeira (não dispara Purchase/Utmify) e registra o motivo.
+        const wasActiveBefore = earlierCharge !== false;
         await activate();
+        // Grava a tentativa antes de qualquer tarefa posterior ou chamada externa.
+        // O envio continua em segundo plano, mas nunca mais depende do waitUntil para existir no banco.
+        const utmifyNotice = utmifyWebhookInput({ subscriptionId: subscription.id, wasActiveBefore,
+          cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end), event, approvedAt: verifiedPaidAt,
+          cycleNumber: payload.currentCycle?.cycleNumber ?? payload.currentCycleNumber,
+          sendRenewals: Deno.env.get("UTMIFY_SEND_RENEWALS") === "true" });
+        if (earlierCharge === null && !utmifyNotice.blockedReason) utmifyNotice.blockedReason = "prior_charge_read_failed";
+        utmifyAttempt = await prepareUtmifyOrder(admin, utmifyNotice);
         // Email failure must never interrupt payment activation or webhook processing.
         try {
           const { data: emailSub } = await admin.from("subscriptions").select("*").eq("id", subscription.id).maybeSingle();
           if (emailSub) await sendSubscriptionConfirmationEmailOnce({ adminClient: admin, subscription: emailSub, resendApiKey: Deno.env.get("RESEND_API_KEY") });
         } catch (error) { console.error("subscription_confirmation_email", String(error)); }
 
-        // Prepare only; dispatch after all existing processing has finished below.
-        utmifyNotice = utmifyWebhookInput({ subscriptionId: subscription.id, wasActiveBefore,
-          cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end), event, approvedAt: verifiedPaidAt,
-          cycleNumber: payload.currentCycle?.cycleNumber ?? payload.currentCycleNumber,
-          sendRenewals: Deno.env.get("UTMIFY_SEND_RENEWALS") === "true" });
         if (!wasActiveBefore && !subscription.cancel_at_period_end) {
           const purchaseValue = Number(verifiedAmount ?? payload.amount ?? 0);
           const task = (async () => {
@@ -644,10 +654,13 @@ Deno.serve(async (req) => {
       })
       .eq("id", eventRow.id);
 
-    const notice = utmifyNotice;
-    if (notice) scheduleUtmifyTask(() => sendUtmifyOrder(admin, notice));
+    if (utmifyAttempt?.dispatch) {
+      utmifyScheduled = scheduleUtmifyTask(utmifyAttempt.dispatch);
+      if (!utmifyScheduled) await utmifyAttempt.notScheduled?.("background_unavailable");
+    }
     return json({ received: true });
   } catch (err) {
+    if (utmifyAttempt?.dispatch && !utmifyScheduled) await utmifyAttempt.notScheduled?.("webhook_processing_failed");
     const message = err instanceof Error ? err.message : String(err);
     console.error("validapay-webhook: erro ao processar", event, message);
     await admin

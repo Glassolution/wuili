@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { lerCookieTtp, tiktokCadastroConcluido, tiktokCadastroServidor } from "@/lib/tiktokPixel";
 import { metaVeloCadastroConcluido } from "@/lib/veloMetaPixel";
 import { salvarCliqueMetaNoPerfil } from "@/lib/veloMetaClique";
+import { recuperarOrigemDoVisitante } from "@/lib/origemVisitante";
 
 /*
   Medição da etapa de login/cadastro. Reaproveita a mesma tabela de eventos da landing
@@ -76,6 +77,21 @@ export function trackSignup(event: string, detail?: string) {
 /* ─── Origem do visitante (UTM e clique no anúncio) ───────────────────────── */
 
 const ORIGEM_KEY = "velo_signup_origin";
+const ORIGEM_ULTIMA_KEY = "velo_signup_origin_last";
+export const PRIMEIRO_TOQUE_VALIDADE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Macros de anúncio não substituídas não são uma origem real. */
+export function limparUtm(valor: string | null | undefined): string | null {
+  const limpo = valor?.trim().slice(0, 300) || null;
+  return !limpo || /[{}]|%7[bd]/i.test(limpo) ? null : limpo;
+}
+
+/** UTMs de anúncio guardadas há menos de 30 dias. Registro antigo sem data não é protegido. */
+export function primeiroToqueVigente(origem: Pick<OrigemCadastro, "utm_source" | "origem_capturada_em">, agora: number): boolean {
+  if (!limparUtm(origem.utm_source) || !origem.origem_capturada_em) return false;
+  const em = new Date(origem.origem_capturada_em).getTime();
+  return Number.isFinite(em) && agora - em <= PRIMEIRO_TOQUE_VALIDADE_MS;
+}
 
 /** Janela máxima de atribuição por clique do TikTok. Clique mais antigo não vale. */
 const TTCLID_VALIDADE_MS = 28 * 24 * 60 * 60 * 1000;
@@ -90,6 +106,8 @@ export type OrigemCadastro = {
   /** Identificador do clique no anúncio do TikTok, que chega no link como ?ttclid=. */
   ttclid: string | null;
   ttclid_captured_at: string | null;
+  /** Quando as UTMs do primeiro toque foram guardadas (vale por 30 dias). */
+  origem_capturada_em?: string | null;
 };
 
 const ORIGEM_VAZIA: OrigemCadastro = {
@@ -113,15 +131,25 @@ const ORIGEM_VAZIA: OrigemCadastro = {
 export function captureOrigin(): void {
   try {
     const params = new URLSearchParams(window.location.search);
-    const ler = (chave: string) => params.get(chave)?.trim().slice(0, 300) || null;
+    const ler = (chave: string) => limparUtm(params.get(chave));
     const utm_source = ler("utm_source");
-    const ttclid = ler("ttclid");
+    const ttclid = params.get("ttclid")?.trim().slice(0, 300) || null;
     const jaTem = localStorage.getItem(ORIGEM_KEY);
     if (jaTem && !utm_source && !ttclid) return;
 
     const anterior = readOrigin();
-    const utms: Partial<OrigemCadastro> = utm_source || !jaTem
+    // First-touch: UTMs de um anúncio guardadas há menos de 30 dias não são trocadas.
+    // A visita nova fica em velo_signup_origin_last, só para consulta.
+    const protegida = Boolean(utm_source) && primeiroToqueVigente(anterior, Date.now());
+    if (protegida) {
+      localStorage.setItem(ORIGEM_ULTIMA_KEY, JSON.stringify({
+        utm_source, utm_medium: ler("utm_medium"), utm_campaign: ler("utm_campaign"),
+        utm_content: ler("utm_content"), utm_term: ler("utm_term"), em: new Date().toISOString(),
+      }));
+    }
+    const utms: Partial<OrigemCadastro> = !protegida && (utm_source || !jaTem)
       ? {
+          origem_capturada_em: utm_source ? new Date().toISOString() : null,
           signup_source: utm_source || (document.referrer ? new URL(document.referrer).hostname : "direto"),
           utm_source,
           utm_medium: ler("utm_medium"),
@@ -319,6 +347,8 @@ export function atribuirCadastroOAuth(user: {
     .is("visitor_id", null)
     .then(({ error }) => {
       if (error) console.warn("[medição] origem do cadastro Google não gravada:", error.message);
+      // Navegador sem origem (veio do Instagram): completa pelo visitor_id no banco.
+      void recuperarOrigemDoVisitante();
     });
 }
 

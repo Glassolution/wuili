@@ -54,8 +54,8 @@ const PLANS_DATA: Record<string, PlanData> = {
     description: "Pra quem já vendeu e quer parar de fazer tudo na mão.",
     badge: "Mais escolhido",
     features: [
-      "Importação automática de até 200 produtos por mês pro Mercado Livre",
-      "5 páginas de vendas geradas por IA por mês",
+      "Importação automática de até 300 produtos por mês pro Mercado Livre",
+      "10 páginas de vendas geradas por IA",
       "3 lojas completas geradas por IA — dá pra separar por nicho, se quiser",
       "Domínio próprio grátis",
       "Atualização automática de preço e estoque nos produtos publicados",

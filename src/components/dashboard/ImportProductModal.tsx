@@ -639,7 +639,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
     ? "Limite do Pro atingido"
     : "Desbloqueie a operação completa";
   const publishUpgradeMessage = reachedProProductLimit
-    ? "Você atingiu o limite de 30 produtos do plano Pro."
+    ? "Você atingiu o limite de 300 produtos do plano Pro."
     : "O plano grátis é modo teste: você pode explorar o catálogo e conectar 1 marketplace, mas publicações reais exigem um plano operacional.";
   const publishUpgradeCta = reachedProProductLimit
     ? "Upgrade Business"
@@ -647,7 +647,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   const publishUpgradeTargetPlan = reachedProProductLimit ? "business" : "pro";
   const publishUpgradeBenefits = reachedProProductLimit
     ? ["Produtos ilimitados", "Marketplaces ilimitados", "Agentes IA ilimitados", "Operação sem limites"]
-    : ["Publicação automática", "Até 30 produtos publicados", "Monitoramento básico 24h", "Relatórios financeiros"];
+    : ["Publicação automática", "Até 300 produtos publicados", "Monitoramento básico 24h", "Relatórios financeiros"];
 
   return createPortal(
     <div

@@ -50,3 +50,4 @@ Ponto de entrada. Leia isto, abra **só** a nota do assunto e, se ainda precisar
 - Esquema do banco: `src/integrations/supabase/types.ts` (gerado; não tem o que está em [[Migrations pendentes]]).
 - Histórico de entregas: `roadmap.md`.
 - **Desatualizados, não usar como verdade:** `README.md` (spec antiga "Wuili" com dados mock), relatórios `00_`–`03_*_relatorio.md` (ago/2026), `SECURITY_*.md`, `*_LAYOUT.md`/`SIDEBAR_*.md` (mai/2026).
+- [[Origem do anúncio entre navegadores]]

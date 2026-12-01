@@ -200,11 +200,25 @@ export const OldAdminNewSidebar = () => {
     },
   ];
 
-  const photo =
-    (user?.user_metadata?.avatar_url as string | undefined) ||
-    (user?.user_metadata?.picture as string | undefined) ||
-    null;
+  // Foto e nome do perfil da Velo (profiles), nunca a foto da conta Google: mesma regra do profileContext.
+  const { data: perfilVelo } = useQuery({
+    queryKey: ["admin-sidebar-perfil", user?.id],
+    enabled: !!user?.id,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("display_name, avatar_url")
+        .eq("user_id", user!.id)
+        .maybeSingle();
+      return data;
+    },
+  });
+  // Se a imagem não carregar, mostra as iniciais em vez de um quadrado preto.
+  const [photoFalhou, setPhotoFalhou] = useState(false);
+  const photo = photoFalhou ? null : perfilVelo?.avatar_url || null;
   const profileName =
+    perfilVelo?.display_name?.trim() ||
     (user?.user_metadata?.full_name as string | undefined) ||
     (user?.user_metadata?.name as string | undefined) ||
     (user?.email ? user.email.split("@")[0] : "Administrador");
@@ -383,7 +397,16 @@ export const OldAdminNewSidebar = () => {
         <div className="mt-3 shrink-0 border-t border-[#e2e2dd] bg-[#f5f5f3] pt-4">
           <div className="flex items-center gap-3 rounded-[10px] px-2 py-2">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-[#20201d] text-[11px] font-semibold text-white">
-              {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : initials}
+              {photo ? (
+                <img
+                  src={photo}
+                  alt=""
+                  onError={() => setPhotoFalhou(true)}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                initials
+              )}
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] font-semibold text-[#2c2c29]">{profileName}</p>

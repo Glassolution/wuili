@@ -28,6 +28,7 @@ import agenteSino from "@/assets/agentes/grandes/sino.webp";
 import agenteLua from "@/assets/agentes/grandes/lua.webp";
 import agenteCubo from "@/assets/agentes/grandes/cubo.webp";
 import agenteFolha from "@/assets/agentes/grandes/folha.webp";
+import { linkAbrirNoChrome, recuperarOrigemDoVisitante, urlComOrigem } from "@/lib/origemVisitante";
 
 /* ─── Email check ─────────────────────────────────────────────────────────── */
 async function checkEmailExists(email: string): Promise<boolean | null> {
@@ -383,6 +384,8 @@ const LoginPage = () => {
           visitor_id: getVisitorId(),
         })
         .eq("user_id", data.user.id);
+      // Navegador sem origem (veio do Instagram): completa pelo visitor_id no banco.
+      await recuperarOrigemDoVisitante();
       // TikTok (pixel e servidor) e ttclid no perfil: nada disso segura a navegação.
       concluirCadastroNoTikTok({ id: data.user.id, email: data.user.email });
       // Marca o onboarding como pendente para este usuário: garante que o modal
@@ -910,7 +913,7 @@ const LoginPage = () => {
                       type="button"
                       onClick={async () => {
                         try {
-                          await navigator.clipboard.writeText(window.location.href);
+                          await navigator.clipboard.writeText(urlComOrigem(window.location.href));
                           setLinkCopiado(true);
                           window.setTimeout(() => setLinkCopiado(false), 2500);
                         } catch {
@@ -921,6 +924,14 @@ const LoginPage = () => {
                     >
                       {linkCopiado ? "Link copiado!" : "Copiar link da Velo"}
                     </button>
+                    {linkAbrirNoChrome(urlComOrigem(window.location.href), navigator.userAgent) && (
+                      <a
+                        href={linkAbrirNoChrome(urlComOrigem(window.location.href), navigator.userAgent) ?? undefined}
+                        className="ml-2 mt-2 inline-flex h-9 items-center rounded-full border border-[#92400E] px-4 text-[13px] font-semibold text-[#92400E]"
+                      >
+                        Abrir no Chrome
+                      </a>
+                    )}
                   </div>
                 )}
               </motion.div>

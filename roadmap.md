@@ -1,34 +1,18 @@
 # Roadmap
 
-## Restrição Utmify ao Meta Ads — 28/11
-- [x] Filtrar compras e reembolsos na função compartilhada e na simulação; 31 testes Deno e 8 Vitest passaram, seis funções publicadas; nenhum reenvio
-- [x] Conferir os registros anteriores: 2 Meta Ads (R$79,80), 35 sem atribuição Meta Ads (R$1.396,50); histórico preservado, nenhuma exclusão externa
-- [ ] Corrigir/remover os registros externos anteriores fora do Meta Ads: depende de autorização de Felipe e confirmação do caminho suportado pela Utmify
+## Utmify — exclusão de enviados e IDs explícitos — 29/11
+- [x] Alterado somente `utmify-backfill`: exclui qualquer pedido com evento `sent` e aceita `order_ids` explícitos; webhook e `UTMIFY_ENABLED` intactos
+- [x] Cinco testes e Deno check passaram; commit `b4e496f0d3d0cc91dad0eee026a361034e01c1d3`, somente backfill publicado
+- [x] Dry-run de dois dias listou exatamente f50cfd06, 457d8f39, 13f87bb8 e 63140206; envio explícito desses quatro retornou `sent`/HTTP 200 individual. Auditoria: 43 eventos, todos `sent`
 
-## Integração Utmify — 27/11
-- [x] Liberação recebida: taxa fixa 67 centavos, parágrafo de privacidade, publicação, um teste e backfill de sete dias; renovação continua desligada
-- [x] Etapa 0: API GitHub confirmou main bf5babdc7caee621fb3c75b819007bb1648cae78 e e039ec7a ancestral, sem divergência
-- [x] Etapas 1–2: taxa fixa (95195ea3, 26 testes Deno) e política (98abc951), print conferido a 393 px
-- [x] Etapa 3: seis funções publicadas entre 22:49:17 e 22:50:13 UTC; Felipe confirmou a política publicada com data e parágrafo novos
-- [x] Etapas 4–5: único teste 21abe785 com data de pagamento verificada; HTTP 200, sent, is_test=true às 23:48:09 UTC; modo teste depois desligado e função temporária removida
-- [x] Etapa 6: dry-run de sete dias com 37 envios previstos e 6 pulos por evidência de reembolso ausente; execução real única com 37 HTTP 200, zero falhas/incertos/401/403
-- [x] Etapas 7–8: zero alterações em campos protegidos durante a retomada; diferenças anteriores às 23:45 UTC documentadas; auditoria final entregue em Files
-- [x] Plano/SQL aprovados; aplicada somente 0074_utmify_order_events, sem policies, service role com acesso e anon/authenticated sem leitura; nenhuma migration nesta liberação
-- [x] Felipe autorizou primeiro nome/e-mail real, sem telefone/CPF/IP, e escolheu somente compras novas
-- [x] Aviso isolado após processamento atual, log sem comprador/corpo e backfill manual publicado; envio de compras novas habilitado, UTMIFY_SEND_RENEWALS ausente
-- [x] 23 testes Deno + 9 Vitest e quatro checks Deno na implementação; 26 testes Deno após taxa fixa; build OK durante a liberação
-- [ ] Idempotência oficial da Utmify não recebeu nova confirmação documental; nunca reenviar entrega incerta. Não houve caso incerto nesta liberação
-- [ ] Vitalício sem webhook continua exigindo evidência adicional; os 6 reembolsos sem comprovação completa ficaram pulados, sem reenvio
-
-## Capas Atlas — 26/11
-- [x] Ajustar somente o espaço negativo do promptTelaCheia e reduzir Gemini 3 Pro de 4K para 2K; publicar somente generate-store-banner; cinco testes Deno e check passaram
-- [x] Uma geração com a cena de três modelos à esquerda: HTTP 200 em 31,41 s, PNG 2752×1536, 4.982.114 bytes, upload público; imagem inteira e contínua, sem painel/divisão
-- [x] Modelo aprovado: google/gemini-3-pro-image, image_config aspect_ratio 16:9 e image_size 4K; LOVABLE_API_KEY existente
-- [x] Usar assets/{user_id}/capas/{uuid}, service role e fallback base64; sem bucket, migration ou policies novas (instrução atualizada)
-- [x] Login obrigatório e logs de dimensão/tempo; ambos os prompts idênticos ao commit informado, frontend intacto
-- [x] Somente generate-store-banner publicada; OPTIONS 200 e login ausente/inválido 401 confirmados; cinco testes Deno e check passaram
-- [x] Primeiros quatro testes atingiram limite de memória, sem upload (3,916536 créditos); corrigidas cópias JSON/base64 e testado arquivo de 12 MiB; correção publicada
-- [x] Quatro novas chamadas autorizadas às 06:10 UTC: todas HTTP 200, google/gemini-3-pro-image com image_config, PNG 5504×3072 nativo (proporção próxima, não exatamente 16:9); tempos 40,652/47,983/42,709/39,377 s. Quatro uploads públicos em assets, cache 31536000, CORS * e leitura de canvas confirmados no Chromium; sem moldura/faixas/texto/logo visíveis, azul suave. Rodada 3,911448 créditos; total 7,827984 com falhas iniciais. Sem novas tentativas ou mudanças de bucket/policy/frontend.
+## Completar opções dos anúncios existentes — 29/11
+- [x] Consulta somente leitura: 2.507 anúncios ativos candidatos, 658 vendedores e 93 produtos; quantidade realmente incompleta ainda depende de conferir opções no Mercado Livre, nenhum anúncio alterado
+- [x] Preparar e executar somente a conferência de 10 anúncios no Mercado Livre, sem alterar anúncios, e medir os créditos desta etapa: função admin `ml-variation-completion-preview` publicada, 8 testes; 10 itens simples com `family_name`, zero vendas e 40 opções ausentes. Nenhum aceita acréscimo direto de variações; nenhuma gravação no banco ou no ML
+- [ ] Preparar atualização segura das opções com preço custo × 2, sem inventar combinações nem duplicar anúncios; a amostra exige estratégia para `family_name` (recriar ou publicar opções separadas), não PUT simples de variações
+- [ ] Validar e publicar somente a rotina de variações autorizada
+- [ ] Executar anúncios elegíveis e conferir os resultados no Mercado Livre; registrar restrições externas
+- [x] Conferir, somente leitura, quantos vendedores dos 10 anúncios da amostra têm vendas ou atividade recente: 6 vendedores únicos; 6 acessaram e publicaram nos últimos 30 dias; zero com vendas registradas em `dropship_orders`/`orders`; nenhum dado alterado
+- Escopo: anúncios existentes com opções da fornecedora; nenhuma mudança na integração Utmify ou em pagamentos
 
 ## Conflito de vereditos antigos — 26/11
 - [x] Alinhar leitura e reserva por CAS, preservar rejeições válidas e separar diagnósticos de fotos; migration 0073 e duas funções publicadas

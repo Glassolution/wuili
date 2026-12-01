@@ -8,6 +8,7 @@ import mascoteApontando from "@/assets/mascote/apontando.webp";
 import { guardarIdeiaDaLanding } from "@/lib/ideiaDaLanding";
 import { tiktokCliqueCadastro } from "@/lib/tiktokPixel";
 import { metaVeloCliqueCadastro } from "@/lib/veloMetaPixel";
+import { urlComOrigem } from "@/lib/origemVisitante";
 
 /*
   Landing da Velo (rota "/"), no modelo da base44.com (nov/2026).
@@ -695,6 +696,8 @@ export default function Index() {
   const logado = !authLoading && Boolean(user);
   const authTarget = logado ? "/dashboard" : "/login";
   const signupTarget = logado ? "/dashboard" : "/login?novo=1";
+  // Leva UTM, fbclid e vid adiante: se a pessoa trocar de navegador, a origem vai junto (main, 01/12/2026).
+  const alvoCadastro = () => (signupTarget === "/dashboard" ? signupTarget : urlComOrigem(signupTarget));
   const canalAtual = CANAIS.find((item) => item.id === canal) ?? CANAIS[0];
 
   /*
@@ -855,7 +858,7 @@ export default function Index() {
       return;
     }
     registrarCliqueCadastro(evento);
-    navigate(signupTarget);
+    navigate(alvoCadastro());
   };
 
   /*
@@ -873,7 +876,7 @@ export default function Index() {
       return;
     }
     registrarCliqueCadastro("cta_hero_signup_click");
-    navigate(signupTarget, { state: texto ? { ideia: texto, canal } : undefined });
+    navigate(alvoCadastro(), { state: texto ? { ideia: texto, canal } : undefined });
   };
 
   // Botão "Escrever minha ideia": volta ao topo e põe o cursor no campo do hero.
