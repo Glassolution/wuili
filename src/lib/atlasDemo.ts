@@ -185,8 +185,8 @@ const resumo = (b: BriefingDaLoja, abertura = "✅ Prontinho!"): RespostaDemo =>
         .join("\n"),
       aviso ? `> ${aviso}` : "",
       b.marca?.tem
-        ? "Gostou? Clica em **Criar meu site** e eu monto tudo aqui na sua frente, passo a passo. Só vou te pedir o nome e **a logo da sua marca**.\n\nQuer trocar alguma coisa? Toca em **Quero mudar algo**."
-        : "Gostou? Clica em **Criar meu site** e eu monto tudo aqui na sua frente, passo a passo. Só vou te pedir o nome da loja e a logo, se você tiver.\n\nQuer trocar alguma coisa? Toca em **Quero mudar algo**.",
+        ? "Gostou? Clica em **Criar meu site** e eu monto tudo aqui na sua frente, passo a passo. Só vou te pedir o nome e **a logo da sua marca**.\n\nQuer trocar alguma coisa antes? É só me dizer o quê."
+        : "Gostou? Clica em **Criar meu site** e eu monto tudo aqui na sua frente, passo a passo. Só vou te pedir o nome da loja e a logo, se você tiver.\n\nQuer trocar alguma coisa antes? É só me dizer o quê.",
     ]
       .filter(Boolean)
       .join("\n\n"),
