@@ -1,5 +1,10 @@
 # Roadmap
 
+## Voucher Base — 02/12
+- [x] Republicar validapay-checkout; única função que importa _shared/coupons.ts
+- [x] Conferir Base e Pro com PRIMEIROACESSO no Pix e cartão: quatro HTTP 200; Base 34,93 → 49,90/mês, Pro 49,90 → 89,90/mês; dez testes passaram, nenhum pagamento
+- [x] Remover as quatro pendências (ffc8a22b, 00ef5045, b906fd05, 3d4193dc); zero incidentes/avisos/permissões; marcar a nota do cofre
+
 ## Preparar o backend para a Velo v2 — 01/12
 - [x] Conferir os seis preços ValidaPay e atualizar os IDs mensais Base/Pro
 - [x] Criar e configurar também os preços Business de R$ 189,90/mês e R$ 2.278,80/ano, aprovados durante a execução

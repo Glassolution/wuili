@@ -4,6 +4,8 @@ export type LimitValue = number | null;
 
 export type PlanUsage = {
   publishedProducts?: number;
+  /** Todas as publicações já feitas (inclui pausadas/encerradas). */
+  totalPublications?: number;
   connectedMarketplaces?: number;
   aiAgents?: number;
   automations?: number;
@@ -51,9 +53,12 @@ export type OperationalPlanLimits = {
  * O Pro é o plano-âncora. O Base começa a operação e o Business amplia volume,
  * mas mesmo o Business tem teto nas features de IA (custo por uso).
  */
+/** Conta sem plano pode publicar 1 produto, uma única vez na vida da conta. */
+export const FREE_TRIAL_PUBLICATIONS = 1;
+
 export const PLAN_LIMITS: Record<PlanName, OperationalPlanLimits> = {
   gratis: {
-    products: 0, productsPerMonth: 0, bulkPublish: false, mlVariations: false, mlAutoSync: false,
+    products: FREE_TRIAL_PUBLICATIONS, productsPerMonth: FREE_TRIAL_PUBLICATIONS, bulkPublish: false, mlVariations: false, mlAutoSync: false,
     marketplaces: 1, aiAgents: 0, automations: 0,
     salesPages: 0, stores: 0,
     aiImagesPerMonth: 3, aiVideosPerMonth: 0, aiCharacters: 1, atlasMessagesPerDay: 10,
@@ -126,6 +131,9 @@ export const canPublishProducts = (
 ): boolean => {
   const limits = getPlanLimits(plan);
   if (limits.products === 0) return false;
+  if (normalizePlanName(plan) === "gratis") {
+    return (usage.totalPublications ?? 0) < FREE_TRIAL_PUBLICATIONS;
+  }
   return !hasReachedLimit(usage.publishedProducts ?? 0, limits.products);
 };
 
