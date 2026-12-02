@@ -24,3 +24,21 @@ describe("PRIMEIROACESSO", () => {
     expect(validateCoupon("PRIMEIROACESSO", "business", "monthly", VELO_PLAN_PRICES.business.monthly, antesDoFim).ok).toBe(false);
   });
 });
+
+describe("BOASVINDAS", () => {
+  const antesDoFim = new Date("2026-12-02T12:00:00-03:00");
+
+  it("dá 30% só no anual dos três planos", () => {
+    for (const plano of ["base", "pro", "business"] as const) {
+      const conta = validateCoupon("BOASVINDAS", plano, "annual", VELO_PLAN_PRICES[plano].annual, antesDoFim);
+      expect(conta.ok).toBe(true);
+      expect(conta.percentOff).toBe(30);
+      expect(conta.coupon?.contaNovaHoras).toBe(48);
+    }
+    expect(validateCoupon("BOASVINDAS", "pro", "monthly", VELO_PLAN_PRICES.pro.monthly, antesDoFim).ok).toBe(false);
+  });
+
+  it("Pro anual sai por R$ 603,29 na 1ª cobrança", () => {
+    expect(validateCoupon("BOASVINDAS", "pro", "annual", VELO_PLAN_PRICES.pro.annual, antesDoFim).total).toBe(603.29);
+  });
+});

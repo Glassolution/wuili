@@ -65,6 +65,8 @@ import {
   type MobileNavIconProps,
 } from "@/components/dashboard/MobileNavIcons";
 import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
+import { fimDaOferta, ofertaValendo } from "@/lib/ofertaBoasVindas";
+import { useContaSandbox } from "@/lib/contaSandbox";
 import "@/pages/dashboard/ProjetosPage.css";
 
 const isProjectsPath = (pathname: string) => /^\/dashboard\/projetos\/?$/i.test(pathname);
@@ -848,7 +850,27 @@ const DashboardLayoutInner = () => {
 
   const isStartMode = false;
   const { plan: currentPlan, loading: planLoading } = usePlan();
-  const showFreePlanBanner = !planLoading && currentPlan === "gratis";
+  // Banner azul "Você está no Plano Gratuito" (02/12/2026, pedido do dono): só
+  // depois que a oferta de boas-vindas acaba sem a pessoa assinar. Enquanto ela
+  // vale, o banner da oferta (DashboardHomePage) é o único no topo.
+  const previaDaOferta = useContaSandbox();
+  const [agoraDoBanner, setAgoraDoBanner] = useState(() => Date.now());
+  const ofertaDeBoasVindas = ofertaValendo({
+    contaCriadaEm: user?.created_at,
+    jaPagou: currentPlan !== "gratis",
+    agora: agoraDoBanner,
+    previa: previaDaOferta,
+  });
+  const fimDaOfertaDoBanner = ofertaDeBoasVindas ? fimDaOferta(user?.created_at, previaDaOferta) : null;
+  useEffect(() => {
+    if (!fimDaOfertaDoBanner) return;
+    // Quando a oferta acaba com a tela aberta, o banner azul entra sozinho.
+    const espera = Math.max(0, fimDaOfertaDoBanner - Date.now()) + 1000;
+    if (espera > 2_147_000_000) return;
+    const timer = window.setTimeout(() => setAgoraDoBanner(Date.now()), espera);
+    return () => window.clearTimeout(timer);
+  }, [fimDaOfertaDoBanner]);
+  const showFreePlanBanner = !planLoading && currentPlan === "gratis" && !ofertaDeBoasVindas;
   // A barra do topo (nome da tela + sino) some em quase tudo: cada página já
   // abre com o próprio título e a seta de voltar, e os dois cabeçalhos
   // empilhados só repetiam a mesma informação. Sobra nas telas de assinatura.

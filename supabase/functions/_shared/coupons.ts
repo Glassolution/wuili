@@ -12,6 +12,11 @@ export type CouponRule = {
   cycles: string[];
   /** Apenas a 1ª cobrança recebe o desconto. */
   firstChargeOnly: boolean;
+  /**
+   * Só para conta criada há menos dessas horas e que nunca pagou um plano. Quem
+   * confere é a `validapay-checkout` (aqui não dá para saber a idade da conta).
+   */
+  contaNovaHoras?: number;
   expiresAt: string; // ISO
 };
 
@@ -39,6 +44,17 @@ export const COUPONS: CouponRule[] = [
     cycles: ["monthly"],
     firstChargeOnly: true,
     expiresAt: "2027-06-30T23:59:59-03:00",
+  },
+  {
+    // Oferta de boas-vindas (`src/lib/ofertaBoasVindas.ts`, 02/12/2026): 30% no
+    // plano ANUAL, só na 1ª cobrança, para conta com menos de 48h que nunca pagou.
+    code: "BOASVINDAS",
+    percentOff: 30,
+    plans: ["base", "pro", "business"],
+    cycles: ["annual"],
+    firstChargeOnly: true,
+    contaNovaHoras: 48,
+    expiresAt: "2027-12-31T23:59:59-03:00",
   },
 ];
 

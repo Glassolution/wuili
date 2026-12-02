@@ -5,9 +5,15 @@ import { VELO_PLAN_PRICES, type VeloPaidPlanId } from "@/lib/planPricing";
   primeira cobrança, para conta criada há menos de 48 horas que nunca pagou.
 
   Quem aplica o desconto de verdade é o checkout (edge function
-  `validapay-checkout`, cupom BOASVINDAS, regra no servidor). Enquanto o
-  checkout não estiver pronto, `ativa` fica false e nada aparece na interface:
-  não se anuncia desconto que o checkout não cobra.
+  `validapay-checkout`, cupom BOASVINDAS em `_shared/coupons.ts`, que confere a
+  idade da conta e se ela já pagou; pronto em 02/12/2026). Enquanto o checkout
+  publicado não aplicar o cupom, `ativa` fica false e nada aparece na interface:
+  não se anuncia desconto que o checkout não cobra. Ligar só depois de testar um
+  checkout anual com o cupom.
+
+  Com a oferta valendo, o banner azul "Você está no Plano Gratuito"
+  (`FreePlanBanner`, decidido no `DashboardLayout`) fica escondido; ele só
+  aparece depois que a oferta acaba sem a pessoa assinar (pedido do dono, 02/12/2026).
 */
 export const OFERTA_BOAS_VINDAS = {
   ativa: false,

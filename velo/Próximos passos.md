@@ -56,8 +56,9 @@ atualizado: 2026-12-02
 
 ## Oferta de boas-vindas no anual (24/11)
 - [x] Frontend pronto e desligado (`OFERTA_BOAS_VINDAS.ativa = false`, `src/lib/ofertaBoasVindas.ts`) → [[Frontend]]
-- [ ] Lovable: liberar `cycle: "annual"` na `validapay-checkout` e criar o cupom `BOASVINDAS` (30%, só anual, 1ª cobrança, conta < 48h e sem pagamento anterior; 400 quando não tiver direito)
-- [ ] Depois do deploy: virar `ativa` para `true` e testar um checkout anual no sandbox
+- [x] Cupom `BOASVINDAS` no código (02/12/2026): 30%, só anual, 1ª cobrança, em `src/lib/coupons.ts` e `_shared/coupons.ts` (`contaNovaHoras: 48`); a `validapay-checkout` confere conta < 48h e sem plano pago (`contaNovaSemPagamento`) e, fora disso, ignora o cupom
+- [x] Banner azul "Plano Gratuito" só depois que a oferta acaba sem assinar (`DashboardLayout.tsx`, pedido do dono 02/12/2026)
+- [ ] Lovable: publicar a `validapay-checkout`, testar um checkout anual com `BOASVINDAS` numa conta nova (30% na 1ª cobrança, preço cheio na renovação) e numa conta antiga (cupom ignorado), e só então virar `ativa` para `true` em `src/lib/ofertaBoasVindas.ts`
 
 ## Teste sem Vitalício (20/11 → ~04/12)
 - [x] Vitalício escondido da venda com `LIFETIME_PLAN_ENABLED = false` → [[Planos e preços]]
@@ -101,6 +102,8 @@ atualizado: 2026-12-02
 
 ## Produto
 - [ ] Publicar a function dos números do `/vender`: `supabase functions deploy funil-numeros --no-verify-jwt` (sem ela a etapa de números só mostra lojistas e produtos) → [[Landing e cadastro]]
+- [ ] **Tilo sem botões e com memória (02/12/2026):** aplicar a migration `20261202120000_atlas_memoria.sql` e publicar a `atlas-chat` (usa `_shared/atlas-memoria.ts`, `atlas-knowledge.ts`, `atlas-quota.ts`, `atlas-chat/vendaNoMl.ts` e `roteiroDaLoja.ts`); conferir que a memória grava depois de uma conversa e aparece em "Memória do Tilo" → [[Atlas]]
+- [ ] **WhatsApp novo (02/12/2026):** republicar a `regularize-subscriptions` para o e-mail de regularização mostrar (11) 5297-0385 → [[Suporte com IA]]
 - [ ] **Voucher do Base de volta (02/12/2026):** republicar a `validapay-checkout` (lê `_shared/coupons.ts`) para o Base sair por R$ 34,93 no 1º mês; sem isso o site mostra R$ 34,93 e a ValidaPay cobra R$ 49,90. Conferir num checkout de teste do Base com `PRIMEIROACESSO` (Pix e cartão) → [[Assinatura e checkout]]
 - [ ] Ao publicar o `/vender`: implantar a `validapay-checkout` (e o resto das functions que usam `_shared/coupons.ts`) para o voucher `PRIMEIROACESSO` valer (só Plano Pro, R$ 49,90 na 1ª mensalidade); sem isso o cupom é ignorado e cobra o preço cheio. Nada a criar na ValidaPay, mas **conferir num checkout de teste** que a ValidaPay aceita porcentagem com casas decimais (44,4939%) e mostra R$ 49,90 no Pro. Passar o número do WhatsApp para `src/components/vender/contatoDoFunil.ts`. Conferir no Supabase (Auth → URL Configuration → Redirect URLs) que `https://www.velods.com.br/**` está liberado: o cadastro com Google do `/vender` volta para `/checkout?plan=…&step=payment&cupom=…`; se só `/dashboard` estiver liberado, a pessoa cai na página inicial em vez do checkout. Validade em 30/06/2027 → [[Landing e cadastro]]
 - [ ] Página de vendas `/vender` (01/12/2026): VSL já no ar (`public/vender/vsl.mp4`); usar `/vender` no link dos anúncios do Meta e na bio do Instagram → [[Landing e cadastro]]

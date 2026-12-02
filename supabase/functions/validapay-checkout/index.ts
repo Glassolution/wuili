@@ -27,6 +27,32 @@ const PLAN_AMOUNT: Record<string, Record<string, number>> = {
   annual: { base: 430.92, pro: 861.84, business: 2278.8 },
 };
 
+/**
+ * Oferta de boas-vindas: conta criada há menos de `horas` e sem nenhum plano pago
+ * antes (mesmos status que a indicação usa para "já pagou"). Na dúvida, não vale.
+ */
+async function contaNovaSemPagamento(userId: string, horas: number): Promise<boolean> {
+  try {
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+      auth: { persistSession: false },
+    });
+    const { data: quem, error } = await admin.auth.admin.getUserById(userId);
+    const criadaEm = quem?.user?.created_at ? new Date(quem.user.created_at).getTime() : Number.NaN;
+    if (error || !Number.isFinite(criadaEm) || Date.now() - criadaEm > horas * 60 * 60 * 1000) return false;
+    const { data: pagou, error: erroPagou } = await admin
+      .from("subscriptions")
+      .select("id")
+      .eq("user_id", userId)
+      .in("status", ["active", "cancelled", "past_due"])
+      .limit(1)
+      .maybeSingle();
+    return !erroPagou && !pagou;
+  } catch (err) {
+    console.error("validapay-checkout: falha ao checar conta nova", String(err));
+    return false;
+  }
+}
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -161,7 +187,13 @@ Deno.serve(async (req) => {
     const couponResult = body.coupon
       ? validateCoupon(String(body.coupon), plan, cycle, baseAmount)
       : null;
-    const coupon = couponResult?.ok ? couponResult : null;
+    let coupon = couponResult?.ok ? couponResult : null;
+    // Cupom de conta nova (BOASVINDAS): só vale se a conta tem menos de N horas e
+    // nunca pagou um plano. Fora disso, é ignorado como qualquer cupom inválido.
+    if (coupon?.coupon?.contaNovaHoras && !(await contaNovaSemPagamento(userId, coupon.coupon.contaNovaHoras))) {
+      console.warn("validapay-checkout: cupom de conta nova ignorado", coupon.coupon.code, userId);
+      coupon = null;
+    }
     if (body.coupon && !coupon) {
       console.warn("validapay-checkout: cupom ignorado", body.coupon, plan, cycle);
     }
