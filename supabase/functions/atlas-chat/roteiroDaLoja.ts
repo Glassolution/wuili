@@ -184,21 +184,21 @@ const perguntarPublico = (b: BriefingDaLoja, a = ""): RespostaDaLoja => ({
   message:
     `${a}**Pra quem é a sua loja?** Me descreve quem compra de você em uma frase: idade, rotina, o que valoriza. ` +
     "Quanto mais específico, mais a loja fala com essa pessoa (e menos parece com todas as outras).\n\n" +
-    'Ex.: "mulheres de 25 a 40 que treinam cedo e querem conforto sem perder o estilo".',
+    'Ex.: "mulheres de 25 a 40 que treinam cedo e querem conforto sem perder o estilo". Se ainda não souber, tudo bem: é só me dizer.',
   actions: respostas(["Ainda não sei"]),
   briefing: { ...b, etapa: "publico" },
 });
 const perguntarEstilo = (b: BriefingDaLoja, a = ""): RespostaDaLoja => ({
   message:
     `${a}Agora a parte que faz a sua loja não ser igual às outras de ${b.nicho}: **se a sua marca fosse uma pessoa, como ela seria?**\n\n` +
-    listaPersonalidades() + "\n\nIsso muda o jeito de escrever da loja, as letras dos títulos e o clima das fotos.",
+    listaPersonalidades() + "\n\nIsso muda o jeito de escrever da loja, as letras dos títulos e o clima das fotos. Se preferir, eu escolho por você.",
   actions: respostas([...ESTILOS, "Escolhe por mim"]),
   briefing: { ...b, etapa: "estilo" },
 });
 const perguntarDiferencial = (b: BriefingDaLoja, a = ""): RespostaDaLoja => ({
   message:
     `${a}Última sobre a marca, e a mais importante: **por que alguém compraria de você e não de outra loja de ${b.nicho}?** ` +
-    "Pode ser a modelagem, o tecido, o preço, o atendimento, a história… Eu coloco na loja com as suas palavras.",
+    "Pode ser a modelagem, o tecido, o preço, o atendimento, a história… Eu coloco na loja com as suas palavras. Se ainda não tiver um, pode seguir sem.",
   actions: respostas(["Pular"]),
   briefing: { ...b, etapa: "diferencial" },
 });
@@ -210,7 +210,7 @@ const perguntarCores = (b: BriefingDaLoja, a = ""): RespostaDaLoja =>
         briefing: { ...b, etapa: "cores" },
       }
     : {
-        message: `${a}E as **cores** de uma marca ${personalidadeDe(b.estilo)?.rotulo.toLowerCase() ?? "como a sua"}? Escolha uma combinação ou escreva as suas (ex.: "verde-escuro e creme").`,
+        message: `${a}E as **cores** de uma marca ${personalidadeDe(b.estilo)?.rotulo.toLowerCase() ?? "como a sua"}? Me diz do seu jeito (ex.: "verde-escuro e creme") ou, se preferir, eu escolho por você.`,
         actions: respostas([...PALETAS, "Escolhe por mim"]),
         briefing: { ...b, etapa: "cores" },
       };
@@ -244,8 +244,8 @@ export function resumo(b: BriefingDaLoja, abertura = "Fechado!"): RespostaDaLoja
       ].filter(Boolean).join("\n"),
       aviso ? `> ${aviso}` : "",
       b.marca?.tem
-        ? "Quando quiser, clique em **Criar meu site**: eu peço o nome e **a logo da sua marca** e monto tudo aqui, passo a passo."
-        : "Quando quiser, clique em **Criar meu site**: eu peço o nome e a logo e monto tudo aqui, passo a passo.",
+        ? "Quando quiser, clique em **Criar meu site**: eu peço o nome e **a logo da sua marca** e monto tudo aqui, passo a passo. Se quiser mudar alguma coisa antes, é só me dizer o quê."
+        : "Quando quiser, clique em **Criar meu site**: eu peço o nome e a logo e monto tudo aqui, passo a passo. Se quiser mudar alguma coisa antes, é só me dizer o quê.",
     ].filter(Boolean).join("\n\n"),
     actions: [
       { type: "create_store", label: "Criar meu site", briefing: final },
@@ -298,7 +298,8 @@ export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: C
   const texto = texto0.trim();
   if (/come[çc]ar outra loja|trocar o tipo de loja|outra loja/i.test(texto)) return lojaNova();
 
-  if (/^quero mudar algo/i.test(texto) || b.etapa === "mudar") {
+  // Sem o botão "Quero mudar algo" (02/12/2026): no resumo, "muda as cores", "quero trocar o público"… também entra aqui.
+  if (/^quero mudar algo/i.test(texto) || b.etapa === "mudar" || (b.etapa === "resumo" && /\b(mud(ar|a|e)|troc(ar|a|e)|alter(ar|a|e))\b/i.test(texto))) {
     const tudoBem = "Tudo bem. ";
     if (/marca/i.test(texto)) return perguntarMarca({ ...b, marca: undefined, cores: undefined, estilo: undefined }, tudoBem);
     if (/estilo|personalidade/i.test(texto)) return perguntarEstilo({ ...b, revisando: true }, tudoBem);
@@ -308,7 +309,7 @@ export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: C
     if (/cor/i.test(texto)) return perguntarCores({ ...b, revisando: true }, tudoBem);
     if (/produto/i.test(texto) && tipoUsaCatalogo(b.tipo)) return perguntarProdutos({ ...b, revisando: true });
     return {
-      message: "O que você quer mudar?",
+      message: `O que você quer mudar? Pode ser a marca, a personalidade, o público, as cores, o diferencial${b.marca?.tem ? ", a fonte" : ""}${tipoUsaCatalogo(b.tipo) ? ", os produtos" : ""} ou começar outra loja.`,
       actions: respostas([
         "Mudar a marca", "Mudar a personalidade", "Mudar o público", "Mudar as cores", "Mudar o diferencial",
         ...(b.marca?.tem ? ["Mudar a fonte"] : []),

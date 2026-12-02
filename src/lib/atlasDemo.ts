@@ -93,7 +93,7 @@ const perguntarMarca = (b: BriefingDaLoja, abertura = ""): RespostaDemo => ({
     `${abertura}🏷️ **Primeiro: você já tem uma marca?**\n` +
     "Marca é o nome, a logo e as cores que as pessoas já reconhecem. Se você já tem, eu uso tudo na loja. " +
     "Se ainda não tem, sem problema: a gente cria junto agora.\n\n" +
-    "É só tocar num dos botões aqui embaixo ou escrever do seu jeito.",
+    "Me conta do seu jeito.",
   actions: respostas(["Já tenho uma marca", "Ainda não tenho"]),
   briefing: { ...b, etapa: "marca" },
 });
@@ -140,7 +140,7 @@ const perguntarCores = (b: BriefingDaLoja, abertura = ""): RespostaDemo =>
         message: `${abertura}🎨 **Quais cores combinam com uma marca ${(() => {
           const id = personalidadeDe(b.estilo);
           return id ? dadosDaPersonalidade(id).rotulo.toLowerCase() : "como a sua";
-        })()}?**\nToca numa das combinações aqui embaixo ou escreve as suas (ex.: "verde-escuro e creme").`,
+        })()}?**\nMe diz do seu jeito (ex.: "verde-escuro e creme") ou, se preferir, eu escolho por você.`,
         actions: respostas([...PALETAS, "Escolhe por mim"]),
         briefing: { ...b, etapa: "cores" },
       };

@@ -19,6 +19,7 @@ type Client = {
 } | null;
 
 import { PLAN_LIMITS, normalizePlanKey } from "./plan-limits.ts";
+import { ATLAS_ETAPA_MEMORIA } from "./atlas-memoria.ts";
 import { readAccessPlan } from "./subscriptionAccess.ts";
 import { brasiliaUsageDay } from "./usagePeriods.ts";
 
@@ -53,6 +54,8 @@ export async function contarUsoDoTilo(supabase: NonNullable<Client>, userId: str
     .eq("user_id", userId)
     .eq("origem", "modelo")
     .neq("etapa", ATLAS_ETAPA_RESUMO)
+    // Atualizar a memória também é custo interno, não resposta pedida.
+    .neq("etapa", ATLAS_ETAPA_MEMORIA)
     .gte("created_at", inicio);
 }
 

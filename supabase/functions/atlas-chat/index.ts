@@ -19,6 +19,14 @@ import { resolveAtlasFaq } from "../_shared/atlas-faq.ts";
 import { checarQuotaAtlas, mensagemDeQuotaEsgotada, ATLAS_ETAPA_RESUMO } from "../_shared/atlas-quota.ts";
 import { montarJanelaDeContexto, MODELO_RESUMO, LIMITE_PARA_RESUMIR } from "../_shared/atlas-context.ts";
 import { escolherModeloDoAtlas } from "../_shared/atlas-router.ts";
+import {
+  ATLAS_ETAPA_MEMORIA,
+  atualizarMemoria,
+  emSegundoPlano,
+  lerMemoria,
+  mensagemDaMemoria,
+  MODELO_MEMORIA,
+} from "../_shared/atlas-memoria.ts";
 import { PERGUNTA_DO_NICHO, querVenderNoMl, responderVendaNoMl } from "./vendaNoMl.ts";
 import { comecarLoja, continuarLoja, lerBriefing, lojaNova, pedeLoja, PERGUNTA_LOJA_NOVA, NICHO_GERAL, type BriefingDaLoja } from "./roteiroDaLoja.ts";
 
@@ -1872,15 +1880,51 @@ serve(async (req) => {
     const lastUserMessage = getLastUserMessage(normalizedMessages);
 
     const serviceClient = createServiceClient();
-    const quota = await checarQuotaAtlas(serviceClient, authenticatedUserId);
+    const [quota, memoria] = await Promise.all([
+      checarQuotaAtlas(serviceClient, authenticatedUserId),
+      lerMemoria(serviceClient, authenticatedUserId),
+    ]);
+
+    // Memória do Tilo (_shared/atlas-memoria.ts): depois de cada resposta, o
+    // modelo mais barato atualiza o que o Tilo sabe do lojista, sem segurar a resposta.
+    const lembrar = (respostaDoTilo: string) => {
+      const chave = Deno.env.get("LOVABLE_API_KEY");
+      if (!chave) return;
+      emSegundoPlano(
+        atualizarMemoria(serviceClient, authenticatedUserId, memoria, { usuario: lastUserMessage, tilo: respostaDoTilo }, {
+          apiKey: chave,
+          onUso: ({ data, duracaoMs, erro }) =>
+            registrarUso({
+              userId: authenticatedUserId,
+              origem: "modelo",
+              etapa: ATLAS_ETAPA_MEMORIA,
+              modelo: MODELO_MEMORIA,
+              uso: lerUsoDoModelo(data),
+              duracaoMs,
+              erro: erro ?? null,
+            }),
+        }),
+      );
+    };
+
+    // Sem respostas prontas (02/12/2026, pedido do dono): nenhum "quick_reply" sai
+    // daqui, venha do roteiro, do FAQ ou do modelo. A pessoa conversa escrevendo.
+    const semRespostasProntas = <T extends Record<string, unknown>>(body: T): T =>
+      Array.isArray(body.actions)
+        ? { ...body, actions: (body.actions as Array<{ type?: string }>).filter((a) => a?.type !== "quick_reply") }
+        : body;
+
     // Toda resposta leva o saldo do dia junto: é o que a UI mostra em
     // "restam X mensagens hoje" sem precisar de uma segunda chamada.
-    const responder = (body: Record<string, unknown>, status = 200) =>
-      jsonResponse({ ...body, quota }, status);
+    const responder = (body: Record<string, unknown>, status = 200, guardarNaMemoria = true) => {
+      const limpo = semRespostasProntas(body);
+      if (guardarNaMemoria && typeof limpo.message === "string") lembrar(limpo.message);
+      return jsonResponse({ ...limpo, quota }, status);
+    };
 
     if (isUnsafeRequest(lastUserMessage)) {
       registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: "recusa" });
-      return responder(refusalResponse());
+      return responder(refusalResponse(), 200, false);
     }
 
     // Roteiro de criar loja: resolvido em código, uma pergunta por vez (espelha src/lib/atlasDemo.ts).
@@ -2089,6 +2133,7 @@ serve(async (req) => {
           ...(janela.resumo
             ? [{ role: "system" as const, content: `Resumo do que já foi conversado antes:\n${janela.resumo}` }]
             : []),
+          ...(mensagemDaMemoria(memoria) ? [{ role: "system" as const, content: mensagemDaMemoria(memoria)! }] : []),
           ...(nomeContextMessage ? [{ role: "system" as const, content: nomeContextMessage }] : []),
           ...(pageContextMessage ? [{ role: "system" as const, content: pageContextMessage }] : []),
           ...janela.mensagens,
@@ -2137,9 +2182,9 @@ serve(async (req) => {
       ? quota
       : { ...quota, usadas: quota.usadas + 1, restantes: Math.max(0, quota.limite - quota.usadas - 1) };
 
+    lembrar(parsed.message);
     return jsonResponse({
-      ...parsed,
-      actions: mergeActions(parsed.actions, [navAction, productAction]),
+      ...semRespostasProntas({ ...parsed, actions: mergeActions(parsed.actions, [navAction, productAction]) }),
       quota: quotaDepois,
     });
 

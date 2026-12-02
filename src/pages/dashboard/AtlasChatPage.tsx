@@ -445,11 +445,8 @@ const AtlasChatPage = () => {
     const actions = normalizeAtlasActions(message.product_data?.actions);
     if (actions.length === 0) return null;
 
-    // Mesmo tratamento do painel do dashboard: sugestões em linha que quebra,
-    // separadas das ações largas que continuam empilhadas.
-    const sugestoes = actions.filter(
-      (action): action is AtlasQuickReplyAction => action.type === "quick_reply",
-    );
+    // Respostas rápidas ("quick_reply") não aparecem mais (02/12/2026, pedido do dono):
+    // a pessoa conversa e decide escrevendo, como no ChatGPT, sem botões que respondem por ela.
     // Atalhos de categoria (variant "primary") também saem da coluna: seis botões
     // escuros empilhados pesam tanto quanto os chips soltos que corrigimos antes.
     const atalhos = actions.filter(
@@ -628,22 +625,6 @@ const AtlasChatPage = () => {
                 className="inline-flex max-w-full items-center gap-1.5 rounded-full border !border-[#D8E4FB] bg-[#F0F5FF] px-2.5 py-[6px] text-[12px] font-medium tracking-[-0.01em] text-[#1D4ED8] transition-[background-color,border-color,transform] duration-200 hover:-translate-y-px hover:!border-[#B9CFF8] hover:bg-[#E4EDFF]"
               >
                 <ArrowUpRight className="h-3 w-3 shrink-0 text-[#2563EB]/70" strokeWidth={2.2} aria-hidden />
-                <span className="truncate">{action.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {sugestoes.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            {sugestoes.map((action, index) => (
-              <button
-                key={`quick-${action.message}-${index}`}
-                type="button"
-                onClick={() => sendMutation.mutate(action.message)}
-                disabled={sendMutation.isPending}
-                className="inline-flex max-w-full items-center rounded-full border !border-[#DCE3F0] bg-white px-3 py-[6px] text-[12px] font-medium tracking-[-0.01em] text-[#1E3A8A] shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-[border-color,background-color,color,transform] duration-200 hover:-translate-y-px hover:!border-[#93B4F5] hover:bg-[#F5F8FF] hover:text-[#1D4ED8] disabled:cursor-wait disabled:opacity-45 disabled:hover:translate-y-0"
-              >
                 <span className="truncate">{action.label}</span>
               </button>
             ))}

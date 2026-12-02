@@ -96,7 +96,9 @@ const vocativo = (nome?: string | null) => (nome ? `, ${nome}` : "");
 export const perguntarNicho = (rotulos: string[], nome?: string | null, abertura?: string) => ({
   message:
     `${abertura ?? `Bora vender no Mercado Livre${vocativo(nome)}! 🚀`}\n\n` +
-    `**${PERGUNTA_DO_NICHO}** Toca numa opção ou escreve do seu jeito. Eu acho o produto, monto o anúncio e você só confere.`,
+    `**${PERGUNTA_DO_NICHO}** Me conta do seu jeito${
+      rotulos.length > 0 ? ` (hoje o que mais tem no catálogo: ${rotulos.slice(0, 3).map((r) => r.toLowerCase()).join(", ")})` : ""
+    }. Se ainda não sabe, é só dizer que eu escolho pra você. Eu acho o produto, monto o anúncio e você só confere.`,
   actions: [
     ...rotulos.slice(0, 5).map((rotulo) => respostaRapida(rotulo, `Quero vender ${rotulo} no Mercado Livre`)),
     respostaRapida("Me surpreenda", "Me surpreenda com um produto"),

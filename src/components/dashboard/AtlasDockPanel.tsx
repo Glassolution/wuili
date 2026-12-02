@@ -12,6 +12,7 @@ import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
 import AtlasMessageText from "@/components/dashboard/AtlasMessageText";
 import AtlasThinkingText from "@/components/dashboard/AtlasThinkingText";
 import { useAuth } from "@/contexts/AuthContext";
+import MemoriaDoTilo from "@/components/dashboard/MemoriaDoTilo";
 import { startMercadoLivreOAuth } from "@/lib/mercadoLivreOAuth";
 import { salvarRetornoMl } from "@/lib/mlOauthRetorno";
 import { veloToast } from "@/components/ui/velo-toast";
@@ -212,6 +213,8 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
   const navigate = useNavigate();
   const upgradeModal = useUpgradeModal();
   const { user } = useAuth();
+  // "Memória do Tilo": o que ele lembra do lojista entre conversas (02/12/2026).
+  const [memoriaAberta, setMemoriaAberta] = useState(false);
   const { ehAdmin } = useContaNoPainel();
   const reduzirMovimento = useReducedMotion();
   const {
@@ -417,7 +420,8 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
     const atalhos = acoes.filter(
       (a): a is AtlasNavigationAction => a.type === "navigation" && a.variant === "primary",
     );
-    const sugestoes = acoes.filter((a): a is AtlasQuickReplyAction => a.type === "quick_reply");
+    // Respostas rápidas ("quick_reply") não aparecem mais (02/12/2026, pedido do dono):
+    // a pessoa conversa e decide escrevendo, como no ChatGPT, sem botões que respondem por ela.
     const pedidoDeLoja = acoes.find((a): a is AtlasCreateStoreAction => a.type === "create_store");
     const demais = acoes.filter(
       (a): a is Exclude<AtlasAction, AtlasQuickReplyAction | AtlasCreateStoreAction> =>
@@ -576,21 +580,6 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
           </div>
         )}
 
-        {sugestoes.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            {sugestoes.map((acao, i) => (
-              <button
-                key={`sug-${acao.message}-${i}`}
-                type="button"
-                onClick={() => void enviar(acao.message)}
-                disabled={enviando}
-                className="inline-flex h-8 max-w-full items-center rounded-[8px] border !border-black/[0.1] bg-white px-3 text-[12.5px] font-medium text-[#1F1F1F] transition-colors duration-150 hover:!border-black/[0.18] hover:bg-[#F7F7F5] disabled:cursor-wait disabled:opacity-45"
-              >
-                <span className="truncate">{acao.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
 
         {mensagem.product_data?.briefing?.etapa === "cores" && mensagens[mensagens.length - 1]?.id === mensagem.id && (
           <AtlasEscolherCores desativado={enviando} onEscolher={(texto) => void enviar(texto)} />
@@ -750,6 +739,14 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
                     }}
                   >
                     Copiar a conversa
+                  </ItemDoMenu>
+                  <ItemDoMenu
+                    onClick={() => {
+                      setMenuDoTitulo(false);
+                      setMemoriaAberta(true);
+                    }}
+                  >
+                    Memória do Tilo
                   </ItemDoMenu>
                 </div>
               )}
@@ -1017,6 +1014,14 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
                     <ItemDoMenu
                       onClick={() => {
                         setMenuAberto(null);
+                        setMemoriaAberta(true);
+                      }}
+                    >
+                      Memória do Tilo
+                    </ItemDoMenu>
+                    <ItemDoMenu
+                      onClick={() => {
+                        setMenuAberto(null);
                         navigate(threadId ? `/dashboard/atlas/${threadId}` : "/dashboard/atlas");
                       }}
                     >
@@ -1073,6 +1078,7 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
         src={TUTORIAL_CONTA_VENDEDOR.src}
         aspectPadding={TUTORIAL_CONTA_VENDEDOR.aspectPadding}
       />
+      <MemoriaDoTilo key="memoria-do-tilo" aberto={memoriaAberta} onFechar={() => setMemoriaAberta(false)} userId={user?.id} />
     </AnimatePresence>
   );
 };
