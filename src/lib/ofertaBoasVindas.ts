@@ -1,5 +1,5 @@
 import { VELO_PLAN_PRICES, type VeloPaidPlanId } from "@/lib/planPricing";
-import { jaViuOFunil } from "@/lib/entradaDoFunil";
+import { quandoViuOFunil } from "@/lib/entradaDoFunil";
 import { escolheuPlanoNoFunil } from "@/lib/compraPeloFunil";
 
 /*
@@ -63,15 +63,26 @@ export const ofertaValendo = ({
   previa?: boolean;
 }) => {
   if (previa) return agora < (fimDaOferta(null, true) ?? 0);
-  if (!OFERTA_BOAS_VINDAS.ativa || jaPagou || veioDaPaginaDeVendas()) return false;
+  if (!OFERTA_BOAS_VINDAS.ativa || jaPagou || veioDaPaginaDeVendas(contaCriadaEm)) return false;
   const fim = fimDaOferta(contaCriadaEm);
   return fim !== null && agora < fim;
 };
 
 /** Passou pela página de vendas neste aparelho? Lá a oferta é outra (voucher do mensal). */
-const veioDaPaginaDeVendas = () => {
+/*
+  Só conta a visita ao /vender ligada a ESTA conta: vista no máximo 48h antes da
+  criação (ou depois). Uma visita antiga no mesmo aparelho não tira o 15% de uma
+  conta nova que veio pelo link normal (pedido do dono, 02/12/2026). Os dois
+  descontos nunca somam: o checkout aceita um cupom por compra e os dois são de
+  primeira compra (quem pagou com um não usa o outro).
+*/
+export const veioDaPaginaDeVendas = (contaCriadaEm?: string | null, viuEm = quandoViuOFunil()) => {
   if (typeof window === "undefined") return false;
-  return jaViuOFunil() || escolheuPlanoNoFunil();
+  if (escolheuPlanoNoFunil()) return true;
+  if (viuEm === null) return false;
+  const criada = contaCriadaEm ? new Date(contaCriadaEm).getTime() : Number.NaN;
+  if (!Number.isFinite(criada)) return true;
+  return viuEm >= criada - OFERTA_BOAS_VINDAS.janelaHoras * 60 * 60 * 1000;
 };
 
 /** Preço anual com o desconto, na mesma conta do cupom no servidor. */

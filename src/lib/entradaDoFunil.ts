@@ -51,6 +51,17 @@ export function marcarFunilVisto(): void {
   }
 }
 
+/** Quando o funil foi visto pela primeira vez neste aparelho (ms), ou null. */
+export const quandoViuOFunil = (): number | null => {
+  try {
+    const valor = window.localStorage.getItem(CHAVE_FUNIL_VISTO);
+    const ms = valor ? new Date(valor).getTime() : Number.NaN;
+    return Number.isFinite(ms) ? ms : null;
+  } catch {
+    return null;
+  }
+};
+
 export const jaViuOFunil = (): boolean => {
   try {
     return Boolean(window.localStorage.getItem(CHAVE_FUNIL_VISTO));
