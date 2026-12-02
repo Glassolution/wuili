@@ -706,6 +706,25 @@ export type Database = {
         }
         Relationships: []
       }
+      atlas_user_memory: {
+        Row: {
+          memoria: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          memoria?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          memoria?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       c7drop_user_accounts: {
         Row: {
           connected_at: string | null
