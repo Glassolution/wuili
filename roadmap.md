@@ -1,5 +1,11 @@
 # Roadmap
 
+## Conversa curta e pessoal do Tilo — 02/12
+- [ ] Reescrever guia, roteiros, FAQ e prompt com no máximo três frases, sem hífen ou travessão, listas de até quatro opções e linguagem sem jargão
+- [ ] Adaptar o tom ao onboarding, memória e histórico, sem repetir dados já conhecidos nem usar o nome em toda mensagem
+- [ ] Ajustar detectores e testes dos marcadores do guia, mantendo as ações e etapas funcionando
+- [ ] Testar conta iniciante, conversa solta e conta que já vende; conferir formato das respostas, testes do atlas-chat e entregar os prints
+
 ## Plano grátis com uma publicação — 02/12
 - [x] Deixar o plano grátis utilizável para explorar produtos e fazer uma publicação no Mercado Livre
 - [x] Abrir o modal de planos na segunda tentativa, inclusive quando o bloqueio vier do servidor
