@@ -22,7 +22,7 @@ import { escolheuPlanoNoFunil } from "@/lib/compraPeloFunil";
   aparece depois que a oferta acaba sem a pessoa assinar (pedido do dono, 02/12/2026).
 */
 export const OFERTA_BOAS_VINDAS = {
-  ativa: false,
+  ativa: true,
   cupom: "BOASVINDAS",
   percentOff: 15,
   janelaHoras: 48,
