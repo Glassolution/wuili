@@ -499,10 +499,20 @@ const DashboardHomePage = () => {
     };
   }, [introState, reduceMotion, user?.id]);
 
+  // Foca a caixa da home só ao abri-la. Depois que a conversa aparece, quem
+  // recupera o foco ao fim de cada resposta é o campo visível do AtlasDockPanel;
+  // reagir a chatMessages.length aqui devolvia o foco ao input escondido atrás
+  // do painel e a pessoa digitava sem as letras entrarem na conversa.
   useEffect(() => {
     if (!chatActive) return;
 
     const focusTimer = window.setTimeout(() => chatInputRef.current?.focus(), reduceMotion ? 0 : 180);
+    return () => window.clearTimeout(focusTimer);
+  }, [chatActive, reduceMotion]);
+
+  useEffect(() => {
+    if (!chatActive) return;
+
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && chatMessages.length === 0) {
         setChatActive(false);
@@ -511,11 +521,8 @@ const DashboardHomePage = () => {
     };
 
     window.addEventListener("keydown", handleEscape);
-    return () => {
-      window.clearTimeout(focusTimer);
-      window.removeEventListener("keydown", handleEscape);
-    };
-  }, [chatActive, chatMessages.length, reduceMotion]);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [chatActive, chatMessages.length]);
 
   useEffect(() => {
     if (!chatActive || chatMessages.length > 0) return;
