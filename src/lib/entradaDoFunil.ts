@@ -51,7 +51,7 @@ export function marcarFunilVisto(): void {
   }
 }
 
-const jaViuOFunil = (): boolean => {
+export const jaViuOFunil = (): boolean => {
   try {
     return Boolean(window.localStorage.getItem(CHAVE_FUNIL_VISTO));
   } catch {

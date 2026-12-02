@@ -1,8 +1,14 @@
 import { VELO_PLAN_PRICES, type VeloPaidPlanId } from "@/lib/planPricing";
+import { jaViuOFunil } from "@/lib/entradaDoFunil";
+import { escolheuPlanoNoFunil } from "@/lib/compraPeloFunil";
 
 /*
-  Oferta de boas-vindas: 30% no plano ANUAL (Base, Pro e Business), só na
-  primeira cobrança, para conta criada há menos de 48 horas que nunca pagou.
+  Oferta de boas-vindas: 15% no plano ANUAL (Base, Pro e Business), só na
+  primeira cobrança, para conta criada há menos de 48 horas que nunca pagou e
+  que chegou pela landing (pedido do dono, 02/12/2026; antes 30% para todos).
+  Quem passou pela página de vendas `/vender` não vê esta oferta: lá o desconto
+  é o voucher PRIMEIROACESSO do mensal. "Passou pelo /vender" = viu o funil neste
+  aparelho (`velo_funil_visto`) ou escolheu um plano nele (`velo_funil_escolheu_plano`).
 
   Quem aplica o desconto de verdade é o checkout (edge function
   `validapay-checkout`, cupom BOASVINDAS em `_shared/coupons.ts`, que confere a
@@ -18,7 +24,7 @@ import { VELO_PLAN_PRICES, type VeloPaidPlanId } from "@/lib/planPricing";
 export const OFERTA_BOAS_VINDAS = {
   ativa: false,
   cupom: "BOASVINDAS",
-  percentOff: 30,
+  percentOff: 15,
   janelaHoras: 48,
   planos: ["base", "pro", "business"] as VeloPaidPlanId[],
 } as const;
@@ -57,9 +63,15 @@ export const ofertaValendo = ({
   previa?: boolean;
 }) => {
   if (previa) return agora < (fimDaOferta(null, true) ?? 0);
-  if (!OFERTA_BOAS_VINDAS.ativa || jaPagou) return false;
+  if (!OFERTA_BOAS_VINDAS.ativa || jaPagou || veioDaPaginaDeVendas()) return false;
   const fim = fimDaOferta(contaCriadaEm);
   return fim !== null && agora < fim;
+};
+
+/** Passou pela página de vendas neste aparelho? Lá a oferta é outra (voucher do mensal). */
+const veioDaPaginaDeVendas = () => {
+  if (typeof window === "undefined") return false;
+  return jaViuOFunil() || escolheuPlanoNoFunil();
 };
 
 /** Preço anual com o desconto, na mesma conta do cupom no servidor. */

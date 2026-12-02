@@ -17,6 +17,12 @@ export type CouponRule = {
    * confere é a `validapay-checkout` (aqui não dá para saber a idade da conta).
    */
   contaNovaHoras?: number;
+  /**
+   * Desconto de primeira compra: só para conta que nunca pagou um plano. Garante
+   * que cada conta usa UM desconto de entrada (o voucher do /vender ou a oferta de
+   * boas-vindas da landing), nunca os dois. Conferido na `validapay-checkout`.
+   */
+  primeiraCompra?: boolean;
   expiresAt: string; // ISO
 };
 
@@ -43,17 +49,21 @@ export const COUPONS: CouponRule[] = [
     plans: ["base", "pro"],
     cycles: ["monthly"],
     firstChargeOnly: true,
+    primeiraCompra: true,
     expiresAt: "2027-06-30T23:59:59-03:00",
   },
   {
-    // Oferta de boas-vindas (`src/lib/ofertaBoasVindas.ts`, 02/12/2026): 30% no
-    // plano ANUAL, só na 1ª cobrança, para conta com menos de 48h que nunca pagou.
+    // Oferta de boas-vindas (`src/lib/ofertaBoasVindas.ts`, 02/12/2026): 15% no
+    // plano ANUAL (pedido do dono; antes 30%), só na 1ª cobrança, para conta com
+    // menos de 48h que nunca pagou. É a única porta do anual: sem ela, a
+    // `validapay-checkout` recusa o ciclo anual (trocado pelo vitalício).
     code: "BOASVINDAS",
-    percentOff: 30,
+    percentOff: 15,
     plans: ["base", "pro", "business"],
     cycles: ["annual"],
     firstChargeOnly: true,
     contaNovaHoras: 48,
+    primeiraCompra: true,
     expiresAt: "2027-12-31T23:59:59-03:00",
   },
 ];

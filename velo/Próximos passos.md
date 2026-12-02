@@ -56,9 +56,9 @@ atualizado: 2026-12-02
 
 ## Oferta de boas-vindas no anual (24/11)
 - [x] Frontend pronto e desligado (`OFERTA_BOAS_VINDAS.ativa = false`, `src/lib/ofertaBoasVindas.ts`) → [[Frontend]]
-- [x] Cupom `BOASVINDAS` no código (02/12/2026): 30%, só anual, 1ª cobrança, em `src/lib/coupons.ts` e `_shared/coupons.ts` (`contaNovaHoras: 48`); a `validapay-checkout` confere conta < 48h e sem plano pago (`contaNovaSemPagamento`) e, fora disso, ignora o cupom
+- [x] Cupom `BOASVINDAS` no código (02/12/2026): **15%** (pedido do dono; era 30%), só anual, 1ª cobrança, em `src/lib/coupons.ts` e `_shared/coupons.ts` (`contaNovaHoras: 48`); a `validapay-checkout` confere conta < 48h e sem plano pago (`contaNovaSemPagamento`) e, fora disso, ignora o cupom
 - [x] Banner azul "Plano Gratuito" só depois que a oferta acaba sem assinar (`DashboardLayout.tsx`, pedido do dono 02/12/2026)
-- [ ] Lovable: publicar a `validapay-checkout`, testar um checkout anual com `BOASVINDAS` numa conta nova (30% na 1ª cobrança, preço cheio na renovação) e numa conta antiga (cupom ignorado), e só então virar `ativa` para `true` em `src/lib/ofertaBoasVindas.ts`
+- [ ] Lovable: publicar a `validapay-checkout` (agora o anual só passa com `BOASVINDAS` válido; antes a linha 132 recusava todo anual e a oferta não tinha como funcionar), testar o anual com `BOASVINDAS` numa conta nova (15%: Base R$ 366,28, Pro R$ 732,56, Business R$ 1.936,98 na 1ª cobrança; preço cheio na renovação), numa conta antiga (400 no anual) e o `PRIMEIROACESSO` numa conta que já pagou (ignorado), e só então virar `ativa` para `true` em `src/lib/ofertaBoasVindas.ts`
 
 ## Teste sem Vitalício (20/11 → ~04/12)
 - [x] Vitalício escondido da venda com `LIFETIME_PLAN_ENABLED = false` → [[Planos e preços]]

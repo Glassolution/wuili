@@ -27,26 +27,40 @@ const PLAN_AMOUNT: Record<string, Record<string, number>> = {
   annual: { base: 430.92, pro: 861.84, business: 2278.8 },
 };
 
+const clienteAdmin = () =>
+  createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { persistSession: false },
+  });
+
 /**
- * Oferta de boas-vindas: conta criada há menos de `horas` e sem nenhum plano pago
- * antes (mesmos status que a indicação usa para "já pagou"). Na dúvida, não vale.
+ * Desconto de primeira compra (voucher do /vender ou oferta de boas-vindas): só
+ * para quem nunca pagou um plano (mesmos status que a indicação usa para "já
+ * pagou"). Quem pagou com um desses descontos não consegue usar o outro depois.
+ * Na dúvida, não vale.
  */
-async function contaNovaSemPagamento(userId: string, horas: number): Promise<boolean> {
+async function nuncaPagou(userId: string): Promise<boolean> {
   try {
-    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-      auth: { persistSession: false },
-    });
-    const { data: quem, error } = await admin.auth.admin.getUserById(userId);
-    const criadaEm = quem?.user?.created_at ? new Date(quem.user.created_at).getTime() : Number.NaN;
-    if (error || !Number.isFinite(criadaEm) || Date.now() - criadaEm > horas * 60 * 60 * 1000) return false;
-    const { data: pagou, error: erroPagou } = await admin
+    const { data: pagou, error } = await clienteAdmin()
       .from("subscriptions")
       .select("id")
       .eq("user_id", userId)
       .in("status", ["active", "cancelled", "past_due"])
       .limit(1)
       .maybeSingle();
-    return !erroPagou && !pagou;
+    return !error && !pagou;
+  } catch (err) {
+    console.error("validapay-checkout: falha ao checar pagamento anterior", String(err));
+    return false;
+  }
+}
+
+/** Oferta de boas-vindas: conta criada há menos de `horas` e que nunca pagou. */
+async function contaNovaSemPagamento(userId: string, horas: number): Promise<boolean> {
+  try {
+    const { data: quem, error } = await clienteAdmin().auth.admin.getUserById(userId);
+    const criadaEm = quem?.user?.created_at ? new Date(quem.user.created_at).getTime() : Number.NaN;
+    if (error || !Number.isFinite(criadaEm) || Date.now() - criadaEm > horas * 60 * 60 * 1000) return false;
+    return await nuncaPagou(userId);
   } catch (err) {
     console.error("validapay-checkout: falha ao checar conta nova", String(err));
     return false;
@@ -129,7 +143,20 @@ Deno.serve(async (req) => {
     logPlan = plan;
     const requestedCycle = String(body.cycle ?? "monthly").toLowerCase();
     if (!["monthly", "annual", "lifetime"].includes(requestedCycle)) return json({ error: "Ciclo inválido." }, 400);
-    if (requestedCycle === "annual") return json({ error: "A opção anual foi substituída por Vitalício. Selecione novamente seu plano." }, 400);
+    // O anual foi trocado pelo vitalício. Única exceção (pedido do dono, 02/12/2026):
+    // a oferta de boas-vindas (cupom BOASVINDAS), para conta com menos de 48h que
+    // nunca pagou. Conferido aqui, antes de qualquer outra coisa.
+    if (requestedCycle === "annual") {
+      const boasVindas = validateCoupon(String(body.coupon ?? ""), plan, "annual", PLAN_AMOUNT.annual[plan] ?? 0);
+      const liberado =
+        boasVindas.ok &&
+        boasVindas.coupon?.code === "BOASVINDAS" &&
+        Boolean(boasVindas.coupon.contaNovaHoras) &&
+        (await contaNovaSemPagamento(userId, boasVindas.coupon.contaNovaHoras ?? 0));
+      if (!liberado) {
+        return json({ error: "O plano anual com desconto vale só na oferta de boas-vindas, nas primeiras 48 horas da conta. Escolha o plano mensal." }, 400);
+      }
+    }
     const cycle = requestedCycle;
     logCycle = cycle;
     const upgradeAdmin = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", { auth: { persistSession: false } });
@@ -192,6 +219,11 @@ Deno.serve(async (req) => {
     // nunca pagou um plano. Fora disso, é ignorado como qualquer cupom inválido.
     if (coupon?.coupon?.contaNovaHoras && !(await contaNovaSemPagamento(userId, coupon.coupon.contaNovaHoras))) {
       console.warn("validapay-checkout: cupom de conta nova ignorado", coupon.coupon.code, userId);
+      coupon = null;
+    }
+    // Um desconto de entrada por conta: quem já pagou (com ou sem cupom) não usa outro.
+    if (coupon?.coupon?.primeiraCompra && !(await nuncaPagou(userId))) {
+      console.warn("validapay-checkout: cupom de primeira compra ignorado (já pagou antes)", coupon.coupon.code, userId);
       coupon = null;
     }
     if (body.coupon && !coupon) {
