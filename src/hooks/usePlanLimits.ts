@@ -17,6 +17,7 @@ import {
 type Usage = {
   connectedMarketplaces: number;
   publishedProducts: number;
+  totalPublications?: number;
   aiAgents: number;
   automations: number;
 };
