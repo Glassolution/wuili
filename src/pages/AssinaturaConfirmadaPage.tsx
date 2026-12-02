@@ -121,7 +121,7 @@ const AssinaturaConfirmadaPage = () => {
         <p className="mt-6 text-[12.5px] text-muted-foreground">
           Recebeu o comprovante por e-mail. Precisa de ajuda?{" "}
           <a
-            href="https://wa.me/5547999286334?text=Oi%2C%20acabei%20de%20assinar%20a%20Velo%20e%20preciso%20de%20ajuda."
+            href="https://wa.me/551152970385?text=Oi%2C%20acabei%20de%20assinar%20a%20Velo%20e%20preciso%20de%20ajuda."
             target="_blank"
             rel="noopener noreferrer"
             className="font-semibold text-foreground underline underline-offset-2"

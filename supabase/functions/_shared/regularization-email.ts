@@ -2,8 +2,9 @@
 // Placeholders: customer_name, plan_name, payment_url, whatsapp_url,
 // whatsapp_display, support_url.
 
-export const WHATSAPP_NUMBER = "5547999286334";
-export const WHATSAPP_DISPLAY = "(47) 99928-6334";
+// Atendimento da Velo (WhatsApp Business) desde 02/12/2026; antes (47) 99928-6334.
+export const WHATSAPP_NUMBER = "551152970385";
+export const WHATSAPP_DISPLAY = "(11) 5297-0385";
 
 type Vars = {
   customer_name: string;

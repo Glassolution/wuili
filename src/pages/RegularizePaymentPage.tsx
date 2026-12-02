@@ -7,7 +7,7 @@ import { startValidaPayCheckout, type VelloPlanId } from "@/lib/validapayCheckou
 import { toast } from "sonner";
 
 const WHATSAPP_URL =
-  "https://wa.me/5547999286334?text=" +
+  "https://wa.me/551152970385?text=" +
   encodeURIComponent("Olá! Recebi o aviso de regularização de pagamento e quero enviar meu comprovante.");
 
 const PLAN_LABEL: Record<string, string> = {
