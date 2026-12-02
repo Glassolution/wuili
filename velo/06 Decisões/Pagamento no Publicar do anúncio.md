@@ -1,5 +1,5 @@
 ---
-data: 2026-11-28
+data: 2026-12-02
 status: no código
 fontes: [src/lib/vendaNoMl.ts, supabase/functions/atlas-chat/vendaNoMl.ts, src/components/dashboard/AtlasAnuncioPronto.tsx]
 ---
@@ -13,7 +13,7 @@ fontes: [src/lib/vendaNoMl.ts, supabase/functions/atlas-chat/vendaNoMl.ts, src/c
 3. Produto escolhido → ação `ml_listing` → `AtlasAnuncioPronto`:
    - mostra os passos (li o produto, título, preço) e entrega um card limpo;
    - a descrição da IA (~20 s) começa em paralelo e é escrita dentro do card;
-   - **Publicar** sem plano abre o modal de pagamento (`PlansUpgradeModal`) na hora, mesmo com a descrição ainda sendo escrita;
+   - **Publicar** no plano grátis usa a única publicação gratuita da conta; depois dela, abre o modal de planos (`PlansUpgradeModal`), inclusive se o servidor responder `FREE_PUBLICATION_USED`;
    - com plano e sem ML → "Conectar agora"; com tudo → publica com as regras de sempre (`publicacaoMercadoLivre.ts`).
 - O anúncio fica no `sessionStorage` (`velo_anuncio_ml_<id>`) para quem sai para pagar ou conectar voltar ao mesmo texto.
 - No modo demo, Publicar sempre abre o modal e nunca publica.

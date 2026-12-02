@@ -1,10 +1,10 @@
 ---
-atualizado: 2026-12-01
+atualizado: 2026-12-02
 fontes: [src/lib/planPricing.ts, src/lib/planLimits.ts]
 ---
 # Planos e preços
 
-**Não existe plano gratuito.** Planos pagos: `base`, `pro`, `business` (há também `go`, com limites iguais ao base).
+O **plano grátis é utilizável** e inclui 1 publicação no Mercado Livre, uma única vez na vida da conta; pausar, excluir ou encerrar não libera outra. Na segunda tentativa, abre o modal de planos. Planos pagos: `base`, `pro`, `business` (há também `go`, com limites iguais ao base).
 
 | Plano | Mensal | Vitalício | "De" (riscado) |
 |---|---|---|---|

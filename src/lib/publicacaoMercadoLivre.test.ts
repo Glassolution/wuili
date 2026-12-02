@@ -21,6 +21,7 @@ import {
   montarAtributosMl,
   primeiraImagemDoProduto,
   publicarNoMercadoLivre,
+  usouPublicacaoGratis,
   type ProdutoDoCatalogo,
 } from "@/lib/publicacaoMercadoLivre";
 
@@ -163,6 +164,15 @@ describe("publicarNoMercadoLivre", () => {
       codigo: "ML_SELLER_CANNOT_LIST",
       message: "Conta não habilitada",
     });
+  });
+
+  it("identifica a segunda publicação grátis para abrir o modal de planos", async () => {
+    responderCom(403, {
+      error: "Você já usou sua publicação grátis. Assine um plano para publicar mais produtos.",
+      code: "FREE_PUBLICATION_USED",
+    });
+
+    await expect(publicar()).rejects.toSatisfy((erro) => usouPublicacaoGratis(erro));
   });
 
   it("trata erro de rede como falha de publicação, não como sucesso", async () => {

@@ -22,7 +22,7 @@ const PLANS = [
       "3 imagens com IA por mês",
       "1 avatar de IA",
       "10 mensagens por dia com o Tilo",
-      "Sem publicação no Mercado Livre",
+      "1 publicação no Mercado Livre (uma única vez)",
       "Sem páginas de venda nem lojas",
     ],
     current: true,

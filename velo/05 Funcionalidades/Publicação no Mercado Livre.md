@@ -1,14 +1,14 @@
 ---
-atualizado: 2026-11-29
+atualizado: 2026-12-02
 fontes: [roadmap.md, AGENTS.md]
 ---
 # Publicação no Mercado Livre
 
-Fluxo mobile em 4 etapas: **detalhes → conexão → revisão → plano → pagamento → verificação**.
+Fluxo mobile: **detalhes → conexão → revisão → publicação**; quem já usou a publicação gratuita segue para **planos → pagamento → verificação**.
 
 - Rascunho preservado ao fechar ou ao sair para conectar o ML.
 - Descrição gerada automaticamente com prévia editável → [[IA e modelos]].
-- Exige plano pago; limites por plano (anúncios, variações, em massa) → [[Planos e preços]].
+- Plano grátis inclui 1 publicação vitalícia; depois abre o modal de planos. O servidor conta todos os anúncios, inclusive pausados/encerrados, devolve `FREE_PUBLICATION_USED` na segunda tentativa e falha fechado se não conseguir contar. Limites dos pagos por plano (anúncios, variações, em massa) → [[Planos e preços]].
 - Conta ML ainda sem permissão de vender → rascunho vai para `pending_publications` e `auto-publish-pending` publica quando liberar → [[Pagamento antes da conta de vendedor]].
 - Mercado Envios: só registra `SHIPPING_WITHOUT_ME2`, não bloqueia → [[ME2 não bloqueia publicação]]. `MlMissingInfoModal` tem "Já fiz, verificar de novo".
 - Cooldown após reembolso bloqueia publicar até nova assinatura paga → [[Cooldown de reembolso]].

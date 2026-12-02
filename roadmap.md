@@ -1,5 +1,10 @@
 # Roadmap
 
+## Plano grátis com uma publicação — 02/12
+- [x] Deixar o plano grátis utilizável para explorar produtos e fazer uma publicação no Mercado Livre
+- [x] Abrir o modal de planos na segunda tentativa, inclusive quando o bloqueio vier do servidor
+- [x] Testar a regra, conferir o fluxo no navegador sem criar anúncio real e atualizar o cofre
+
 ## Voucher Base — 02/12
 - [x] Republicar validapay-checkout; única função que importa _shared/coupons.ts
 - [x] Conferir Base e Pro com PRIMEIROACESSO no Pix e cartão: quatro HTTP 200; Base 34,93 → 49,90/mês, Pro 49,90 → 89,90/mês; dez testes passaram, nenhum pagamento

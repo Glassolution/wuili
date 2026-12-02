@@ -35,6 +35,7 @@ import {
   montarAtributosMl,
   primeiraImagemDoProduto,
   publicarNoMercadoLivre,
+  usouPublicacaoGratis,
   type ProdutoDoCatalogo,
 } from "@/lib/publicacaoMercadoLivre";
 
@@ -317,6 +318,11 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
       }
     } catch (erro) {
       const codigo = erro instanceof ErroDePublicacao ? erro.codigo : undefined;
+      if (usouPublicacaoGratis(erro)) {
+        veloToast.dismiss(toastId);
+        upgradeModal.open({ defaultPlan: "base", origin: "atlas-publicacao", productId: produto.id });
+        return;
+      }
       if (codigo === "ML_SELLER_CANNOT_LIST" || codigo === "ML_SHIPPING_NOT_ACCEPTED") {
         veloToast.dismiss(toastId);
         setContaBloqueada(true);

@@ -600,7 +600,7 @@ const CatalogoProductDetailPage = () => {
               >
                 Publicar produto
               </button>
-              <p className="mt-2 text-center text-[12px] text-[#64748B]">Para publicar, você precisa ter um plano ativo.</p>
+              <p className="mt-2 text-center text-[12px] text-[#64748B]">O plano grátis inclui 1 publicação; depois, escolha um plano para continuar.</p>
               <button type="button" onClick={() => { trackMobileHomeEvent(user?.id, "product_detail_action", { productId: product.id, detail: "create_page" }); handleCreateSalesPage(); }} data-dashboard-tour="produto-criar-pagina" className="mt-2 inline-flex h-11 w-full items-center justify-center text-[13px] font-semibold text-[#2563EB]">
                 Criar uma página de vendas
               </button>
