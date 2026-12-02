@@ -799,8 +799,9 @@ const DashboardHomePage = () => {
 
         <div className="relative mt-[104px] w-full max-w-[720px]">
           {/* Mascote da Velo espiando por cima da borda da caixa, à esquerda, com as
-              mãos na borda. Fica acima da caixa (z 33) para os dedos passarem dela. */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-[31] h-0">
+              mãos na borda. Fica acima da caixa (z 33) para os dedos passarem dela;
+              com z 31 a borda da caixa cortava as patas (corrigido em 02/12/2026). */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-[33] h-0">
             <AtlasMascote
               focada={chatActive}
               digitando={Boolean(chatInput.trim())}
