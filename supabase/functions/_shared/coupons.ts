@@ -27,13 +27,15 @@ export const COUPONS: CouponRule[] = [
   },
   {
     // Voucher do funil /vender ("Oportunidade primeiro acesso", 01/12/2026):
-    // só a 1ª mensalidade e **só no Plano Pro** (pedido do dono): R$ 89,90 →
-    // R$ 49,90, ou seja R$ 40 = 44,4939% (a conta abaixo dá exatamente R$ 40,00).
+    // só a 1ª mensalidade, nos dois planos do funil (pedido do dono, 02/12/2026,
+    // volta o desconto do Base): Pro R$ 89,90 → R$ 49,90, ou seja R$ 40 = 44,4939%
+    // (a conta abaixo dá exatamente R$ 40,00); Base 30%, R$ 49,90 → R$ 34,93.
     // Chega no checkout pelo link do funil (`?cupom=`).
-    // Validade ajustável aqui E em _shared/coupons.ts.
+    // Validade e porcentagens ajustáveis aqui E em _shared/coupons.ts.
     code: "PRIMEIROACESSO",
     percentOff: 44.4939,
-    plans: ["pro"],
+    percentOffByPlan: { base: 30 },
+    plans: ["base", "pro"],
     cycles: ["monthly"],
     firstChargeOnly: true,
     expiresAt: "2027-06-30T23:59:59-03:00",

@@ -46,14 +46,15 @@ export function medirEscolhaDoPlano(plano: VeloPaidPlanId): void {
 }
 
 /*
-  Voucher do funil (etapas "benefícios" e "resgate"): só a 1ª mensalidade e só
-  no Plano Pro, R$ 49,90 em vez de R$ 89,90 (~44%). O código existe
+  Voucher do funil (etapas "benefícios" e "resgate"): só a 1ª mensalidade, nos
+  dois planos: Pro R$ 49,90 em vez de R$ 89,90 (~44%) e Base R$ 34,93 em vez de
+  R$ 49,90 (30%, de volta a pedido do dono em 02/12/2026). O código existe
   em `src/lib/coupons.ts` e em `supabase/functions/_shared/coupons.ts`; quem dá o
   desconto de verdade é a `validapay-checkout` (manda o desconto para a ValidaPay
   na 1ª cobrança). Vai no link do checkout e também fica guardado na aba, para
   sobreviver a um cadastro pelo Google que perca o `next`.
 */
-export const VOUCHER_DO_FUNIL = { codigo: "PRIMEIROACESSO", porcento: 44, plano: "pro" } as const;
+export const VOUCHER_DO_FUNIL = { codigo: "PRIMEIROACESSO", porcento: 44, planos: ["base", "pro"] } as const;
 
 /** 1ª mensalidade com o voucher, pela mesma conta do servidor; null se o cupom não vale mais. */
 export function primeiraMensalidadeComVoucher(plano: VeloPaidPlanId): number | null {
@@ -63,6 +64,9 @@ export function primeiraMensalidadeComVoucher(plano: VeloPaidPlanId): number | n
 
 /** "R$ 49,90": o Pro no 1º mês com o voucher (para os textos do voucher). */
 export const proComVoucher = () => formatPlanPriceBRL(primeiraMensalidadeComVoucher("pro") ?? VELO_PLAN_PRICES.pro.monthly);
+
+/** "R$ 34,93": o Base no 1º mês com o voucher. */
+export const baseComVoucher = () => formatPlanPriceBRL(primeiraMensalidadeComVoucher("base") ?? VELO_PLAN_PRICES.base.monthly);
 const CHAVE_DO_VOUCHER = "velo_voucher_funil";
 
 export function guardarVoucherDoFunil(): void {
@@ -83,9 +87,9 @@ export function cupomDoCheckout(doLink: string | null): string | null {
   }
 }
 
-/** Checkout do plano, já no passo de pagamento (o Pro leva o voucher do funil). */
+/** Checkout do plano, já no passo de pagamento (Base e Pro levam o voucher do funil). */
 export const checkoutDoPlano = (plano: VeloPaidPlanId) =>
-  `/checkout?plan=${plano}&step=payment${plano === VOUCHER_DO_FUNIL.plano ? `&cupom=${VOUCHER_DO_FUNIL.codigo}` : ""}`;
+  `/checkout?plan=${plano}&step=payment${(VOUCHER_DO_FUNIL.planos as readonly string[]).includes(plano) ? `&cupom=${VOUCHER_DO_FUNIL.codigo}` : ""}`;
 
 /**
  * Cria a conta e volta direto para o checkout do plano. Quem já está logado

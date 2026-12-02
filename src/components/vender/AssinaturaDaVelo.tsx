@@ -4,9 +4,11 @@
   exemplo): tela escura, dois planos (só dois, como pede a nota do roteiro),
   selos de confiança, garantia, WhatsApp e perguntas frequentes.
 
-  Preços: voucher do funil (cupom PRIMEIROACESSO) só no Plano Pro; Base no preço cheio. Antes: Pro por
-  R$ 49,90 (de R$ 89,90) e Base por R$ 34,93 (30% de R$ 49,90), calculados pela
-  mesma regra do servidor; o voucher vencido volta o preço cheio sozinho.
+  Preços: voucher do funil (cupom PRIMEIROACESSO) nos dois planos, só no 1º mês:
+  Pro por R$ 49,90 (de R$ 89,90) e Base por R$ 34,93 (30% de R$ 49,90), calculados
+  pela mesma regra do servidor; o voucher vencido volta o preço cheio sozinho.
+  (Por um dia o Base ficou sem desconto e os dois cards mostravam R$ 49,90; o dono
+  pediu a volta em 02/12/2026.)
 
   Fora da referência, pelas regras: "aplicável somente no dia do resgate",
   "oferta válida só hoje" (prazo inventado) e "garantia incondicional, sem
@@ -17,7 +19,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check, Headphones, Lock, Plus, ShieldCheck, Zap } from "lucide-react";
 import { PLANOS_DA_VELO } from "@/components/planos/dadosDosPlanos";
-import { primeiraMensalidadeComVoucher, proComVoucher, VOUCHER_DO_FUNIL } from "@/lib/funilVender";
+import { baseComVoucher, primeiraMensalidadeComVoucher, proComVoucher, VOUCHER_DO_FUNIL } from "@/lib/funilVender";
 import { formatPlanPriceBRL, VELO_PLAN_PRICES, type VeloPaidPlanId } from "@/lib/planPricing";
 import { linkDoWhatsApp } from "./contatoDoFunil";
 
@@ -129,9 +131,9 @@ const CardDoPlano = ({ id, aoEscolher }: { id: "base" | "pro"; aoEscolher: (plan
 const PERGUNTAS = (): { pergunta: string; resposta: string }[] => [
   {
     pergunta: "O desconto vale para sempre?",
-    resposta: `Não. O voucher de primeiro acesso vale só no Plano Pro e só na 1ª mensalidade: ${proComVoucher()} no 1º mês. Depois, o Pro segue no preço normal de ${formatPlanPriceBRL(
+    resposta: `Não. O voucher de primeiro acesso vale só na 1ª mensalidade: o Pro sai por ${proComVoucher()} e o Base por ${baseComVoucher()} no 1º mês. Depois, cada plano segue no preço normal: Pro ${formatPlanPriceBRL(
       VELO_PLAN_PRICES.pro.monthly,
-    )} por mês. O Base não tem desconto: ${formatPlanPriceBRL(VELO_PLAN_PRICES.base.monthly)} por mês.`,
+    )} e Base ${formatPlanPriceBRL(VELO_PLAN_PRICES.base.monthly)} por mês.`,
   },
   {
     pergunta: "Tem fidelidade? Posso cancelar?",
@@ -207,7 +209,7 @@ export const EtapaAssinatura = ({
     <div className="flex flex-1 flex-col text-white">
       <Entra className="mx-auto w-full max-w-[560px]">
         <p className="flex items-center justify-center gap-2 rounded-[14px] bg-[#FFF4CC] px-4 py-2.5 text-center text-[13px] font-semibold leading-[1.35] text-[#6B4E00]">
-          🎟️ Voucher de primeiro acesso aplicado no Plano Pro: vale só na 1ª mensalidade
+          🎟️ Voucher de primeiro acesso aplicado nos dois planos: vale só na 1ª mensalidade
         </p>
       </Entra>
 
@@ -299,8 +301,8 @@ export const EtapaAssinatura = ({
         </Entra>
 
         <p className="mt-6 text-center text-[12px] leading-[1.5] text-white/45">
-          Voucher de primeiro acesso ({VOUCHER_DO_FUNIL.codigo}) só no Plano Pro: {proComVoucher()} na 1ª mensalidade e,
-          depois, {formatPlanPriceBRL(VELO_PLAN_PRICES.pro.monthly)}/mês. Base: {formatPlanPriceBRL(VELO_PLAN_PRICES.base.monthly)}/mês.
+          Voucher de primeiro acesso ({VOUCHER_DO_FUNIL.codigo}) só na 1ª mensalidade: Pro {proComVoucher()} e, depois,
+          {" "}{formatPlanPriceBRL(VELO_PLAN_PRICES.pro.monthly)}/mês; Base {baseComVoucher()} e, depois, {formatPlanPriceBRL(VELO_PLAN_PRICES.base.monthly)}/mês.
           Renovação automática que você cancela quando quiser.
         </p>
 

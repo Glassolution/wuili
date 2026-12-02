@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-01
+atualizado: 2026-12-02
 ---
 
 > **01/12/2026: Velo v2 publicada na `main`** (merge `e48529605`, pedido do dono). A v2 ficou como base, então a volta da main para `d3129bb` (Lucas, 29/11) **não** vale mais; por cima entraram tudo o que a main ganhou depois (Utmify, `visitor_origins`/origem entre navegadores, conferência de anúncios, prévia de variações, 1ª compra no webhook) e as escolhas da volta (contato nos reembolsos, opções da fornecedora, guia pós-venda, Ver tutorial). Falta no Supabase: publicar as functions da v2 (`validapay-checkout`, `funil-numeros --no-verify-jwt`, `atlas-search`, `atlas-chat`, `support-chat`, `support-assistant`, `generate-product-image`, `generate-store-banner`, `ml-publish`, `admin-sandbox-subscription`), conferir os preços da ValidaPay (`VALIDAPAY_PRICE_BASE` = R$ 49,90, `VALIDAPAY_PRICE_PRO` = R$ 89,90; o voucher de 44,4939% só dá R$ 49,90 em cima de R$ 89,90) e as URLs de retorno do Auth.
@@ -101,6 +101,7 @@ atualizado: 2026-12-01
 
 ## Produto
 - [ ] Publicar a function dos números do `/vender`: `supabase functions deploy funil-numeros --no-verify-jwt` (sem ela a etapa de números só mostra lojistas e produtos) → [[Landing e cadastro]]
+- [ ] **Voucher do Base de volta (02/12/2026):** republicar a `validapay-checkout` (lê `_shared/coupons.ts`) para o Base sair por R$ 34,93 no 1º mês; sem isso o site mostra R$ 34,93 e a ValidaPay cobra R$ 49,90. Conferir num checkout de teste do Base com `PRIMEIROACESSO` (Pix e cartão) → [[Assinatura e checkout]]
 - [ ] Ao publicar o `/vender`: implantar a `validapay-checkout` (e o resto das functions que usam `_shared/coupons.ts`) para o voucher `PRIMEIROACESSO` valer (só Plano Pro, R$ 49,90 na 1ª mensalidade); sem isso o cupom é ignorado e cobra o preço cheio. Nada a criar na ValidaPay, mas **conferir num checkout de teste** que a ValidaPay aceita porcentagem com casas decimais (44,4939%) e mostra R$ 49,90 no Pro. Passar o número do WhatsApp para `src/components/vender/contatoDoFunil.ts`. Conferir no Supabase (Auth → URL Configuration → Redirect URLs) que `https://www.velods.com.br/**` está liberado: o cadastro com Google do `/vender` volta para `/checkout?plan=…&step=payment&cupom=…`; se só `/dashboard` estiver liberado, a pessoa cai na página inicial em vez do checkout. Validade em 30/06/2027 → [[Landing e cadastro]]
 - [ ] Página de vendas `/vender` (01/12/2026): VSL já no ar (`public/vender/vsl.mp4`); usar `/vender` no link dos anúncios do Meta e na bio do Instagram → [[Landing e cadastro]]
 - [ ] Completar opções de anúncios antigos: preparar estratégia para itens `family_name` (recriar ou anúncios separados), preservando vendas e evitando duplicatas. A prévia de 10 em 29/11 encontrou 40 opções ausentes e nenhum item elegível para PUT direto; nenhum anúncio foi alterado
