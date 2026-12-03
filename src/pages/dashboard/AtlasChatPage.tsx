@@ -35,6 +35,8 @@ import {
 } from "@/lib/tiloSuporte";
 import AtlasMessageText from "@/components/dashboard/AtlasMessageText";
 import AtlasThinkingText from "@/components/dashboard/AtlasThinkingText";
+import { TiloConfirmarAcao, type AcaoParaConfirmar } from "@/components/dashboard/TiloConfirmarAcao";
+import { chamarTilo, type EventoAoVivo } from "@/lib/tiloStream";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAtlasNavegacao, type NichoDaVitrine } from "@/contexts/AtlasChatContext";
 import AtlasProductCarousel from "@/components/dashboard/AtlasProductCarousel";
@@ -116,16 +118,19 @@ type AtlasAction =
   | AtlasQuickReplyAction
   | AtlasConnectMlAction
   | AtlasWatchTutorialAction
-  | AtlasOpenShowcaseAction;
+  | AtlasOpenShowcaseAction
+  | ({ type: "confirm_action" } & AcaoParaConfirmar);
 
 type AtlasMessageData = {
   actions?: AtlasAction[];
+  memoria_atualizada?: boolean;
 };
 
 type AtlasFunctionResponse = {
   message?: string;
   error?: string;
   actions?: AtlasAction[];
+  memoriaAtualizada?: boolean;
 };
 
 const isAtlasAction = (action: unknown): action is AtlasAction => {
@@ -156,6 +161,9 @@ const isAtlasAction = (action: unknown): action is AtlasAction => {
   }
   if (candidate.type === "open_support") {
     return typeof candidate.label === "string" && typeof candidate.message === "string" && !!candidate.message;
+  }
+  if (candidate.type === "confirm_action") {
+    return typeof candidate.acao === "string" && typeof candidate.anuncio_id === "string" && Array.isArray(candidate.mudancas);
   }
   return false;
 };
@@ -192,6 +200,19 @@ const AtlasChatPage = () => {
   const queryClient = useQueryClient();
   const [conectandoMl, setConectandoMl] = useState(false);
   const [tutorialAberto, setTutorialAberto] = useState(false);
+  const [aoVivo, setAoVivo] = useState<EventoAoVivo | null>(null);
+
+  // Clique em Confirmar no card de ação: grava o resultado no card e a frase do resultado na conversa.
+  const registrarResultado = async (message: MessageRow, indice: number, resultado: { ok: boolean; message: string }) => {
+    if (!user?.id || !threadId) return;
+    const acoes = (message.product_data?.actions ?? []).map((a, i) => (i === indice ? { ...a, resultado } : a));
+    const productData = { ...(message.product_data ?? {}), actions: acoes };
+    await supabase.from("atlas_messages" as never).update({ product_data: productData } as never).eq("id", message.id);
+    await supabase
+      .from("atlas_messages" as never)
+      .insert({ thread_id: threadId, user_id: user.id, role: "assistant", content: resultado.message } as never);
+    await queryClient.invalidateQueries({ queryKey: ["atlas-messages", threadId] });
+  };
   // Inicia o OAuth do Mercado Livre a partir do próprio chat. O helper só
   // redireciona para auth.mercadolivre.com, então uma resposta adulterada da
   // função não consegue mandar o usuário para outro domínio.
@@ -315,11 +336,8 @@ const AtlasChatPage = () => {
       if (intencao === "pedido") {
         atlasResponse = { message: RESPOSTA_PEDIDO_DE_SUPORTE, actions: [] };
       } else {
-        const { data, error } = await supabase.functions.invoke("atlas-chat", {
-          body: { messages: prior },
-        });
-        if (error) throw new Error(error.message || "Falha no Tilo");
-        atlasResponse = data as AtlasFunctionResponse | null;
+        // Tilo agente: o texto aparece enquanto chega (streaming).
+        atlasResponse = await chamarTilo<AtlasFunctionResponse>({ body: { messages: prior }, aoAtualizar: setAoVivo });
       }
       const reply = atlasResponse?.message;
       let actions = normalizeAtlasActions(atlasResponse?.actions);
@@ -340,7 +358,10 @@ const AtlasChatPage = () => {
           user_id: user.id,
           role: "assistant",
           content: reply,
-          product_data: actions.length > 0 ? { actions } : null,
+          product_data:
+            actions.length > 0 || atlasResponse?.memoriaAtualizada
+              ? { actions, ...(atlasResponse?.memoriaAtualizada ? { memoria_atualizada: true } : {}) }
+              : null,
         })
         .select("id, role, content, created_at, product_data")
         .single();
@@ -363,6 +384,7 @@ const AtlasChatPage = () => {
 
       return aiMsg as MessageRow;
     },
+    onSettled: () => setAoVivo(null),
     onSuccess: (aiMsg) => {
       queryClient.setQueryData<MessageRow[]>(["atlas-messages", threadId], (prev) => [
         ...(prev ?? []),
@@ -525,6 +547,17 @@ const AtlasChatPage = () => {
                 <ArrowRight className="h-3.5 w-3.5 text-[#351078]" />
                 <span className="truncate">{action.label}</span>
               </button>
+            );
+          }
+
+          if (action.type === "confirm_action") {
+            const indice = (message.product_data?.actions ?? []).indexOf(action);
+            return (
+              <TiloConfirmarAcao
+                key={`confirmar-${action.anuncio_id}-${index}`}
+                acao={action}
+                onResultado={(resultado) => registrarResultado(message, indice, resultado)}
+              />
             );
           }
 
@@ -726,10 +759,16 @@ const AtlasChatPage = () => {
                       className="prose prose-sm max-w-none prose-p:my-2 prose-li:my-0.5 prose-headings:my-2"
                     />
                     {renderAtlasActions(m)}
+                    {m.product_data?.memoria_atualizada && <p className="mt-2 text-[12px] text-neutral-400">Memória atualizada</p>}
                   </div>
                 ),
               )}
-              {isThinking && <AtlasThinkingText className="text-[16px]" />}
+              {isThinking && aoVivo?.texto && (
+                <AtlasMessageText content={aoVivo.texto} className="prose prose-sm max-w-none prose-p:my-2 prose-li:my-0.5 prose-headings:my-2" />
+              )}
+              {isThinking && !(aoVivo?.texto && !aoVivo.ferramenta) && (
+                <AtlasThinkingText className="text-[16px]" text={aoVivo?.ferramenta ?? undefined} />
+              )}
             </div>
           )}
         </div>
@@ -1029,6 +1068,7 @@ const AtlasChatPage = () => {
                         className="prose prose-sm max-w-none prose-p:my-1.5 prose-li:my-0.5 prose-headings:my-2"
                       />
                       {renderAtlasActions(m)}
+                      {m.product_data?.memoria_atualizada && <p className="mt-2 text-[12px] text-neutral-400">Memória atualizada</p>}
                     </>
                   ) : (
                     <span className="whitespace-pre-wrap">{textoDaBolha(m.content)}</span>
@@ -1037,7 +1077,12 @@ const AtlasChatPage = () => {
               </div>
             ))}
 
-            {isThinking && <AtlasThinkingText className="text-[15px]" />}
+            {isThinking && aoVivo?.texto && (
+                <AtlasMessageText content={aoVivo.texto} className="prose prose-sm max-w-none prose-p:my-2 prose-li:my-0.5 prose-headings:my-2" />
+              )}
+              {isThinking && !(aoVivo?.texto && !aoVivo.ferramenta) && (
+                <AtlasThinkingText className="text-[15px]" text={aoVivo?.ferramenta ?? undefined} />
+              )}
           </div>
         </div>
 
