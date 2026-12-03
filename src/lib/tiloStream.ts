@@ -99,9 +99,7 @@ export async function chamarTilo<T = Record<string, unknown>>({ body, aoAtualiza
 
 /** Clique em Confirmar no card de ação: o servidor confere tudo de novo e executa. */
 export async function confirmarAcaoDoTilo(confirmar: {
-  acao: string;
-  anuncio_id: string;
-  params?: Record<string, unknown>;
+  proposta_id: string;
 }): Promise<{ ok: boolean; message: string }> {
   const resposta = await fetch(urlDoTilo(), {
     method: "POST",

@@ -163,7 +163,7 @@ const isAtlasAction = (action: unknown): action is AtlasAction => {
     return typeof candidate.label === "string" && typeof candidate.message === "string" && !!candidate.message;
   }
   if (candidate.type === "confirm_action") {
-    return typeof candidate.acao === "string" && typeof candidate.anuncio_id === "string" && Array.isArray(candidate.mudancas);
+    return typeof candidate.proposta_id === "string" && typeof candidate.acao === "string" && typeof candidate.anuncio_id === "string" && Array.isArray(candidate.mudancas);
   }
   return false;
 };
@@ -337,7 +337,7 @@ const AtlasChatPage = () => {
         atlasResponse = { message: RESPOSTA_PEDIDO_DE_SUPORTE, actions: [] };
       } else {
         // Tilo agente: o texto aparece enquanto chega (streaming).
-        atlasResponse = await chamarTilo<AtlasFunctionResponse>({ body: { messages: prior }, aoAtualizar: setAoVivo });
+        atlasResponse = await chamarTilo<AtlasFunctionResponse>({ body: { messages: prior, pageContext: { rota: window.location.pathname, nome: "Chat do Tilo" } }, aoAtualizar: setAoVivo });
       }
       const reply = atlasResponse?.message;
       let actions = normalizeAtlasActions(atlasResponse?.actions);

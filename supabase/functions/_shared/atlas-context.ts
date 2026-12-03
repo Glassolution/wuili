@@ -28,6 +28,7 @@ const PROMPT_RESUMO =
 
 type ResumoDeps = {
   apiKey: string;
+  janelaRecente?: number;
   /** Telemetria opcional: o chamador decide como registrar. */
   onUso?: (info: { modelo: string; data: unknown; duracaoMs: number; erro?: string }) => void;
 };
@@ -88,12 +89,13 @@ export const montarJanelaDeContexto = async (
   messages: ContextMessage[],
   deps: ResumoDeps,
 ): Promise<JanelaDeContexto> => {
-  if (messages.length <= LIMITE_PARA_RESUMIR) {
+  const tamanho = deps.janelaRecente ?? JANELA_RECENTE;
+  if (messages.length <= Math.max(LIMITE_PARA_RESUMIR, tamanho)) {
     return { mensagens: messages, resumo: null, resumiu: false };
   }
 
-  const recentes = messages.slice(-JANELA_RECENTE);
-  const antigos = messages.slice(0, -JANELA_RECENTE);
+  const recentes = messages.slice(-tamanho);
+  const antigos = messages.slice(0, -tamanho);
   const resumo = await resumirTrecho(antigos, deps);
 
   return { mensagens: recentes, resumo, resumiu: Boolean(resumo) };

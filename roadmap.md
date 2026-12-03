@@ -6,6 +6,8 @@
 - [ ] Ações com proposta congelada, confirmação única e revalidação de dono, preço e estoque
 - [ ] Contexto real completo, contagens sem truncamento e falhas explícitas
 - [ ] Parte C na conta solicitante, prints e verificação de streaming celular/desktop
+- [ ] Criar usuário oficial ML (POST /users/test_user, MLB), conectar conta Velo temporária e testar somente 1 anúncio de teste: preço, pausa, reativação, prejuízo e encerramento; confirmar por GET antes/depois de cada clique
+- [ ] Se a criação do usuário oficial ML falhar, parar testes de alteração e avisar, sem usar contas reais
 - [ ] Registrar limitações da conta real, atualizar notas e salvar código
 
 ## Conversa curta e pessoal do Tilo — 02/12

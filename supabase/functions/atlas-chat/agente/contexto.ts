@@ -106,6 +106,8 @@ export const montarContextoDoLojista = async (opcoes: {
       );
     }
   }
+  linhas.push(`Imagens com IA usadas neste mês: ${plano?.imagensNoMes ?? INDISPONIVEL}; vídeos usados neste mês: ${INDISPONIVEL}`);
+  linhas.push(`Rascunhos: ${INDISPONIVEL} (não há registro central dos rascunhos)`);
   if (opcoes.mensagensRestantesHoje !== null) linhas.push(`Mensagens do Tilo que ainda restam hoje: ${opcoes.mensagensRestantesHoje}`);
 
   if (!ml) {
@@ -121,12 +123,12 @@ export const montarContextoDoLojista = async (opcoes: {
 
   linhas.push(
     anuncios
-      ? `Anúncios: ${anuncios.ativos} ativos, ${anuncios.pausados} pausados (${anuncios.pausadosPelaVelo} pela Velo por estoque ou custo), ${anuncios.emRevisao} em revisão no Mercado Livre`
+      ? `Anúncios: ${anuncios.ativos} ativos, ${anuncios.pausados} pausados (${anuncios.pausadosPelaVelo} pela Velo por falta de estoque), ${anuncios.emRevisao} em revisão no Mercado Livre`
       : `Anúncios: ${INDISPONIVEL}`,
   );
   linhas.push(
     pedidos
-      ? `Pedidos: ${pedidos.ultimos30Dias} nos últimos 30 dias; ${pedidos.paraPagarFornecedor} esperando pagamento ao fornecedor`
+      ? `Pedidos: ${pedidos.ultimos30Dias} nos últimos 30 dias; ${pedidos.paraPagarFornecedor} aguardando encaminhamento ao fornecedor; ${pedidos.semEtiqueta ?? INDISPONIVEL} sem etiqueta`
       : `Pedidos: ${INDISPONIVEL}`,
   );
 

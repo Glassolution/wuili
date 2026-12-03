@@ -33,13 +33,10 @@ import { polirFalaDoTilo, polirRespostaDoTilo } from "../_shared/atlas-writing.t
 import { agenteLigadoPara, MODELO_DO_AGENTE, rodarAgente, type EventoDoAgente } from "./agente/agente.ts";
 import { montarContextoDoLojista } from "./agente/contexto.ts";
 import { executarAcaoConfirmada, type AcaoConfirmavel, type ContextoDaFerramenta } from "./agente/ferramentas.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+import { confirmarProposta } from "./agente/confirmacoes.ts";
+import { evidenciaSegura } from "./agente/evidencia.ts";
+import { z } from "npm:zod@3";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
 type ChatMessage = {
   role: "user" | "assistant" | string;
@@ -1914,42 +1911,33 @@ serve(async (req) => {
     }
     const authenticatedUserId = usuario.id;
 
-    const { messages, produtoSelecionado, pageContext, stream: querStream, confirmar } = await req.json();
+    const input = z.object({
+      messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(12000), product_data: z.unknown().optional() })).max(500).optional(),
+      produtoSelecionado: z.object({ id: z.string().max(100), nome: z.string().max(200).optional() }).passthrough().optional(),
+      pageContext: z.object({ rota: z.string().max(255).optional(), nome: z.string().max(150).optional(), proximoPasso: z.string().max(1000).nullable().optional() }).optional(),
+      stream: z.boolean().optional(),
+      confirmar: z.object({ proposta_id: z.string().uuid() }).strict().optional(),
+    }).safeParse(await req.json().catch(() => null));
+    if (!input.success) return jsonResponse({ error: "Pedido inválido", campos: input.error.flatten().fieldErrors }, 400);
+    const { messages, produtoSelecionado, pageContext, stream: querStream, confirmar } = input.data;
     const agenteLigado = agenteLigadoPara(usuario.email);
 
-    // Clique em Confirmar no card de uma ação do Tilo agente: o servidor confere
-    // tudo de novo (dono, estoque, preço sem prejuízo) antes de mudar o anúncio.
-    if (confirmar && typeof confirmar === "object") {
-      const acaoPedida = String((confirmar as Record<string, unknown>).acao ?? "");
-      const anuncioId = String((confirmar as Record<string, unknown>).anuncio_id ?? "").slice(0, 60);
-      const params = (confirmar as Record<string, unknown>).params;
+    if (confirmar) {
       if (!agenteLigado) return jsonResponse({ error: "Indisponível" }, 403);
-      if (!["editar_anuncio", "pausar_anuncio", "reativar_anuncio", "encerrar_anuncio"].includes(acaoPedida) || !anuncioId) {
-        return jsonResponse({ error: "Pedido inválido" }, 400);
-      }
       const db = createServiceClient();
       if (!db) return jsonResponse({ error: "Indisponível" }, 503);
-      const extras = params && typeof params === "object" ? params as Record<string, unknown> : {};
       const inicio = Date.now();
-      const resultado = await executarAcaoConfirmada(db, authenticatedUserId, req.headers.get("Authorization") ?? "", acaoPedida as AcaoConfirmavel, {
-        anuncio_id: anuncioId,
-        titulo: extras.titulo,
-        preco: extras.preco,
-        descricao: extras.descricao,
-      });
-      registrarUso({
-        userId: authenticatedUserId,
-        origem: "codigo",
-        etapa: `ferramenta:${acaoPedida}:confirmada`,
-        duracaoMs: Date.now() - inicio,
-        erro: resultado.ok ? null : resultado.message.slice(0, 200),
+      const resultado = await confirmarProposta(db, authenticatedUserId, confirmar.proposta_id, async (proposta) => {
+        const resultado = await executarAcaoConfirmada(db, authenticatedUserId, req.headers.get("Authorization") ?? "",
+          proposta.action as AcaoConfirmavel, { ...proposta.params, anuncio_id: proposta.publication_id }, proposta.snapshot);
+        registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: `ferramenta:${proposta.action}:confirmada`,
+          duracaoMs: Date.now() - inicio, erro: resultado.ok ? null : resultado.message.slice(0, 200) });
+        return resultado;
       });
       return jsonResponse({ ...resultado, message: polirFalaDoTilo(resultado.message) });
     }
 
-    if (!Array.isArray(messages) || messages.length === 0) {
-      return jsonResponse({ error: "messages obrigatório" }, 400);
-    }
+    if (!messages?.length) return jsonResponse({ error: "messages obrigatório" }, 400);
 
     const normalizedMessages = messages.map((message: ChatMessage) => ({
       role: message.role === "assistant" ? "assistant" : "user",
@@ -2032,6 +2020,7 @@ serve(async (req) => {
         onUso: ({ data, duracaoMs, erro }) =>
           registrarUso({ userId: authenticatedUserId, origem: "modelo", etapa: ATLAS_ETAPA_RESUMO, modelo: MODELO_RESUMO, uso: lerUsoDoModelo(data), duracaoMs, erro: erro ?? null }),
         apiKey: Deno.env.get("LOVABLE_API_KEY") ?? "",
+        janelaRecente: 20,
       });
       const ctx: ContextoDaFerramenta = {
         db: serviceClient,
@@ -2054,8 +2043,10 @@ serve(async (req) => {
           ctx,
           incluirAcoes: true,
           emitir,
-          aoUsarFerramenta: (nome, ms, erro) =>
-            registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: `ferramenta:${nome}`, duracaoMs: ms, erro }),
+          aoUsarFerramenta: (nome, ms, erro, evidencia) => {
+            registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: `ferramenta:${nome}`, duracaoMs: ms, erro });
+            console.info("tilo ferramenta", JSON.stringify({ userId: authenticatedUserId, nome, ms, erro, evidencia: evidenciaSegura(evidencia) }));
+          },
         });
         registrarUso({
           userId: authenticatedUserId,

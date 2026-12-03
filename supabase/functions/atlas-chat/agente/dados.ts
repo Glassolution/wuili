@@ -33,7 +33,7 @@ export const motivoDaPausa = (status: string | null, motivo: string | null): str
   if (status !== "paused") return null;
   if (motivo === "velo_out_of_stock") return "O fornecedor ficou sem estoque. A Velo pausou para não vender o que não tem e reativa sozinha quando o estoque voltar.";
   if (motivo === "velo_price_sync_failed") return "O custo do fornecedor mudou e a Velo não conseguiu ajustar o preço, então pausou para proteger o que sobra por venda.";
-  return "Pausado por você ou pelo próprio Mercado Livre. A Velo não reativa esse sozinha.";
+  return motivo === "user_paused" ? "Pausado por você. A Velo não reativa esse sozinha." : "O motivo não está registrado. Precisa conferir no Mercado Livre antes de afirmar a causa.";
 };
 
 export type PlanoEUso = {
@@ -41,21 +41,24 @@ export type PlanoEUso = {
   limites: ReturnType<typeof getPlanLimits>;
   publicacoesNoMes: number | null;
   publicacoesNaVida: number | null;
+  imagensNoMes: number | null;
 };
 
 export const lerPlanoEUso = async (db: Db, userId: string): Promise<PlanoEUso | null> => {
   try {
     const plano = normalizePlanKey(await readAccessPlan(db, userId));
     const mes = utcUsageMonth();
-    const [{ count: noMes, error: e1 }, { count: naVida, error: e2 }] = await Promise.all([
+    const [{ count: noMes, error: e1 }, { count: naVida, error: e2 }, { count: imagens, error: e3 }] = await Promise.all([
       db.from("user_publications").select("id", { count: "exact", head: true }).eq("user_id", userId).gte("created_at", mes.start),
       db.from("user_publications").select("id", { count: "exact", head: true }).eq("user_id", userId),
+      db.from("ai_image_generations").select("id", { count: "exact", head: true }).eq("user_id", userId).gte("created_at", mes.start),
     ]);
     return {
       plano,
       limites: getPlanLimits(plano),
       publicacoesNoMes: e1 ? null : noMes ?? 0,
       publicacoesNaVida: e2 ? null : naVida ?? 0,
+      imagensNoMes: e3 ? null : imagens ?? 0,
     };
   } catch (e) {
     console.error("tilo agente: plano indisponível", e);
@@ -90,7 +93,7 @@ export const lerStatusMl = async (db: Db, userId: string): Promise<StatusMl | nu
     const conectado = Boolean(integ?.access_token);
     const expira = integ?.expires_at ? new Date(String(integ.expires_at)).getTime() : 0;
     const precisaReconectar = conectado && Boolean(integ?.refresh_failed_at);
-    const tokenValido = conectado && !precisaReconectar && (expira > Date.now() + 60_000 || Boolean(integ?.refresh_token));
+    const tokenValido = conectado && !precisaReconectar && expira > Date.now() + 60_000;
     const codigos: string[] = Array.isArray(prontidao?.codes) ? prontidao.codes.map(String) : [];
     return {
       conectado,
@@ -109,16 +112,14 @@ export const lerStatusMl = async (db: Db, userId: string): Promise<StatusMl | nu
 export type ResumoAnuncios = { ativos: number; pausados: number; pausadosPelaVelo: number; emRevisao: number };
 
 export const lerResumoAnuncios = async (db: Db, userId: string): Promise<ResumoAnuncios | null> => {
-  const { data, error } = await db.from("user_publications")
-    .select("status,paused_reason").eq("user_id", userId).limit(5000);
-  if (error) return null;
-  const linhas = (data ?? []) as Array<{ status: string | null; paused_reason: string | null }>;
-  return {
-    ativos: linhas.filter((l) => l.status === "active").length,
-    pausados: linhas.filter((l) => l.status === "paused").length,
-    pausadosPelaVelo: linhas.filter((l) => l.status === "paused" && String(l.paused_reason ?? "").startsWith("velo_")).length,
-    emRevisao: linhas.filter((l) => l.status === "under_review").length,
+  const consulta = (status: string, motivo?: string) => {
+    let q = db.from("user_publications").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", status);
+    if (motivo) q = q.eq("paused_reason", motivo);
+    return q;
   };
+  const r = await Promise.all([consulta("active"), consulta("paused"), consulta("paused", "velo_out_of_stock"), consulta("under_review")]);
+  if (r.some((q) => q.error)) return null;
+  return { ativos: r[0].count ?? 0, pausados: r[1].count ?? 0, pausadosPelaVelo: r[2].count ?? 0, emRevisao: r[3].count ?? 0 };
 };
 
 export type PedidoResumo = {
@@ -140,7 +141,7 @@ const SITUACAO: Record<string, string> = {
   processing: "em processamento",
 };
 
-type LinhaDePedido = {
+export type LinhaDePedido = {
   id: string;
   ml_order_id: string | null;
   external_order_id: string | null;
@@ -188,16 +189,18 @@ export const lerPedidos = async (db: Db, userId: string, limite = 50): Promise<L
   return (data ?? []) as LinhaDePedido[];
 };
 
-export type ResumoPedidos = { paraPagarFornecedor: number; ultimos30Dias: number };
+export type ResumoPedidos = { paraPagarFornecedor: number; ultimos30Dias: number; semEtiqueta: number | null };
 
 export const lerResumoPedidos = async (db: Db, userId: string): Promise<ResumoPedidos | null> => {
-  const pedidos = await lerPedidos(db, userId, 200);
-  if (!pedidos) return null;
-  const limite = Date.now() - 30 * 86_400_000;
-  return {
-    paraPagarFornecedor: pedidos.filter(precisaPagarFornecedor).length,
-    ultimos30Dias: pedidos.filter((p) => p.ordered_at && new Date(p.ordered_at).getTime() >= limite).length,
-  };
+  const ultimos = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const [pagamento, mes, etiqueta] = await Promise.all([
+    db.from("ml_orders_view").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "paid")
+      .is("tracking_code", null).not("fulfillment_status", "in", "(shipped,delivered)"),
+    db.from("ml_orders_view").select("id", { count: "exact", head: true }).eq("user_id", userId).gte("ordered_at", ultimos),
+    db.from("dropship_orders").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("needs_shipping_label", true),
+  ]);
+  if (pagamento.error || mes.error) return null;
+  return { paraPagarFornecedor: pagamento.count ?? 0, ultimos30Dias: mes.count ?? 0, semEtiqueta: etiqueta.error ? null : etiqueta.count ?? 0 };
 };
 
 /** Primeira imagem utilizável de um produto do catálogo. */

@@ -112,6 +112,7 @@ export type AtlasMlListingAction = { type: "ml_listing"; label: string; product_
  * acontece depois do clique em Confirmar. `resultado` fica gravado no card.
  */
 export type AtlasConfirmAction = {
+  proposta_id: string;
   type: "confirm_action";
   acao: string;
   anuncio_id: string;
@@ -182,7 +183,7 @@ const isAtlasAction = (action: unknown): action is AtlasAction => {
   if (c.type === "ml_listing") return typeof c.label === "string" && typeof c.product_id === "string" && !!c.product_id;
   if (c.type === "open_support") return typeof c.label === "string" && typeof c.message === "string" && !!c.message;
   if (c.type === "confirm_action") {
-    return typeof c.acao === "string" && typeof c.anuncio_id === "string" && typeof c.label === "string" && Array.isArray(c.mudancas);
+    return typeof c.proposta_id === "string" && typeof c.acao === "string" && typeof c.anuncio_id === "string" && typeof c.label === "string" && Array.isArray(c.mudancas);
   }
   if (c.type === "create_store") {
     const b = c.briefing as Record<string, unknown> | null | undefined;

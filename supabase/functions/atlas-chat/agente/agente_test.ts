@@ -3,6 +3,7 @@ import { agenteLigadoPara } from "./agente.ts";
 import { executarFerramenta, validarAcao, type ContextoDaFerramenta } from "./ferramentas.ts";
 import { textoDosPlanos } from "../../_shared/atlas-planos.ts";
 import { criarPolidorIncremental } from "../../_shared/atlas-writing.ts";
+import { evidenciaSegura } from "./evidencia.ts";
 
 /** Banco falso: devolve sempre a mesma linha e guarda as escritas. */
 const bancoFalso = (linha: Record<string, unknown> | null, escritas: unknown[] = []) => {
@@ -19,7 +20,7 @@ const bancoFalso = (linha: Record<string, unknown> | null, escritas: unknown[] =
   };
 };
 
-const anuncio = { id: "8a2c1b4e-0000-4000-8000-000000000001", ml_item_id: "MLB123", title: "Fone sem fio", status: "active", paused_reason: null, price: 79.9, cost_price: 50, catalog_product_id: null };
+const anuncio = { id: "8a2c1b4e-0000-4000-8000-000000000001", ml_item_id: "MLB123", title: "Fone sem fio", status: "active", paused_reason: null, price: 79.9, cost_price: 50, catalog_product_id: "8a2c1b4e-0000-4000-8000-000000000002", stock_quantity: 12, is_active: true };
 
 Deno.test("a flag do agente fica desligada por padrão e liga só para os e-mails listados", () => {
   assertEquals(agenteLigadoPara("a@b.com", ""), false);
@@ -34,21 +35,31 @@ Deno.test("editar_anuncio recusa preço que deixa a venda no prejuízo", async (
   assertEquals(r.ok, false);
 });
 
-Deno.test("editar_anuncio com preço válido mostra antes e depois, sem mudar nada", async () => {
+Deno.test("evidência guarda estoque e preço mas não credenciais nem dados do comprador", () => {
+  assertEquals(evidenciaSegura({ produtos: [{ id: "p1", estoque: 12, preco_sugerido: 89.9, cost_price: 50 }], comprador: { email: "privado" }, access_token: "privado" }),
+    { produtos: [{ id: "p1", estoque: 12, preco_sugerido: 89.9 }] });
+});
+
+Deno.test("editar_anuncio com cotação válida calcula a sobra e não grava alteração", async () => {
   const escritas: unknown[] = [];
-  const db = bancoFalso(anuncio, escritas);
-  const ctx: ContextoDaFerramenta = { db, userId: "u1", authHeader: "", acoes: [], memoriaAtualizada: false, quotaRestante: null };
-  const saida = await executarFerramenta("editar_anuncio", JSON.stringify({ anuncio_id: anuncio.id, preco: 89.9 }), ctx, true) as Record<string, unknown>;
-  assertEquals(saida.aguardando_confirmacao, true);
-  const card = ctx.acoes.find((a) => a.type === "confirm_action") as Record<string, unknown>;
-  assert(card, "card de confirmação");
-  const mudancas = card.mudancas as Array<{ campo: string; antes: string; depois: string }>;
-  assertEquals(mudancas[0], { campo: "Preço", antes: "R$ 79,90", depois: "R$ 89,90" });
+  const r = await validarAcao(bancoFalso(anuncio, escritas), "u1", "editar_anuncio", { anuncio_id: anuncio.id, preco: 89.9 }, async (_db, _u, _i, p, c) => p - c - 10);
+  assert(r.ok);
+  assertEquals(r.params.preco, 89.9);
   assertEquals(escritas.length, 0);
 });
 
+Deno.test("preço acima do custo mas abaixo das tarifas e do frete é recusado", async () => {
+  const r = await validarAcao(bancoFalso(anuncio), "u1", "editar_anuncio", { anuncio_id: anuncio.id, preco: 59.9 }, async () => -0.1);
+  assertEquals(r.ok, false);
+});
+
+Deno.test("cotação desconhecida nunca permite alteração de preço", async () => {
+  const r = await validarAcao(bancoFalso(anuncio), "u1", "editar_anuncio", { anuncio_id: anuncio.id, preco: 89.9 }, async () => null);
+  assertEquals(r.ok, false);
+});
+
 Deno.test("reativar recusa quando o fornecedor está sem estoque", async () => {
-  const r = await validarAcao(bancoFalso({ ...anuncio, status: "paused" }), "u1", "reativar_anuncio", { anuncio_id: anuncio.id });
+  const r = await validarAcao(bancoFalso({ ...anuncio, status: "paused", stock_quantity: 0 }), "u1", "reativar_anuncio", { anuncio_id: anuncio.id });
   assertEquals(r.ok, false);
 });
 
