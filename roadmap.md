@@ -1,3 +1,9 @@
+## Otimização do Rastreio admin — 03/12/2026
+- [x] EXPLAIN ANALYZE: entrada 3 d = 7079 ms/3,827 milhões de hits; funil 7 d = 4233 ms; gargalo visitante sem índice e payloads/eventos repetidos
+- [x] Migrations 0080/0081 aplicadas, seis índices parciais e eventos por usuário; SQL completo em supabase/migrations/20261203163000_optimize_admin_cohort.sql
+- [x] 12 regressões sem diferenças; funil 30/90 d = 259/1180 ms, entrada = 13/26 ms; dados reais com identidade admin existente e zeros sem admin; notas Painel admin/Bugs atualizadas
+- [x] Limitação registrada: sessão disponível sem papel admin redireciona ao dashboard; tela não verificada. Interface concorrente com períodos 1/3/7 dias preservada, sem alterações frontend
+
 ## Liberação geral do Tilo sem reativação — 03/12 04:31 UTC
 - [x] Remover reativação das ferramentas e bloquear propostas/cliques antigos; orientar Vendas > Anúncios
 - [x] Desligar janela anterior e cancelar duas propostas pending do dono sem executar

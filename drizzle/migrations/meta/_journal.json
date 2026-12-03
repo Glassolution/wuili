@@ -561,6 +561,20 @@
       "when": 1796271858860,
       "tag": "0079_tilo_only_executing_lock",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796315216952,
+      "tag": "0080_optimize_admin_cohort",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796315403066,
+      "tag": "0081_aggregate_admin_cohort_events",
+      "breakpoints": true
     }
   ]
 }
