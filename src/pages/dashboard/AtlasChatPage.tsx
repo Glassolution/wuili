@@ -203,7 +203,7 @@ const AtlasChatPage = () => {
   const [aoVivo, setAoVivo] = useState<EventoAoVivo | null>(null);
 
   // Clique em Confirmar no card de ação: grava o resultado no card e a frase do resultado na conversa.
-  const registrarResultado = async (message: MessageRow, indice: number, resultado: { ok: boolean; message: string }) => {
+  const registrarResultado = async (message: MessageRow, indice: number, resultado: { ok: boolean; message: string; incerto?: boolean }) => {
     if (!user?.id || !threadId) return;
     const acoes = (message.product_data?.actions ?? []).map((a, i) => (i === indice ? { ...a, resultado } : a));
     const productData = { ...(message.product_data ?? {}), actions: acoes };

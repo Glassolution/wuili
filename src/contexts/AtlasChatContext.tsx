@@ -121,7 +121,7 @@ export type AtlasConfirmAction = {
   params?: Record<string, unknown>;
   perigo?: boolean;
   label: string;
-  resultado?: { ok: boolean; message: string } | null;
+  resultado?: { ok: boolean; message: string; incerto?: boolean } | null;
 };
 
 export type { AtlasOpenSupportAction };
@@ -808,7 +808,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const registrarResultadoDaAcao = useCallback(
-    async (mensagemId: string, indice: number, resultado: { ok: boolean; message: string }) => {
+    async (mensagemId: string, indice: number, resultado: { ok: boolean; message: string; incerto?: boolean }) => {
       if (!user?.id) return;
       const alvo = mensagens.find((m) => m.id === mensagemId);
       const acoes = alvo?.product_data?.actions ?? [];

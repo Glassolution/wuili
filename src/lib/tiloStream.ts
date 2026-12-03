@@ -100,15 +100,15 @@ export async function chamarTilo<T = Record<string, unknown>>({ body, aoAtualiza
 /** Clique em Confirmar no card de ação: o servidor confere tudo de novo e executa. */
 export async function confirmarAcaoDoTilo(confirmar: {
   proposta_id: string;
-}): Promise<{ ok: boolean; message: string }> {
+}): Promise<{ ok: boolean; message: string; incerto?: boolean }> {
   const resposta = await fetch(urlDoTilo(), {
     method: "POST",
     headers: await cabecalhos(),
     body: JSON.stringify({ confirmar }),
   });
-  const corpo = (await resposta.json().catch(() => null)) as { ok?: boolean; message?: string; error?: string } | null;
+  const corpo = (await resposta.json().catch(() => null)) as { ok?: boolean; message?: string; error?: string; incerto?: boolean } | null;
   if (!resposta.ok || !corpo?.message) {
     return { ok: false, message: corpo?.error || "Não consegui confirmar agora. Tente de novo em instantes." };
   }
-  return { ok: Boolean(corpo.ok), message: corpo.message };
+  return { ok: Boolean(corpo.ok), message: corpo.message, ...(corpo.incerto ? { incerto: true } : {}) };
 }

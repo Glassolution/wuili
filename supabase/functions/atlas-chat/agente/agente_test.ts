@@ -21,6 +21,11 @@ const bancoFalso = (linha: Record<string, unknown> | null, escritas: unknown[] =
 };
 
 const anuncio = { id: "8a2c1b4e-0000-4000-8000-000000000001", ml_item_id: "MLB123", title: "Fone sem fio", status: "active", paused_reason: null, price: 79.9, cost_price: 50, catalog_product_id: "8a2c1b4e-0000-4000-8000-000000000002", stock_quantity: 12, is_active: true };
+const cliente = (status = "active") => ({
+  getSellerAccessToken: async () => ({ ok: true as const, accessToken: "token_falso", mlUserId: 123 }),
+  mlFetch: async () => new Response(JSON.stringify({ id: "MLB123", seller_id: 123,
+    status, sub_status: [], title: anuncio.title, price: anuncio.price }), { status: 200 }),
+});
 
 Deno.test("a flag do agente fica desligada por padrão e liga só para os e-mails listados", () => {
   assertEquals(agenteLigadoPara("a@b.com", ""), false);
@@ -31,7 +36,7 @@ Deno.test("a flag do agente fica desligada por padrão e liga só para os e-mail
 });
 
 Deno.test("editar_anuncio recusa preço que deixa a venda no prejuízo", async () => {
-  const r = await validarAcao(bancoFalso(anuncio), "u1", "editar_anuncio", { anuncio_id: anuncio.id, preco: 40 });
+  const r = await validarAcao(bancoFalso(anuncio), "u1", "editar_anuncio", { anuncio_id: anuncio.id, preco: 40 }, undefined, cliente());
   assertEquals(r.ok, false);
 });
 
@@ -42,24 +47,24 @@ Deno.test("evidência guarda estoque e preço mas não credenciais nem dados do 
 
 Deno.test("editar_anuncio com cotação válida calcula a sobra e não grava alteração", async () => {
   const escritas: unknown[] = [];
-  const r = await validarAcao(bancoFalso(anuncio, escritas), "u1", "editar_anuncio", { anuncio_id: anuncio.id, preco: 89.9 }, async (_db, _u, _i, p, c) => p - c - 10);
+  const r = await validarAcao(bancoFalso(anuncio, escritas), "u1", "editar_anuncio", { anuncio_id: anuncio.id, preco: 89.9 }, async (_db, _u, _i, p, c) => p - c - 10, cliente());
   assert(r.ok);
   assertEquals(r.params.preco, 89.9);
   assertEquals(escritas.length, 0);
 });
 
 Deno.test("preço acima do custo mas abaixo das tarifas e do frete é recusado", async () => {
-  const r = await validarAcao(bancoFalso(anuncio), "u1", "editar_anuncio", { anuncio_id: anuncio.id, preco: 59.9 }, async () => -0.1);
+  const r = await validarAcao(bancoFalso(anuncio), "u1", "editar_anuncio", { anuncio_id: anuncio.id, preco: 59.9 }, async () => -0.1, cliente());
   assertEquals(r.ok, false);
 });
 
 Deno.test("cotação desconhecida nunca permite alteração de preço", async () => {
-  const r = await validarAcao(bancoFalso(anuncio), "u1", "editar_anuncio", { anuncio_id: anuncio.id, preco: 89.9 }, async () => null);
+  const r = await validarAcao(bancoFalso(anuncio), "u1", "editar_anuncio", { anuncio_id: anuncio.id, preco: 89.9 }, async () => null, cliente());
   assertEquals(r.ok, false);
 });
 
 Deno.test("reativar recusa quando o fornecedor está sem estoque", async () => {
-  const r = await validarAcao(bancoFalso({ ...anuncio, status: "paused", stock_quantity: 0 }), "u1", "reativar_anuncio", { anuncio_id: anuncio.id });
+  const r = await validarAcao(bancoFalso({ ...anuncio, status: "paused", stock_quantity: 0 }), "u1", "reativar_anuncio", { anuncio_id: anuncio.id }, undefined, cliente("paused"));
   assertEquals(r.ok, false);
 });
 

@@ -65,6 +65,7 @@ type Opcoes = {
   incluirAcoes: boolean;
   emitir: (e: EventoDoAgente) => void;
   aoUsarFerramenta?: (nome: string, ms: number, erro: string | null, evidencia: unknown) => void;
+  polidor?: (pedaco: string) => string;
 };
 
 const somar = (u: UsoSomado, usage: Record<string, unknown> | null | undefined) => {
@@ -78,7 +79,7 @@ const somar = (u: UsoSomado, usage: Record<string, unknown> | null | undefined) 
 
 /** Uma rodada de streaming: devolve o texto, as chamadas de ferramenta e o raciocínio a reenviar. */
 const rodada = async (mensagens: MensagemDoModelo[], comFerramentas: boolean, opcoes: Opcoes, uso: UsoSomado) => {
-  const polir = criarPolidorIncremental();
+  const polir = opcoes.polidor ?? criarPolidorIncremental({ maxFrases: 3, semNegrito: true });
   const ferramentas = comFerramentas ? [...DEFINICOES_LEITURA, ...(opcoes.incluirAcoes ? DEFINICOES_ACAO : [])] : undefined;
   const stream = await streamChatCompletion({
     model: MODELO_DO_AGENTE,
@@ -118,6 +119,8 @@ const rodada = async (mensagens: MensagemDoModelo[], comFerramentas: boolean, op
 };
 
 export const rodarAgente = async (opcoes: Opcoes): Promise<ResultadoDoAgente> => {
+  // One sentence budget across every tool round, not three new sentences per round.
+  opcoes = { ...opcoes, polidor: criarPolidorIncremental({ maxFrases: 3, semNegrito: true }) };
   const uso: UsoSomado = { entrada: 0, saida: 0, cache: 0, total: 0 };
   const ferramentasUsadas: string[] = [];
   const mensagens: MensagemDoModelo[] = [
@@ -133,7 +136,7 @@ export const rodarAgente = async (opcoes: Opcoes): Promise<ResultadoDoAgente> =>
   let textoFinal = "";
   let erro: string | null = null;
   try {
-    for (let i = 0; i < MAX_RODADAS; i++) {
+    rodadas: for (let i = 0; i < MAX_RODADAS; i++) {
       const ultima = i === MAX_RODADAS - 1;
       const r = await rodada(mensagens, !ultima, opcoes, uso);
       if (!r.chamadas.length) {
@@ -141,7 +144,11 @@ export const rodarAgente = async (opcoes: Opcoes): Promise<ResultadoDoAgente> =>
         break;
       }
       // Frase curta antes da ferramenta ("Vou ver seus anúncios") fica no texto.
-      if (r.texto.trim()) textoFinal += `${r.texto.trim()}\n\n`;
+      if (r.texto.trim()) {
+        textoFinal += `${r.texto.trim()}\n\n`;
+        const separador = opcoes.polidor?.("\n\n");
+        if (separador) opcoes.emitir({ type: "texto", delta: separador });
+      }
       mensagens.push({
         role: "assistant",
         content: r.texto || null,
@@ -162,6 +169,14 @@ export const rodarAgente = async (opcoes: Opcoes): Promise<ResultadoDoAgente> =>
         ferramentasUsadas.push(c.name);
         opcoes.aoUsarFerramenta?.(c.name, Date.now() - inicio, falha, saida);
         mensagens.push({ role: "tool", tool_call_id: c.id || `chamada_${i}_${n}`, content: JSON.stringify(saida).slice(0, 12000) });
+        // A blocked action must display the verified reason, not a new model promise or card.
+        const recusa = saida as { recusado?: boolean; motivo?: string } | null;
+        if (recusa?.recusado && typeof recusa.motivo === "string") {
+          textoFinal = recusa.motivo;
+          opcoes.emitir({ type: "reinicio" });
+          opcoes.emitir({ type: "texto", delta: polirFalaDoTilo(textoFinal, { maxFrases: 3, semNegrito: true }) });
+          break rodadas;
+        }
       }
     }
   } catch (e) {
@@ -179,7 +194,7 @@ Não consegui concluir a consulta agora. Tenta de novo em um minuto?`
   }
 
   return {
-    message: polirFalaDoTilo(textoFinal.trim() || "Não consegui responder agora. Tenta de novo em um minuto?"),
+    message: polirFalaDoTilo(textoFinal.trim() || "Não consegui responder agora. Tenta de novo em um minuto?", { maxFrases: 3, semNegrito: true }),
     actions: opcoes.ctx.acoes,
     memoriaAtualizada: opcoes.ctx.memoriaAtualizada,
     ferramentasUsadas,

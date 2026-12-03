@@ -13,7 +13,8 @@ import { descreverPlano, formatarReais, nomeDoPlano } from "../../_shared/atlas-
 import { getSellerAccessToken } from "../../_shared/mlSellerToken.ts";
 import { mlFetch } from "../../_shared/mlClient.ts";
 import { listarOpcoesDaFornecedora } from "../../_shared/supplierOptions.ts";
-import { guardarProposta } from "./confirmacoes.ts";
+import { guardarProposta, type Resultado } from "./confirmacoes.ts";
+import { lerEstadoMl, pendenciaDoEstadoMl, sincronizarEstadoMl } from "./estadoMl.ts";
 import { cotarSobra } from "./preco.ts";
 import {
   COLUNAS_DO_PEDIDO,
@@ -213,18 +214,18 @@ export const acharAnuncio = async (db: Db, userId: string, id: string): Promise<
 };
 
 const estoqueDoFornecedor = async (db: Db, ids: string[]) => {
-  const mapa = new Map<string, number>();
+  const mapa = new Map<string, number | null>();
   const validos = ids.filter((i) => UUID.test(i));
   if (!validos.length) return mapa;
   const { data, error } = await db.from("catalog_products").select("id,stock_quantity,is_active").in("id", validos);
   if (error) throw new Error("estoque indisponível agora");
   for (const p of (data ?? []) as Array<{ id: string; stock_quantity: number | null; is_active: boolean | null }>) {
-    mapa.set(p.id, p.is_active === false ? 0 : Number(p.stock_quantity ?? 0));
+    mapa.set(p.id, p.is_active === false ? 0 : p.stock_quantity === null ? null : Number(p.stock_quantity));
   }
   return mapa;
 };
 
-const descreverAnuncio = (a: Anuncio, estoque: Map<string, number>, vendas?: Map<string, number>) => ({
+const descreverAnuncio = (a: Anuncio, estoque: Map<string, number | null>, vendas?: Map<string, number>) => ({
   anuncio_id: a.id,
   titulo: a.title,
   mlb: a.ml_item_id,
@@ -434,13 +435,28 @@ export const validarAcao = async (
   acao: AcaoConfirmavel,
   args: Record<string, unknown>,
   cotar = cotarSobra,
+  dependencias: Partial<DependenciasDeAcao> = {},
 ): Promise<{ ok: true; anuncio: Anuncio; mudancas: Array<{ campo: string; antes: string; depois: string }>; params: Record<string, unknown> } | { ok: false; motivo: string }> => {
-  const a = await acharAnuncio(db, userId, str(args.anuncio_id, 60));
+  let a = await acharAnuncio(db, userId, str(args.anuncio_id, 60));
   if (!a) return { ok: false, motivo: "anúncio não encontrado nesta conta" };
   if (!a.ml_item_id) return { ok: false, motivo: "esse anúncio não tem código no Mercado Livre" };
-  if (a.status === "closed") return { ok: false, motivo: "esse anúncio já foi encerrado no Mercado Livre" };
+  try {
+    const vivo = await lerEstadoMl(db, userId, a.ml_item_id, dependencias);
+    a = await sincronizarEstadoMl(db, userId, a, vivo);
+    const pendencia = pendenciaDoEstadoMl(vivo);
+    if (pendencia) return { ok: false, motivo: pendencia };
+    if (acao === "editar_anuncio" && (vivo.price === undefined || vivo.title === undefined)) {
+      return { ok: false, motivo: "Não consegui conferir o preço e o título atuais no Mercado Livre." };
+    }
+    if (["closed", "inactive"].includes(vivo.status) || vivo.sub_status.includes("deleted")) {
+      return { ok: false, motivo: "Esse anúncio já está encerrado ou inativo no Mercado Livre." };
+    }
+  } catch (e) {
+    return { ok: false, motivo: e instanceof Error ? e.message : "Não consegui conferir o anúncio no Mercado Livre." };
+  }
+  if (!a.ml_item_id) return { ok: false, motivo: "Não encontrei o código desse anúncio no Mercado Livre." };
   let custoAtual = Number(a.cost_price);
-  let estoqueAtual = 0;
+  let estoqueAtual: number | null = null;
   if (acao === "reativar_anuncio" || (acao === "editar_anuncio" && args.preco !== undefined)) {
     if (!a.catalog_product_id) return { ok: false, motivo: "não consegui confirmar o custo e o estoque do fornecedor" };
     const { data: produto, error } = await db.from("catalog_products").select("cost_price,stock_quantity,is_active,is_blocked,source,variants")
@@ -449,7 +465,7 @@ export const validarAcao = async (
       return { ok: false, motivo: "esse produto não está disponível para alterar pela conversa" };
     }
     custoAtual = Number(produto.cost_price);
-    estoqueAtual = Number(produto.stock_quantity);
+    estoqueAtual = produto.stock_quantity === null || produto.stock_quantity === undefined ? null : Number(produto.stock_quantity);
     if (a.variation_value) {
       const opcoes = listarOpcoesDaFornecedora(produto.variants, custoAtual).filter((o) => o.valor === a.variation_value);
       if (opcoes.length !== 1) return { ok: false, motivo: "não consegui confirmar a opção desse produto no fornecedor" };
@@ -486,9 +502,9 @@ export const validarAcao = async (
     }
     const descricao = str(args.descricao, 5000);
     if (descricao) {
-      const token = await getSellerAccessToken(db, userId);
+      const token = await (dependencias.getSellerAccessToken ?? getSellerAccessToken)(db, userId);
       if (!token.ok) return { ok: false, motivo: "reconecte a conta antes de editar a descrição" };
-      const res = await mlFetch(`https://api.mercadolibre.com/items/${a.ml_item_id}/description`, { headers: { Authorization: `Bearer ${token.accessToken}` } });
+      const res = await (dependencias.mlFetch ?? mlFetch)(`https://api.mercadolibre.com/items/${a.ml_item_id}/description`, { headers: { Authorization: `Bearer ${token.accessToken}` } });
       if (!res.ok) return { ok: false, motivo: "não consegui ler a descrição atual para mostrar a mudança" };
       const atual = await res.json();
       if (descricao.length < 21) return { ok: false, motivo: "a descrição precisa ter pelo menos 21 caracteres" };
@@ -507,7 +523,8 @@ export const validarAcao = async (
 
   if (acao === "reativar_anuncio") {
     if (a.status !== "paused") return { ok: false, motivo: "só dá para reativar anúncio pausado" };
-    if (!Number.isFinite(estoqueAtual) || estoqueAtual <= 0) return { ok: false, motivo: "o fornecedor está sem estoque desse produto; não vou reativar" };
+    if (estoqueAtual === null || !Number.isFinite(estoqueAtual)) return { ok: false, motivo: "Não consegui conferir o estoque do fornecedor agora." };
+    if (estoqueAtual <= 0) return { ok: false, motivo: "o fornecedor está sem estoque desse produto; não vou reativar" };
     const plano = await lerPlanoEUso(db, userId);
     const { count: ativos, error } = await db.from("user_publications").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "active");
     if (!plano || error) return { ok: false, motivo: "não consegui conferir o limite do plano" };
@@ -585,7 +602,7 @@ const acao: Record<string, (args: Record<string, unknown>, ctx: ContextoDaFerram
 
 for (const nome of ["editar_anuncio", "pausar_anuncio", "reativar_anuncio", "encerrar_anuncio"] as AcaoConfirmavel[]) {
   acao[nome] = async (args, ctx) => {
-    const r = await validarAcao(ctx.db, ctx.userId, nome, args, ctx.dependencias?.cotarSobra ?? cotarSobra);
+    const r = await validarAcao(ctx.db, ctx.userId, nome, args, ctx.dependencias?.cotarSobra ?? cotarSobra, ctx.dependencias);
     if (!r.ok) return { recusado: true, motivo: r.motivo };
     ctx.acoes = ctx.acoes.filter((a) => !(a.type === "confirm_action" && a.anuncio_id === r.anuncio.id && a.acao === nome));
     const propostaId = await guardarProposta(ctx.db, ctx.userId, r.anuncio.id, nome, r.params, snapshotDoAnuncio(r.anuncio));
@@ -654,58 +671,64 @@ export const executarAcaoConfirmada = async (
   args: Record<string, unknown>,
   snapshot?: Record<string, unknown>,
   dependencias: Partial<DependenciasDeAcao> = {},
-): Promise<{ ok: boolean; message: string }> => {
+): Promise<Resultado> => {
   const chamar = dependencias.chamarFuncao ?? chamarFuncao;
   const obterToken = dependencias.getSellerAccessToken ?? getSellerAccessToken;
   const buscarMl = dependencias.mlFetch ?? mlFetch;
-  if (snapshot) {
-    const atual = await acharAnuncio(db, userId, String(args.anuncio_id ?? ""));
-    if (!atual || Object.entries(snapshot).some(([k, v]) => snapshotDoAnuncio(atual)[k] !== v)) return { ok: false, message: "O anúncio mudou depois da proposta. Peça uma nova revisão antes de confirmar." };
-  }
-  const r = await validarAcao(db, userId, nome, args, dependencias.cotarSobra ?? cotarSobra);
-  if (!r.ok) return { ok: false, message: `Não mudei nada: ${r.motivo}.` };
+  const r = await validarAcao(db, userId, nome, args, dependencias.cotarSobra ?? cotarSobra, dependencias);
+  if (!r.ok) return { ok: false, message: r.motivo };
   const a = r.anuncio;
+  if (snapshot && Object.entries(snapshot).some(([k, v]) => snapshotDoAnuncio(a)[k] !== v)) {
+    return { ok: false, message: "O anúncio mudou depois da proposta, então preciso revisar a mudança antes de confirmar." };
+  }
+  if (!a.ml_item_id) return { ok: false, message: "Não encontrei o código desse anúncio no Mercado Livre." };
   const titulo = String(a.title ?? a.ml_item_id);
+  const conferir = async (pausaConfirmada = false) => {
+    const vivo = await lerEstadoMl(db, userId, String(a.ml_item_id), dependencias);
+    // The editing function may already have updated this row: compare with that fresh row.
+    const local = await acharAnuncio(db, userId, a.id);
+    if (!local) throw new Error("O registro do anúncio precisa ser conferido.");
+    await sincronizarEstadoMl(db, userId, local, vivo, pausaConfirmada && vivo.status === "paused");
+    return vivo;
+  };
+  const incerto = (vivo: Awaited<ReturnType<typeof lerEstadoMl>>): Resultado => ({
+    ok: false, incerto: true,
+    message: pendenciaDoEstadoMl(vivo) ?? "O Mercado Livre ainda não confirmou a mudança, então não vou repetir a ação.",
+  });
 
   if (nome === "editar_anuncio") {
-    const { ok, json } = await chamar("ml-update-listing", authHeader, {
+    await chamar("ml-update-listing", authHeader, {
       publication_id: a.id,
       ...(r.params.titulo ? { title: r.params.titulo } : {}),
       ...(r.params.preco ? { price: r.params.preco } : {}),
       ...(r.params.descricao ? { description: r.params.descricao } : {}),
     });
-    if (!ok) return { ok: false, message: `O Mercado Livre não aceitou a mudança agora. ${str(json?.error, 200)}`.trim() };
-    const synced = json?.synced ?? {};
-    const mudou = (r.params.preco !== undefined && synced.price === r.params.preco) || (r.params.titulo !== undefined && synced.title === r.params.titulo) || (r.params.descricao !== undefined && synced.description === true);
-    const warnings = Array.isArray(json?.warnings) ? json.warnings.join(" ") : "";
-    return { ok: Boolean(mudou), message: mudou ? `O anúncio **${titulo}** foi atualizado nos campos aceitos pelo Mercado Livre.${warnings ? ` ${warnings}` : ""}` : `O Mercado Livre não confirmou a mudança.${warnings ? ` ${warnings}` : ""}` };
-  }
-
-  if (nome === "encerrar_anuncio") {
-    const { ok, json } = await chamar("ml-delete-listing", authHeader, { publicationId: a.id });
-    if (!ok) return { ok: false, message: `Não consegui encerrar agora. ${str(json?.error, 200)}`.trim() };
-    return { ok: true, message: `Pronto, o anúncio **${titulo}** foi encerrado no Mercado Livre.` };
+    const vivo = await conferir();
+    if (pendenciaDoEstadoMl(vivo) || (r.params.preco !== undefined && vivo.price !== r.params.preco) ||
+      (r.params.titulo !== undefined && vivo.title !== r.params.titulo)) return incerto(vivo);
+    if (r.params.descricao !== undefined) {
+      const token = await obterToken(db, userId);
+      if (!token.ok) throw new Error("Não consegui confirmar a descrição.");
+      const res = await buscarMl(`https://api.mercadolibre.com/items/${a.ml_item_id}/description`, {
+        headers: { Authorization: `Bearer ${token.accessToken}` },
+      });
+      const descricao = await res.json().catch(() => null);
+      if (!res.ok || descricao?.plain_text !== r.params.descricao) return incerto(vivo);
+    }
+    return { ok: true, message: `O anúncio **${titulo}** foi atualizado no Mercado Livre.` };
   }
 
   const token = await obterToken(db, userId);
   if (!token.ok) return { ok: false, message: "Não consegui falar com a sua conta do Mercado Livre. Reconecte a conta e tente de novo." };
-  const novo = nome === "pausar_anuncio" ? "paused" : "active";
+  const novo = nome === "pausar_anuncio" ? "paused" : nome === "reativar_anuncio" ? "active" : "closed";
   const res = await buscarMl(`https://api.mercadolibre.com/items/${a.ml_item_id}`, {
     method: "PUT",
     headers: { Authorization: `Bearer ${token.accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ status: novo }),
   });
-  if (!res.ok) {
-    const corpo = await res.json().catch(() => ({}));
-    console.error("tilo agente: ML recusou status", res.status, JSON.stringify(corpo).slice(0, 300));
-    return { ok: false, message: "O Mercado Livre não aceitou a mudança agora. Tente de novo em alguns minutos." };
-  }
-  const { error: updateError } = await db.from("user_publications").update({
-    status: novo,
-    // Pausa da própria pessoa: o ml-sync-stock só reativa o que a Velo pausou.
-    paused_reason: novo === "paused" ? "user_paused" : null,
-    updated_at: new Date().toISOString(),
-  }).eq("id", a.id).eq("user_id", userId);
-  if (updateError) throw new Error("ML confirmou, mas o registro local precisa de reconciliação");
+  await res.text();
+  const vivo = await conferir(nome === "pausar_anuncio");
+  if (vivo.status !== novo || pendenciaDoEstadoMl(vivo)) return incerto(vivo);
+  if (nome === "encerrar_anuncio") return { ok: true, message: `O anúncio **${titulo}** foi encerrado no Mercado Livre.` };
   return { ok: true, message: novo === "paused" ? `Pronto, o anúncio **${titulo}** está pausado no Mercado Livre.` : `Pronto, o anúncio **${titulo}** voltou ao ar.` };
 };

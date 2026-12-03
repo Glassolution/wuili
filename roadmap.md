@@ -1,5 +1,13 @@
 # Roadmap
 
+## Tilo agente — estado vivo e confirmação honesta — 03/12
+- [x] Consultar GET do ML antes das quatro propostas e ao confirmar; bloquear revisão/pendências e sincronizar estado local
+- [x] Conferir GET depois da mutação, registrar divergência como incerta e impedir reenvio; encerrar mantém registro local para conferência
+- [x] Alinhar prompt ao estilo compartilhado: até três frases entre todas as rodadas, falas geradas sem negrito indevido, estoque desconhecido preservado
+- [x] Testar com ML falso revisão, PUT 200 sem mudança, falha de GET, outro vendedor e estado local desatualizado; 60 Deno e 2 Vitest passaram, flag ausente
+- [x] Documentar e salvar correção; atlas-chat publicada (SHA 2b121c3af1ea8736b773693493f4d92a236460a6e1d26515d5fc4de09f48024e), flag ausente reconfirmada; chamada sem login recusada com 401
+- [ ] Teste real: bloqueado até autorização explícita para novo anúncio oficial, estado sem revisão/pendências e permissão de flag isolada; nenhum anúncio novo criado
+
 ## Tilo agente — Partes A e B — 03/12
 - [x] Ferramentas de leitura, prompt mestre e planos gerados das constantes, atrás de TILO_AGENTE
 - [x] Streaming no painel e na tela cheia, sem redesenhar o chat
@@ -15,7 +23,7 @@
 - [x] Criação oficial bloqueada antes do POST: OAuth do app retornou 400 unsupported_grant_type; testes de alteração parados e dono avisado, sem anúncios reais
 - [x] Manter TILO_AGENTE desligada para todos até os prints e GETs; flag ausente confirmada, nenhum anúncio real publicado ou alterado
 - [x] Consultas/streaming: dez conversas autenticadas em conta Velo temporária sem ML, HTTP 200 e zero quick_reply; 21 testes Deno e 28 Vitest passaram; atlas-chat publicada, TILO_AGENTE removida ao fim
-- [ ] Parte C completa e ajustes de tom: respostas ainda trouxeram negrito em valor/plano, afirmação não comprovada de estoque garantido e quatro frases; não considerar aprovação final
+- [ ] Parte C completa e aprovação real do tom: prompt e limite de três frases corrigidos em 03/12, negrito indevido removido das falas geradas e estoque desconhecido preservado; falta conversa real autorizada, não considerar aprovação final
 - [x] Documentar limites e salvar código; nenhuma publicação/alteração de anúncio executada
 - [x] Provas de 03/12 registradas em Files (prints e GETs); TILO_AGENTE removida após teste isolado, nenhum anúncio preexistente alterado; limites registrados em Atlas e Bugs conhecidos
 

@@ -122,8 +122,12 @@ const bancoFalso = (estado: Estado) => ({
 type ChamadaDeMutacao = { origem: string; nome: string; corpo: unknown };
 
 /** Cliente ML falso: toda mutação passa a ser contada, sem rede ou credenciais. */
-const clienteMlFalso = () => {
+const clienteMlFalso = (status = "active") => {
   const chamadas: ChamadaDeMutacao[] = [];
+  const leituras: string[] = [];
+  const vivo = { id: "MLB123", seller_id: 123, status, sub_status: [] as string[],
+    title: "Item de teste, por favor não ofertar", price: 79.9 };
+  let aplicar = true;
   let cotacoes = 0;
   const dependencias: DependenciasDeAcao = {
     cotarSobra: async () => {
@@ -133,6 +137,10 @@ const clienteMlFalso = () => {
     chamarFuncao: async (nome, _authHeader, corpo) => {
       chamadas.push({ origem: "funcao", nome, corpo });
       const entrada = corpo as Linha;
+      if (aplicar && nome === "ml-update-listing") {
+        if (typeof entrada.price === "number") vivo.price = entrada.price;
+        if (typeof entrada.title === "string") vivo.title = entrada.title;
+      }
       return {
         ok: true,
         json: nome === "ml-update-listing"
@@ -142,11 +150,20 @@ const clienteMlFalso = () => {
     },
     getSellerAccessToken: async () => ({ ok: true, accessToken: "credencial_falsa_de_teste", mlUserId: 123 }),
     mlFetch: async (input, init = {}) => {
+      if (!init.method || init.method === "GET") {
+        leituras.push(String(input));
+        return new Response(JSON.stringify(vivo), { status: 200 });
+      }
       chamadas.push({ origem: "ml", nome: `${init.method ?? "GET"} ${String(input)}`, corpo: init.body });
+      if (aplicar) {
+        const corpo = JSON.parse(String(init.body));
+        if (typeof corpo.status === "string") vivo.status = corpo.status;
+      }
       return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
     },
   };
-  return { chamadas, dependencias, totalDeCotacoes: () => cotacoes };
+  return { chamadas, leituras, vivo, dependencias, totalDeCotacoes: () => cotacoes,
+    naoAplicarPut: () => { aplicar = false; } };
 };
 
 const propor = async (
@@ -190,22 +207,26 @@ for (const caso of [
   { acao: "editar_anuncio", args: { anuncio_id: ANUNCIO_ID, preco: 89.9 }, esperada: "ml-update-listing" },
   { acao: "pausar_anuncio", args: { anuncio_id: ANUNCIO_ID }, esperada: "PUT https://api.mercadolibre.com/items/MLB123" },
   { acao: "reativar_anuncio", args: { anuncio_id: ANUNCIO_ID }, esperada: "PUT https://api.mercadolibre.com/items/MLB123" },
-  { acao: "encerrar_anuncio", args: { anuncio_id: ANUNCIO_ID }, esperada: "ml-delete-listing" },
+  { acao: "encerrar_anuncio", args: { anuncio_id: ANUNCIO_ID }, esperada: "PUT https://api.mercadolibre.com/items/MLB123" },
 ] as const) {
   Deno.test(`${caso.acao}: nenhuma mutação antes de Confirmar e exatamente uma depois, mesmo com clique duplo`, async () => {
     const estado = estadoInicial(caso.acao === "reativar_anuncio" ? "paused" : "active");
-    const ml = clienteMlFalso();
+    const ml = clienteMlFalso(String(estado.anuncio.status));
     const proposta = await propor(estado, caso.acao, caso.args, ml.dependencias);
 
     assertEquals(proposta.saida.aguardando_confirmacao, true);
     assert(proposta.card && typeof proposta.card.proposta_id === "string");
     assertEquals(ml.chamadas.length, 0, "a proposta não pode alterar o anúncio");
+    assertEquals(ml.leituras.length, 1, "o card exige GET vivo antes de propor");
 
     const propostaId = String(proposta.card.proposta_id);
     const primeira = await confirmar(proposta.db, propostaId, ml.dependencias);
     assertEquals(primeira.ok, true);
     assertEquals(ml.chamadas.length, 1);
     assertEquals(ml.chamadas[0].nome, caso.esperada);
+    assertEquals(ml.leituras.length, 3, "GET antes de confirmar e depois da alteração");
+    assertEquals(estado.anuncio.status, ml.vivo.status);
+    assertEquals(estado.anuncio.price, ml.vivo.price);
 
     const segunda = await confirmar(proposta.db, propostaId, ml.dependencias);
     assertEquals(segunda, primeira);
@@ -213,7 +234,7 @@ for (const caso of [
   });
 }
 
-Deno.test("preço abaixo do custo é recusado antes de qualquer chamada ao Mercado Livre", async () => {
+Deno.test("preço abaixo do custo é recusado antes de qualquer mutação no Mercado Livre", async () => {
   const estado = estadoInicial();
   const ml = clienteMlFalso();
   const proposta = await propor(estado, "editar_anuncio", { anuncio_id: ANUNCIO_ID, preco: 40 }, ml.dependencias);
@@ -259,4 +280,165 @@ Deno.test("anúncio de outra conta não gera confirmação nem pode ser alterado
   assertEquals(direto.ok, false);
   assertEquals(ml.chamadas.length, 0);
   assertEquals(estado.anuncio.status, "active");
+});
+
+for (const acao of ["editar_anuncio", "pausar_anuncio", "reativar_anuncio", "encerrar_anuncio"] as const) {
+  Deno.test(`${acao}: revisão no GET bloqueia card mesmo com estado local ativo`, async () => {
+    const estado = estadoInicial();
+    const ml = clienteMlFalso("under_review");
+    ml.vivo.sub_status = ["waiting_for_patch"];
+    const p = await propor(estado, acao, { anuncio_id: ANUNCIO_ID, ...(acao === "editar_anuncio" ? { preco: 89.9 } : {}) }, ml.dependencias);
+    assertEquals(p.saida.recusado, true);
+    assertEquals(p.ctx.acoes.length, 0);
+    assertEquals(estado.propostas.size, 0);
+    assertEquals(estado.anuncio.status, "under_review");
+    assertEquals(ml.chamadas.length, 0);
+    assertEquals(ml.leituras.length, 1);
+  });
+}
+
+Deno.test("pendência no GET bloqueia card mesmo com status active", async () => {
+  const estado = estadoInicial();
+  const ml = clienteMlFalso();
+  ml.vivo.sub_status = ["picture_downloading"];
+  const p = await propor(estado, "pausar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assertEquals(p.saida.recusado, true);
+  assertEquals(p.ctx.acoes.length, 0);
+  assertEquals(ml.chamadas.length, 0);
+});
+
+for (const acao of ["pausar_anuncio", "reativar_anuncio", "editar_anuncio", "encerrar_anuncio"] as const) {
+  Deno.test(`${acao}: PUT 200 sem mudança no GET fica incerto e nunca é reenviado`, async () => {
+    const estado = estadoInicial(acao === "reativar_anuncio" ? "paused" : "active");
+    const ml = clienteMlFalso(String(estado.anuncio.status));
+    ml.naoAplicarPut();
+    const p = await propor(estado, acao, { anuncio_id: ANUNCIO_ID, ...(acao === "editar_anuncio" ? { preco: 89.9 } : {}) }, ml.dependencias);
+    assert(p.card);
+    const id = String(p.card.proposta_id);
+    const r = await confirmar(p.db, id, ml.dependencias);
+    assertEquals(r.ok, false);
+    assertEquals(r.incerto, true);
+    assertEquals(estado.propostas.get(id)?.state, "uncertain");
+    assertEquals(estado.anuncio.status, ml.vivo.status);
+    assertEquals(estado.anuncio.price, ml.vivo.price);
+    assertEquals(await confirmar(p.db, id, ml.dependencias), r);
+    assertEquals(ml.chamadas.length, 1);
+    assertEquals(ml.leituras.length, 3);
+  });
+}
+
+for (const [acao, local, vivo] of [
+  ["pausar_anuncio", "paused", "active"],
+  ["reativar_anuncio", "active", "paused"],
+] as const) {
+  Deno.test(`${acao}: GET vence estado local desatualizado na proposta e no resultado`, async () => {
+    const estado = estadoInicial(local);
+    const ml = clienteMlFalso(vivo);
+    const p = await propor(estado, acao, { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+    assert(p.card);
+    assertEquals(estado.anuncio.status, vivo);
+    assertEquals(ml.chamadas.length, 0);
+    const r = await confirmar(p.db, String(p.card.proposta_id), ml.dependencias);
+    assertEquals(r.ok, true);
+    assertEquals(estado.anuncio.status, acao === "pausar_anuncio" ? "paused" : "active");
+    assertEquals(estado.anuncio.paused_reason, acao === "pausar_anuncio" ? "user_paused" : null);
+  });
+}
+
+Deno.test("revisão surgida depois do card é sincronizada e impede a mutação", async () => {
+  const estado = estadoInicial("paused");
+  const ml = clienteMlFalso("paused");
+  const p = await propor(estado, "reativar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assert(p.card);
+  ml.vivo.status = "under_review";
+  const r = await confirmar(p.db, String(p.card.proposta_id), ml.dependencias);
+  assertEquals(r.ok, false);
+  assertEquals(ml.chamadas.length, 0);
+  assertEquals(estado.anuncio.status, "under_review");
+});
+
+Deno.test("GET pós PUT em revisão mantém resultado incerto e status local fiel", async () => {
+  const estado = estadoInicial("paused");
+  const ml = clienteMlFalso("paused");
+  const original = ml.dependencias.mlFetch;
+  ml.dependencias.mlFetch = async (input, init) => {
+    const res = await original(input, init);
+    if (init?.method === "PUT") { ml.vivo.status = "under_review"; ml.vivo.sub_status = ["waiting_for_patch"]; }
+    return res;
+  };
+  const p = await propor(estado, "reativar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assert(p.card);
+  const id = String(p.card.proposta_id);
+  const r = await confirmar(p.db, id, ml.dependencias);
+  assertEquals(r.ok, false);
+  assertEquals(r.incerto, true);
+  assertEquals(estado.anuncio.status, "under_review");
+  assertEquals(estado.propostas.get(id)?.state, "uncertain");
+  assertEquals(await confirmar(p.db, id, ml.dependencias), r);
+  assertEquals(ml.chamadas.length, 1);
+  console.log("Resposta honesta após PUT 200:", r.message);
+});
+
+Deno.test("anúncio de outro vendedor no GET não gera card nem mutação", async () => {
+  const estado = estadoInicial();
+  const ml = clienteMlFalso();
+  ml.vivo.seller_id = 999;
+  const p = await propor(estado, "pausar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assertEquals(p.saida.recusado, true);
+  assertEquals(p.ctx.acoes.length, 0);
+  assertEquals(ml.chamadas.length, 0);
+});
+
+Deno.test("estoque desconhecido não permite reativação", async () => {
+  const estado = estadoInicial("paused");
+  estado.produto.stock_quantity = null;
+  const ml = clienteMlFalso("paused");
+  const p = await propor(estado, "reativar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assertEquals(p.saida.recusado, true);
+  assertEquals(p.ctx.acoes.length, 0);
+  assertEquals(ml.chamadas.length, 0);
+});
+
+Deno.test("GET pós PUT indisponível conserva resultado incerto e impede reenvio", async () => {
+  const estado = estadoInicial();
+  const ml = clienteMlFalso();
+  const original = ml.dependencias.mlFetch;
+  ml.dependencias.mlFetch = (input, init) => {
+    if (!init?.method && ml.chamadas.length) return Promise.resolve(new Response("{}", { status: 503 }));
+    return original(input, init);
+  };
+  const p = await propor(estado, "pausar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assert(p.card);
+  const id = String(p.card.proposta_id);
+  const r = await confirmar(p.db, id, ml.dependencias);
+  assertEquals(r.ok, false);
+  assertEquals(r.incerto, true);
+  assertEquals(estado.propostas.get(id)?.state, "uncertain");
+  assertEquals(await confirmar(p.db, id, ml.dependencias), r);
+  assertEquals(ml.chamadas.length, 1);
+  assertEquals(estado.anuncio.status, "active", "não inventar estado quando GET falha");
+});
+
+Deno.test("preço vivo vence o local no antes do card", async () => {
+  const estado = estadoInicial();
+  estado.anuncio.price = 1;
+  const ml = clienteMlFalso();
+  const p = await propor(estado, "editar_anuncio", { anuncio_id: ANUNCIO_ID, preco: 89.9 }, ml.dependencias);
+  assert(p.card);
+  assertEquals(estado.anuncio.price, 79.9);
+  const snapshot = estado.propostas.get(String(p.card.proposta_id))?.snapshot as Linha;
+  assertEquals(snapshot.price, 79.9);
+  assertEquals(ml.chamadas.length, 0);
+});
+
+Deno.test("preço alterado no ML depois do card exige revisão sem enviar mutação", async () => {
+  const estado = estadoInicial();
+  const ml = clienteMlFalso();
+  const p = await propor(estado, "editar_anuncio", { anuncio_id: ANUNCIO_ID, preco: 89.9 }, ml.dependencias);
+  assert(p.card);
+  ml.vivo.price = 84.9;
+  const r = await confirmar(p.db, String(p.card.proposta_id), ml.dependencias);
+  assertEquals(r.ok, false);
+  assertEquals(estado.anuncio.price, 84.9);
+  assertEquals(ml.chamadas.length, 0);
 });

@@ -13,7 +13,7 @@ export type AcaoParaConfirmar = {
   params?: Record<string, unknown>;
   perigo?: boolean;
   label: string;
-  resultado?: { ok: boolean; message: string } | null;
+  resultado?: { ok: boolean; message: string; incerto?: boolean } | null;
 };
 
 /**
@@ -27,7 +27,7 @@ export const TiloConfirmarAcao = ({
 }: {
   acao: AcaoParaConfirmar;
   compacto?: boolean;
-  onResultado: (resultado: { ok: boolean; message: string }) => void | Promise<void>;
+  onResultado: (resultado: { ok: boolean; message: string; incerto?: boolean }) => void | Promise<void>;
 }) => {
   const [confirmando, setConfirmando] = useState(false);
   const feito = acao.resultado ?? null;
@@ -62,7 +62,7 @@ export const TiloConfirmarAcao = ({
         {feito ? (
           <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground">
             {feito.ok ? <Check className="h-3.5 w-3.5" /> : null}
-            {feito.ok ? "Confirmado" : "Não foi feito"}
+            {feito.ok ? "Confirmado" : feito.incerto ? "Resultado não confirmado" : "Não foi feito"}
           </span>
         ) : (
           <Button

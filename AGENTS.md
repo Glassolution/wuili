@@ -5,7 +5,7 @@ Velo ("Apenas venda."): plataforma de dropshipping com IA para iniciantes brasil
 Stack: React + TypeScript + Tailwind (frontend); Supabase/Lovable Cloud (Postgres, Auth, Edge Functions Deno, Storage); Gemini via Edge Functions; deploy Lovable Cloud + Vercel.
 
 ## Padrões
-- Tilo agent mutations confirm only a server-held proposal ID, with owner checks, expiry, snapshot revalidation and CAS; uncertain provider outcomes remain locked to prevent duplicate listing changes.
+- Tilo agent mutations confirm only a server-held proposal ID, with owner checks, expiry, live seller GET before proposal/confirmation and after mutation, snapshot revalidation and CAS; GET governs local state and success, review/pending blocks proposals, and uncertain outcomes remain locked to prevent duplicate listing changes. Agent closure retains the local row and uses a single closed PUT so its result can be verified before claiming success.
 - Agent tool evidence logs allowlisted identifiers and numeric facts only; this makes real-data responses auditable without buyer details or credentials.
 - Monthly purchase disclosures share `_shared/monthlyRenewal.ts` across UI and confirmation emails, using the cancellation policy destination; this prevents inconsistent billing notices and lifetime renewal warnings.
 - Admin courtesy refunds use an explicit charge/user/subscription/amount confirmation and durable charge reservation in the existing direct-admin function; skip cooldown/identity penalties and never resend an uncertain refund, because courtesy is not standard refund eligibility.

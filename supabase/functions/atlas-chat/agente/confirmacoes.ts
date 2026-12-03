@@ -1,6 +1,6 @@
 import type { Db } from "./dados.ts";
 
-type Resultado = { ok: boolean; message: string };
+export type Resultado = { ok: boolean; message: string; incerto?: boolean };
 export type Proposta = {
   id: string;
   action: string;
@@ -45,9 +45,9 @@ export async function confirmarProposta(db: Db, userId: string, id: string,
   let state: string;
   try {
     resultado = await executar(proposta);
-    state = resultado.ok ? "completed" : "rejected";
+    state = resultado.incerto ? "uncertain" : resultado.ok ? "completed" : "rejected";
   } catch {
-    resultado = { ok: false, message: "Não consegui confirmar o resultado no Mercado Livre. Não vou repetir a alteração; confira o anúncio antes de continuar." };
+    resultado = { ok: false, incerto: true, message: "Não consegui confirmar o resultado no Mercado Livre. Não vou repetir a alteração; confira o anúncio antes de continuar." };
     state = "uncertain";
   }
   const { error: saved } = await db.from("tilo_action_confirmations")
