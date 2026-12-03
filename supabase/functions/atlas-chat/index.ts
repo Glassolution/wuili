@@ -34,6 +34,7 @@ import { agenteLigadoPara, MODELO_DO_AGENTE, rodarAgente, type EventoDoAgente } 
 import { montarContextoDoLojista } from "./agente/contexto.ts";
 import { executarAcaoConfirmada, type AcaoConfirmavel, type ContextoDaFerramenta } from "./agente/ferramentas.ts";
 import { confirmarProposta } from "./agente/confirmacoes.ts";
+import { conferirResultadoIncerto } from "./agente/reconciliacao.ts";
 import { evidenciaSegura } from "./agente/evidencia.ts";
 import { z } from "npm:zod@3";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
@@ -1933,7 +1934,7 @@ serve(async (req) => {
         registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: `ferramenta:${proposta.action}:confirmada`,
           duracaoMs: Date.now() - inicio, erro: resultado.ok ? null : resultado.message.slice(0, 200) });
         return resultado;
-      });
+      }, (proposta) => conferirResultadoIncerto(db, authenticatedUserId, proposta));
       return jsonResponse({ ...resultado, message: polirFalaDoTilo(resultado.message) });
     }
 

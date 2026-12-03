@@ -1,5 +1,12 @@
 # Roadmap
 
+## Confirmar resultado incerto antigo — 03/12 04:20 UTC
+- [x] Diagnosticar: registro 8f307bd2 uncertain bloqueia índice; duas propostas novas pending, nenhuma executing; GET 04:22:01 active/[]
+- [x] Registro 8f307bd2 resolvido via CAS como completed, GETs históricos 03:58:19 e 03:59:43 paused/paused_by_seller preservados com resposta original; GET atual active não foi usado para inventar pausa atual
+- [x] Conferir incertos por GET antes de nova confirmação; só execução trava anúncio, sem reenvio automático do incerto; 64 testes passaram incluindo concorrência, GET divergente/falha, dono e mensagens
+- [x] Migration 0079 índice restrito a executing aplicada; somente atlas-chat publicada (1b58809a700872f8f918815ae6110e5fe8d35fc77e83fa4cedd3e881740df0ab). Chamada autenticada do ID antigo lê resultado histórico sem execução, chat HTTP 200 GET 04:25:13 active/[], actions=[]
+- [x] Janela original mantida até 05:15:56 UTC, somente conta e anúncio autorizados; nenhum PUT pelo assistente. Duas propostas novas continuam pending sem trava, nenhuma executing; notas atualizadas
+
 ## Repetição autorizada por uma hora — 03/12 04:11 UTC
 - [x] Conferir somente por GET o MLB5645053353 na conta autorizada: 04:12:31.579 UTC, vendedor 2522145515, paused/[paused_by_seller], preço 96, tags good_quality_thumbnail/user_product_listing/immediate_payment/cart_eligible
 - [x] Manter TILO_AGENTE ausente, sem PUT/deploy/publicação: condição inicial active não satisfeita; pausa normal não é revisão
