@@ -1,11 +1,12 @@
 ---
-atualizado: 2026-12-02
+atualizado: 2026-12-03
 ---
 # Bugs conhecidos
 
 Formato: **problema** — onde — origem/data. Ao corrigir, mova para "Resolvidos" com a data.
 
 ## Abertos (confirmados)
+- Tilo agente: confirmação de reativação usa sucesso da requisição PUT e anuncia "voltou ao ar", mas GET real no único anúncio oficial de teste `MLB8091531074` permaneceu `under_review/waiting_for_patch`; proposta e pausa usam estado local desatualizado. Flag removida, anúncio oficial excluído, nenhum preexistente alterado. Corrigir leitura/revalidação de estado vivo e confirmação de resultado antes de aprovar pausa/reativação — 2026-12-03.
 - Recuperação de 26/11: 24 solicitações continuam pendentes (11 restrições de publicação do ML, 4 sem fotos conformes suficientes, 8 análise visual inconclusiva/formato inválido ou espera, 1 HTTP 400). Avisos diretos foram suprimidos, mas a sincronização gerou 16 avisos de pausa/ativação nos anúncios recuperados; silêncio total não foi cumprido. Nenhum aviso apagado, nenhuma foto aprovada por dúvida.
 - ValidaPay: 34 linhas da auditoria ficaram inalteradas por PAID recente (15) ou estado não confirmado (22, com sobreposição de três); revisão individual necessária. A correção de acesso e auditoria horária tem 52 testes aprovados, mas ainda não foi publicada — 2026-11-23.
 - **`README.md` é a spec antiga "Wuili"** com dados mock (contradiz "sem dados mock"). Não usar como referência. — nov/2026.
