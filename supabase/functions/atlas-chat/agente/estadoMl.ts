@@ -12,6 +12,7 @@ export type EstadoMl = {
   seller_id: number;
   status: string;
   sub_status: string[];
+  tags?: string[];
   title?: string;
   price?: number;
   permalink?: string;
@@ -32,9 +33,11 @@ export async function lerEstadoMl(db: Db, userId: string, itemId: string,
   }
   if (Number(body.seller_id) !== token.mlUserId) throw new Error("Esse anúncio não pertence à sua conta do Mercado Livre.");
   console.info("tilo GET", JSON.stringify({ userId, ml_item_id: body.id, seller_id: Number(body.seller_id), status: body.status,
-    sub_status: body.sub_status, price: typeof body.price === "number" ? body.price : null, horario: new Date().toISOString() }));
+    sub_status: body.sub_status, tags: Array.isArray(body.tags) ? body.tags.filter((t: unknown) => typeof t === "string") : null,
+    price: typeof body.price === "number" ? body.price : null, horario: new Date().toISOString() }));
   return {
     id: body.id, seller_id: Number(body.seller_id), status: body.status, sub_status: body.sub_status,
+    ...(Array.isArray(body.tags) ? { tags: body.tags.filter((t: unknown) => typeof t === "string") } : {}),
     ...(typeof body.title === "string" ? { title: body.title } : {}),
     ...(typeof body.price === "number" && Number.isFinite(body.price) ? { price: body.price } : {}),
     ...(typeof body.permalink === "string" ? { permalink: body.permalink } : {}),
@@ -45,16 +48,15 @@ export async function lerEstadoMl(db: Db, userId: string, itemId: string,
 export function pendenciaDoEstadoMl(item: EstadoMl): string | null {
   if (item.sub_status.includes("waiting_for_patch")) {
     return item.status === "under_review"
-      ? "O Mercado Livre ainda não liberou o anúncio, está em revisão e pede que você confira as pendências dele."
-      : "O Mercado Livre pede que você confira as pendências do anúncio antes de continuar.";
+      ? "O Mercado Livre marcou o anúncio em revisão e aguardando correção, mas esta consulta não informa qual correção."
+      : "O Mercado Livre marcou o anúncio como aguardando correção, mas esta consulta não informa qual correção.";
   }
-  if (item.sub_status.some((s) => ["picture_downloading", "pending_picture", "pictures_pending"].includes(s))) {
+  if (item.sub_status.some((s) => ["picture_download_pending", "picture_downloading", "pending_picture", "pictures_pending"].includes(s))) {
     return "O Mercado Livre ainda está processando as fotos do anúncio e precisa concluir isso antes de liberar alterações.";
   }
   if (item.status === "under_review") return "O Mercado Livre está revisando o anúncio e ainda não liberou alterações.";
-  if (item.sub_status.length && !item.sub_status.every((s) => s === "deleted")) {
-    return "O Mercado Livre ainda não liberou o anúncio e pede que você confira as pendências nele.";
-  }
+  // paused_by_seller and other lifecycle/unknown markers are not evidence of review.
+  // Tags describe listing features; never infer a requested correction from their presence.
   return null;
 }
 

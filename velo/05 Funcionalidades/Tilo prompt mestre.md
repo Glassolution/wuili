@@ -1,8 +1,10 @@
 ---
-atualizado: 2026-12-02
+atualizado: 2026-12-03
 fontes: [supabase/functions/atlas-chat, supabase/functions/_shared/atlas-knowledge.ts, src/lib/planPricing.ts, supabase/functions/_shared/plan-limits.ts]
 ---
 # Tilo: prompt mestre (para a Lovable implementar)
+
+> Regra aplicada em 03/12: nunca sugerir cadastro, categoria ou fotos como causa de pausa/revisão sem evidência explícita do GET, nem repetir especulação anterior como fato. `paused_by_seller` é pausa normal, não pendência; se o ML não especificar a correção, dizer que não sabe. Fonte executável: `agente/prompt.ts`, `estadoMl.ts` e `ver_anuncio`; 2 avaliações reais do prompt e 56 testes de ação/estado passaram. Flag desligada após encerramento pelo dono, sem novo teste real automático.
 
 Pedido do dono (02/12/2026): o Tilo tem que parecer uma IA de verdade, feita por big tech (ChatGPT, Claude, Gemini), ser especialista em vender no Mercado Livre, conhecer a Velo e os produtos, e deixar o lojista publicar, administrar anúncios, ver estoque e pedidos conversando. Mudanças no Tilo vão como prompt para a Lovable (o Claude só mexe no visual).
 

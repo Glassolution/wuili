@@ -79,6 +79,7 @@ const bancoFalso = (estado: Estado) => ({
       let encontradas = linhas().filter((linha) => filtros.every(({ campo, valor, op }) => {
         if (op === "gt") return String(linha[campo] ?? "") > String(valor);
         if (op === "gte") return String(linha[campo] ?? "") >= String(valor);
+        if (op === "in") return Array.isArray(valor) && valor.includes(linha[campo]);
         return linha[campo] === valor;
       }));
       if (atualizacao) {
@@ -96,6 +97,7 @@ const bancoFalso = (estado: Estado) => ({
         return query;
       },
       eq: (campo: string, valor: unknown) => (filtros.push({ campo, valor, op: "eq" }), query),
+      in: (campo: string, valor: unknown[]) => (filtros.push({ campo, valor, op: "in" }), query),
       gt: (campo: string, valor: unknown) => (filtros.push({ campo, valor, op: "gt" }), query),
       gte: (campo: string, valor: unknown) => (filtros.push({ campo, valor, op: "gte" }), query),
       limit: (_n: number) => query,
@@ -507,3 +509,47 @@ Deno.test("janela vencida durante obtenção de token bloqueia PUT já proposto"
   assertEquals(ml.chamadas.length, 0);
   assertEquals(ml.vivo.status, "active");
 }));
+
+Deno.test("GET real após pausa: paused_by_seller confirma pausa, reativação oferece card e executa uma vez", async () => {
+  const estado = estadoInicial();
+  estado.anuncio.ml_item_id = "MLB5645053353";
+  estado.anuncio.price = 96;
+  const ml = clienteMlFalso();
+  ml.vivo.id = "MLB5645053353";
+  ml.vivo.seller_id = 2522145515;
+  ml.vivo.price = 96;
+  ml.dependencias.getSellerAccessToken = async () => ({ ok: true, accessToken: "credencial_falsa", mlUserId: 2522145515 });
+  const original = ml.dependencias.mlFetch;
+  ml.dependencias.mlFetch = async (input, init) => {
+    const res = await original(input, init);
+    if (init?.method === "PUT") ml.vivo.sub_status = ml.vivo.status === "paused" ? ["paused_by_seller"] : [];
+    return res;
+  };
+  const p = await propor(estado, "pausar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assert(p.card);
+  const id = String(p.card.proposta_id);
+  const resultado = await confirmar(p.db, id, ml.dependencias);
+  assertEquals(resultado.ok, true);
+  assertEquals(resultado.incerto, undefined);
+  assertEquals(estado.propostas.get(id)?.state, "completed");
+  assertEquals(estado.anuncio.status, "paused");
+  assertEquals(ml.vivo.sub_status, ["paused_by_seller"]);
+  const r = await propor(estado, "reativar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assert(r.card);
+  assertEquals((await confirmar(r.db, String(r.card.proposta_id), ml.dependencias)).ok, true);
+  assertEquals(estado.anuncio.status, "active");
+  assertEquals(ml.chamadas.length, 2);
+  assertEquals(ml.leituras.length, 6);
+});
+
+Deno.test("ver_anuncio: GET real paused_by_seller não inventa revisão e vence o estado local", async () => {
+  const estado = estadoInicial("under_review"), ml = clienteMlFalso("paused");
+  ml.vivo.sub_status = ["paused_by_seller"];
+  const ctx: ContextoDaFerramenta = { db: bancoFalso(estado), userId: DONO, authHeader: "",
+    acoes: [], memoriaAtualizada: false, quotaRestante: null, dependencias: ml.dependencias };
+  const r = await executarFerramenta("ver_anuncio", JSON.stringify({ anuncio_id: ANUNCIO_ID }), ctx, true) as Linha;
+  assertEquals(r.estado_mercado_livre, { status: "paused", sub_status: ["paused_by_seller"], tags: null });
+  assertEquals(r.pendencia_confirmada, null);
+  assertEquals(estado.anuncio.status, "paused");
+  assertEquals(ml.chamadas.length, 0);
+});

@@ -313,11 +313,19 @@ const leitura: Record<string, (args: Record<string, unknown>, ctx: ContextoDaFer
   },
 
   async ver_anuncio(args, ctx) {
-    const a = await acharAnuncio(ctx.db, ctx.userId, str(args.anuncio_id, 60));
+    let a = await acharAnuncio(ctx.db, ctx.userId, str(args.anuncio_id, 60));
     if (!a) return { erro: "anúncio não encontrado nesta conta" };
+    if (!a.ml_item_id) return { erro: "esse anúncio não tem código no Mercado Livre" };
+    const vivo = await lerEstadoMl(ctx.db, ctx.userId, a.ml_item_id, ctx.dependencias);
+    a = await sincronizarEstadoMl(ctx.db, ctx.userId, a, vivo);
     const estoque = await estoqueDoFornecedor(ctx.db, a.catalog_product_id ? [a.catalog_product_id] : []);
     return {
       ...descreverAnuncio(a, estoque),
+      estado_mercado_livre: { status: vivo.status, sub_status: vivo.sub_status, tags: vivo.tags ?? null },
+      pendencia_confirmada: pendenciaDoEstadoMl(vivo),
+      motivo_da_situacao: vivo.status === "paused" && vivo.sub_status.includes("paused_by_seller")
+        ? "O anúncio está pausado pelo vendedor, sem revisão ou correção indicada nesta consulta."
+        : pendenciaDoEstadoMl(vivo) ?? "A consulta não informa um motivo específico para esta situação.",
       publicado_em: a.published_at,
       ultima_sincronizacao_de_estoque: a.stock_synced_at,
       qualidade_da_publicacao: "indisponível agora",
@@ -741,7 +749,7 @@ export const executarAcaoConfirmada = async (
   });
   await res.text();
   const vivo = await conferir(nome === "pausar_anuncio");
-  console.info("tilo mutacao", JSON.stringify({ userId, ml_item_id: vivo.id, acao: nome, fase: "depois_get", status: vivo.status, sub_status: vivo.sub_status, alvo: novo, put_status: res.status, confirmado: vivo.status === novo && !pendenciaDoEstadoMl(vivo), horario: new Date().toISOString() }));
+  console.info("tilo mutacao", JSON.stringify({ userId, ml_item_id: vivo.id, acao: nome, fase: "depois_get", status: vivo.status, sub_status: vivo.sub_status, tags: vivo.tags ?? null, alvo: novo, put_status: res.status, confirmado: vivo.status === novo && !pendenciaDoEstadoMl(vivo), horario: new Date().toISOString() }));
   if (vivo.status !== novo || pendenciaDoEstadoMl(vivo)) return incerto(vivo);
   if (nome === "encerrar_anuncio") return { ok: true, message: `O anúncio **${titulo}** foi encerrado no Mercado Livre.` };
   return { ok: true, message: novo === "paused" ? `Pronto, o anúncio **${titulo}** está pausado no Mercado Livre.` : `Pronto, o anúncio **${titulo}** voltou ao ar.` };

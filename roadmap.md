@@ -1,11 +1,17 @@
 # Roadmap
 
+## Encerrar teste e corrigir pausa normal do Tilo — 03/12 04:01 UTC
+- [x] Remover TILO_AGENTE imediatamente; não religar nem alterar anúncios reais
+- [x] GET 03:58:19 e 03:59:43 paused/paused_by_seller; catch-all de sub_status causou pendência falsa. Tags históricas não registradas. Uma única reserva/PUT de pausa no anúncio escolhido, nenhum registro de ação em MLB7259465400
+- [x] Corrigir pendência falsa e consulta ver_anuncio viva; prompt proíbe causas sem GET. 56 testes com cliente falso e 2 avaliações reais Gemini passaram; nenhuma mutação real nesta correção
+- [x] Publicar somente atlas-chat (593894b20c5a800f37309394eae817456a93a3e134bd9cfdd379a8009ab85020), flag ausente reconfirmada; preservar resultado antigo uncertain para auditoria, documentar e entregar relatório
+
 ## Teste manual do dono, somente pausa e reativação — 03/12
 - [x] Registrar proibição de novos anúncios TESTUSER; nenhuma nova publicação ou encerramento real
 - [x] Preparar janela individual de até duas horas, com expiração automática e bloqueio de outras ações/anúncios; 49 testes Deno passaram, atlas-chat publicada, flag ausente reconfirmada
 - [x] Anúncio escolhido MLB5645053353: GET autenticado active/sem pendências, preço 96, vendedor 2522145515; 37 linhas locais registradas. Janela ligada apenas no Auth da conta indicada de 03:54:53 a 05:54:53 UTC, só pausa/reativação neste MLB
 - [x] Conferir liberação pelo chat autenticado somente com ver_anuncio: HTTP 200, actions vazio, anúncio permanece active/preço 96; sem PUT ou confirmação pelo assistente
-- [ ] Conferir logs e resultados quando o dono terminar; desativar antecipadamente se solicitado, entregar GETs e escopo das ações
+- [x] Dono encerrou às 04:01 UTC; flag removida, uma pausa efetiva/resultado falso incerto, reativação bloqueada sem PUT, reativação manual relatada pelo dono. Correção e evidências na seção acima; nenhum novo teste autorizado
 
 ## Fotos e terceiro teste oficial — 03/12 03:20 UTC
 - [x] Investigar fotos somente por leitura; originais HTTP 200 e cópias ML processadas, causa de waiting_for_patch não confirmada
