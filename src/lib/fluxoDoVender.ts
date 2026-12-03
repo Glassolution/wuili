@@ -27,8 +27,8 @@ export const ETAPAS_DO_VENDER: EtapaDoVender[] = [
   {
     id: "abertura",
     nome: "Abertura",
-    resumo: "Promessa com o faturamento mediano dos lojistas e o botão de deslizar.",
-    esforco: "Pede um gesto de deslizar em vez de um toque simples.",
+    resumo: "Promessa com o faturamento mediano dos lojistas e o botão Iniciar agora.",
+    esforco: "Só leitura e um toque (o deslizar para iniciar saiu em 03/12/2026).",
     essencial: true,
   },
   {
@@ -202,8 +202,11 @@ export const montarFluxo = (linhas: Linha[], aparelho: Aparelho): FluxoDoVender 
     }
   }
 
-  // Só as telas que apareceram no período (o vídeo some quando não há VSL configurada).
-  const etapas = ETAPAS_DO_VENDER.filter((e) => vistas.has(e.id));
+  // Todas as telas, com zero onde ninguém chegou ainda. O vídeo só sai quando
+  // alguém passou dele sem vê-lo (VSL não configurada no ar).
+  const iVideoNaLista = ETAPAS_DO_VENDER.findIndex((e) => e.id === "video");
+  const pulouOVideo = ETAPAS_DO_VENDER.slice(iVideoNaLista + 1).some((e) => vistas.has(e.id));
+  const etapas = ETAPAS_DO_VENDER.filter((e) => e.id !== "video" || vistas.has("video") || !pulouOVideo);
   const posicao = new Map(etapas.map((e, i) => [e.id, i]));
 
   const lista: Visitante[] = [];

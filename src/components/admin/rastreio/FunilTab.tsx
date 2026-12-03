@@ -18,14 +18,15 @@ type EntradaRow = { total: number; via_landing: number; direto: number };
 type PagouRow = { pagaram: number; ativaram: number; horas_medias: number | null; reembolsos: number };
 type ErroRow = { tipo: string; motivo: string; ocorrencias: number; pessoas: number };
 
-type Dias = "1" | "3" | "7";
+// 30 e 90 dias voltaram em 03/12/2026, depois que as RPCs de coorte foram otimizadas (90 d ≈ 1 s).
+type Dias = "1" | "3" | "7" | "30" | "90";
 const PERIODOS: Array<{ value: Dias; label: string }> = [
   { value: "1", label: "24 horas" },
   { value: "3", label: "3 dias" },
   { value: "7", label: "7 dias" },
+  { value: "30", label: "30 dias" },
+  { value: "90", label: "90 dias" },
 ];
-/** A divisão "pela página inicial × direto" só responde até este período. */
-const ENTRADA_MAX_DIAS = 3;
 const BASE_MINIMA = 30; // abaixo disso não mostramos porcentagem
 
 const ORIGENS = [
@@ -105,7 +106,6 @@ const FunilTab = () => {
     staleTime: 60_000,
   });
   const entrada = useQuery({
-    enabled: days <= ENTRADA_MAX_DIAS,
     queryKey: ["admin-funil-entrada", days],
     queryFn: async () => {
       const { data, error } = await rpc("rpc_admin_cohort_entry", { p_days: days, p_offset_days: 0 });
@@ -320,9 +320,7 @@ const FunilTab = () => {
 
         <div className="trk-grid-2">
           <TrkCard title="Por onde as contas novas entraram" info="Quem vem de anúncio pode cair direto no cadastro, sem passar pela página inicial.">
-            {days > ENTRADA_MAX_DIAS ? (
-              <TrkMessage>Por enquanto esse detalhe só sai para até {ENTRADA_MAX_DIAS} dias: a consulta passa do tempo limite do banco.</TrkMessage>
-            ) : entrada.isError ? (
+            {entrada.isError ? (
               <TrkMessage tone="error" onRetry={() => void entrada.refetch()}>
                 Não foi possível calcular a origem das contas.
               </TrkMessage>

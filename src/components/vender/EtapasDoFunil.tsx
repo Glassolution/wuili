@@ -15,7 +15,6 @@ import { animate, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { VeloMark } from "@/components/VeloLogo";
 import type { NumerosDoFunil } from "@/hooks/useNumerosDoFunil";
-import { BotaoDeslizar } from "./BotaoDeslizar";
 import { PlayerDaVsl } from "./PlayerDaVsl";
 import { RETRATO_DAS_VENDAS } from "./retratosDasVendas";
 import { VIDEO_DA_VSL, vslAcompanhaProgresso } from "./videoDaVsl";
@@ -164,7 +163,17 @@ export const EtapaAbertura = ({
 
       {/* Logo abaixo do aviso, como na referência: nada de botão perdido no pé da tela. */}
       <Entra ordem={4} className="mt-7 w-full">
-        <BotaoDeslizar texto="Iniciar agora" aoConfirmar={aoAvancar} />
+        {/* Botão de toque no lugar do "deslize para iniciar" (pedido do dono, 03/12/2026): um gesto a menos na entrada. */}
+        <button
+          type="button"
+          onClick={aoAvancar}
+          className="group flex h-14 w-full items-center justify-center gap-3 rounded-full bg-[#2563EB] text-[15.5px] font-bold text-white shadow-[0_14px_30px_-18px_rgba(37,99,235,0.9)] outline-none transition-[background-color,transform] duration-200 hover:-translate-y-px hover:bg-[#1D4ED8] active:translate-y-0 active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F4F3EF]"
+        >
+          Iniciar agora
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#2563EB] transition-transform duration-200 group-hover:translate-x-0.5">
+            <ArrowRight className="h-4 w-4" strokeWidth={2.6} />
+          </span>
+        </button>
       </Entra>
     </div>
   );

@@ -19,11 +19,14 @@ describe("montarFluxo", () => {
     ];
     const f = montarFluxo(linhas, "");
     expect(f.abriram).toBe(3);
-    expect(f.passos.map((p) => p.etapa.id)).toEqual(["abertura", "nao-precisa", "planos"]);
-    expect(f.passos.map((p) => p.chegaram)).toEqual([3, 2, 1]);
+    // sem vídeo no ar, ele sai; as outras telas aparecem mesmo sem ninguém
+    expect(f.passos.map((p) => p.etapa.id)).toEqual([
+      "abertura", "nao-precisa", "caminhos", "conversa", "crescimento", "beneficios", "resgate", "recebe", "planos",
+    ]);
+    expect(f.passos.map((p) => p.chegaram)).toEqual([3, 2, 1, 1, 1, 1, 1, 1, 1]);
     expect(f.passos[0].sairam).toBe(1);
     expect(f.passos[0].tempoMediano).toBe(15);
-    expect(f.passos[2].seguiram).toBe(1);
+    expect(f.passos[8].seguiram).toBe(1);
     expect(f.escolheramPlano).toBe(1);
     expect(f.criaramConta).toBe(1);
     expect(f.vsl).toBeNull();
