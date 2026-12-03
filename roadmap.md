@@ -3,7 +3,8 @@
 ## Teste manual do dono, somente pausa e reativação — 03/12
 - [x] Registrar proibição de novos anúncios TESTUSER; nenhuma nova publicação ou encerramento real
 - [x] Preparar janela individual de até duas horas, com expiração automática e bloqueio de outras ações/anúncios; 49 testes Deno passaram, atlas-chat publicada, flag ausente reconfirmada
-- [ ] Receber código do anúncio escolhido, conferir vínculo e GET ativo; só então ligar a janela na conta indicada
+- [x] Anúncio escolhido MLB5645053353: GET autenticado active/sem pendências, preço 96, vendedor 2522145515; 37 linhas locais registradas. Janela ligada apenas no Auth da conta indicada de 03:54:53 a 05:54:53 UTC, só pausa/reativação neste MLB
+- [x] Conferir liberação pelo chat autenticado somente com ver_anuncio: HTTP 200, actions vazio, anúncio permanece active/preço 96; sem PUT ou confirmação pelo assistente
 - [ ] Conferir logs e resultados quando o dono terminar; desativar antecipadamente se solicitado, entregar GETs e escopo das ações
 
 ## Fotos e terceiro teste oficial — 03/12 03:20 UTC
