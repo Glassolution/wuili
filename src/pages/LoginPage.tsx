@@ -640,7 +640,64 @@ const LoginPage = () => {
                 )}
               </div>
 
-              <motion.div variants={reduceMotion ? semMovimento : fadeUp} className="mt-7">
+              {/* Google em destaque no topo do card, como antes da v2 (lá ele era só um link
+                  abaixo do card, e os cliques caíram de ~54% para ~15%). Mesmo padrão visual:
+                  botão branco de 52px no desktop, pílula preta no celular. */}
+              {mostraSocial && (
+                <motion.div variants={reduceMotion ? semMovimento : fadeUp} className="mt-7">
+                  <button
+                    type="button"
+                    onClick={handleGoogleLogin}
+                    disabled={googleLoading}
+                    className="inline-flex h-[52px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-[#E3E7EE] bg-white text-[14px] font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335AF0] disabled:opacity-60 max-lg:h-12 max-lg:rounded-full max-lg:border-0 max-lg:bg-[#141414] max-lg:text-[15px] max-lg:text-white max-lg:active:scale-[0.99] max-lg:hover:bg-[#141414]"
+                  >
+                    <GoogleIcon />
+                    {googleLoading ? "Conectando..." : cadastroDireto ? "Cadastrar com Google" : "Continuar com Google"}
+                  </button>
+
+                  {/* Navegador embutido de rede social: o Google não permite o login ali. */}
+                  {avisoNavegador && (
+                    <div className="mt-3 rounded-[12px] border border-[#FDE3C0] bg-[#FFF8EE] px-3.5 py-3 text-[13px] leading-[1.55] text-[#92400E]">
+                      <p role="status">
+                        O {navegadorInterno ?? "aplicativo"} abre a Velo numa janela própria, e o Google não
+                        permite login por aqui. Toque nos três pontinhos e escolha
+                        <strong> “Abrir no navegador”</strong> — ou continue com seu e-mail no formulário.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(urlComOrigem(window.location.href));
+                            setLinkCopiado(true);
+                            window.setTimeout(() => setLinkCopiado(false), 2500);
+                          } catch {
+                            setLinkCopiado(false);
+                          }
+                        }}
+                        className="mt-2 inline-flex h-9 items-center rounded-full bg-[#92400E] px-4 text-[13px] font-semibold text-white"
+                      >
+                        {linkCopiado ? "Link copiado!" : "Copiar link da Velo"}
+                      </button>
+                      {linkAbrirNoChrome(urlComOrigem(window.location.href), navigator.userAgent) && (
+                        <a
+                          href={linkAbrirNoChrome(urlComOrigem(window.location.href), navigator.userAgent) ?? undefined}
+                          className="ml-2 mt-2 inline-flex h-9 items-center rounded-full border border-[#92400E] px-4 text-[13px] font-semibold text-[#92400E]"
+                        >
+                          Abrir no Chrome
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="mt-6 flex items-center gap-4 max-lg:mt-4">
+                    <span className="h-px flex-1 bg-[#E2E7F2]" />
+                    <span className="text-[13px] text-[#858FA5]">ou</span>
+                    <span className="h-px flex-1 bg-[#E2E7F2]" />
+                  </div>
+                </motion.div>
+              )}
+
+              <motion.div variants={reduceMotion ? semMovimento : fadeUp} className={mostraSocial ? "mt-6 max-lg:mt-4" : "mt-7"}>
                 {resetMode ? (
                   <form onSubmit={handleReset} className="space-y-4">
                     <label className="block">
@@ -888,54 +945,6 @@ const LoginPage = () => {
                 </p>
               </motion.div>
             </section>
-
-            {mostraSocial && (
-              <motion.div variants={reduceMotion ? semMovimento : fadeUp} className="mt-2 flex flex-col items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  disabled={googleLoading}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-[13px] font-medium text-[#4C586E] transition hover:bg-white/55 hover:text-[#20242F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#335AF0] disabled:opacity-60"
-                >
-                  <GoogleIcon />
-                  {googleLoading ? "Conectando..." : cadastroDireto ? "Cadastrar com Google" : "Continuar com Google"}
-                </button>
-
-                {/* Navegador embutido de rede social: o Google não permite o login ali. */}
-                {avisoNavegador && (
-                  <div className="rounded-[12px] border border-[#FDE3C0] bg-[#FFF8EE] px-3.5 py-3 text-[13px] leading-[1.55] text-[#92400E]">
-                    <p role="status">
-                      O {navegadorInterno ?? "aplicativo"} abre a Velo numa janela própria, e o Google não
-                      permite login por aqui. Toque nos três pontinhos e escolha
-                      <strong> “Abrir no navegador”</strong> — ou continue com seu e-mail no formulário.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(urlComOrigem(window.location.href));
-                          setLinkCopiado(true);
-                          window.setTimeout(() => setLinkCopiado(false), 2500);
-                        } catch {
-                          setLinkCopiado(false);
-                        }
-                      }}
-                      className="mt-2 inline-flex h-9 items-center rounded-full bg-[#92400E] px-4 text-[13px] font-semibold text-white"
-                    >
-                      {linkCopiado ? "Link copiado!" : "Copiar link da Velo"}
-                    </button>
-                    {linkAbrirNoChrome(urlComOrigem(window.location.href), navigator.userAgent) && (
-                      <a
-                        href={linkAbrirNoChrome(urlComOrigem(window.location.href), navigator.userAgent) ?? undefined}
-                        className="ml-2 mt-2 inline-flex h-9 items-center rounded-full border border-[#92400E] px-4 text-[13px] font-semibold text-[#92400E]"
-                      >
-                        Abrir no Chrome
-                      </a>
-                    )}
-                  </div>
-                )}
-              </motion.div>
-            )}
           </motion.div>
         </div>
 
