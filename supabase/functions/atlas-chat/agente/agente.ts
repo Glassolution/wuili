@@ -49,13 +49,7 @@ const detalheRaciocinio = z.discriminatedUnion("type", [
   baseRaciocinio.extend({ type: z.literal("reasoning.summary"), summary: z.string() }),
 ]);
 
-/** Liga o agente por usuário: TILO_AGENTE=1 liga para todos; lista de e-mails liga só para eles. */
-export const agenteLigadoPara = (email: string | null, valor = Deno.env.get("TILO_AGENTE") ?? "") => {
-  const v = valor.trim().toLowerCase();
-  if (!v || v === "0" || v === "false") return false;
-  if (v === "1" || v === "true") return true;
-  return Boolean(email) && v.split(/[,\s]+/).includes(String(email).toLowerCase());
-};
+export { agenteLigadoPara } from "./janelaTeste.ts";
 
 type Opcoes = {
   contexto: string;

@@ -31,6 +31,8 @@ export async function lerEstadoMl(db: Db, userId: string, itemId: string,
     throw new Error("Não consegui conferir o anúncio no Mercado Livre.");
   }
   if (Number(body.seller_id) !== token.mlUserId) throw new Error("Esse anúncio não pertence à sua conta do Mercado Livre.");
+  console.info("tilo GET", JSON.stringify({ userId, ml_item_id: body.id, seller_id: Number(body.seller_id), status: body.status,
+    sub_status: body.sub_status, price: typeof body.price === "number" ? body.price : null, horario: new Date().toISOString() }));
   return {
     id: body.id, seller_id: Number(body.seller_id), status: body.status, sub_status: body.sub_status,
     ...(typeof body.title === "string" ? { title: body.title } : {}),

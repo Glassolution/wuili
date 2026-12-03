@@ -15,6 +15,7 @@ import { mlFetch } from "../../_shared/mlClient.ts";
 import { listarOpcoesDaFornecedora } from "../../_shared/supplierOptions.ts";
 import { guardarProposta, type Resultado } from "./confirmacoes.ts";
 import { lerEstadoMl, pendenciaDoEstadoMl, sincronizarEstadoMl } from "./estadoMl.ts";
+import { recusaDoTeste } from "./janelaTeste.ts";
 import { cotarSobra } from "./preco.ts";
 import {
   COLUNAS_DO_PEDIDO,
@@ -437,9 +438,13 @@ export const validarAcao = async (
   cotar = cotarSobra,
   dependencias: Partial<DependenciasDeAcao> = {},
 ): Promise<{ ok: true; anuncio: Anuncio; mudancas: Array<{ campo: string; antes: string; depois: string }>; params: Record<string, unknown> } | { ok: false; motivo: string }> => {
+  const bloqueio = recusaDoTeste(userId, acao);
+  if (bloqueio) return { ok: false, motivo: bloqueio };
   let a = await acharAnuncio(db, userId, str(args.anuncio_id, 60));
   if (!a) return { ok: false, motivo: "anúncio não encontrado nesta conta" };
   if (!a.ml_item_id) return { ok: false, motivo: "esse anúncio não tem código no Mercado Livre" };
+  const foraDoEscopo = recusaDoTeste(userId, acao, a.ml_item_id);
+  if (foraDoEscopo) return { ok: false, motivo: foraDoEscopo };
   try {
     const vivo = await lerEstadoMl(db, userId, a.ml_item_id, dependencias);
     a = await sincronizarEstadoMl(db, userId, a, vivo);
@@ -621,6 +626,10 @@ export const executarFerramenta = async (
 ): Promise<unknown> => {
   const fn = leitura[nome] ?? (incluirAcoes ? acao[nome] : undefined);
   if (!fn) return { erro: `ferramenta desconhecida: ${nome}` };
+  if (!leitura[nome]) {
+    const bloqueio = recusaDoTeste(ctx.userId, nome);
+    if (bloqueio) return { recusado: true, motivo: bloqueio };
+  }
   let args: Record<string, unknown> = {};
   try {
     const parsed = argsBrutos ? JSON.parse(argsBrutos) : {};
@@ -721,6 +730,10 @@ export const executarAcaoConfirmada = async (
   const token = await obterToken(db, userId);
   if (!token.ok) return { ok: false, message: "Não consegui falar com a sua conta do Mercado Livre. Reconecte a conta e tente de novo." };
   const novo = nome === "pausar_anuncio" ? "paused" : nome === "reativar_anuncio" ? "active" : "closed";
+  // Recheck after token/GET latency: no new PUT may start beyond the window.
+  const bloqueio = recusaDoTeste(userId, nome, a.ml_item_id);
+  if (bloqueio) return { ok: false, message: bloqueio };
+  console.info("tilo mutacao", JSON.stringify({ userId, ml_item_id: a.ml_item_id, acao: nome, fase: "antes_put", status: a.status, alvo: novo, horario: new Date().toISOString() }));
   const res = await buscarMl(`https://api.mercadolibre.com/items/${a.ml_item_id}`, {
     method: "PUT",
     headers: { Authorization: `Bearer ${token.accessToken}`, "Content-Type": "application/json" },
@@ -728,6 +741,7 @@ export const executarAcaoConfirmada = async (
   });
   await res.text();
   const vivo = await conferir(nome === "pausar_anuncio");
+  console.info("tilo mutacao", JSON.stringify({ userId, ml_item_id: vivo.id, acao: nome, fase: "depois_get", status: vivo.status, sub_status: vivo.sub_status, alvo: novo, put_status: res.status, confirmado: vivo.status === novo && !pendenciaDoEstadoMl(vivo), horario: new Date().toISOString() }));
   if (vivo.status !== novo || pendenciaDoEstadoMl(vivo)) return incerto(vivo);
   if (nome === "encerrar_anuncio") return { ok: true, message: `O anúncio **${titulo}** foi encerrado no Mercado Livre.` };
   return { ok: true, message: novo === "paused" ? `Pronto, o anúncio **${titulo}** está pausado no Mercado Livre.` : `Pronto, o anúncio **${titulo}** voltou ao ar.` };

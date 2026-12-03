@@ -442,3 +442,68 @@ Deno.test("preço alterado no ML depois do card exige revisão sem enviar mutaç
   assertEquals(estado.anuncio.price, 84.9);
   assertEquals(ml.chamadas.length, 0);
 });
+
+const comJanela = async (itemId: string, executar: () => Promise<void>) => {
+  const anterior = Deno.env.get("TILO_AGENTE");
+  Deno.env.set("TILO_AGENTE", JSON.stringify({ email: "xavierluisfelipe12@gmail.com", user_id: DONO,
+    ml_item_id: itemId, started_at: new Date(Date.now() - 1000).toISOString(),
+    expires_at: new Date(Date.now() + 3_600_000).toISOString() }));
+  try { await executar(); } finally {
+    if (anterior === undefined) Deno.env.delete("TILO_AGENTE");
+    else Deno.env.set("TILO_AGENTE", anterior);
+  }
+};
+
+Deno.test("janela real bloqueia encerramento antes de card e confirmação direta", () => comJanela("MLB123", async () => {
+  const estado = estadoInicial(), ml = clienteMlFalso();
+  const p = await propor(estado, "encerrar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assertEquals(p.ctx.acoes.length, 0);
+  assertEquals(p.saida.recusado, true);
+  const r = await executarAcaoConfirmada(p.db, DONO, "", "encerrar_anuncio", { anuncio_id: ANUNCIO_ID }, undefined, ml.dependencias);
+  assertEquals(r.ok, false);
+  assertEquals(ml.chamadas.length, 0);
+  assertEquals(ml.leituras.length, 0);
+}));
+
+Deno.test("janela real bloqueia anúncio não escolhido antes de GET ou PUT", () => comJanela("MLB999", async () => {
+  const estado = estadoInicial(), ml = clienteMlFalso();
+  const p = await propor(estado, "pausar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assertEquals(p.ctx.acoes.length, 0);
+  assertEquals(p.saida.recusado, true);
+  const r = await executarAcaoConfirmada(p.db, DONO, "", "pausar_anuncio", { anuncio_id: ANUNCIO_ID }, undefined, ml.dependencias);
+  assertEquals(r.ok, false);
+  assertEquals(ml.chamadas.length, 0);
+  assertEquals(ml.leituras.length, 0);
+}));
+
+Deno.test("janela permite confirmar pausa e reativação somente no anúncio escolhido", () => comJanela("MLB123", async () => {
+  const estado = estadoInicial(), ml = clienteMlFalso();
+  const p = await propor(estado, "pausar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assert(p.card);
+  assertEquals((await confirmar(p.db, String(p.card.proposta_id), ml.dependencias)).ok, true);
+  assertEquals(ml.vivo.status, "paused");
+  const r = await propor(estado, "reativar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assert(r.card);
+  assertEquals((await confirmar(r.db, String(r.card.proposta_id), ml.dependencias)).ok, true);
+  assertEquals(ml.vivo.status, "active");
+  assertEquals(ml.chamadas.length, 2);
+  assertEquals(ml.leituras.length, 6);
+}));
+
+Deno.test("janela vencida durante obtenção de token bloqueia PUT já proposto", () => comJanela("MLB123", async () => {
+  const estado = estadoInicial(), ml = clienteMlFalso();
+  const p = await propor(estado, "pausar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assert(p.card);
+  const original = ml.dependencias.getSellerAccessToken;
+  let tokens = 0;
+  ml.dependencias.getSellerAccessToken = async (...args) => {
+    tokens++;
+    if (tokens === 2) Deno.env.set("TILO_AGENTE", JSON.stringify({ email: "xavierluisfelipe12@gmail.com", user_id: DONO,
+      ml_item_id: "MLB123", started_at: new Date(Date.now() - 7_201_000).toISOString(),
+      expires_at: new Date(Date.now() - 1000).toISOString() }));
+    return await original(...args);
+  };
+  assertEquals((await confirmar(p.db, String(p.card.proposta_id), ml.dependencias)).ok, false);
+  assertEquals(ml.chamadas.length, 0);
+  assertEquals(ml.vivo.status, "active");
+}));

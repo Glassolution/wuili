@@ -6,6 +6,7 @@ Stack: React + TypeScript + Tailwind (frontend); Supabase/Lovable Cloud (Postgre
 
 ## Padrões
 - Tilo agent mutations confirm only a server-held proposal ID, with owner checks, expiry, live seller GET before proposal/confirmation and after mutation, snapshot revalidation and CAS; GET governs local state and success, review/pending blocks proposals, and uncertain outcomes remain locked to prevent duplicate listing changes. Agent closure retains the local row and uses a single closed PUT so its result can be verified before claiming success.
+- Tilo scoped test windows use server-owned structured configuration with account, listing and a maximum two-hour expiry; guards run before proposals and immediately before PUT, and allow only pause/reactivate. Sanitized GET and mutation-phase logs retain evidence without relying on a running assistant or timer.
 - Agent tool evidence logs allowlisted identifiers and numeric facts only; this makes real-data responses auditable without buyer details or credentials.
 - Monthly purchase disclosures share `_shared/monthlyRenewal.ts` across UI and confirmation emails, using the cancellation policy destination; this prevents inconsistent billing notices and lifetime renewal warnings.
 - Admin courtesy refunds use an explicit charge/user/subscription/amount confirmation and durable charge reservation in the existing direct-admin function; skip cooldown/identity penalties and never resend an uncertain refund, because courtesy is not standard refund eligibility.

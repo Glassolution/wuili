@@ -1,5 +1,11 @@
 # Roadmap
 
+## Teste manual do dono, somente pausa e reativação — 03/12
+- [x] Registrar proibição de novos anúncios TESTUSER; nenhuma nova publicação ou encerramento real
+- [x] Preparar janela individual de até duas horas, com expiração automática e bloqueio de outras ações/anúncios; 49 testes Deno passaram, atlas-chat publicada, flag ausente reconfirmada
+- [ ] Receber código do anúncio escolhido, conferir vínculo e GET ativo; só então ligar a janela na conta indicada
+- [ ] Conferir logs e resultados quando o dono terminar; desativar antecipadamente se solicitado, entregar GETs e escopo das ações
+
 ## Fotos e terceiro teste oficial — 03/12 03:20 UTC
 - [x] Investigar fotos somente por leitura; originais HTTP 200 e cópias ML processadas, causa de waiting_for_patch não confirmada
 - [x] Conferir clientes com a conta administrativa indicada: anúncio MLB8091299080 active sem pendências, quatro fotos processadas; amostra do adaptador tem revisão/pendências, sem correção específica informada
