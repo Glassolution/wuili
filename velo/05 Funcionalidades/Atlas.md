@@ -1,8 +1,12 @@
 ---
-atualizado: 2026-12-02
+atualizado: 2026-12-03
 fontes: [supabase/functions/atlas-chat, src/contexts/AtlasChatContext.tsx]
 ---
 # Atlas (agora "Tilo")
+
+> **03/12/2026: agente parcial publicado, desligado.** `atlas-chat/agente/` implementa ferramentas, contexto real e streaming. Confirmação envia somente `proposta_id`; `tilo_action_confirmations` (migration 0078 aplicada) guarda dono, parâmetros congelados, snapshot, expiração e resultado; CAS impede duplicidade e mantém resultados incertos bloqueados. Cotação desconhecida ou prejuízo recusam alteração de preço. Contagens agora são exatas; sem fonte confiável, vídeos, rascunhos e vendas por anúncio aparecem indisponíveis. `evidencia.ts` filtra os logs de ferramentas, sem comprador ou credenciais.
+>
+> Testes: 21 Deno e 28 Vitest passaram; dez conversas reais na conta Velo temporária sem ML retornaram HTTP 200, streaming e zero `quick_reply`, sem erros de navegador. A flag foi removida ao terminar. Nenhum anúncio real foi usado. O teste oficial ML ficou bloqueado na autorização do app (`400 unsupported_grant_type`), antes de criar usuário: preço, pausa, reativação, encerramento e GETs **não foram executados**. Parte C completa e aprovação do tom continuam pendentes: houve afirmação de estoque garantido sem evidência, negrito fora da regra e resposta com quatro frases. Não considerar os testes de consulta uma validação das ações.
 
 > **02/12/2026: plano do Tilo agente** (pedido do dono: IA de verdade, especialista em Mercado Livre, que administra anúncios, estoque e pedidos). Arquitetura com ferramentas, streaming e o prompt de sistema novo em [[Tilo prompt mestre]], para a Lovable implementar atrás da flag `TILO_AGENTE`.
 

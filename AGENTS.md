@@ -5,6 +5,8 @@ Velo ("Apenas venda."): plataforma de dropshipping com IA para iniciantes brasil
 Stack: React + TypeScript + Tailwind (frontend); Supabase/Lovable Cloud (Postgres, Auth, Edge Functions Deno, Storage); Gemini via Edge Functions; deploy Lovable Cloud + Vercel.
 
 ## Padrões
+- Tilo agent mutations confirm only a server-held proposal ID, with owner checks, expiry, snapshot revalidation and CAS; uncertain provider outcomes remain locked to prevent duplicate listing changes.
+- Agent tool evidence logs allowlisted identifiers and numeric facts only; this makes real-data responses auditable without buyer details or credentials.
 - Monthly purchase disclosures share `_shared/monthlyRenewal.ts` across UI and confirmation emails, using the cancellation policy destination; this prevents inconsistent billing notices and lifetime renewal warnings.
 - Admin courtesy refunds use an explicit charge/user/subscription/amount confirmation and durable charge reservation in the existing direct-admin function; skip cooldown/identity penalties and never resend an uncertain refund, because courtesy is not standard refund eligibility.
 - Image reviews parse legacy/current evidence before a CAS claim to prevent false busy states. Only Gemini analyzes requested publications; direct Google backs up credit failures. Preserve evidence; technical failures stay inconclusive (two attempts, then 24h), never budget-block. Queue lookup resolves UUID/supplier keys; recovery preserves attempts and suppresses customer notices.

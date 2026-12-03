@@ -3,12 +3,14 @@
 ## Tilo agente — Partes A e B — 03/12
 - [x] Ferramentas de leitura, prompt mestre e planos gerados das constantes, atrás de TILO_AGENTE
 - [x] Streaming no painel e na tela cheia, sem redesenhar o chat
-- [ ] Ações com proposta congelada, confirmação única e revalidação de dono, preço e estoque
-- [ ] Contexto real completo, contagens sem truncamento e falhas explícitas
+- [x] Propostas congeladas no servidor, confirmação por ID, dono, expiração, CAS, preço/estoque revalidados; execução ML ainda não validada
+- [x] Contagens exatas de anúncios, pedidos e uso; dados ausentes ficam indisponíveis (vídeos, rascunhos e vendas por anúncio sem fonte central)
 - [ ] Parte C na conta solicitante, prints e verificação de streaming celular/desktop
 - [ ] Criar usuário oficial ML (POST /users/test_user, MLB), conectar conta Velo temporária e testar somente 1 anúncio de teste: preço, pausa, reativação, prejuízo e encerramento; confirmar por GET antes/depois de cada clique
-- [ ] Se a criação do usuário oficial ML falhar, parar testes de alteração e avisar, sem usar contas reais
-- [ ] Registrar limitações da conta real, atualizar notas e salvar código
+- [x] Criação oficial bloqueada antes do POST: OAuth do app retornou 400 unsupported_grant_type; testes de alteração parados e dono avisado, sem anúncios reais
+- [x] Consultas/streaming: dez conversas autenticadas em conta Velo temporária sem ML, HTTP 200 e zero quick_reply; 21 testes Deno e 28 Vitest passaram; atlas-chat publicada, TILO_AGENTE removida ao fim
+- [ ] Parte C completa e ajustes de tom: respostas ainda trouxeram negrito em valor/plano, afirmação não comprovada de estoque garantido e quatro frases; não considerar aprovação final
+- [x] Documentar limites e salvar código; nenhuma publicação/alteração de anúncio executada
 
 ## Conversa curta e pessoal do Tilo — 02/12
 - [x] Reescrever guia, roteiros, FAQ e prompt com no máximo três frases, sem hífen ou travessão, listas de até quatro opções e linguagem sem jargão
