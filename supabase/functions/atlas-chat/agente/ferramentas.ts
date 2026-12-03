@@ -32,6 +32,23 @@ import {
 
 export type AcaoDoChat = Record<string, unknown> & { type: string };
 
+export type RespostaFuncaoMl = {
+  ok: boolean;
+  json: {
+    error?: unknown;
+    synced?: { price?: unknown; title?: unknown; description?: unknown };
+    warnings?: unknown;
+  };
+};
+
+/** Dependências substituíveis apenas nos testes; a produção usa os clientes reais. */
+export type DependenciasDeAcao = {
+  cotarSobra: typeof cotarSobra;
+  chamarFuncao: (nome: string, authHeader: string, corpo: unknown) => Promise<RespostaFuncaoMl>;
+  getSellerAccessToken: typeof getSellerAccessToken;
+  mlFetch: typeof mlFetch;
+};
+
 export type ContextoDaFerramenta = {
   db: Db;
   userId: string;
@@ -41,6 +58,7 @@ export type ContextoDaFerramenta = {
   acoes: AcaoDoChat[];
   memoriaAtualizada: boolean;
   quotaRestante: number | null;
+  dependencias?: Partial<DependenciasDeAcao>;
 };
 
 export type AcaoConfirmavel = "editar_anuncio" | "pausar_anuncio" | "reativar_anuncio" | "encerrar_anuncio";
@@ -567,7 +585,7 @@ const acao: Record<string, (args: Record<string, unknown>, ctx: ContextoDaFerram
 
 for (const nome of ["editar_anuncio", "pausar_anuncio", "reativar_anuncio", "encerrar_anuncio"] as AcaoConfirmavel[]) {
   acao[nome] = async (args, ctx) => {
-    const r = await validarAcao(ctx.db, ctx.userId, nome, args);
+    const r = await validarAcao(ctx.db, ctx.userId, nome, args, ctx.dependencias?.cotarSobra ?? cotarSobra);
     if (!r.ok) return { recusado: true, motivo: r.motivo };
     ctx.acoes = ctx.acoes.filter((a) => !(a.type === "confirm_action" && a.anuncio_id === r.anuncio.id && a.acao === nome));
     const propostaId = await guardarProposta(ctx.db, ctx.userId, r.anuncio.id, nome, r.params, snapshotDoAnuncio(r.anuncio));
@@ -635,18 +653,22 @@ export const executarAcaoConfirmada = async (
   nome: AcaoConfirmavel,
   args: Record<string, unknown>,
   snapshot?: Record<string, unknown>,
+  dependencias: Partial<DependenciasDeAcao> = {},
 ): Promise<{ ok: boolean; message: string }> => {
+  const chamar = dependencias.chamarFuncao ?? chamarFuncao;
+  const obterToken = dependencias.getSellerAccessToken ?? getSellerAccessToken;
+  const buscarMl = dependencias.mlFetch ?? mlFetch;
   if (snapshot) {
     const atual = await acharAnuncio(db, userId, String(args.anuncio_id ?? ""));
     if (!atual || Object.entries(snapshot).some(([k, v]) => snapshotDoAnuncio(atual)[k] !== v)) return { ok: false, message: "O anúncio mudou depois da proposta. Peça uma nova revisão antes de confirmar." };
   }
-  const r = await validarAcao(db, userId, nome, args);
+  const r = await validarAcao(db, userId, nome, args, dependencias.cotarSobra ?? cotarSobra);
   if (!r.ok) return { ok: false, message: `Não mudei nada: ${r.motivo}.` };
   const a = r.anuncio;
   const titulo = String(a.title ?? a.ml_item_id);
 
   if (nome === "editar_anuncio") {
-    const { ok, json } = await chamarFuncao("ml-update-listing", authHeader, {
+    const { ok, json } = await chamar("ml-update-listing", authHeader, {
       publication_id: a.id,
       ...(r.params.titulo ? { title: r.params.titulo } : {}),
       ...(r.params.preco ? { price: r.params.preco } : {}),
@@ -660,15 +682,15 @@ export const executarAcaoConfirmada = async (
   }
 
   if (nome === "encerrar_anuncio") {
-    const { ok, json } = await chamarFuncao("ml-delete-listing", authHeader, { publicationId: a.id });
+    const { ok, json } = await chamar("ml-delete-listing", authHeader, { publicationId: a.id });
     if (!ok) return { ok: false, message: `Não consegui encerrar agora. ${str(json?.error, 200)}`.trim() };
     return { ok: true, message: `Pronto, o anúncio **${titulo}** foi encerrado no Mercado Livre.` };
   }
 
-  const token = await getSellerAccessToken(db, userId);
+  const token = await obterToken(db, userId);
   if (!token.ok) return { ok: false, message: "Não consegui falar com a sua conta do Mercado Livre. Reconecte a conta e tente de novo." };
   const novo = nome === "pausar_anuncio" ? "paused" : "active";
-  const res = await mlFetch(`https://api.mercadolibre.com/items/${a.ml_item_id}`, {
+  const res = await buscarMl(`https://api.mercadolibre.com/items/${a.ml_item_id}`, {
     method: "PUT",
     headers: { Authorization: `Bearer ${token.accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ status: novo }),

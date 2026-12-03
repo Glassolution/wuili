@@ -6,8 +6,12 @@
 - [x] Propostas congeladas no servidor, confirmação por ID, dono, expiração, CAS, preço/estoque revalidados; execução ML ainda não validada
 - [x] Contagens exatas de anúncios, pedidos e uso; dados ausentes ficam indisponíveis (vídeos, rascunhos e vendas por anúncio sem fonte central)
 - [ ] Parte C na conta solicitante, prints e verificação de streaming celular/desktop
-- [ ] Criar usuário oficial ML (POST /users/test_user, MLB), conectar conta Velo temporária e testar somente 1 anúncio de teste: preço, pausa, reativação, prejuízo e encerramento; confirmar por GET antes/depois de cada clique
+- [ ] Criar usuário oficial ML (POST /users/test_user, MLB), conectar conta Velo temporária e testar somente 1 anúncio de teste: preço, pausa, reativação, prejuízo e encerramento; confirmar por GET antes/depois de cada clique; aguardando o e-mail da conta Velo de teste
+- [ ] Usar o token da conexão real indicada somente no POST /users/test_user; guardar credenciais do usuário de teste em nota interna, desconectar a conta real e conectar o usuário oficial pelo OAuth normal
+- [x] Testes automatizados com ML falso: editar, pausar, reativar e encerrar não chamam mutação antes de Confirmar, chamam exatamente uma vez depois e não repetem em clique duplo
+- [x] Testes automatizados: preço com prejuízo é recusado antes da API e anúncio de outra conta não pode ser alterado; 34 testes do atlas-chat passaram
 - [x] Criação oficial bloqueada antes do POST: OAuth do app retornou 400 unsupported_grant_type; testes de alteração parados e dono avisado, sem anúncios reais
+- [ ] Manter TILO_AGENTE desligada para todos até os prints e GETs; não publicar nem alterar anúncios reais
 - [x] Consultas/streaming: dez conversas autenticadas em conta Velo temporária sem ML, HTTP 200 e zero quick_reply; 21 testes Deno e 28 Vitest passaram; atlas-chat publicada, TILO_AGENTE removida ao fim
 - [ ] Parte C completa e ajustes de tom: respostas ainda trouxeram negrito em valor/plano, afirmação não comprovada de estoque garantido e quatro frases; não considerar aprovação final
 - [x] Documentar limites e salvar código; nenhuma publicação/alteração de anúncio executada
