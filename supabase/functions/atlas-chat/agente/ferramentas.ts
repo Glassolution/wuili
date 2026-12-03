@@ -1,0 +1,606 @@
+/**
+ * Ferramentas do Tilo agente (Parte A5 do prompt mestre).
+ *
+ * Todas rodam com o user_id do JWT; nenhuma aceita user_id do modelo.
+ * Leitura: devolvem dados reais. Ação: só PROPÕEM a mudança (card de
+ * confirmação); quem executa é `executarAcaoConfirmada`, chamada pelo clique em
+ * Confirmar, que confere tudo de novo no servidor.
+ */
+import { ATLAS_NAV_ITEMS } from "../../_shared/atlas-knowledge.ts";
+import { ATLAS_FAQ } from "../../_shared/atlas-faq.ts";
+import { limparMemoria } from "../../_shared/atlas-memoria.ts";
+import { descreverPlano, formatarReais, nomeDoPlano } from "../../_shared/atlas-planos.ts";
+import { getSellerAccessToken } from "../../_shared/mlSellerToken.ts";
+import { mlFetch } from "../../_shared/mlClient.ts";
+import {
+  COLUNAS_DO_PEDIDO,
+  descreverPedido,
+  lerPedidos,
+  lerPlanoEUso,
+  lerStatusMl,
+  motivoDaPausa,
+  primeiraFoto,
+  sobraPorVenda,
+  STATUS_DO_ANUNCIO,
+  STATUS_PARA_ML,
+  type Db,
+} from "./dados.ts";
+
+export type AcaoDoChat = Record<string, unknown> & { type: string };
+
+export type ContextoDaFerramenta = {
+  db: Db;
+  userId: string;
+  /** Header Authorization do próprio usuário, para chamar ml-update-listing/ml-delete-listing como ele. */
+  authHeader: string;
+  /** Ações (cards) que a resposta vai levar. */
+  acoes: AcaoDoChat[];
+  memoriaAtualizada: boolean;
+  quotaRestante: number | null;
+};
+
+export type AcaoConfirmavel = "editar_anuncio" | "pausar_anuncio" | "reativar_anuncio" | "encerrar_anuncio";
+
+type Definicao = {
+  type: "function";
+  function: { name: string; description: string; parameters: Record<string, unknown> };
+};
+
+const def = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []): Definicao => ({
+  type: "function",
+  function: { name, description, parameters: { type: "object", properties, required } },
+});
+
+export const DEFINICOES_LEITURA: Definicao[] = [
+  def("buscar_produtos", "Busca produtos reais do catálogo da Velo, só com estoque. Use quando a pessoa quer ideia de produto, cita um tipo (garrafa térmica, pet), pede mais vendidos ou boa margem. Os produtos aparecem como cards na conversa.", {
+    termo: { type: "string", description: "Palavra do produto, como garrafa ou pet." },
+    categoria: { type: "string", description: "Categoria do catálogo, se a pessoa citou." },
+    ordenar: { type: "string", enum: ["vendas", "margem", "preco"] },
+    limite: { type: "integer", minimum: 1, maximum: 8 },
+  }),
+  def("ver_produto", "Detalhes de um produto do catálogo: ficha, fotos, preço sugerido, sobra estimada, estoque e variações. Use quando a pessoa quer saber mais de um produto.", {
+    produto_id: { type: "string" },
+  }, ["produto_id"]),
+  def("listar_meus_anuncios", "Lista os anúncios da própria pessoa. Use em qualquer pergunta sobre meus anúncios, o que está no ar ou o que pausou e por quê.", {
+    status: { type: "string", enum: ["ativo", "pausado", "encerrado", "em_revisao", "inativo"] },
+    busca: { type: "string", description: "Parte do título." },
+    limite: { type: "integer", minimum: 1, maximum: 20 },
+  }),
+  def("ver_anuncio", "Detalhe de um anúncio da pessoa: por que pausou, quanto sobra, estoque do fornecedor e última sincronização.", {
+    anuncio_id: { type: "string", description: "id do anúncio na Velo ou código MLB." },
+  }, ["anuncio_id"]),
+  def("listar_pedidos", "Pedidos da pessoa. Use em vendi?, meus pedidos, tem pedido para pagar.", {
+    situacao: { type: "string", enum: ["para_pagar_fornecedor", "pagos", "enviados", "entregues", "todos"] },
+    limite: { type: "integer", minimum: 1, maximum: 10 },
+  }),
+  def("ver_pedido", "Detalhe de um pedido ou rastreio.", { pedido_id: { type: "string" } }, ["pedido_id"]),
+  def("resumo_da_conta", "Plano, limites, uso do mês e se a publicação incluída já foi usada. Use em meu plano, quanto falta, o que consigo fazer."),
+  def("status_mercado_livre", "Confere se a conta do Mercado Livre está conectada, se a autorização vale e se há pendência. Use antes de publicar, quando a pessoa diz que conectou ou quando há erro de conexão."),
+  def("consultar_ajuda", "Busca na base de ajuda da Velo: uso do app, regras, reembolso, cancelamento.", {
+    pergunta: { type: "string" },
+  }, ["pergunta"]),
+];
+
+export const DEFINICOES_ACAO: Definicao[] = [
+  def("preparar_anuncio", "Abre na conversa o anúncio pronto de um produto do catálogo, com título, preço e descrição. Quem publica é a pessoa, no botão Publicar.", {
+    produto_id: { type: "string" },
+  }, ["produto_id"]),
+  def("editar_anuncio", "Propõe mudar título, preço ou descrição de um anúncio da pessoa. Mostra um card com antes e depois; só muda quando ela confirma.", {
+    anuncio_id: { type: "string" },
+    titulo: { type: "string" },
+    preco: { type: "number" },
+    descricao: { type: "string" },
+  }, ["anuncio_id"]),
+  def("pausar_anuncio", "Propõe pausar um anúncio no Mercado Livre. Só pausa quando a pessoa confirma no card.", { anuncio_id: { type: "string" } }, ["anuncio_id"]),
+  def("reativar_anuncio", "Propõe reativar um anúncio pausado, só se o fornecedor tiver estoque. Só reativa quando a pessoa confirma no card.", { anuncio_id: { type: "string" } }, ["anuncio_id"]),
+  def("encerrar_anuncio", "Propõe encerrar de vez um anúncio no Mercado Livre. Não tem volta. Só encerra quando a pessoa confirma no card.", { anuncio_id: { type: "string" } }, ["anuncio_id"]),
+  def("conectar_mercado_livre", "Mostra o botão de conectar a conta do Mercado Livre."),
+  def("abrir_tela", "Atalho para uma tela do app, só quando ir até lá for mais fácil que resolver na conversa.", {
+    rota: { type: "string", enum: ATLAS_NAV_ITEMS.map((i) => i.route) },
+  }, ["rota"]),
+  def("lembrar", "Guarda um fato duradouro sobre o negócio da pessoa, quando ela conta ou pede para lembrar.", { fato: { type: "string" } }, ["fato"]),
+  def("esquecer", "Apaga da memória o que a pessoa pediu para esquecer.", { assunto: { type: "string" } }, ["assunto"]),
+  def("chamar_suporte", "Mostra o card para abrir um atendimento com a equipe, quando o Tilo não resolve ou a pessoa pede uma pessoa.", {
+    resumo: { type: "string", description: "Resumo do problema em uma ou duas frases, na voz da pessoa." },
+  }, ["resumo"]),
+];
+
+/** Rótulo cinza mostrado enquanto a ferramenta roda. */
+export const ROTULO_DA_FERRAMENTA: Record<string, string> = {
+  buscar_produtos: "Procurando produtos no catálogo…",
+  ver_produto: "Abrindo o produto…",
+  listar_meus_anuncios: "Vendo seus anúncios…",
+  ver_anuncio: "Abrindo o anúncio…",
+  listar_pedidos: "Vendo seus pedidos…",
+  ver_pedido: "Abrindo o pedido…",
+  resumo_da_conta: "Vendo seu plano…",
+  status_mercado_livre: "Conferindo o Mercado Livre…",
+  consultar_ajuda: "Consultando a ajuda da Velo…",
+  preparar_anuncio: "Preparando o anúncio…",
+  editar_anuncio: "Preparando a mudança…",
+  pausar_anuncio: "Preparando a pausa…",
+  reativar_anuncio: "Conferindo o estoque…",
+  encerrar_anuncio: "Preparando o encerramento…",
+  conectar_mercado_livre: "Preparando a conexão…",
+  abrir_tela: "Abrindo atalho…",
+  lembrar: "Anotando…",
+  esquecer: "Apagando da memória…",
+  chamar_suporte: "Preparando o atendimento…",
+};
+
+const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const lim = (v: unknown, padrao: number, max: number) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : padrao;
+};
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const limparBusca = (v: string) => v.replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+
+type Produto = {
+  id: string; title: string; images: unknown; suggested_price: number | null; cost_price: number | null;
+  margin_percent: number | null; category: string | null; stock_quantity: number | null; description?: string | null;
+  variants?: unknown; orders_count?: number | null;
+};
+
+const fichaCurta = (p: Produto) => ({
+  id: p.id,
+  nome: p.title,
+  foto: primeiraFoto(p.images),
+  preco_sugerido: p.suggested_price,
+  sobra_estimada_por_venda: sobraPorVenda(p.suggested_price, p.cost_price),
+  sobra_observacao: "antes da tarifa e do frete do Mercado Livre",
+  estoque: p.stock_quantity,
+  categoria: p.category,
+});
+
+const cardDoProduto = (p: Produto): AcaoDoChat => ({
+  type: "product_card",
+  product_id: p.id,
+  product: {
+    id: p.id,
+    title: p.title,
+    image_url: primeiraFoto(p.images),
+    margin_percent: p.margin_percent,
+    suggested_price: p.suggested_price,
+    route: `/dashboard/catalogo/${p.id}`,
+  },
+});
+
+const catalogoBase = (db: Db, colunas: string) =>
+  db.from("catalog_products").select(colunas)
+    .eq("is_active", true).eq("is_blocked", false).gt("stock_quantity", 0)
+    // AliExpress é exclusivo de admins; o Tilo nunca oferece.
+    .neq("source", "aliexpress");
+
+type Anuncio = {
+  id: string; ml_item_id: string | null; title: string | null; status: string | null; paused_reason: string | null;
+  price: number | null; cost_price: number | null; permalink: string | null; catalog_product_id: string | null;
+  stock_synced_at: string | null; published_at: string | null;
+};
+
+const COLUNAS_DO_ANUNCIO = "id,ml_item_id,title,status,paused_reason,price,cost_price,permalink,catalog_product_id,stock_synced_at,published_at";
+
+export const acharAnuncio = async (db: Db, userId: string, id: string): Promise<Anuncio | null> => {
+  const chave = str(id, 60);
+  if (!chave) return null;
+  let q = db.from("user_publications").select(COLUNAS_DO_ANUNCIO).eq("user_id", userId);
+  q = UUID.test(chave) ? q.eq("id", chave) : q.eq("ml_item_id", chave.toUpperCase().replace(/^MLB-?/, "MLB"));
+  const { data, error } = await q.limit(1).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as Anuncio | null) ?? null;
+};
+
+const estoqueDoFornecedor = async (db: Db, ids: string[]) => {
+  const mapa = new Map<string, number>();
+  const validos = ids.filter((i) => UUID.test(i));
+  if (!validos.length) return mapa;
+  const { data } = await db.from("catalog_products").select("id,stock_quantity,is_active").in("id", validos);
+  for (const p of (data ?? []) as Array<{ id: string; stock_quantity: number | null; is_active: boolean | null }>) {
+    mapa.set(p.id, p.is_active === false ? 0 : Number(p.stock_quantity ?? 0));
+  }
+  return mapa;
+};
+
+const descreverAnuncio = (a: Anuncio, estoque: Map<string, number>, vendas?: Map<string, number>) => ({
+  anuncio_id: a.id,
+  titulo: a.title,
+  mlb: a.ml_item_id,
+  status: STATUS_DO_ANUNCIO[String(a.status)] ?? a.status,
+  motivo_da_pausa: motivoDaPausa(a.status, a.paused_reason),
+  preco: a.price,
+  sobra_por_venda: sobraPorVenda(a.price, a.cost_price),
+  estoque_do_fornecedor: a.catalog_product_id ? estoque.get(a.catalog_product_id) ?? null : null,
+  vendas_registradas: vendas && a.catalog_product_id ? vendas.get(a.catalog_product_id) ?? 0 : undefined,
+  link: a.permalink,
+});
+
+// ---------------------------------------------------------------------------
+// Leitura
+
+const leitura: Record<string, (args: Record<string, unknown>, ctx: ContextoDaFerramenta) => Promise<unknown>> = {
+  async buscar_produtos(args, ctx) {
+    const termo = limparBusca(str(args.termo));
+    const categoria = limparBusca(str(args.categoria));
+    const limite = lim(args.limite, 4, 8);
+    let q = catalogoBase(ctx.db, "id,title,images,suggested_price,cost_price,margin_percent,category,stock_quantity,orders_count");
+    const filtros: string[] = [];
+    for (const palavra of termo.split(" ").filter((p) => p.length >= 3).slice(0, 3)) {
+      filtros.push(`title.ilike.%${palavra}%`, `category.ilike.%${palavra}%`);
+    }
+    if (filtros.length) q = q.or(filtros.join(","));
+    if (categoria) q = q.ilike("category", `%${categoria}%`);
+    const ordem = args.ordenar === "margem" ? "margin_percent" : args.ordenar === "preco" ? "suggested_price" : "orders_count";
+    q = q.order(ordem, { ascending: ordem === "suggested_price", nullsFirst: false });
+    const { data, error } = await q.limit(limite);
+    if (error) throw new Error(error.message);
+    const produtos = (data ?? []) as Produto[];
+    ctx.acoes = ctx.acoes.filter((a) => a.type !== "product_card");
+    ctx.acoes.push(...produtos.slice(0, 4).map(cardDoProduto));
+    return {
+      produtos: produtos.map(fichaCurta),
+      observacao: produtos.length
+        ? "Os primeiros aparecem como cards na conversa. Não repita a lista inteira no texto."
+        : "Nada com estoque para essa busca. Tente outro termo.",
+    };
+  },
+
+  async ver_produto(args, ctx) {
+    const id = str(args.produto_id, 60);
+    if (!UUID.test(id)) return { erro: "produto não encontrado" };
+    const { data, error } = await catalogoBase(ctx.db, "id,title,images,suggested_price,cost_price,margin_percent,category,stock_quantity,description,variants")
+      .eq("id", id).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return { erro: "produto não encontrado ou sem estoque" };
+    const p = data as Produto;
+    const fotos = (Array.isArray(p.images) ? p.images : []).map((i) => (typeof i === "string" ? i : (i as { url?: string })?.url)).filter(Boolean).slice(0, 4);
+    const variacoes = (Array.isArray(p.variants) ? p.variants : [])
+      .map((v) => str((v as Record<string, unknown>)?.name ?? (v as Record<string, unknown>)?.value ?? "", 60)).filter(Boolean).slice(0, 12);
+    ctx.acoes = ctx.acoes.filter((a) => a.type !== "product_card");
+    ctx.acoes.push(cardDoProduto(p));
+    return { ...fichaCurta(p), fotos, variacoes, ficha: String(p.description ?? "").replace(/<[^>]+>/g, " ").slice(0, 900) };
+  },
+
+  async listar_meus_anuncios(args, ctx) {
+    const limite = lim(args.limite, 10, 20);
+    let q = ctx.db.from("user_publications").select(COLUNAS_DO_ANUNCIO).eq("user_id", ctx.userId).neq("status", "archived_duplicate");
+    const status = STATUS_PARA_ML[str(args.status)];
+    if (status) q = q.in("status", status);
+    const busca = limparBusca(str(args.busca));
+    if (busca) q = q.ilike("title", `%${busca}%`);
+    const { data, error } = await q.order("published_at", { ascending: false, nullsFirst: false }).limit(limite);
+    if (error) throw new Error(error.message);
+    const anuncios = (data ?? []) as Anuncio[];
+    const ids = [...new Set(anuncios.map((a) => a.catalog_product_id).filter(Boolean) as string[])];
+    const estoque = await estoqueDoFornecedor(ctx.db, ids);
+    const vendas = new Map<string, number>();
+    if (ids.length) {
+      const { data: pedidos } = await ctx.db.from("orders").select("catalog_product_id").eq("user_id", ctx.userId).in("catalog_product_id", ids.filter((i) => UUID.test(i))).limit(2000);
+      for (const p of (pedidos ?? []) as Array<{ catalog_product_id: string }>) vendas.set(p.catalog_product_id, (vendas.get(p.catalog_product_id) ?? 0) + 1);
+    }
+    return {
+      total_mostrado: anuncios.length,
+      anuncios: anuncios.map((a) => descreverAnuncio(a, estoque, vendas)),
+      observacao: "O estoque do anúncio segue o do fornecedor automaticamente, conferido a cada hora.",
+    };
+  },
+
+  async ver_anuncio(args, ctx) {
+    const a = await acharAnuncio(ctx.db, ctx.userId, str(args.anuncio_id, 60));
+    if (!a) return { erro: "anúncio não encontrado nesta conta" };
+    const estoque = await estoqueDoFornecedor(ctx.db, a.catalog_product_id ? [a.catalog_product_id] : []);
+    return {
+      ...descreverAnuncio(a, estoque),
+      publicado_em: a.published_at,
+      ultima_sincronizacao_de_estoque: a.stock_synced_at,
+      qualidade_da_publicacao: "indisponível agora",
+    };
+  },
+
+  async listar_pedidos(args, ctx) {
+    const limite = lim(args.limite, 5, 10);
+    const pedidos = await lerPedidos(ctx.db, ctx.userId, 200);
+    if (!pedidos) throw new Error("pedidos indisponíveis");
+    const situacao = str(args.situacao);
+    const filtrados = pedidos.filter((p) => {
+      const d = descreverPedido(p);
+      if (situacao === "para_pagar_fornecedor") return d.falta.startsWith("pagar");
+      if (situacao === "pagos") return p.status === "paid";
+      if (situacao === "enviados") return p.status === "shipped";
+      if (situacao === "entregues") return p.status === "delivered";
+      return true;
+    });
+    return { total: filtrados.length, pedidos: filtrados.slice(0, limite).map(descreverPedido) };
+  },
+
+  async ver_pedido(args, ctx) {
+    const chave = str(args.pedido_id, 60);
+    if (!chave) return { erro: "pedido não encontrado" };
+    let q = ctx.db.from("ml_orders_view").select(`${COLUNAS_DO_PEDIDO},buyer_name,buyer_city,buyer_state,quantity`).eq("user_id", ctx.userId);
+    q = UUID.test(chave) ? q.eq("id", chave) : q.or(`ml_order_id.eq.${chave.replace(/[^0-9A-Za-z]/g, "")},external_order_id.eq.${chave.replace(/[^0-9A-Za-z]/g, "")}`);
+    const { data, error } = await q.limit(1).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return { erro: "pedido não encontrado nesta conta" };
+    const p = data as Record<string, unknown>;
+    return {
+      ...descreverPedido(p as never),
+      quantidade: p.quantity,
+      comprador: { primeiro_nome: String(p.buyer_name ?? "").trim().split(/\s+/)[0] || null, cidade: [p.buyer_city, p.buyer_state].filter(Boolean).join(" ") || null },
+      rastreio: p.tracking_code ?? null,
+    };
+  },
+
+  async resumo_da_conta(_args, ctx) {
+    const plano = await lerPlanoEUso(ctx.db, ctx.userId);
+    if (!plano) throw new Error("plano indisponível");
+    return {
+      plano: nomeDoPlano(plano.plano),
+      o_que_inclui: descreverPlano(plano.plano),
+      publicacoes_neste_mes: plano.publicacoesNoMes,
+      limite_de_publicacoes_no_mes: plano.plano === "gratis" ? null : plano.limites.mlPublicationsPerMonth,
+      publicacao_incluida_ja_usada: plano.plano === "gratis" ? (plano.publicacoesNaVida ?? 0) > 0 : null,
+      mensagens_do_tilo_restantes_hoje: ctx.quotaRestante,
+    };
+  },
+
+  async status_mercado_livre(_args, ctx) {
+    const ml = await lerStatusMl(ctx.db, ctx.userId);
+    if (!ml) throw new Error("status indisponível");
+    return {
+      conectado: ml.conectado,
+      autorizacao_valida: ml.tokenValido,
+      precisa_reconectar: ml.precisaReconectar,
+      apelido: ml.apelido,
+      pode_publicar: ml.podePublicar,
+      pendencias: ml.pendencias,
+    };
+  },
+
+  async consultar_ajuda(args) {
+    const pergunta = str(args.pergunta, 300).toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+    const palavras = pergunta.split(/\W+/).filter((p) => p.length >= 4);
+    const pontuados = ATLAS_FAQ.map((e) => {
+      const alvo = e.message.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+      const pontos = (e.pattern.test(pergunta) ? 5 : 0) + palavras.filter((p) => alvo.includes(p) || e.id.includes(p)).length;
+      return { e, pontos };
+    }).filter((x) => x.pontos > 0).sort((a, b) => b.pontos - a.pontos).slice(0, 3);
+    return {
+      trechos: pontuados.map(({ e }) => ({ assunto: e.id, texto: e.message })),
+      observacao: pontuados.length ? "Use só o que responde a pergunta." : "Nada na base de ajuda. Diga que não tem essa informação e ofereça o suporte.",
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Ação (proposta + card)
+
+const cardDeConfirmacao = (
+  acao: AcaoConfirmavel,
+  a: Anuncio,
+  mudancas: Array<{ campo: string; antes: string; depois: string }>,
+  params: Record<string, unknown> = {},
+): AcaoDoChat => ({
+  type: "confirm_action",
+  acao,
+  anuncio_id: a.id,
+  anuncio_titulo: String(a.title ?? a.ml_item_id ?? "Anúncio"),
+  mudancas,
+  params,
+  perigo: acao === "encerrar_anuncio",
+  label: acao === "encerrar_anuncio" ? "Encerrar anúncio" : "Confirmar",
+});
+
+/** Regras de cada ação, compartilhadas entre a proposta e a execução confirmada. */
+export const validarAcao = async (
+  db: Db,
+  userId: string,
+  acao: AcaoConfirmavel,
+  args: Record<string, unknown>,
+): Promise<{ ok: true; anuncio: Anuncio; mudancas: Array<{ campo: string; antes: string; depois: string }>; params: Record<string, unknown> } | { ok: false; motivo: string }> => {
+  const a = await acharAnuncio(db, userId, str(args.anuncio_id, 60));
+  if (!a) return { ok: false, motivo: "anúncio não encontrado nesta conta" };
+  if (!a.ml_item_id) return { ok: false, motivo: "esse anúncio não tem código no Mercado Livre" };
+  if (a.status === "closed" && acao !== "encerrar_anuncio") return { ok: false, motivo: "esse anúncio já foi encerrado no Mercado Livre" };
+
+  if (acao === "editar_anuncio") {
+    const mudancas: Array<{ campo: string; antes: string; depois: string }> = [];
+    const params: Record<string, unknown> = {};
+    const titulo = str(args.titulo, 120);
+    if (titulo && titulo !== a.title) {
+      if (titulo.length < 3 || titulo.length > 60) return { ok: false, motivo: "o título precisa ter entre 3 e 60 caracteres" };
+      mudancas.push({ campo: "Título", antes: String(a.title ?? ""), depois: titulo });
+      params.titulo = titulo;
+    }
+    if (args.preco !== undefined && args.preco !== null && args.preco !== "") {
+      const preco = Math.round(Number(args.preco) * 100) / 100;
+      if (!Number.isFinite(preco) || preco <= 0) return { ok: false, motivo: "preço inválido" };
+      const sobra = sobraPorVenda(preco, a.cost_price);
+      if (sobra !== null && sobra < 0) {
+        return { ok: false, motivo: `com ${formatarReais(preco)} a venda fica abaixo do custo do fornecedor e dá prejuízo. O menor preço sem prejuízo, antes das tarifas do Mercado Livre, é acima do custo atual.` };
+      }
+      if (preco !== Number(a.price)) {
+        const antes = sobraPorVenda(a.price, a.cost_price);
+        mudancas.push({ campo: "Preço", antes: a.price ? formatarReais(Number(a.price)) : "sem preço", depois: formatarReais(preco) });
+        if (antes !== null && sobra !== null) mudancas.push({ campo: "Sobra por venda (antes das tarifas)", antes: formatarReais(antes), depois: formatarReais(sobra) });
+        params.preco = preco;
+      }
+    }
+    const descricao = str(args.descricao, 5000);
+    if (descricao) {
+      mudancas.push({ campo: "Descrição", antes: "atual", depois: descricao.length > 140 ? `${descricao.slice(0, 140)}…` : descricao });
+      params.descricao = descricao;
+    }
+    if (!mudancas.length) return { ok: false, motivo: "nada para mudar: os valores são iguais aos atuais" };
+    return { ok: true, anuncio: a, mudancas, params };
+  }
+
+  if (acao === "pausar_anuncio") {
+    if (a.status === "paused") return { ok: false, motivo: "esse anúncio já está pausado" };
+    if (a.status !== "active") return { ok: false, motivo: `só dá para pausar anúncio ativo; este está ${STATUS_DO_ANUNCIO[String(a.status)] ?? a.status}` };
+    return { ok: true, anuncio: a, mudancas: [{ campo: "Situação", antes: "Ativo", depois: "Pausado" }], params: {} };
+  }
+
+  if (acao === "reativar_anuncio") {
+    if (a.status !== "paused") return { ok: false, motivo: "só dá para reativar anúncio pausado" };
+    const estoque = await estoqueDoFornecedor(db, a.catalog_product_id ? [a.catalog_product_id] : []);
+    const qtd = a.catalog_product_id ? estoque.get(a.catalog_product_id) ?? 0 : 0;
+    if (qtd <= 0) return { ok: false, motivo: "o fornecedor está sem estoque desse produto; a Velo reativa sozinha quando voltar" };
+    return { ok: true, anuncio: a, mudancas: [{ campo: "Situação", antes: "Pausado", depois: "Ativo" }], params: {} };
+  }
+
+  // encerrar
+  return { ok: true, anuncio: a, mudancas: [{ campo: "Situação", antes: STATUS_DO_ANUNCIO[String(a.status)] ?? String(a.status), depois: "Encerrado, sem volta" }], params: {} };
+};
+
+const salvarMemoria = async (db: Db, userId: string, memoria: string) => {
+  const { error } = await db.from("atlas_user_memory").upsert({ user_id: userId, memoria, updated_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
+};
+
+const acao: Record<string, (args: Record<string, unknown>, ctx: ContextoDaFerramenta) => Promise<unknown>> = {
+  async preparar_anuncio(args, ctx) {
+    const id = str(args.produto_id, 60);
+    if (!UUID.test(id)) return { erro: "produto não encontrado" };
+    const { data, error } = await catalogoBase(ctx.db, "id").eq("id", id).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return { erro: "produto não encontrado ou sem estoque" };
+    ctx.acoes.push({ type: "ml_listing", label: "Publicar", product_id: id });
+    return { ok: true, observacao: "O anúncio pronto apareceu na conversa. A pessoa revisa e aperta Publicar." };
+  },
+  async conectar_mercado_livre(_args, ctx) {
+    ctx.acoes.push({ type: "connect_ml", label: "Conectar Mercado Livre" });
+    return { ok: true };
+  },
+  async abrir_tela(args, ctx) {
+    const item = ATLAS_NAV_ITEMS.find((i) => i.route === str(args.rota));
+    if (!item) return { erro: "tela desconhecida" };
+    ctx.acoes.push({ type: "navigation", label: `Abrir ${item.label}`, route: item.route });
+    return { ok: true };
+  },
+  async lembrar(args, ctx) {
+    const fato = str(args.fato, 200).replace(/\n/g, " ");
+    if (!fato) return { erro: "nada para lembrar" };
+    const { data } = await ctx.db.from("atlas_user_memory").select("memoria").eq("user_id", ctx.userId).maybeSingle();
+    const atual = limparMemoria(data?.memoria);
+    await salvarMemoria(ctx.db, ctx.userId, limparMemoria(`${atual}\n- ${fato}`));
+    ctx.memoriaAtualizada = true;
+    return { ok: true };
+  },
+  async esquecer(args, ctx) {
+    const assunto = str(args.assunto, 120).toLowerCase();
+    if (!assunto) return { erro: "nada para esquecer" };
+    const { data } = await ctx.db.from("atlas_user_memory").select("memoria").eq("user_id", ctx.userId).maybeSingle();
+    const linhas = limparMemoria(data?.memoria).split("\n").filter(Boolean);
+    const palavras = assunto.split(/\s+/).filter((p) => p.length >= 3);
+    const ficam = linhas.filter((l) => !palavras.some((p) => l.toLowerCase().includes(p)));
+    if (ficam.length === linhas.length) return { ok: false, observacao: "não havia nada sobre isso na memória" };
+    await salvarMemoria(ctx.db, ctx.userId, ficam.join("\n"));
+    ctx.memoriaAtualizada = true;
+    return { ok: true, removidos: linhas.length - ficam.length };
+  },
+  async chamar_suporte(args, ctx) {
+    const resumo = str(args.resumo, 1000) || "Preciso de ajuda com a minha conta.";
+    ctx.acoes.push({ type: "open_support", label: "Abrir atendimento", message: resumo });
+    return { ok: true, observacao: "O card de atendimento apareceu. Diga que uma pessoa da equipe vai olhar." };
+  },
+};
+
+for (const nome of ["editar_anuncio", "pausar_anuncio", "reativar_anuncio", "encerrar_anuncio"] as AcaoConfirmavel[]) {
+  acao[nome] = async (args, ctx) => {
+    const r = await validarAcao(ctx.db, ctx.userId, nome, args);
+    if (!r.ok) return { recusado: true, motivo: r.motivo };
+    ctx.acoes = ctx.acoes.filter((a) => !(a.type === "confirm_action" && a.anuncio_id === r.anuncio.id && a.acao === nome));
+    ctx.acoes.push(cardDeConfirmacao(nome, r.anuncio, r.mudancas, r.params));
+    return { aguardando_confirmacao: true, mudancas: r.mudancas, observacao: "Nada mudou ainda. O card de confirmação apareceu; diga em uma frase o que vai mudar e peça para confirmar ali embaixo." };
+  };
+}
+
+export const FERRAMENTAS_DE_LEITURA = new Set(Object.keys(leitura));
+
+export const executarFerramenta = async (
+  nome: string,
+  argsBrutos: string,
+  ctx: ContextoDaFerramenta,
+  incluirAcoes: boolean,
+): Promise<unknown> => {
+  const fn = leitura[nome] ?? (incluirAcoes ? acao[nome] : undefined);
+  if (!fn) return { erro: `ferramenta desconhecida: ${nome}` };
+  let args: Record<string, unknown> = {};
+  try {
+    const parsed = argsBrutos ? JSON.parse(argsBrutos) : {};
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) args = parsed;
+  } catch {
+    return { erro: "parâmetros inválidos" };
+  }
+  delete args.user_id;
+  return await fn(args, ctx);
+};
+
+// ---------------------------------------------------------------------------
+// Execução depois do clique em Confirmar
+
+const chamarFuncao = async (nome: string, authHeader: string, corpo: unknown) => {
+  const url = `${Deno.env.get("SUPABASE_URL")}/functions/v1/${nome}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: authHeader,
+      apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(corpo),
+  });
+  const json = await res.json().catch(() => ({}));
+  return { ok: res.ok && !json?.error, json };
+};
+
+export const executarAcaoConfirmada = async (
+  db: Db,
+  userId: string,
+  authHeader: string,
+  nome: AcaoConfirmavel,
+  args: Record<string, unknown>,
+): Promise<{ ok: boolean; message: string }> => {
+  const r = await validarAcao(db, userId, nome, args);
+  if (!r.ok) return { ok: false, message: `Não mudei nada: ${r.motivo}.` };
+  const a = r.anuncio;
+  const titulo = String(a.title ?? a.ml_item_id);
+
+  if (nome === "editar_anuncio") {
+    const { ok, json } = await chamarFuncao("ml-update-listing", authHeader, {
+      publication_id: a.id,
+      ...(r.params.titulo ? { title: r.params.titulo } : {}),
+      ...(r.params.preco ? { price: r.params.preco } : {}),
+      ...(r.params.descricao ? { description: r.params.descricao } : {}),
+    });
+    if (!ok) return { ok: false, message: `O Mercado Livre não aceitou a mudança agora. ${str(json?.error, 200)}`.trim() };
+    const resumo = r.mudancas.filter((m) => m.campo !== "Descrição").map((m) => `${m.campo.toLowerCase()} ${m.depois}`).join(", ");
+    return { ok: true, message: `Pronto, o anúncio **${titulo}** foi atualizado no Mercado Livre${resumo ? `: ${resumo}` : ""}.` };
+  }
+
+  if (nome === "encerrar_anuncio") {
+    const { ok, json } = await chamarFuncao("ml-delete-listing", authHeader, { publicationId: a.id });
+    if (!ok) return { ok: false, message: `Não consegui encerrar agora. ${str(json?.error, 200)}`.trim() };
+    return { ok: true, message: `Pronto, o anúncio **${titulo}** foi encerrado no Mercado Livre.` };
+  }
+
+  const token = await getSellerAccessToken(db, userId);
+  if (!token.ok) return { ok: false, message: "Não consegui falar com a sua conta do Mercado Livre. Reconecte a conta e tente de novo." };
+  const novo = nome === "pausar_anuncio" ? "paused" : "active";
+  const res = await mlFetch(`https://api.mercadolibre.com/items/${a.ml_item_id}`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token.accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ status: novo }),
+  });
+  if (!res.ok) {
+    const corpo = await res.json().catch(() => ({}));
+    console.error("tilo agente: ML recusou status", res.status, JSON.stringify(corpo).slice(0, 300));
+    return { ok: false, message: "O Mercado Livre não aceitou a mudança agora. Tente de novo em alguns minutos." };
+  }
+  await db.from("user_publications").update({
+    status: novo,
+    // Pausa da própria pessoa: o ml-sync-stock só reativa o que a Velo pausou.
+    paused_reason: novo === "paused" ? "user_paused" : null,
+    updated_at: new Date().toISOString(),
+  }).eq("id", a.id).eq("user_id", userId);
+  return { ok: true, message: novo === "paused" ? `Pronto, o anúncio **${titulo}** está pausado no Mercado Livre.` : `Pronto, o anúncio **${titulo}** voltou ao ar.` };
+};

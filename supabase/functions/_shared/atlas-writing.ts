@@ -31,3 +31,21 @@ export const polirRespostaDoTilo = <T extends Record<string, unknown>>(body: T):
   typeof body.message === "string"
     ? { ...body, message: polirFalaDoTilo(body.message) }
     : body;
+
+/**
+ * Versão para texto que chega aos pedaços (streaming): troca traços pelo mesmo
+ * critério e guarda o estado do emoji entre os pedaços. O texto final sempre
+ * passa de novo por `polirFalaDoTilo`, que fecha os espaços.
+ */
+export const criarPolidorIncremental = () => {
+  let encontrouEmoji = false;
+  return (pedaco: string): string =>
+    String(pedaco ?? "")
+      .replace(/[–—]/g, ":")
+      .replace(/-/g, " ")
+      .replace(/\p{Extended_Pictographic}\uFE0F?/gu, (emoji) => {
+        if (encontrouEmoji) return "";
+        encontrouEmoji = true;
+        return emoji;
+      });
+};

@@ -17,6 +17,7 @@ import {
   type AtlasOpenSupportAction,
 } from "@/lib/tiloSuporte";
 import type { BriefingDaLoja, PedidoDeLoja } from "@/lib/briefingDaLoja";
+import { chamarTilo, ErroDoTilo, type EventoAoVivo } from "@/lib/tiloStream";
 
 
 /**
@@ -47,7 +48,12 @@ export type AtlasMessage = {
   content: string;
   created_at: string;
   /** `briefing`: em que ponto está a conversa de criar loja (src/lib/briefingDaLoja.ts). */
-  product_data?: { actions?: AtlasAction[]; briefing?: BriefingDaLoja | null } | null;
+  product_data?: {
+    actions?: AtlasAction[];
+    briefing?: BriefingDaLoja | null;
+    /** Tilo agente: a resposta gravou ou apagou algo da memória ("Memória atualizada"). */
+    memoria_atualizada?: boolean;
+  } | null;
 };
 
 export type AtlasNavigationAction = {
@@ -101,6 +107,22 @@ export type AtlasCreateStoreAction = { type: "create_store"; label: string; brie
  */
 export type AtlasMlListingAction = { type: "ml_listing"; label: string; product_id: string };
 
+/**
+ * Tilo agente: mudança num anúncio (editar, pausar, reativar, encerrar) que só
+ * acontece depois do clique em Confirmar. `resultado` fica gravado no card.
+ */
+export type AtlasConfirmAction = {
+  type: "confirm_action";
+  acao: string;
+  anuncio_id: string;
+  anuncio_titulo: string;
+  mudancas: Array<{ campo: string; antes: string; depois: string }>;
+  params?: Record<string, unknown>;
+  perigo?: boolean;
+  label: string;
+  resultado?: { ok: boolean; message: string } | null;
+};
+
 export type { AtlasOpenSupportAction };
 
 export type AtlasAction =
@@ -113,7 +135,8 @@ export type AtlasAction =
   | AtlasPublishMlAction
   | AtlasOpenShowcaseAction
   | AtlasCreateStoreAction
-  | AtlasMlListingAction;
+  | AtlasMlListingAction
+  | AtlasConfirmAction;
 
 /**
  * Saldo diário de mensagens do Tilo, devolvido pela função em toda resposta.
@@ -133,6 +156,7 @@ type AtlasFunctionResponse = {
   actions?: AtlasAction[];
   quota?: AtlasQuota;
   quotaExcedida?: boolean;
+  memoriaAtualizada?: boolean;
   /** Roteiro de criar loja (src/lib/briefingDaLoja.ts): etapa e respostas até aqui. */
   briefing?: BriefingDaLoja | null;
 };
@@ -157,6 +181,9 @@ const isAtlasAction = (action: unknown): action is AtlasAction => {
   if (c.type === "publish_ml") return typeof c.label === "string" && typeof c.product_id === "string";
   if (c.type === "ml_listing") return typeof c.label === "string" && typeof c.product_id === "string" && !!c.product_id;
   if (c.type === "open_support") return typeof c.label === "string" && typeof c.message === "string" && !!c.message;
+  if (c.type === "confirm_action") {
+    return typeof c.acao === "string" && typeof c.anuncio_id === "string" && typeof c.label === "string" && Array.isArray(c.mudancas);
+  }
   if (c.type === "create_store") {
     const b = c.briefing as Record<string, unknown> | null | undefined;
     return typeof c.label === "string" && !!b && typeof b.tipo === "string" && typeof b.nicho === "string";
@@ -276,6 +303,10 @@ type AtlasChatContextValue = {
   /** Fecha o chat e volta à página de onde a pessoa veio (botão ← da tela do chat). */
   voltar: () => void;
   novaConversa: () => void;
+  /** Tilo agente: texto chegando por streaming e ferramenta em uso; null fora do streaming. */
+  respostaAoVivo: EventoAoVivo | null;
+  /** Grava no card o resultado do Confirmar e põe a frase do resultado na conversa. */
+  registrarResultadoDaAcao: (mensagemId: string, indice: number, resultado: { ok: boolean; message: string }) => Promise<void>;
   enviar: (
     texto: string,
     produtoDoCatalogo?: ProdutoDoGuia,
@@ -425,6 +456,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
   const [nichoDaVitrine, setNichoDaVitrine] = useState<NichoDaVitrine | null>(null);
   const [quota, setQuota] = useState<AtlasQuota | null>(null);
   const [fogosAtivos, setFogosAtivos] = useState(false);
+  const [respostaAoVivo, setRespostaAoVivo] = useState<EventoAoVivo | null>(null);
   // Pergunta automática a enviar assim que a navegação por botão do Tilo concluir.
   const [perguntaPendente, setPerguntaPendente] = useState<{ rota: string } | null>(null);
 
@@ -689,33 +721,40 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
         ];
 
         let corpo: AtlasFunctionResponse | null;
+        // Com streaming o texto já está aparecendo: não faz sentido segurar os 3 s de "pensando".
+        let ganhouStreaming = false;
         if (intencao === "pedido") {
           corpo = { message: RESPOSTA_PEDIDO_DE_SUPORTE, actions: [] };
         } else {
-          const { data: resposta, error: erroAtlas } = await supabase.functions.invoke("atlas-chat", {
-            // `pageContext` dá ao Tilo a noção de onde o usuário está agora.
-            body: {
-              messages: historico,
-              pageContext: contextoDaPagina ?? paginaAtual,
-              // Vai como dado, não como texto para o modelo interpretar: o guia
-              // precisa do id/preço exatos para montar os passos seguintes.
-              ...(produtoDoCatalogo ? { produtoSelecionado: produtoDoCatalogo } : {}),
-            },
-          });
-          corpo = resposta as AtlasFunctionResponse | null;
-          if (isAtlasQuota(corpo?.quota)) setQuota(corpo.quota);
-          if (erroAtlas) {
-            throw new Error(
-              corpo?.error || erroAtlas.message || "Não consegui falar com o Tilo agora. Tente de novo em instantes.",
-            );
+          try {
+            corpo = await chamarTilo<AtlasFunctionResponse>({
+              // `pageContext` dá ao Tilo a noção de onde o usuário está agora.
+              body: {
+                messages: historico,
+                pageContext: contextoDaPagina ?? paginaAtual,
+                // Vai como dado, não como texto para o modelo interpretar: o guia
+                // precisa do id/preço exatos para montar os passos seguintes.
+                ...(produtoDoCatalogo ? { produtoSelecionado: produtoDoCatalogo } : {}),
+              },
+              aoAtualizar: (estado) => {
+                if (sessaoRef.current !== sessionId) return;
+                ganhouStreaming = true;
+                setRespostaAoVivo(estado);
+              },
+            });
+          } catch (e) {
+            const corpoDoErro = e instanceof ErroDoTilo ? (e.corpo as AtlasFunctionResponse | null) : null;
+            if (isAtlasQuota(corpoDoErro?.quota)) setQuota(corpoDoErro.quota);
+            throw e;
           }
+          if (isAtlasQuota(corpo?.quota)) setQuota(corpo.quota);
         }
         const texto = corpo?.message;
         const acoes = comCartaoDoSuporte(normalizeAtlasActions(corpo?.actions));
         if (!texto) throw new Error(corpo?.error || "Não consegui gerar uma resposta agora");
         // Espera antes de gravar, para o horário da resposta (e o "Pensou por") já contar os 3 s.
         const falta = prontoEm - Date.now();
-        if (falta > 0) await new Promise((resolve) => window.setTimeout(resolve, falta));
+        if (falta > 0 && !ganhouStreaming) await new Promise((resolve) => window.setTimeout(resolve, falta));
 
         const { data: salva, error: erroSalvar } = await supabase
           .from("atlas_messages")
@@ -725,8 +764,8 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
             role: "assistant",
             content: texto,
             product_data:
-              acoes.length > 0 || corpo?.briefing
-                ? { actions: acoes, briefing: corpo?.briefing ?? null }
+              acoes.length > 0 || corpo?.briefing || corpo?.memoriaAtualizada
+                ? { actions: acoes, briefing: corpo?.briefing ?? null, ...(corpo?.memoriaAtualizada ? { memoria_atualizada: true } : {}) }
                 : null,
           })
           .select("id, role, content, created_at, product_data")
@@ -758,10 +797,35 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
         if (sessaoRef.current === sessionId) setErro(msg);
         veloToast.error(msg);
       } finally {
-        if (sessaoRef.current === sessionId) setEnviando(false);
+        if (sessaoRef.current === sessionId) {
+          setEnviando(false);
+          setRespostaAoVivo(null);
+        }
       }
     },
     [aberto, enviando, location.pathname, mensagens, paginaAtual, queryClient, threadId, user?.id],
+  );
+
+  const registrarResultadoDaAcao = useCallback(
+    async (mensagemId: string, indice: number, resultado: { ok: boolean; message: string }) => {
+      if (!user?.id) return;
+      const alvo = mensagens.find((m) => m.id === mensagemId);
+      const acoes = alvo?.product_data?.actions ?? [];
+      const novas = acoes.map((acao, i) => (i === indice && acao.type === "confirm_action" ? { ...acao, resultado } : acao));
+      const productData = { ...(alvo?.product_data ?? {}), actions: novas };
+      setMensagens((atual) => atual.map((m) => (m.id === mensagemId ? { ...m, product_data: productData } : m)));
+      if (threadId && !mensagemId.startsWith("local-")) {
+        await supabase.from("atlas_messages").update({ product_data: productData }).eq("id", mensagemId);
+      }
+      if (!threadId) return;
+      const { data: salva } = await supabase
+        .from("atlas_messages")
+        .insert({ thread_id: threadId, user_id: user.id, role: "assistant", content: resultado.message })
+        .select("id, role, content, created_at, product_data")
+        .single();
+      if (salva) setMensagens((atual) => [...atual, salva as AtlasMessage]);
+    },
+    [mensagens, threadId, user?.id],
   );
 
   /**
@@ -944,6 +1008,8 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       fechar,
       voltar,
       novaConversa,
+      respostaAoVivo,
+      registrarResultadoDaAcao,
       enviar,
       abrirConversa,
       navegarPorLink,
@@ -954,7 +1020,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
     [
       aberto, modo, mensagens, enviando, carregandoConversa, erro, threadId, guiaAtivo, paginaAtual, quota,
       produtoSelecionado, selecionarProduto, nichoDaVitrine, mostrarVitrineNoChat,
-      avisarContaDeVendedorBloqueada, abrir, abrirLateral, fechar, voltar, novaConversa, enviar, abrirConversa, navegarPorLink, aoApagarConversa,
+      avisarContaDeVendedorBloqueada, abrir, abrirLateral, fechar, voltar, novaConversa, respostaAoVivo, registrarResultadoDaAcao, enviar, abrirConversa, navegarPorLink, aoApagarConversa,
       construcao, criarLoja,
     ],
   );

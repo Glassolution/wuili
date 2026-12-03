@@ -29,12 +29,16 @@ import {
 } from "../_shared/atlas-memoria.ts";
 import { PERGUNTA_DO_NICHO, querVenderNoMl, responderVendaNoMl } from "./vendaNoMl.ts";
 import { comecarLoja, continuarLoja, lerBriefing, lojaNova, pedeLoja, PERGUNTA_LOJA_NOVA, NICHO_GERAL, type BriefingDaLoja } from "./roteiroDaLoja.ts";
-import { polirRespostaDoTilo } from "../_shared/atlas-writing.ts";
+import { polirFalaDoTilo, polirRespostaDoTilo } from "../_shared/atlas-writing.ts";
+import { agenteLigadoPara, MODELO_DO_AGENTE, rodarAgente, type EventoDoAgente } from "./agente/agente.ts";
+import { montarContextoDoLojista } from "./agente/contexto.ts";
+import { executarAcaoConfirmada, type AcaoConfirmavel, type ContextoDaFerramenta } from "./agente/ferramentas.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
 type ChatMessage = {
@@ -1910,7 +1914,39 @@ serve(async (req) => {
     }
     const authenticatedUserId = usuario.id;
 
-    const { messages, produtoSelecionado, pageContext } = await req.json();
+    const { messages, produtoSelecionado, pageContext, stream: querStream, confirmar } = await req.json();
+    const agenteLigado = agenteLigadoPara(usuario.email);
+
+    // Clique em Confirmar no card de uma ação do Tilo agente: o servidor confere
+    // tudo de novo (dono, estoque, preço sem prejuízo) antes de mudar o anúncio.
+    if (confirmar && typeof confirmar === "object") {
+      const acaoPedida = String((confirmar as Record<string, unknown>).acao ?? "");
+      const anuncioId = String((confirmar as Record<string, unknown>).anuncio_id ?? "").slice(0, 60);
+      const params = (confirmar as Record<string, unknown>).params;
+      if (!agenteLigado) return jsonResponse({ error: "Indisponível" }, 403);
+      if (!["editar_anuncio", "pausar_anuncio", "reativar_anuncio", "encerrar_anuncio"].includes(acaoPedida) || !anuncioId) {
+        return jsonResponse({ error: "Pedido inválido" }, 400);
+      }
+      const db = createServiceClient();
+      if (!db) return jsonResponse({ error: "Indisponível" }, 503);
+      const extras = params && typeof params === "object" ? params as Record<string, unknown> : {};
+      const inicio = Date.now();
+      const resultado = await executarAcaoConfirmada(db, authenticatedUserId, req.headers.get("Authorization") ?? "", acaoPedida as AcaoConfirmavel, {
+        anuncio_id: anuncioId,
+        titulo: extras.titulo,
+        preco: extras.preco,
+        descricao: extras.descricao,
+      });
+      registrarUso({
+        userId: authenticatedUserId,
+        origem: "codigo",
+        etapa: `ferramenta:${acaoPedida}:confirmada`,
+        duracaoMs: Date.now() - inicio,
+        erro: resultado.ok ? null : resultado.message.slice(0, 200),
+      });
+      return jsonResponse({ ...resultado, message: polirFalaDoTilo(resultado.message) });
+    }
+
     if (!Array.isArray(messages) || messages.length === 0) {
       return jsonResponse({ error: "messages obrigatório" }, 400);
     }
@@ -1968,6 +2004,97 @@ serve(async (req) => {
     if (isUnsafeRequest(lastUserMessage)) {
       registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: "recusa" });
       return responder(refusalResponse(), 200, false);
+    }
+
+    // Tilo agente (flag TILO_AGENTE): toda mensagem vai ao modelo com ferramentas,
+    // sem os roteiros por regex. Recusa de segurança e cota continuam antes.
+    if (agenteLigado) {
+      if (!quota.permitido) {
+        registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: "quota_esgotada" });
+        return responder({ message: mensagemDeQuotaEsgotada(quota), actions: [], quotaExcedida: true }, 200, false);
+      }
+      const perfil = await buscarPerfilDaConversa(serviceClient, authenticatedUserId, memoria);
+      const pagina = pageContext && typeof pageContext === "object" ? (pageContext as PageContext) : null;
+      const contexto = await montarContextoDoLojista({
+        db: serviceClient,
+        userId: authenticatedUserId,
+        perfil: { nome: perfil.nome, experiencia: perfil.experiencia, nichoConhecido: perfil.nicho?.label ?? null },
+        memoria,
+        rota: pagina?.rota ?? null,
+        nomeDaTela: pagina?.nome ?? null,
+        mensagensRestantesHoje: quota.restantes,
+      });
+      const escolhido =
+        produtoSelecionado && typeof produtoSelecionado === "object" && typeof produtoSelecionado.id === "string"
+          ? `\nA pessoa acabou de escolher no catálogo o produto ${String(produtoSelecionado.nome ?? "").slice(0, 120)} (produto_id ${String(produtoSelecionado.id).slice(0, 60)}).`
+          : "";
+      const janela = await montarJanelaDeContexto(sanitizeUnsafeHistory(normalizedMessages), {
+        onUso: ({ data, duracaoMs, erro }) =>
+          registrarUso({ userId: authenticatedUserId, origem: "modelo", etapa: ATLAS_ETAPA_RESUMO, modelo: MODELO_RESUMO, uso: lerUsoDoModelo(data), duracaoMs, erro: erro ?? null }),
+        apiKey: Deno.env.get("LOVABLE_API_KEY") ?? "",
+      });
+      const ctx: ContextoDaFerramenta = {
+        db: serviceClient,
+        userId: authenticatedUserId,
+        authHeader: req.headers.get("Authorization") ?? "",
+        acoes: [],
+        memoriaAtualizada: false,
+        quotaRestante: quota.restantes,
+      };
+      const quotaDepois = quota.limite === null
+        ? quota
+        : { ...quota, usadas: quota.usadas + 1, restantes: Math.max(0, quota.limite - quota.usadas - 1) };
+
+      const executar = async (emitir: (e: EventoDoAgente) => void) => {
+        const inicio = Date.now();
+        const r = await rodarAgente({
+          contexto: contexto + escolhido,
+          resumo: janela.resumo,
+          conversa: janela.mensagens,
+          ctx,
+          incluirAcoes: true,
+          emitir,
+          aoUsarFerramenta: (nome, ms, erro) =>
+            registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: `ferramenta:${nome}`, duracaoMs: ms, erro }),
+        });
+        registrarUso({
+          userId: authenticatedUserId,
+          origem: "modelo",
+          etapa: "agente",
+          modelo: MODELO_DO_AGENTE,
+          uso: { entrada: r.uso.entrada, saida: r.uso.saida, cache: r.uso.cache, total: r.uso.total },
+          duracaoMs: Date.now() - inicio,
+          erro: r.erro,
+        });
+        if (!r.memoriaAtualizada) lembrar(r.message);
+        return {
+          message: r.message,
+          actions: r.actions.filter((a) => a.type !== "quick_reply"),
+          memoriaAtualizada: r.memoriaAtualizada,
+          quota: quotaDepois,
+        };
+      };
+
+      if (querStream !== true) return jsonResponse(await executar(() => {}));
+
+      const codificador = new TextEncoder();
+      const corpo = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const enviarEvento = (evento: unknown) => controller.enqueue(codificador.encode(`data: ${JSON.stringify(evento)}\n\n`));
+          try {
+            const final = await executar(enviarEvento);
+            enviarEvento({ type: "fim", ...final });
+          } catch (e) {
+            console.error("tilo agente: stream falhou", e);
+            enviarEvento({ type: "fim", message: "Não consegui responder agora. Tenta de novo em um minuto?", actions: [], quota });
+          } finally {
+            controller.close();
+          }
+        },
+      });
+      return new Response(corpo, {
+        headers: { ...corsHeaders, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
+      });
     }
 
     // Roteiro de criar loja: resolvido em código, uma pergunta por vez (espelha src/lib/atlasDemo.ts).

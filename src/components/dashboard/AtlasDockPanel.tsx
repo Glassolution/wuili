@@ -19,6 +19,7 @@ import { veloToast } from "@/components/ui/velo-toast";
 import AtlasPublishComposer from "@/components/dashboard/AtlasPublishComposer";
 import AtlasAnuncioPronto from "@/components/dashboard/AtlasAnuncioPronto";
 import TiloAbrirSuporte from "@/components/dashboard/TiloAbrirSuporte";
+import { TiloConfirmarAcao } from "@/components/dashboard/TiloConfirmarAcao";
 import AtlasProductCarousel from "@/components/dashboard/AtlasProductCarousel";
 import AtlasCriarLojaModal from "@/components/dashboard/AtlasCriarLojaModal";
 import AtlasBotaoCriarSite from "@/components/dashboard/AtlasBotaoCriarSite";
@@ -220,6 +221,7 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
   const {
     aberto, modo, mensagens, enviando, carregandoConversa, erro, threadId, quota,
     fechar, novaConversa, enviar, abrirConversa, aoApagarConversa, construcao, criarLoja,
+    respostaAoVivo, registrarResultadoDaAcao,
   } = useAtlasChat();
   // Briefing do "Criar meu site" clicado: abre o modal da loja.
   const [briefingDoModal, setBriefingDoModal] = useState<BriefingDaLoja | null>(null);
@@ -493,6 +495,19 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
                 <PlayCircle className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" strokeWidth={2.2} />
                 <span className="truncate">{acao.label}</span>
               </button>
+            );
+          }
+
+          // Tilo agente: mudança no anúncio só depois do Confirmar.
+          if (acao.type === "confirm_action") {
+            const indice = acoes.indexOf(acao);
+            return (
+              <TiloConfirmarAcao
+                key={`confirmar-${acao.anuncio_id}-${i}`}
+                acao={acao}
+                compacto={lateral}
+                onResultado={(resultado) => registrarResultadoDaAcao(mensagem.id, indice, resultado)}
+              />
             );
           }
 
@@ -812,6 +827,9 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
                     className={`${ESTILO_DA_RESPOSTA} ${lateral ? "text-[13.5px] leading-[1.65]" : "text-[14.5px] leading-[1.75]"}`}
                   />
                   {renderAcoes(mensagem)}
+                  {mensagem.product_data?.memoria_atualizada && (
+                    <p className="mt-2 text-[11.5px] text-[#9A9A9A]">Memória atualizada</p>
+                  )}
                   <div className="mt-2.5 flex items-center gap-1 text-[12px] text-[#9A9A9A]">
                     <time dateTime={mensagem.created_at} className="mr-1 tabular-nums">
                       {quandoFoi(mensagem.created_at)}
@@ -844,10 +862,19 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
             </Fragment>
           ))}
 
-          {(enviando || carregandoConversa) && (
+          {enviando && respostaAoVivo?.texto && (
+            <article className="block min-w-0">
+              <AtlasMessageText
+                content={respostaAoVivo.texto}
+                className={`${ESTILO_DA_RESPOSTA} ${lateral ? "text-[13.5px] leading-[1.65]" : "text-[14.5px] leading-[1.75]"}`}
+              />
+            </article>
+          )}
+
+          {(enviando || carregandoConversa) && !(respostaAoVivo?.texto && !respostaAoVivo.ferramenta) && (
             <div className="flex items-center gap-2 text-[13.5px] text-[#8A8A8A]">
               <IconePensando className="h-4 w-4 shrink-0" />
-              <AtlasThinkingText text={carregandoConversa ? "Carregando conversa..." : "Pensando..."} />
+              <AtlasThinkingText text={carregandoConversa ? "Carregando conversa..." : respostaAoVivo?.ferramenta ?? "Pensando..."} />
             </div>
           )}
 
