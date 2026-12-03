@@ -1,5 +1,10 @@
 # Roadmap
 
+## Tilo agente — novo teste oficial autorizado — 03/12 03:10 UTC
+- [ ] Criar somente um anúncio novo no vendedor oficial 3898517042, com o título autorizado; nunca contornar revisão ou pendências
+- [ ] Ligar TILO_AGENTE somente na conta Velo de teste e verificar pausa, reativação, preço e encerramento pelo chat, com prints e GETs
+- [ ] Encerrar/excluir somente esse anúncio e desligar a flag mesmo em caso de falha; registrar resultado e entregar provas
+
 ## Confirmações otimistas fora do Tilo — registro, sem correção — 03/12
 - [x] Conferir por leitura edição/exclusão de anúncios e robô de estoque; registrar pontos otimistas, efeito para o lojista e riscos em Bugs conhecidos
 - [x] Preservar esses fluxos sem alterações de código, deploy ou teste de mutação; correção fica para tarefa separada após o Tilo passar no teste real
