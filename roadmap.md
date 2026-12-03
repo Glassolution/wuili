@@ -1,5 +1,13 @@
 # Roadmap
 
+## Tilo agente — Partes A e B — 03/12
+- [x] Ferramentas de leitura, prompt mestre e planos gerados das constantes, atrás de TILO_AGENTE
+- [x] Streaming no painel e na tela cheia, sem redesenhar o chat
+- [ ] Ações com proposta congelada, confirmação única e revalidação de dono, preço e estoque
+- [ ] Contexto real completo, contagens sem truncamento e falhas explícitas
+- [ ] Parte C na conta solicitante, prints e verificação de streaming celular/desktop
+- [ ] Registrar limitações da conta real, atualizar notas e salvar código
+
 ## Conversa curta e pessoal do Tilo — 02/12
 - [x] Reescrever guia, roteiros, FAQ e prompt com no máximo três frases, sem hífen ou travessão, listas de até quatro opções e linguagem sem jargão
 - [x] Adaptar o tom ao onboarding, memória e histórico, sem repetir dados já conhecidos nem usar o nome em toda mensagem

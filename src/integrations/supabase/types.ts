@@ -4759,6 +4759,49 @@ export type Database = {
           },
         ]
       }
+      tilo_action_confirmations: {
+        Row: {
+          action: string
+          created_at: string
+          expires_at: string
+          id: string
+          params: NonNullable<Json>
+          publication_id: string
+          result: Json | null
+          snapshot: NonNullable<Json>
+          state: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          params: NonNullable<Json>
+          publication_id: string
+          result?: Json | null
+          snapshot: NonNullable<Json>
+          state?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          params?: NonNullable<Json>
+          publication_id?: string
+          result?: Json | null
+          snapshot?: NonNullable<Json>
+          state?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       trending_products_history: {
         Row: {
           created_at: string
