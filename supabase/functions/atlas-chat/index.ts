@@ -29,6 +29,7 @@ import {
 } from "../_shared/atlas-memoria.ts";
 import { PERGUNTA_DO_NICHO, querVenderNoMl, responderVendaNoMl } from "./vendaNoMl.ts";
 import { comecarLoja, continuarLoja, lerBriefing, lojaNova, pedeLoja, PERGUNTA_LOJA_NOVA, NICHO_GERAL, type BriefingDaLoja } from "./roteiroDaLoja.ts";
+import { polirRespostaDoTilo } from "../_shared/atlas-writing.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -230,6 +231,11 @@ const wantsChangeNiche = (message: string) =>
 const wantsNoNicheHelp = (message: string) =>
   /\b(nao sei|tanto faz|me sugere|sugere|(escolha|escolhe)( um| voce)? (por|pra) mim|voce escolhe|escolhe voce|qual melhor|nao faco ideia)\b/.test(normalizeGuideText(message));
 
+const isHowAreYou = (message: string) => {
+  const normalized = normalizeGuideText(message);
+  return /\b(como voce esta|como vc esta|como vai|voce esta bem|tudo bem|tudo bom)\b/.test(normalized);
+};
+
 const isConversationalAside = (message: string) => {
   const normalized = normalizeGuideText(message).replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim();
   const hasGuideIntent =
@@ -246,9 +252,8 @@ const isConversationalAside = (message: string) => {
 };
 
 
-const conversationalAsideResponse = (nome: string | null = null): AtlasResponse => ({
-  message:
-    `Oi${nome ? `, ${nome}` : ""}! Estou por aqui. 😄\n\nPode falar comigo normalmente: tiro dúvidas, explico dropshipping ou continuo o seu guia de onde parou.\n\nMe conta o que você quer fazer agora. Se preferir, eu te levo pelo guia de iniciante do começo ao primeiro anúncio: é só dizer **começar o guia**.`,
+const conversationalAsideResponse = (_nome: string | null = null): AtlasResponse => ({
+  message: "Tô bem, e você? 😄 Como estão as vendas?",
   actions: [],
 });
 
@@ -282,9 +287,8 @@ const isLostOrUnsure = (message: string) => {
 /**
  * Convite ao guia, com saída: quem só queria tirar uma dúvida não fica preso.
  */
-const offerBeginnerGuideResponse = (nome: string | null = null): AtlasResponse => ({
-  message:
-    `Calma${nome ? `, ${nome}` : ""}, travar no começo é normal — quase todo mundo chega assim. 🙂\n\nEu tenho um **guia de iniciante** e faço ele junto com você, um passo de cada vez — começando pelo seu nicho.\n\nQuer que eu comece agora? É só dizer **começar o guia**. Se preferir, também respondo qualquer dúvida solta antes.`,
+const offerBeginnerGuideResponse = (_nome: string | null = null): AtlasResponse => ({
+  message: "Sem problema, eu te ajudo um passo de cada vez. Quer começar? Escreva **começar o guia**.",
   actions: [],
 });
 
@@ -691,7 +695,7 @@ const registrarUso = (registro: RegistroDeUso) => {
  * espalhar parâmetro por todas as funções que montam resposta.
  */
 const etapaDaRespostaDoGuia = (resposta: AtlasResponse) => {
-  const passo = resposta.message.match(/passo\s*([1-5])\s*de\s*5/i);
+  const passo = resposta.message.match(/passo\s*([1-4])\s*de\s*4/i);
   return passo ? `guia_passo_${passo[1]}` : "guia_outro";
 };
 
@@ -736,13 +740,8 @@ const ehAdmin = async (cliente: SupabaseClient | null, userId: string, email: st
 };
 
 const LOJA_EM_BREVE: AtlasResponse = {
-  message:
-    "A criação de loja pelo Tilo ainda está sendo finalizada e chega em breve. 🙂\n\n" +
-    "Por enquanto, eu te ajudo a **encontrar um produto para vender** e a **publicar no Mercado Livre**, sem precisar de estoque. Quer começar por qual?",
-  actions: [
-    { type: "quick_reply", label: "Achar um produto", message: "Me ajuda a achar um produto para vender" },
-    { type: "quick_reply", label: "Vender no Mercado Livre", message: "Quero começar a vender no Mercado Livre" },
-  ],
+  message: "A criação de loja chega em breve. Hoje eu ajudo você a escolher um produto e publicar no Mercado Livre. Quer começar pelo produto?",
+  actions: [],
 };
 
 const normalizeText = (value: string) =>
@@ -802,8 +801,7 @@ const sanitizeUnsafeHistory = (messages: ChatMessage[]) =>
   });
 
 const refusalResponse = (): AtlasResponse => ({
-  message:
-    "Esse assunto eu não consigo ajudar. O que eu faço bem é te orientar dentro da Velo: conectar o Mercado Livre, encontrar produtos, publicar anúncios, acompanhar pedidos e cuidar da sua assinatura. Me diga qual dessas partes você quer resolver.",
+  message: "Não consigo ajudar com esse assunto. Posso ajudar com produtos, anúncios, pedidos ou sua conta na Velo. O que você quer resolver?",
   actions: [],
 });
 
@@ -1061,35 +1059,102 @@ const buscarPrimeiroNome = async (supabase: ServiceClient, userId: string): Prom
   }
 };
 
+type PerfilDaConversa = {
+  nome: string | null;
+  experiencia: "iniciante" | "experiente" | "desconhecida";
+  nicho: ValidatedNiche | null;
+};
+
+const NICHOS_DO_CADASTRO: Record<string, string> = {
+  beleza: "Beleza e cosméticos",
+  moda: "Roupas",
+  tech: "Eletrônicos e acessórios",
+  casa: "Utilidades domésticas",
+  saude: "Artigos esportivos",
+};
+
+/**
+ * Personalização com fatos que a própria pessoa forneceu. Nada aqui usa plano,
+ * permissão ou metadados para conceder acesso: serve apenas para escolher o tom
+ * e evitar perguntar de novo um nicho já conhecido.
+ */
+const buscarPerfilDaConversa = async (
+  supabase: ServiceClient,
+  userId: string,
+  memoria = "",
+): Promise<PerfilDaConversa> => {
+  const vazio: PerfilDaConversa = { nome: null, experiencia: "desconhecida", nicho: findValidatedNiche(memoria) };
+  if (!supabase) return vazio;
+
+  try {
+    const [{ data: perfil }, { data: authUser }] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("display_name,onboarding_niche,nicho,experiencia")
+        .eq("user_id", userId)
+        .maybeSingle(),
+      supabase.auth.admin.getUserById(userId),
+    ]);
+    const dados = (perfil ?? {}) as {
+      display_name?: string | null;
+      onboarding_niche?: string | null;
+      nicho?: string | null;
+      experiencia?: string | null;
+    };
+    const meta = (authUser?.user?.user_metadata ?? {}) as Record<string, unknown>;
+    const quiz = typeof meta.velo_onboarding_answers === "object" && meta.velo_onboarding_answers !== null
+      ? meta.velo_onboarding_answers as Record<string, unknown>
+      : {};
+    const resposta = (chave: string) => typeof quiz[chave] === "string" ? String(quiz[chave]) : "";
+    const experienciaDoPerfil = normalizeGuideText(String(dados.experiencia ?? ""));
+    const jaVende =
+      resposta("mercadoLivre") === "sim" ||
+      ["1-10", "10-50", "50+"].includes(resposta("produtos")) ||
+      /\b(ja vendo|ja vendi|vendo|experiente|avancado|intermediario)\b/.test(experienciaDoPerfil);
+    const iniciante =
+      resposta("mercadoLivre") === "nao" ||
+      resposta("produtos") === "nenhum" ||
+      /\b(nunca vendi|iniciante|come[cç]ando|nenhuma experiencia)\b/.test(experienciaDoPerfil);
+    const nichoDoCadastro = resposta("nicho") || dados.onboarding_niche || dados.nicho || "";
+    const nicho =
+      findValidatedNiche(memoria) ??
+      findValidatedNiche(NICHOS_DO_CADASTRO[nichoDoCadastro] ?? nichoDoCadastro);
+
+    return {
+      nome: limparPrimeiroNome(String(dados.display_name ?? meta.full_name ?? meta.name ?? "")),
+      experiencia: jaVende ? "experiente" : iniciante ? "iniciante" : "desconhecida",
+      nicho,
+    };
+  } catch {
+    return vazio;
+  }
+};
+
 
 /** Marcador de build do guia — aparece no log para provar qual versão está no ar. */
-const GUIA_BUILD = "2026-08-16-guia-nicho-confirma-v4";
+const GUIA_BUILD = "2026-12-02-conversa-curta-personal-v1";
 
-/** "Ana, " quando há nome; string vazia quando não há. Evita saudação genérica. */
-const vocativo = (nome: string | null, sufixo = ", ") => (nome ? `${nome}${sufixo}` : "");
-
-const askBeginnerNiche = async (supabase: ServiceClient, nome: string | null = null): Promise<AtlasResponse> => {
+const askBeginnerNiche = async (
+  supabase: ServiceClient,
+  nome: string | null = null,
+  experiente = false,
+): Promise<AtlasResponse> => {
   const signals = await researchMarketSignals(supabase);
   const disponiveis = nichosDisponiveis(signals);
-  const suggestions = beginnerNicheSuggestions(disponiveis, 5);
-  const sourceLabel = disponiveis[0]?.source === "mercado_livre_public_search"
-    ? "a procura no Mercado Livre cruzada com o que temos em estoque"
-    : "o que o catálogo Velo tem disponível agora";
+  const suggestions = beginnerNicheSuggestions(disponiveis, 4);
 
   // Sem nenhum nicho atendido, não adianta pedir escolha: seria empurrar o
   // usuário para um passo 2 vazio.
   if (suggestions.length === 0) {
-    const destaques = await categoriasEmDestaque(supabase);
+    const destaques = await categoriasEmDestaque(supabase, 4);
     if (destaques.length === 0) {
       return {
-        message:
-          `Tudo bem, já que esse é o seu começo na Velo, vou te guiar por isso passo a passo.${nome ? ` Bora, ${nome}!` : ""} 🎉\n\n**Passo 1 de 4 — seu nicho**\n\nVamos pelo caminho curto: abre o catálogo e escolhe um produto que te chamou atenção — eu monto o guia em cima dele.`,
+        message: "Passo 1 de 4: seu nicho\n\nAbra o Catálogo e escolha um produto com estoque para começar.",
         actions: [{ type: "navigation", label: "Abrir Catálogo", route: "/dashboard/catalogo" }],
       };
     }
     return {
-      message:
-        `Tudo bem, já que esse é o seu começo na Velo, vou te guiar por isso passo a passo.${nome ? ` Bora, ${nome}!` : ""} 🎉\n\n**Passo 1 de 4 — seu nicho**\n\nSeparei as categorias que mais saem hoje. Toca na que te chamar atenção e eu te levo direto aos produtos dela.`,
+      message: `Passo 1 de 4: seu nicho\n\nEstas categorias têm produtos hoje:\n\n${listaDeNichos(destaques.map((item) => item.valor))}\n\nToque em uma para ver os produtos.`,
       actions: destaques.map((categoria) => ({
         type: "navigation" as const,
         label: categoria.valor,
@@ -1099,17 +1164,18 @@ const askBeginnerNiche = async (supabase: ServiceClient, nome: string | null = n
     };
   }
 
-  // Sem botões de resposta (pedido do dono, 02/12/2026): as opções vão no texto
-  // e a pessoa responde escrevendo, como numa conversa com o ChatGPT.
+  const abertura = experiente
+    ? "Vamos direto ao ponto."
+    : `Bora${nome ? `, ${nome}` : ""}! 🙂`;
   return {
     message:
-      `Tudo bem, já que esse é o seu começo na Velo, vou te guiar por isso passo a passo.${nome ? ` Bora, ${nome}!` : ""} 🎉\n\n**Passo 1 de 4 — seu nicho**\n\nOlhei ${sourceLabel}. Estes nichos estão saindo bem agora:\n\n${listaDeNichos(suggestions)}\n\nQual deles tem mais a ver com você? Pode escrever o nome, ou me contar outro nicho que você já tenha em mente. Se ainda não souber, me diz que eu escolho com você.`,
+      `${abertura}\n\nPasso 1 de 4: o que você quer vender\n\nOs que mais saem agora:\n\n${listaDeNichos(suggestions)}\n\nQual combina com você? Se não souber, é só falar que eu escolho.`,
     actions: [],
   };
 };
 
-/** "- **Pets**" em linhas: as opções do guia agora vêm escritas na mensagem. */
-const listaDeNichos = (labels: string[]) => labels.map((label) => `- **${label}**`).join("\n");
+/** Até quatro opções em texto, sem marcadores nem negrito. */
+const listaDeNichos = (labels: string[]) => labels.slice(0, 4).join("\n");
 
 /** Quem diz "não sei" recebe uma sugestão em vez da mesma lista de novo. */
 const nichoParaQuemNaoSabe = async (supabase: ServiceClient): Promise<ValidatedNiche | null> => {
@@ -1120,51 +1186,42 @@ const nichoParaQuemNaoSabe = async (supabase: ServiceClient): Promise<ValidatedN
 const validateNicheStep = async (
   supabase: ServiceClient,
   niche: ValidatedNiche,
-  nome: string | null = null,
-  /** Troca o "Boa escolha!" quando foi o Tilo quem escolheu o nicho. */
+  _nome: string | null = null,
+  /** Troca a abertura quando foi o Tilo quem escolheu ou lembrou o nicho. */
   abertura?: string,
 ): Promise<AtlasResponse> => {
   const signal = await researchSingleNiche(niche, supabase);
-  // Só o nível, sem repetir o rótulo da linha ("Demanda: demanda moderada").
-  const demandText =
-    signal.demand >= 70
-      ? "alta — muita gente procurando"
-      : signal.demand >= 45
-        ? "média — procura constante"
-        : "mais específica — público menor, porém fiel";
-  const competitionText =
-    signal.competition >= 70
-      ? "alta — precisa caprichar no anúncio"
-      : signal.competition >= 45
-        ? "média — dá pra brigar bem"
-        : "baixa — espaço pra aparecer rápido";
+  const demandText = signal.demand >= 45 ? "bastante procura" : "uma procura mais específica";
+  const competitionText = signal.competition >= 70
+    ? "muita gente vendendo"
+    : signal.competition >= 45
+      ? "concorrência média"
+      : "pouca gente vendendo";
 
   // Nicho sem produto no catálogo não passa daqui. Confirmar levaria a um passo 2
   // sem nada para escolher, e o usuário perderia a viagem.
   if (signal.catalogCount === 0) {
     const alternativas = beginnerNicheSuggestions(nichosDisponiveis(await researchMarketSignals(supabase)), 4);
     return {
-      message:
-        `**Passo 1 de 4 — seu nicho**\n\n${vocativo(nome, ", ").replace(/^(.)/, (letra) => letra.toUpperCase())}vou ser sincero com você: o catálogo Velo não tem produtos de **${niche.label}** agora.\n\nSeguir por aí te deixaria sem nada pra escolher no próximo passo.\n\n${
-          alternativas.length > 0
-            ? `Estes aqui a gente atende hoje e são parecidos o bastante para funcionar bem com o que você tinha em mente:\n\n${listaDeNichos(alternativas)}\n\nQual deles você prefere? É só escrever o nome.`
-            : "Vamos por outro caminho. Abra o catálogo e escolha a partir do que existe hoje."
-        }`,
+      message: alternativas.length > 0
+        ? `Passo 1 de 4: seu nicho\n\nAinda não tenho produtos de ${niche.label}. Estas opções têm produtos hoje:\n\n${listaDeNichos(alternativas)}\n\nQual você prefere?`
+        : "Passo 1 de 4: seu nicho\n\nAinda não tenho produtos desse tipo. Abra o Catálogo e escolha do que existe hoje.",
       actions: [{ type: "navigation", label: "Abrir Catálogo", route: "/dashboard/catalogo" }],
     };
   }
 
+  const confirmacao = abertura?.startsWith("Você já me contou") ? ", que você já tinha escolhido" : "";
   return {
     message:
-      `${abertura ?? `Boa escolha${nome ? `, ${nome}` : ""}!`}\n\n**Passo 1 de 4 — seu nicho**\n\nNicho sugerido: **${niche.label}**.\n\n**Demanda:** ${demandText}\n**Concorrência:** ${competitionText}\n\n${signal.note}\n\nPosso separar os produtos desse nicho pra você? É só responder **sim**. Se preferir outro nicho, me diz qual.`,
+      `Passo 1 de 4: seu nicho\n\nNicho sugerido: ${niche.label}${confirmacao}, com ${demandText}, ${competitionText} e ${signal.catalogCount} produtos prontos pra você.\n\nSeparo os melhores? Responda **sim**.`,
     actions: [],
   };
 };
 
 const extractNicheFromAssistantText = (message: string) => {
-  const match = message.match(/Nicho sugerido:\s*\*\*([^*]+)\*\*/i);
+  const match = message.match(/Nicho sugerido:\s*(?:\*\*)?([^*\n.]+)/i);
   if (!match?.[1]) return null;
-  return findValidatedNiche(match[1]);
+  return findValidatedNiche(match[1].trim());
 };
 
 const inferNicheFromConversation = (messages: ChatMessage[], fallbackText: string) => {
@@ -1194,15 +1251,14 @@ const showProductsForNiche = async (
   const products = await searchCatalogProductsForNiche(supabase, niche, excludeIds);
   if (products.length === 0) {
     return {
-      message:
-        `${nome ? `${nome}, p` : "P"}rocurei em **${niche.label}** e não achei nenhuma opção boa agora. Prefiro te dizer isso a te empurrar produto fraco.\n\nVamos trocar de nicho? Me escreve **outros nichos** que eu te mostro o que o catálogo atende bem hoje.`,
+      message: `Não achei produtos de ${niche.label} com estoque agora. Escreva **outros nichos** para escolher outro.`,
       actions: [],
     };
   }
 
   return {
     message:
-      `Nicho definido${nome ? `, ${nome}` : ""}! 😄\n\n**Passo 1 de 4 — escolha do produto**\n\nCruzei **${niche.label}** com o catálogo e separei até 3 opções com estoque ativo e boa margem. Toca no produto que te agradar pra seguir. Se nenhum te convencer, me diz **outras opções** que eu separo mais.`,
+      `Passo 1 de 4: escolha do produto\n\nSeparei até 3 produtos de ${niche.label} com estoque. Toque em um para continuar. Se quiser ver mais, escreva **outras opções**.`,
     actions: products.map(productCardFromRow),
   };
 };
@@ -1227,7 +1283,7 @@ const guideOpenShowcaseStep = async (
 
   return {
     message:
-      `Nicho fechado${nome ? `, ${nome}` : ""}: **${niche.label}**. 🎉\n\n**Passo 1 de 4 — escolha do produto**\n\nSeparei aqui embaixo uma seleção do seu nicho, só com estoque ativo e no perfil que você me contou no cadastro. Arrasta pro lado e toca no que te agradar — eu sigo o guia com ele.\n\nSe preferir garimpar sozinho, me diz **catálogo completo**. E se quiser trocar de nicho, é só falar.`,
+      `Boa, vamos de ${niche.label}! 🎉\n\nPasso 1 de 4: escolha do produto\n\nSeparei opções com estoque. Toque na que você gostar para continuar.`,
     actions: [
       {
         type: "open_showcase",
@@ -1273,37 +1329,34 @@ const assessSocialPotential = (product: ProductCardAction, niche: ValidatedNiche
   if (score >= 3) {
     return {
       nivel: "forte" as const,
-      leitura:
-        "dá pra mostrar ele funcionando em poucos segundos, que é exatamente o que costuma render vídeo curto: antes e depois, demonstração de uso, reação de quem vê.",
+      leitura: "Dá para mostrar ele funcionando em poucos segundos.",
     };
   }
   if (score >= 1) {
     return {
       nivel: "médio" as const,
-      leitura:
-        "dá pra fazer conteúdo, mas exige um pouco mais de criatividade: vale focar no problema que ele resolve em vez de só mostrar o produto parado.",
+      leitura: "Mostre o problema que ele resolve, não só o produto parado.",
     };
   }
   return {
     nivel: "mais difícil" as const,
-    leitura:
-      "é um produto mais funcional que visual, então o vídeo tende a render menos sozinho. Isso não impede de vender pelo marketplace. Só quer dizer que a divulgação gratuita nas redes vai puxar menos venda para você.",
+    leitura: "A divulgação em vídeo pode pedir mais criatividade.",
   };
 };
 
 const validateSocialPotentialStep = (
   product: ProductCardAction,
   niche: ValidatedNiche | null,
-  /** Comemora a etapa que acabou de passar, quando o usuário vem da conexão. */
-  prefacio?: string,
-  nome: string | null = null,
+  /** Mantido na assinatura para não mudar os chamadores do guia. */
+  _prefacio?: string,
+  _nome: string | null = null,
 ): AtlasResponse => {
   const avaliacao = assessSocialPotential(product, niche);
   const titulo = product.product?.title ?? "esse produto";
 
   return {
     message:
-      `${prefacio ? `${prefacio}\n\n` : `Produto escolhido${nome ? `, ${nome}` : ""}! Metade do caminho feita.\n\n`}**Passo 3 de 4 — potencial de divulgação**\n\n**Minha leitura de ${titulo}:** potencial **${avaliacao.nivel}**. ${avaliacao.leitura}\n\nÉ leitura do tipo de produto, não medição de rede social. Pra criar conteúdo: #tiktok e #imagens-ia.\n\nBora pra publicação? É só responder **sim**.`,
+      `Passo 3 de 4: potencial de divulgação\n\n**${titulo}** tem potencial ${avaliacao.nivel} para vídeos. ${avaliacao.leitura} Responda **sim** para continuar.`,
     actions: [product],
   };
 };
@@ -1316,14 +1369,13 @@ const guidePublicationStep = async (
   nome: string | null = null,
 ): Promise<AtlasResponse> => {
   const mlStatus = await getUserMercadoLivreStatus(supabase, userId);
-  const nicheLabel = niche?.label ?? "o que você escolheu";
   const productTitle = product.product?.title ?? "esse produto";
   const productRoute = product.product?.route ?? `/dashboard/catalogo/${product.product_id}`;
 
   if (!mlStatus.connected || !mlStatus.tokenValid) {
     return {
       message:
-        `Último passo${nome ? `, ${nome}` : ""}!\n\n**Passo 4 de 4 — resumo e publicação**\n\n- **Nicho:** ${nicheLabel}\n- **Canal:** Mercado Livre\n- **Produto:** ${productTitle}\n\nFalta **conectar sua conta do Mercado Livre** pra Velo publicar por você. Sua senha nunca passa pela Velo.\n\nConecta no botão aqui embaixo e, quando voltar, me escreve **já conectei**.`,
+        `Passo 4 de 4: resumo e publicação\n\nVocê escolheu **${productTitle}** para vender no Mercado Livre. Conecte sua conta no botão e, quando voltar, escreva **já conectei**. Sua senha fica só com o Mercado Livre.`,
       actions: [
         // Conecta pelo próprio chat: o usuário não precisa achar a tela sozinho.
         { type: "connect_ml", label: "Conectar Mercado Livre agora" },
@@ -1338,7 +1390,7 @@ const guidePublicationStep = async (
 
   return {
     message:
-      `Último passo${nome ? `, ${nome}` : ""}! 🎉\n\n**Passo 4 de 4 — resumo e publicação**\n\n- **Nicho:** ${nicheLabel}\n- **Canal:** Mercado Livre (conta conectada)\n- **Produto:** ${productTitle}\n\nA gente publica aqui mesmo, sem sair da conversa. Aqui embaixo eu te peço três coisas:\n\n1. **Título e preço** — o título com as palavras que o comprador digita na busca, e o preço já mostrando quanto sobra pra você.\n2. **Descrição** — eu escrevo pra você, ou você escreve do seu jeito.\n3. **Publicar** — você confere o resumo e toca no botão. Eu mando pro Mercado Livre.`,
+      `Passo 4 de 4: resumo e publicação\n\nVocê vai publicar **${productTitle}** no Mercado Livre. Revise título, preço e descrição no formulário. Depois toque em Publicar para concluir.`,
     actions: [
       // O frontend renderiza esta ação como o formulário de publicação dentro
       // da conversa. Antes o guia só mandava "abrir o produto" e o iniciante não
@@ -1392,12 +1444,12 @@ const guideProductChosenStep = async (
   const mlPronto = mlStatus.connected && mlStatus.tokenValid;
 
   const sobreAConta = mlPronto
-    ? "E boa notícia: sua conta do Mercado Livre já está conectada. Essa é a parte que mais trava quem começa, e você já resolveu."
-    : "**Autorização:** pra publicar por você, a Velo precisa de uma permissão sua dentro do Mercado Livre, igual quando um site pede pra \"entrar com o Google\".\n\nSua senha continua só com o Mercado Livre e você desfaz a conexão quando quiser.";
+    ? "Sua conta do Mercado Livre já está conectada. Responda **sim** para continuar."
+    : "Conecte sua conta do Mercado Livre no botão. Quando voltar, escreva **já conectei**.";
 
   return {
     message:
-      `Ótima escolha${nome ? `, ${nome}` : ""}! 😄 Anotei: **${produto.nome}**${preco ? ` (${preco})` : ""}.\n\n**Passo 2 de 4 — onde vender**\n\nVocê vai vender no **Mercado Livre**: é onde a procura já existe, sem criar site nem pagar anúncio.\n\n${sobreAConta}\n\n${mlPronto ? "Bora pro próximo passo? É só responder **sim**." : "Agora é só conectar a sua conta no botão aqui embaixo. Quando voltar, me escreve **já conectei**."}`,
+      `Passo 2 de 4: onde vender\n\nVocê escolheu **${produto.nome}**${preco ? ` (${preco})` : ""}. ${sobreAConta}`,
     actions: [
       {
         type: "product_card",
@@ -1437,12 +1489,12 @@ const guideConnectMlStep = (
   nome: string | null = null,
 ): AtlasResponse => {
   const passoAPasso =
-    "1. Toque no botão **Conectar Mercado Livre** aqui embaixo.\n2. Vai abrir a página oficial do Mercado Livre. Entre com a sua conta de vendedor.\n3. O Mercado Livre vai perguntar se você autoriza a Velo. É só permitir.\n4. Você volta pra cá sozinho e a gente continua de onde parou.";
+    "Toque em Conectar Mercado Livre e autorize na página oficial. Você volta para cá depois. Então escreva **já conectei**.";
 
   if (jaDisseQueConectou) {
     return {
       message:
-        `**Passo 2 de 4 — conectar sua conta**\n\n${nome ? `${nome}, a` : "A"}inda não estou enxergando a conexão do meu lado. Quase sempre é uma destas três:\n\n1. A janela do Mercado Livre fechou antes do clique em permitir.\n2. O login foi numa conta diferente da que você quer usar pra vender.\n3. A autorização ainda está processando. Espera alguns segundos e me chama.\n\nNada grave. Vamos de novo, com calma:\n\n${passoAPasso}\n\nQuando voltar, me escreve **já conectei**. Se aparecer alguma mensagem estranha, me conta o que estava escrito.`,
+        `Passo 2 de 4: conectar sua conta\n\nAinda não vejo a conexão. Confira se você autorizou na conta que usa para vender. ${passoAPasso}`,
       actions: [
         { type: "connect_ml", label: "Conectar Mercado Livre" },
         { type: "navigation", label: "Abrir Integrações", route: "/dashboard/integracoes" },
@@ -1453,7 +1505,7 @@ const guideConnectMlStep = (
 
   return {
     message:
-      `Vamos nessa${nome ? `, ${nome}` : ""}!\n\n**Passo 2 de 4 — conectar sua conta**\n\n${passoAPasso}\n\n**Senha:** nunca passa pela Velo. Dá pra desconectar quando quiser em #integracoes.\n\nQuando voltar, me escreve **já conectei**. Se preferir deixar pra depois, é só dizer **depois**.`,
+      `Passo 2 de 4: conectar sua conta\n\n${passoAPasso} Sua senha não passa pela Velo.`,
     actions: [
       { type: "connect_ml", label: "Conectar Mercado Livre" },
       { type: "navigation", label: "Abrir Integrações", route: "/dashboard/integracoes" },
@@ -1466,11 +1518,12 @@ const maybeHandleBeginnerGuide = async (
   messages: ChatMessage[],
   userId: string,
   produtoDoCatalogo?: { id: string; nome: string; categoria: string; preco: number; imagem?: string | null } | null,
+  memoria = "",
 ): Promise<AtlasResponse | null> => {
   const supabase = createServiceClient();
-  // Nome do usuário buscado uma vez por requisição: o guia inteiro fala com ele
-  // pelo primeiro nome, em vez de soar como manual.
-  const nome = await buscarPrimeiroNome(supabase, userId);
+  // Cadastro e memória escolhem o tom e evitam repetir uma pergunta conhecida.
+  const perfil = await buscarPerfilDaConversa(supabase, userId, memoria);
+  const nome = perfil.nome;
 
   // Escolha no catálogo tem prioridade: é uma ação explícita do usuário e define
   // o produto de todos os passos seguintes.
@@ -1504,17 +1557,17 @@ const maybeHandleBeginnerGuide = async (
     guideWasActive &&
     wantsNoNicheHelp(lastUserMessage) &&
     !wantsChangeNiche(lastUserMessage) &&
-    lastAssistantText.includes("seu nicho") &&
+    (lastAssistantText.includes("seu nicho") || lastAssistantText.includes("o que voce quer vender")) &&
     !lastAssistantText.includes("nicho sugerido:")
   ) {
     const sugestao = await nichoParaQuemNaoSabe(supabase);
     if (sugestao) {
-      return validateNicheStep(supabase, sugestao, nome, `Sem problema${nome ? `, ${nome}` : ""}, eu escolho com você.`);
+      return validateNicheStep(supabase, sugestao, nome, "Sem problema, eu escolho com você.");
     }
   }
 
   if (wantsChangeNiche(lastUserMessage) || (guideWasActive && wantsNoNicheHelp(lastUserMessage))) {
-    return askBeginnerNiche(supabase, nome);
+    return askBeginnerNiche(supabase, nome, perfil.experiencia === "experiente");
   }
 
   // As etapas passaram a ser identificadas pelo subtítulo: a numeração mudou de 5
@@ -1528,7 +1581,7 @@ const maybeHandleBeginnerGuide = async (
   if (guideWasActive && lastProductCards.length > 0 && wantsOtherOptions(lastUserMessage)) {
     const niche = inferNicheFromConversation(messages, lastUserMessage);
     if (niche) return showProductsForNiche(supabase, niche, lastProductCards.map((product) => product.product_id), nome);
-    return askBeginnerNiche(supabase, nome);
+    return askBeginnerNiche(supabase, nome, perfil.experiencia === "experiente");
   }
 
   // Passo 4 (divulgação) confirmado -> Passo 5 (resumo + publicação).
@@ -1587,7 +1640,7 @@ const maybeHandleBeginnerGuide = async (
   if (emEtapa("escolha do produto") && /catalogo completo/.test(normalizeGuideText(lastUserMessage))) {
     return {
       message:
-        `Fechado${nome ? `, ${nome}` : ""}, vamos pelo catálogo completo.\n\n**Passo 1 de 4 — escolha do produto**\n\nAbre o catálogo, usa os filtros e escolhe o produto que mais te agradar.\n\nQuando você clicar em escolher, eu sigo o guia com ele daqui. Se mudar de ideia e quiser a minha seleção, me diz **outras opções**.`,
+        "Passo 1 de 4: escolha do produto\n\nAbra o Catálogo e escolha o produto que preferir. Eu continuo o guia com ele.",
       actions: [
         { type: "navigation", label: "Abrir Catálogo", route: "/dashboard/catalogo", variant: "primary" },
       ],
@@ -1615,7 +1668,7 @@ const maybeHandleBeginnerGuide = async (
     if (!mlStatus.connected || !mlStatus.tokenValid) {
       return {
         message:
-          `**Passo 4 de 4 — conectar antes de publicar**\n\n${nome ? `${nome}, a` : "A"}inda não estou enxergando a sua conta do Mercado Livre conectada${mlStatus.connected ? " (a autorização expirou e precisa ser refeita)" : ""}.\n\nQuase sempre é uma destas três:\n\n1. A janela do Mercado Livre fechou antes do clique em **Permitir**.\n2. O login foi numa conta diferente da que você usa pra vender.\n3. A autorização ainda está processando — espera alguns segundos e me chama.\n\nConecta no botão aqui embaixo e, quando voltar, me escreve **já conectei**.`,
+          `Passo 4 de 4: conectar antes de publicar\n\nAinda não vejo sua conta conectada${mlStatus.connected ? ", a autorização precisa ser refeita" : ""}. Conecte no botão e, quando voltar, escreva **já conectei**. Se aparecer algum aviso, me conte o que estava escrito.`,
         actions: [
           { type: "connect_ml", label: "Conectar Mercado Livre" },
           { type: "navigation", label: "Abrir Integrações", route: "/dashboard/integracoes" },
@@ -1626,7 +1679,7 @@ const maybeHandleBeginnerGuide = async (
 
     return {
       message:
-        `Confirmei aqui: sua conta do Mercado Livre está conectada${nome ? `, ${nome}` : ""}! 🎉\n\n**Passo 4 de 4 — revisão final**\n\nPublicamos aqui mesmo. Aqui embaixo eu te peço o **título e o preço** (já te mostro quanto sobra por venda), depois a **descrição** — escrevo pra você se quiser — e por fim é só tocar em publicar.`,
+        `Sua conta do Mercado Livre está conectada! 🎉\n\nPasso 4 de 4: revisão final\n\nRevise título, preço e descrição no formulário. Depois toque em Publicar para concluir.`,
       actions: [
         // Sem "abrir o produto no catálogo" ao lado: a publicação acontece na
         // conversa, e o atalho para o catálogo só tirava a pessoa do fluxo no
@@ -1655,6 +1708,7 @@ const maybeHandleBeginnerGuide = async (
     guideWasActive &&
     !previousValidatedNiche &&
     (lastAssistantText.includes("seu nicho") ||
+      lastAssistantText.includes("o que voce quer vender") ||
       lastAssistantText.includes("outro nicho que voce ja tenha em mente"));
 
   // Na tela do nicho sugerido, a pessoa pode escrever outro nicho em vez de "sim".
@@ -1672,9 +1726,15 @@ const maybeHandleBeginnerGuide = async (
 
 
   if (previousAskedForNiche || isBeginnerTrigger(lastUserMessage, userMessageCount)) {
-    const niche = findValidatedNiche(lastUserMessage);
-    if (niche) return validateNicheStep(supabase, niche, nome);
-    return askBeginnerNiche(supabase, nome);
+    const nicheEscrito = findValidatedNiche(lastUserMessage);
+    const niche = nicheEscrito ?? (isBeginnerTrigger(lastUserMessage, userMessageCount) ? perfil.nicho : null);
+    if (niche) {
+      const abertura = !nicheEscrito && perfil.nicho
+        ? `Você já me contou que quer vender ${niche.label}.`
+        : undefined;
+      return validateNicheStep(supabase, niche, nome, abertura);
+    }
+    return askBeginnerNiche(supabase, nome, perfil.experiencia === "experiente");
   }
 
   // Rede de segurança do fim do guia: "já conectei" e "pode publicar" nunca
@@ -1798,47 +1858,42 @@ const fallbackReply = (message: string): AtlasResponse => {
 
   if (normalizedMessage.includes("anuncio") || normalizedMessage.includes("publica")) {
     return {
-      message:
-        "Posso te ajudar a criar um anúncio. O caminho é sempre o mesmo. Você escolhe um produto no Catálogo, revisa o título e a descrição, e publica com a sua conta do Mercado Livre conectada.\n\nO título é a parte que mais pesa. Ele precisa ter as palavras que a pessoa digita na busca, senão o anúncio não aparece.",
+      message: "Escolha um produto no Catálogo para criar seu anúncio. Você revisa tudo antes de publicar no Mercado Livre.",
       actions: [{ type: "navigation", label: "Abrir Catálogo", route: "/dashboard/catalogo" }],
     };
   }
 
   if (normalizedMessage.includes("produto")) {
     return {
-      message:
-        "Para encontrar produtos, comece pelo Catálogo da Velo. Procure itens com estoque disponível e boa margem. Margem é o que sobra para você depois de tirar o custo do produto, a tarifa do marketplace e o frete.\n\nSe você me disser em que tipo de produto quer se concentrar, eu consigo te orientar melhor.",
+      message: "Comece pelo Catálogo e procure produtos com estoque. Que tipo de produto você quer vender?",
       actions: [{ type: "navigation", label: "Abrir Catálogo", route: "/dashboard/catalogo" }],
     };
   }
 
   if (normalizedMessage.includes("mercado livre") || normalizedMessage.includes("ml")) {
     return {
-      message:
-        "A conexão com o Mercado Livre fica em Integrações. Você entra na sua conta pelo site oficial do Mercado Livre, autoriza a Velo e volta pra cá com a conta conectada. A sua senha não passa pela Velo em nenhum momento.",
+      message: "Abra Integrações para conectar sua conta pelo site oficial do Mercado Livre. Sua senha não passa pela Velo.",
       actions: [{ type: "navigation", label: "Abrir Integrações", route: "/dashboard/integracoes" }],
     };
   }
 
-  // Reembolso/cancelamento: só orientação geral em texto, sem botão nem atalho.
+  // Reembolso e cancelamento: o caminho correto aparece no atendimento de suporte.
   if (/reembols|cancelar (a )?(renovacao|assinatura)|estorno/.test(normalizedMessage)) {
     return {
-      message: "Você pode consultar as opções de reembolso e de renovação em Configurações, na área de gerenciamento da assinatura.",
+      message: "Fale com o chat de suporte para receber o caminho de reembolso ou cancelamento. Ele confere sua conta antes de orientar você.",
       actions: [],
     };
   }
 
   if (normalizedMessage.includes("plano") || normalizedMessage.includes("assinatura")) {
     return {
-      message:
-        "Os planos da Velo mudam o quanto você pode usar: quantos produtos publicar, quantos marketplaces conectar, quantas páginas de venda criar. Os valores de hoje ficam na área de Planos, aqui no painel.",
+      message: "Abra Planos no painel para ver os valores de hoje e o que cada plano libera.",
       actions: [{ type: "navigation", label: "Ver Planos", route: "/dashboard/planos" }],
     };
   }
 
   return {
-    message:
-      "Oi! 😄 Me conta o que você quer fazer agora: encontrar produtos, conectar o Mercado Livre, criar um anúncio, gerar imagens, acompanhar pedidos ou mexer na assinatura. Eu te levo lá.\n\nE se ainda não sabe por onde começar, é só dizer **começar o guia** que eu te levo passo a passo.",
+    message: "Oi! 😄 O que você quer fazer agora? Se não souber por onde começar, escreva **começar o guia**.",
     actions: [],
   };
 };
@@ -1905,7 +1960,7 @@ serve(async (req) => {
     // Toda resposta leva o saldo do dia junto: é o que a UI mostra em
     // "restam X mensagens hoje" sem precisar de uma segunda chamada.
     const responder = (body: Record<string, unknown>, status = 200, guardarNaMemoria = true) => {
-      const limpo = semRespostasProntas(body);
+      const limpo = polirRespostaDoTilo(semRespostasProntas(body));
       if (guardarNaMemoria && typeof limpo.message === "string") lembrar(limpo.message);
       return jsonResponse({ ...limpo, quota }, status);
     };
@@ -1975,9 +2030,13 @@ serve(async (req) => {
       return responder(respostaDaVenda);
     }
 
-    // Conversa livre ("oi, tudo bem?", "como você está?") vai para o modelo.
-    // Antes caía numa resposta fixa aqui, então toda mensagem solta recebia
-    // exatamente o mesmo texto — o Tilo parecia um robô de menu.
+    // "Como você está?" é só conversa, sem empurrar guia, catálogo ou ações.
+    if (isHowAreYou(lastUserMessage)) {
+      registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: "conversa_solta" });
+      return responder(conversationalAsideResponse());
+    }
+
+    // Outras conversas livres seguem para o modelo, com o perfil e a memória.
 
 
     // FAQ resolvido em código: dúvida de navegação repetida não precisa de modelo.
@@ -2023,6 +2082,7 @@ serve(async (req) => {
       normalizedMessages,
       authenticatedUserId,
       produtoDoCatalogo,
+      memoria,
     );
     if (beginnerGuideResponse) {
       // Log de auditoria: permite conferir no log qual texto exato o guia
@@ -2046,15 +2106,26 @@ serve(async (req) => {
       pageContext && typeof pageContext === "object"
         ? (pageContext as PageContext)
         : null;
-    const primeiroNomeDoUsuario = await buscarPrimeiroNome(serviceClient, authenticatedUserId);
+    const perfilDoUsuario = await buscarPerfilDaConversa(serviceClient, authenticatedUserId, memoria);
+    const primeiroNomeDoUsuario = perfilDoUsuario.nome;
     const nomeContextMessage = primeiroNomeDoUsuario
-      ? `O primeiro nome do usuário é ${primeiroNomeDoUsuario}. Use na saudação e ao comemorar um passo concluído, sem repetir em toda frase.`
+      ? `O primeiro nome do usuário é ${primeiroNomeDoUsuario}. Use só de vez em quando, nunca em toda resposta.`
       : null;
+    const perfilContextMessage =
+      `Experiência informada no cadastro: ${perfilDoUsuario.experiencia}. ` +
+      (perfilDoUsuario.experiencia === "experiente"
+        ? "Seja direto, não explique o básico e foque no próximo resultado."
+        : perfilDoUsuario.experiencia === "iniciante"
+          ? "Explique um passo de cada vez, com palavras simples e encorajamento."
+          : "Não presuma experiência; seja simples sem alongar a explicação.") +
+      (perfilDoUsuario.nicho
+        ? ` Nicho já conhecido: ${perfilDoUsuario.nicho.label}. Não pergunte de novo; confirme se for usar essa informação.`
+        : "");
     const pageContextMessage =
       paginaAtual?.nome || paginaAtual?.rota
         ? `Contexto atual da interface: o usuário está em ${paginaAtual.nome ?? "uma tela da Velo"} (${paginaAtual.rota ?? "rota não informada"}). Use isso apenas se ajudar a responder a última mensagem.${
             paginaAtual.proximoPasso
-              ? ` Ele acabou de chegar nessa tela por um botão seu, então responda ESPECIFICAMENTE sobre ela, sem texto genérico: o próximo passo concreto aqui é ${paginaAtual.proximoPasso} Explique isso em 2 a 4 linhas curtas, com os nomes reais dos botões da tela.`
+              ? ` Ele acabou de chegar nessa tela por um botão seu, então responda ESPECIFICAMENTE sobre ela, sem texto genérico: o próximo passo concreto aqui é ${paginaAtual.proximoPasso} Explique isso em até 3 frases curtas, com os nomes reais dos botões da tela.`
               : ""
           }`
         : null;
@@ -2123,6 +2194,7 @@ serve(async (req) => {
             : []),
           ...(mensagemDaMemoria(memoria) ? [{ role: "system" as const, content: mensagemDaMemoria(memoria)! }] : []),
           ...(nomeContextMessage ? [{ role: "system" as const, content: nomeContextMessage }] : []),
+          { role: "system" as const, content: perfilContextMessage },
           ...(pageContextMessage ? [{ role: "system" as const, content: pageContextMessage }] : []),
           ...janela.mensagens,
         ],
@@ -2172,7 +2244,7 @@ serve(async (req) => {
 
     lembrar(parsed.message);
     return jsonResponse({
-      ...semRespostasProntas({ ...parsed, actions: mergeActions(parsed.actions, [navAction, productAction]) }),
+      ...polirRespostaDoTilo(semRespostasProntas({ ...parsed, actions: mergeActions(parsed.actions, [navAction, productAction]) })),
       quota: quotaDepois,
     });
 
@@ -2187,7 +2259,7 @@ serve(async (req) => {
     return jsonResponse(
       {
         message:
-          "Alguma coisa falhou aqui do meu lado agora. Não foi nada que você fez.\n\nTente me perguntar de novo, com outras palavras, ou me diga qual parte do painel você quer usar. Eu continuo por aqui.",
+          "Algo falhou do meu lado, e não foi nada que você fez. Tente escrever de novo com outras palavras. Eu continuo por aqui.",
         actions: [],
       },
       200,

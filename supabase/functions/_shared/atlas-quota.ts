@@ -113,5 +113,5 @@ export const checarQuotaAtlas = async (supabase: Client, userId: string): Promis
 
 export const mensagemDeQuotaEsgotada = (quota: AtlasQuota) =>
   quota.plano === "gratis"
-    ? `Você já usou as ${quota.limite} mensagens de hoje com o Tilo. 😄\n\nElas voltam amanhã. Se quiser conversar sem esse limite apertado, os planos pagos liberam bem mais mensagens por dia.`
-    : `Você chegou ao limite de ${quota.limite} mensagens do Tilo por hoje no plano ${quota.plano}. Elas voltam amanhã.\n\nSe precisa conversar mais, o plano superior amplia esse limite — enquanto isso dá para seguir publicando e acompanhando seus anúncios normalmente.`;
+    ? `Você usou as ${quota.limite} mensagens de hoje com o Tilo. Elas voltam amanhã. Os planos pagos liberam mais mensagens por dia.`
+    : `Você chegou ao limite de ${quota.limite} mensagens de hoje no plano ${quota.plano}. Elas voltam amanhã. Enquanto isso, você pode seguir usando o restante do painel.`;

@@ -7,7 +7,7 @@ const passo = async (b: BriefingDaLoja, t: string) => (await continuarLoja(t, b,
 Deno.test("loja com marca: marca → cores → fonte → público → estilo → diferencial → produtos → resumo", async () => {
   let r = comecarLoja("Quero uma loja de roupas fitness");
   assertEquals(r.briefing!.etapa, "marca");
-  assert(r.message.includes("você já tem uma marca ou uma loja?"));
+  assert(r.message.includes("Você já tem uma marca ou loja?"));
   r = await passo(r.briefing!, "Já tenho uma marca");
   assertEquals(r.briefing!.marca, { tem: true });
   assertEquals(r.briefing!.etapa, "cores");
@@ -27,8 +27,8 @@ Deno.test("loja com marca: marca → cores → fonte → público → estilo →
   assertEquals(r.briefing!.etapa, "produtos");
   r = await passo(r.briefing!, "Usar o catálogo da Velo");
   assertEquals(r.briefing!.etapa, "resumo");
-  assert(r.message.includes("**Marca:** a sua (logo, cores)"));
-  assert(r.message.includes("a logo da sua marca"));
+  assert(r.message.includes("Sua loja de roupas fitness"));
+  assert(r.message.includes("Criar meu site"));
   assertEquals(r.actions[0].type, "create_store");
 });
 
@@ -64,10 +64,11 @@ Deno.test("pedeLoja só abre o roteiro para loja ou site novo", () => {
     assert(pedeLoja(f), f);
 });
 
-Deno.test("personalidade usa dois-pontos e resumo não repete descrição de texto livre", async () => {
+Deno.test("personalidade e resumo usam frases curtas sem listas", async () => {
   const base = { ...comecarLoja("loja de velas").briefing!, marca: { tem: false }, publico: null, etapa: "estilo" as const };
   const r = await passo(base, "Elegante");
-  assert(r.message.startsWith("Boa: uma marca **elegante**: discreta, sofisticada, poucas palavras."));
+  assert(r.message.startsWith("Boa, sua marca será elegante."));
   const fim = await passo({ ...base, estilo: "Elegante (bem sofisticada, discreta)", cores: "Azul", diferencial: null, etapa: "produtos" }, "Meus próprios produtos");
-  assert(fim.message.includes("**Personalidade:** Elegante (bem sofisticada, discreta)\n"));
+  assert(fim.message.includes("estilo elegante (bem sofisticada, discreta), cores azul"));
+  assert(!fim.message.includes("\n-"));
 });

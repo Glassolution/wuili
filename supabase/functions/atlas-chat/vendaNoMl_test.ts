@@ -19,13 +19,14 @@ Deno.test("sem nicho pergunta; com nicho abre a vitrine; produto vira anúncio",
   const base = { ultimaDoAtlas: "", produto: null, nome: "Ana", contarNichos: contagem };
   const pergunta = await responderVendaNoMl({ ...base, mensagem: "quero vender no mercado livre" });
   assertEquals(pergunta?.message.includes(PERGUNTA_DO_NICHO), true);
-  assertEquals(pergunta?.actions.map((a) => a.label), ["Decoração", "Beleza e cosméticos", "Me surpreenda"]);
+  assertEquals(pergunta?.actions.length, 0);
+  assertEquals(pergunta?.message.includes("Decoração\nBeleza e cosméticos"), true);
 
   const vitrine = await responderVendaNoMl({ ...base, mensagem: "beleza", ultimaDoAtlas: pergunta!.message });
   assertEquals(vitrine?.actions[0].type, "open_showcase");
 
   const poucos = await responderVendaNoMl({ ...base, mensagem: "quero vender coisas de pet no mercado livre" });
-  assertEquals(poucos?.message.includes("pouca coisa de Pets"), true);
+  assertEquals(poucos?.message.includes("poucos produtos de Pets"), true);
 
   const anuncio = await responderVendaNoMl({ ...base, mensagem: "Escolhi", produto: { id: "p1", nome: "Escova" } });
   assertEquals(anuncio?.actions[0].type, "ml_listing");

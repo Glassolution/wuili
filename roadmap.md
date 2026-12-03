@@ -1,10 +1,10 @@
 # Roadmap
 
 ## Conversa curta e pessoal do Tilo — 02/12
-- [ ] Reescrever guia, roteiros, FAQ e prompt com no máximo três frases, sem hífen ou travessão, listas de até quatro opções e linguagem sem jargão
-- [ ] Adaptar o tom ao onboarding, memória e histórico, sem repetir dados já conhecidos nem usar o nome em toda mensagem
-- [ ] Ajustar detectores e testes dos marcadores do guia, mantendo as ações e etapas funcionando
-- [ ] Testar conta iniciante, conversa solta e conta que já vende; conferir formato das respostas, testes do atlas-chat e entregar os prints
+- [x] Reescrever guia, roteiros, FAQ e prompt com no máximo três frases, sem hífen ou travessão, listas de até quatro opções e linguagem sem jargão
+- [x] Adaptar o tom ao onboarding, memória e histórico, sem repetir dados já conhecidos nem usar o nome em toda mensagem
+- [x] Ajustar detectores e testes dos marcadores do guia, mantendo as ações e etapas funcionando
+- [x] Testar conta iniciante, conversa solta e conta que já vende; 15 testes passaram, cinco fluxos reais com HTTP 200, sem quick_reply, e cinco prints entregues; somente atlas-chat publicada
 
 ## Plano grátis com uma publicação — 02/12
 - [x] Deixar o plano grátis utilizável para explorar produtos e fazer uma publicação no Mercado Livre

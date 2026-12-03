@@ -9,10 +9,10 @@
  *
  * Regra de segurança do casamento: só responde quando a mensagem é curta e
  * bate com um padrão específico. Na dúvida, devolve null e deixa o modelo
- * cuidar — errar para o lado do modelo custa alguns centavos, errar para o
- * lado do texto fixo custa a confiança do usuário.
+ * cuidar. Errar para o lado do modelo custa alguns centavos; errar para o lado
+ * do texto fixo custa a confiança do usuário.
  */
-import { CANCEL_PAGE_HOW, PRAZO_REEMBOLSO, REFUND_PAGE_HOW } from "./refundPolicy.ts";
+import { CANCEL_PAGE_HOW } from "./refundPolicy.ts";
 
 export type AtlasFaqNavigation = {
   type: "navigation";
@@ -44,35 +44,32 @@ export const ATLAS_FAQ: AtlasFaqEntry[] = [
     pattern: /\b(conectar|conecto|conexao|vincular|integrar|ligar)\b/,
     requires: /\b(mercado livre|mercadolivre|ml|marketplace)\b/,
     message:
-      "Conectar o Mercado Livre leva menos de um minuto. 😄\n\n1. Abra **Integrações** no menu lateral.\n2. Clique em **Conectar Mercado Livre**.\n3. Faça login no site oficial do ML e autorize a Velo.\n\nVocê volta para cá com a conexão ativa e já pode publicar.",
+      "Abra Integrações e toque em Conectar Mercado Livre. Entre na sua conta no site oficial e autorize a Velo. Você volta para cá com a conexão pronta.",
     actions: [nav("Abrir Integrações", "/dashboard/integracoes", "primary")],
   },
   {
     id: "onde_catalogo",
     pattern: /\b(onde|como)\b.*\b(catalogo|produtos?)\b|\b(achar|encontrar|buscar|escolher)\b.*\bprodutos?\b/,
-    message:
-      "Os produtos ficam no **Catálogo**, no menu lateral. Lá você filtra por categoria, vê preço sugerido e margem, e importa o que quiser vender.\n\nPróximo passo: abrir o Catálogo e escolher um produto com boa margem.",
+    message: "Abra o Catálogo no menu lateral. Lá você escolhe um produto com estoque e vê o preço sugerido.",
     actions: [nav("Abrir Catálogo", "/dashboard/catalogo", "primary")],
   },
   {
     id: "onde_pedidos",
     pattern: /\b(onde|como)\b.*\b(pedidos?|vendas?|minhas vendas)\b/,
     message:
-      "Suas vendas aparecem em **Pedidos**, no menu lateral. Elas chegam automaticamente da conta do Mercado Livre que você conectou.\n\nSe uma venda não apareceu, confira em Integrações se a conta conectada é a mesma que vendeu.",
+      "Suas vendas ficam em Pedidos. Se alguma não apareceu, confira em Integrações se a conta conectada é a mesma que vendeu.",
     actions: [nav("Abrir Pedidos", "/dashboard/pedidos", "primary")],
   },
   {
     id: "onde_publicacoes",
     pattern: /\b(onde|como)\b.*\b(publicacoes|publicacao|anuncios?|meus anuncios)\b/,
-    message:
-      "Tudo que você já publicou fica em **Publicações**. Ali dá para ver o status de cada anúncio, abrir no Mercado Livre e excluir se precisar.",
+    message: "Seus anúncios ficam em Publicações. Ali você vê o status e abre cada um no Mercado Livre.",
     actions: [nav("Abrir Publicações", "/dashboard/publicacoes", "primary")],
   },
   {
     id: "planos_precos",
     pattern: /\b(plano|planos|preco|precos|quanto custa|valor da assinatura|assinar)\b/,
-    message:
-      "Os planos ficam em **Planos**, dentro do painel. Lá aparecem os valores atuais e o que cada plano libera: quantidade de produtos publicados, páginas de venda, lojas e recursos de IA.\n\nAbra a página de Planos para ver o preço de hoje.",
+    message: "Abra Planos no painel para ver os valores de hoje e o que cada plano libera.",
     actions: [nav("Ver Planos", "/dashboard/planos", "primary")],
   },
   {
@@ -80,33 +77,30 @@ export const ATLAS_FAQ: AtlasFaqEntry[] = [
     pattern: /\b(cancelar|cancelamento|encerrar)\b/,
     requires: /\b(assinatura|plano|conta)\b/,
     message:
-      `${CANCEL_PAGE_HOW} Vale a qualquer momento: seu acesso continua até o fim do ciclo já pago, e os anúncios que você publicou seguem no Mercado Livre normalmente.\n\nQuer o dinheiro de volta (até 7 dias após a contratação)? ${REFUND_PAGE_HOW}`,
+      `${CANCEL_PAGE_HOW} Seu acesso continua até o fim do período pago; para reembolso, fale com o chat de suporte.`,
   },
   {
     id: "reembolso",
     pattern: /\b(reembolso|estorno|devolver o dinheiro|quero meu dinheiro)\b/,
     message:
-      `O reembolso pode ser pedido até 7 dias após a contratação. ${REFUND_PAGE_HOW} ${PRAZO_REEMBOLSO}`,
+      "Você pode pedir reembolso em até 7 dias após a contratação. Peça no chat de suporte para receber o link do atendimento. A análise leva até 5 a 7 dias úteis e o valor volta pelo mesmo meio de pagamento.",
   },
   {
     id: "pagina_de_vendas",
     pattern: /\b(pagina de venda|pagina de vendas|landing page|criar pagina|gerar pagina)\b/,
-    message:
-      "A página de vendas é gerada com IA em **Páginas com IA**. Você escolhe o produto, responde algumas preferências, escolhe o template e a Velo monta a página inteira, já editável.",
+    message: "Em Páginas com IA, você escolhe o produto e o visual. A Velo monta a página para você editar.",
     actions: [nav("Criar página com IA", "/dashboard/paginas-com-ia/gerar", "primary")],
   },
   {
     id: "temas_loja",
     pattern: /\b(tema|temas|template|templates|modelo de loja|modelos de loja)\b/,
-    message:
-      "Os temas de loja ficam em **Templates**. Você escolhe o visual, e depois personaliza tudo no editor sem precisar mexer em código.",
+    message: "Os visuais ficam em Templates. Escolha um e personalize no editor, sem mexer em código.",
     actions: [nav("Ver Templates", "/dashboard/modelos", "primary")],
   },
   {
     id: "afiliados",
     pattern: /\b(afiliado|afiliados|indicacao|indicar|comissao|comissoes)\b/,
-    message:
-      "O programa de afiliados fica em **Comissões**, no painel. Ali você pega seu link de indicação, acompanha as conversões e pede o saque das comissões.",
+    message: "Em Comissões, você pega seu link de indicação e acompanha os resultados. O pedido de saque também fica ali.",
     actions: [nav("Abrir Comissões", "/dashboard/comissoes", "primary")],
   },
   {
@@ -114,7 +108,7 @@ export const ATLAS_FAQ: AtlasFaqEntry[] = [
     pattern: /\b(pausado|pausou|pausada|despausar)\b/,
     requires: /\b(anuncio|anuncios|publicacao|produto)\b/,
     message:
-      "Anúncio pausado normalmente é uma destas três coisas: o fornecedor ficou sem estoque, faltou um atributo obrigatório na ficha, ou o Mercado Livre aplicou uma regra de categoria.\n\nSe for estoque, o anúncio volta sozinho quando o fornecedor repõe. Abra Publicações para ver o motivo exato do seu caso.",
+      "Abra Publicações para ver o motivo do seu anúncio. Se foi falta de estoque, ele volta quando o fornecedor repor.",
     actions: [nav("Abrir Publicações", "/dashboard/publicacoes")],
   },
 ];

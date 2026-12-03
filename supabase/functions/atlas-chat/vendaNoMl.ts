@@ -3,7 +3,7 @@
   src/lib/vendaNoMl.ts (usado no modo demonstração): mudou a regra lá, muda aqui.
 
   Três momentos, sem passar pelo modelo:
-    1. "O que você quer vender?" → botões com os nichos que têm estoque;
+    1. "O que você quer vender?" com os nichos que têm estoque;
     2. vitrine do nicho (open_showcase);
     3. produto escolhido → `ml_listing`: o front monta o anúncio com a IA à vista
        e, no "Publicar", abre o modal de pagamento para quem não tem plano.
@@ -16,14 +16,14 @@ export const PERGUNTA_DO_NICHO = "O que você quer vender?";
 /** Abaixo disso a vitrine do nicho completa com produtos gerais (2 × 8 cards no front). */
 export const MINIMO_DO_NICHO = 16;
 
-/** Botões de reserva quando a contagem do catálogo não responde. */
-const NICHOS_DE_RESERVA = ["Eletrônicos e acessórios", "Utilidades domésticas", "Decoração", "Beleza e cosméticos", "Bebês"];
+/** Opções de reserva quando a contagem do catálogo não responde. */
+const NICHOS_DE_RESERVA = ["Eletrônicos e acessórios", "Utilidades domésticas", "Decoração", "Beleza e cosméticos"];
 
 const normalizar = (texto: string) => texto.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
 
 const GENERICAS = new Set(["acessorio", "acessorios", "casa"]);
 
-/** Nicho citado na frase, por palavras inteiras (o `findValidatedNiche` antigo casava pedaço de palavra). */
+/** Nicho citado na frase, por palavras inteiras. */
 export const acharNicho = (texto: string): ValidatedNiche | null => {
   const t = ` ${normalizar(texto).replace(/[^a-z0-9]+/g, " ")} `;
   let melhor: { nicho: ValidatedNiche; pontos: number } | null = null;
@@ -54,39 +54,33 @@ export const querSurpresa = (texto: string) =>
   /surpreend|tanto faz|voce escolhe|escolhe (voce|pra mim|por mim)|nao sei/.test(normalizar(texto));
 
 type Acao = Record<string, unknown> & { type: string };
-const respostaRapida = (label: string, message: string): Acao => ({ type: "quick_reply", label, message });
-const vocativo = (nome?: string | null) => (nome ? `, ${nome}` : "");
 
 export const perguntarNicho = (rotulos: string[], nome?: string | null, abertura?: string) => ({
   message:
-    `${abertura ?? `Bora vender no Mercado Livre${vocativo(nome)}! 🚀`}\n\n` +
-    `**${PERGUNTA_DO_NICHO}** Me conta do seu jeito${
-      rotulos.length > 0 ? ` (hoje o que mais tem no catálogo: ${rotulos.slice(0, 3).map((r) => r.toLowerCase()).join(", ")})` : ""
-    }. Se ainda não sabe, é só dizer que eu escolho pra você. Eu acho o produto, monto o anúncio e você só confere.`,
-  actions: [
-    ...rotulos.slice(0, 5).map((rotulo) => respostaRapida(rotulo, `Quero vender ${rotulo} no Mercado Livre`)),
-    respostaRapida("Me surpreenda", "Me surpreenda com um produto"),
-  ],
+    `${abertura ?? `Bora vender no Mercado Livre${nome ? `, ${nome}` : ""}! 🚀`}\n\n` +
+    `${PERGUNTA_DO_NICHO}\n\n` +
+    (rotulos.length > 0 ? `${rotulos.slice(0, 4).join("\n")}\n\n` : "") +
+    "Escreva o que prefere ou diga que não sabe.",
+  actions: [] as Acao[],
 });
 
-export const mostrarVitrine = (nicho: ValidatedNiche | null, nome?: string | null, poucosNoNicho = false) => ({
+export const mostrarVitrine = (nicho: ValidatedNiche | null, _nome?: string | null, poucosNoNicho = false) => ({
   message: nicho && poucosNoNicho
-    ? `Vou ser sincero${vocativo(nome)}: hoje tenho **pouca coisa de ${nicho.label}** no catálogo. Separei o que tem e completei com o que mais está vendendo.\n\nToca no que te agradar e eu monto o anúncio. 👇`
+    ? `Hoje tenho poucos produtos de ${nicho.label}. Separei eles e completei com outros que estão vendendo bem. Toque no que gostar.`
     : nicho
-    ? `Boa${vocativo(nome)}! Separei produtos de **${nicho.label}** com estoque e boa margem pra vender no Mercado Livre.\n\nToca no que te agradar e eu monto o anúncio. 👇`
-    : `Deixa comigo${vocativo(nome)}! Separei os produtos que mais combinam com o seu perfil, todos com estoque e boa margem.\n\nToca no que te agradar e eu monto o anúncio. 👇`,
+    ? `Separei produtos de ${nicho.label} com estoque. Toque no que gostar e eu monto o anúncio.`
+    : "Separei produtos que combinam com o seu perfil. Toque no que gostar e eu monto o anúncio.",
   actions: [
     {
       type: "open_showcase",
       label: "Escolher meu produto",
       ...(nicho ? { niche: { id: nicho.id, label: nicho.label, catalogTerms: nicho.catalogTerms } } : {}),
     },
-    respostaRapida("Outro tipo de produto", "Quero vender outro tipo de produto"),
-  ],
+  ] as Acao[],
 });
 
-export const montarAnuncio = (produto: { id: string; nome: string }, nome?: string | null) => ({
-  message: `Ótima escolha${vocativo(nome)}! Vou montar o anúncio de **${produto.nome}** agora: título, preço e descrição. Acompanha aqui embaixo.`,
+export const montarAnuncio = (produto: { id: string; nome: string }, _nome?: string | null) => ({
+  message: `Vou montar o anúncio de **${produto.nome}** agora. Você confere tudo antes de publicar.`,
   actions: [{ type: "ml_listing", label: "Publicar no Mercado Livre", product_id: produto.id }],
 });
 
@@ -123,6 +117,6 @@ export const responderVendaNoMl = async (dados: {
   return perguntarNicho(
     comEstoque.length > 0 ? comEstoque : NICHOS_DE_RESERVA,
     nome,
-    respondeuAPergunta ? "Ainda não tenho esse tipo de produto no catálogo. 😕" : undefined,
+    respondeuAPergunta ? "Ainda não tenho esse tipo de produto." : undefined,
   );
 };
