@@ -403,6 +403,10 @@
 - [x] Validar 23 testes de elegibilidade, oito do assistente e atendimento autenticado: exceção recebida, demais restrições preservadas, nenhum pedido enviado
 - [x] Propor conferência sob demanda, reaproveitamento global e teto diário; sem alterar robôs ou análises
 
+## Suspensão da página de vendas (03/12/2026)
+- [x] Suspender entrada automática Meta Ads/bio e redirecionar links /vender à landing padrão, preservando origem.
+- [x] Preservar o funil e registrar reativação somente por autorização do dono.
+
 ## Contexto de reembolso no suporte
 - [x] Corrigir cartão conforme a assinatura do cliente, inclusive após cancelar renovação
 - [x] Distinguir reembolso da assinatura e da compra na fornecedora
