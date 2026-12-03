@@ -1,4 +1,4 @@
-import { useCallback, useContext, useLayoutEffect, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import {
   BadgeDollarSign,
   BarChart3,
@@ -16,17 +16,19 @@ import {
 } from "lucide-react";
 import { AdminNewSidebar } from "@/components/admin/AdminNewSidebar";
 import { AdminMobileNav } from "@/components/admin/AdminMobileNav";
-import { AdminTopBar } from "@/components/admin/AdminTopBar";
+import { AtPageHead } from "@/components/admin/AdminAtelier";
+import { markAdminSetupStep } from "@/lib/adminSetup";
 import { OldAdminShell } from "@/components/admin/OldAdminShell";
 import SearchPalette from "@/components/dashboard/SearchPalette";
 import { getAdminPanelStyle } from "@/lib/adminPanelStyle";
-import { AdminSaleToast } from "@/components/admin/AdminSaleNotifications";
+import { AdminNotificationsBell, AdminSaleToast } from "@/components/admin/AdminSaleNotifications";
 import { useAdminSaleWatcher } from "@/hooks/useAdminSaleWatcher";
 import { ADMIN_PAGE_SCROLL_CLASS, AdminLayoutContext } from "@/components/admin/adminLayoutContext";
 import { Activity } from "lucide-react";
 import "@/styles/admin-theme.css";
 import "@/styles/admin-dark.css";
 import "@/styles/admin-dark-classes.css";
+import "@/styles/admin-atelier.css";
 
 type AdminSection =
   | "dashboard"
@@ -58,7 +60,7 @@ export type AdminTheme = "light" | "dark";
 
 const THEME_STORAGE_KEY = "velo:admin-theme";
 
-/** Versão noturna é o padrão; "light" é a versão padrão (clara). */
+/** Versão noturna (preta) é o padrão; "light" só quando escolhida. */
 const getStoredTheme = (): AdminTheme => {
   try {
     return window.localStorage.getItem(THEME_STORAGE_KEY) === "light" ? "light" : "dark";
@@ -68,7 +70,7 @@ const getStoredTheme = (): AdminTheme => {
 };
 
 const SECTION_LABEL: Record<AdminSection, string> = {
-  dashboard: "Painel",
+  dashboard: "Visão geral",
   users: "Usuários",
   sales: "Vendas",
   revenue: "Receita",
@@ -112,18 +114,16 @@ const PageHeader = ({
   subtitle?: string;
   actions?: ReactNode;
 }) => {
-  const Icon = SECTION_ICON[active];
   return (
-    <header className="px-5 pt-6 lg:px-7">
-      <div className="min-w-0">
-        <div className="admin-page-title">
-          <Icon aria-hidden="true" />
-          <h1>{title || SECTION_LABEL[active]}</h1>
+    <>
+      <AtPageHead icon={SECTION_ICON[active]} title={title || SECTION_LABEL[active]} />
+      {subtitle || actions ? (
+        <div className="px-5 pt-5 lg:px-6">
+          {subtitle ? <p className="admin-kpi-subtitle max-w-2xl">{subtitle}</p> : null}
+          {actions ? <div className="admin-header-actions mt-3 flex flex-wrap items-center">{actions}</div> : null}
         </div>
-        {subtitle ? <p className="admin-kpi-subtitle mt-1.5 max-w-2xl">{subtitle}</p> : null}
-      </div>
-      {actions ? <div className="admin-header-actions mt-3 flex flex-wrap items-center">{actions}</div> : null}
-    </header>
+      ) : null}
+    </>
   );
 };
 
@@ -133,7 +133,10 @@ const PageHeader = ({
  */
 export const AdminFrame = ({ children }: { children: ReactNode }) => {
   const [searchOpen, setSearchOpen] = useState(false);
-  const openSearch = useCallback(() => setSearchOpen(true), []);
+  const openSearch = useCallback(() => {
+    setSearchOpen(true);
+    markAdminSetupStep("busca");
+  }, []);
   const [theme, setTheme] = useState<AdminTheme>(getStoredTheme);
   const toggleTheme = useCallback(() => {
     setTheme((current) => {
@@ -150,6 +153,23 @@ export const AdminFrame = ({ children }: { children: ReactNode }) => {
   // vendas (assinaturas pagas) em tempo real: som, aviso e valor no painel
   useAdminSaleWatcher(true);
 
+  // "/" (fora de campos de texto) e ⌘K / Ctrl+K abrem a busca
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = !!target && (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName));
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        openSearch();
+      } else if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        openSearch();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openSearch]);
+
   useLayoutEffect(() => {
     document.documentElement.classList.add("velo-admin-surface");
     return () => document.documentElement.classList.remove("velo-admin-surface");
@@ -160,10 +180,14 @@ export const AdminFrame = ({ children }: { children: ReactNode }) => {
       className="velo-admin-root admin-frame flex h-screen flex-col overflow-hidden max-md:h-[100dvh]"
       data-admin-theme={theme}
     >
-      <AdminTopBar onOpenSearch={openSearch} theme={theme} onToggleTheme={toggleTheme} />
       <div className="admin-frame-body flex min-h-0 flex-1 overflow-hidden">
-        <AdminNewSidebar />
-        <div className="admin-shell-main relative min-w-0 flex-1">{children}</div>
+        <AdminNewSidebar onOpenSearch={openSearch} theme={theme} onToggleTheme={toggleTheme} />
+        <div className="admin-shell-main relative min-w-0 flex-1">
+          {children}
+          <div className="at-main-bell max-md:hidden">
+            <AdminNotificationsBell />
+          </div>
+        </div>
       </div>
 
       <AdminSaleToast />
@@ -182,7 +206,7 @@ export const AdminShell = ({ children, active, fullBleed = false, title, subtitl
   ) : (
     <div className="min-h-full">
       <PageHeader active={active} title={title} subtitle={subtitle} actions={actions} />
-      <div className="px-5 py-5 lg:px-7">{children}</div>
+      <div className="px-5 py-5 lg:px-6">{children}</div>
     </div>
   );
 

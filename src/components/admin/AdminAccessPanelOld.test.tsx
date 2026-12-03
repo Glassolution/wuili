@@ -44,7 +44,7 @@ vi.mock("@/lib/adminWalletFetch", () => ({
   fetchAllPages: async (fn: (a: number, b: number) => Promise<{ data: unknown[] }>) => (await fn(0, 999)).data,
 }));
 
-import AdminAccessPanel from "./AdminAccessPanel";
+import AdminAccessPanel from "./AdminAccessPanelOld";
 
 test("conta pessoas de hoje e compara com ontem até esta hora", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });

@@ -1900,6 +1900,11 @@
   box-shadow: var(--ov-menu-shadow);
 }
 
+.velo-admin-root .ov-range[data-align="start"] {
+  right: auto;
+  left: 0;
+}
+
 .velo-admin-root .ov-range-presets {
   display: flex;
   width: 172px;

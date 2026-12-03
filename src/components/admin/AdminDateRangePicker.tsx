@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/20/solid";
 
@@ -48,7 +48,10 @@ export const AdminDateRangePicker = ({
   todayKey,
   onPreset,
   onCustom,
+  align = "end",
 }: {
+  /** Lado em que a caixa abre: "end" cresce para a esquerda, "start" para a direita. */
+  align?: "start" | "end";
   presets: Array<{ value: string; label: string }>;
   /** Atalho ativo ou "custom". */
   value: string;
@@ -63,6 +66,29 @@ export const AdminDateRangePicker = ({
   const [hover, setHover] = useState<string | null>(null);
   const [view, setView] = useState<{ year: number; month: number }>(() => parts(range.endKey));
   const ref = useRef<HTMLDivElement>(null);
+  const [shift, setShift] = useState(0);
+
+  // A caixa é larga: se passar da área do painel (sidebar à esquerda ou borda da
+  // tela), desliza para dentro em vez de ficar cortada.
+  useLayoutEffect(() => {
+    if (!open) {
+      setShift(0);
+      return;
+    }
+    const panel = ref.current?.querySelector<HTMLElement>(".ov-range");
+    if (!panel) return;
+    const area = panel.closest(".admin-shell-main")?.getBoundingClientRect();
+    const minLeft = Math.max(area?.left ?? 0, 0) + 12;
+    const maxRight = Math.min(area?.right ?? window.innerWidth, window.innerWidth) - 12;
+    const anchor = ref.current?.getBoundingClientRect();
+    if (!anchor) return;
+    const width = panel.offsetWidth;
+    const left = align === "start" ? anchor.left : anchor.right - width;
+    let next = 0;
+    if (left + width > maxRight) next = maxRight - (left + width);
+    if (left + next < minLeft) next = minLeft - left;
+    setShift(next);
+  }, [open, align]);
 
   const presetLabel = presets.find((preset) => preset.value === value)?.label;
   const buttonLabel = value !== "custom" && presetLabel ? presetLabel : formatDateRange(range, todayKey);
@@ -151,6 +177,8 @@ export const AdminDateRangePicker = ({
             role="dialog"
             aria-label="Escolher período"
             className="ov-range"
+            data-align={align}
+            style={{ marginLeft: align === "start" ? shift : undefined, marginRight: align === "end" ? -shift : undefined }}
             initial={{ opacity: 0, y: -6, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98 }}

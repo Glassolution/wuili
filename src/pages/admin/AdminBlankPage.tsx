@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { animate, motion, useReducedMotion } from "framer-motion";
 import {
-  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -12,35 +11,18 @@ import {
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdminPolling } from "@/components/admin/adminLayoutContext";
 import { AdminDateRangePicker } from "@/components/admin/AdminDateRangePicker";
-import {
-  OverviewMenu,
-  OverviewRevenueCard,
-  OverviewStatCard,
-  type OverviewDelta,
-} from "@/components/admin/AdminOverview";
-import {
-  ArrowDownTrayIcon,
-  ArrowPathIcon,
-  BanknotesIcon,
-  CalendarIcon,
-  ChartBarIcon,
-  CheckCircleIcon,
-  CreditCardIcon,
-  CubeIcon,
-  CurrencyDollarIcon,
-  EllipsisVerticalIcon,
-  FunnelIcon,
-  MagnifyingGlassIcon,
-  ReceiptRefundIcon,
-  ShoppingBagIcon,
-  UserIcon,
-  UserMinusIcon,
-  UsersIcon,
-} from "@heroicons/react/20/solid";
+import { type OverviewDelta } from "@/components/admin/AdminOverview";
+import { MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { AdminMobileHome } from "@/components/admin/AdminMobileHome";
 import {
-  AdminBadge,
-} from "@/components/admin/AdminPrimitives";
+  AtAvatar,
+  AtCashFlowCard,
+  AtEarningCard,
+  AtPageHead,
+  AtSegmented,
+} from "@/components/admin/AdminAtelier";
+import { ArrowDownToLine } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages, fetchUserIdentities, type AdminUserIdentity } from "@/lib/adminWalletFetch";
 import type { Database } from "@/integrations/supabase/types";
@@ -316,14 +298,6 @@ const PERIOD_OPTIONS: Array<{ value: Exclude<Period, "custom">; label: string }>
   { value: "year", label: "Este ano" },
 ];
 
-const GROUPING_OPTIONS: Array<{ value: Grouping | "auto"; label: string }> = [
-  { value: "auto", label: "Agrupamento automático" },
-  { value: "hour", label: "Por hora" },
-  { value: "day", label: "Por dia" },
-  { value: "week", label: "Por semana" },
-  { value: "month", label: "Por mês" },
-];
-
 const MOBILE_GROUPING_OPTIONS: Array<{ value: Grouping | "auto"; label: string }> = [
   { value: "auto", label: "Automático" },
   { value: "hour", label: "Por hora" },
@@ -353,48 +327,10 @@ const formatAxisLabel = (key: string, grouping: Grouping) => {
 };
 
 /** Com o que cada período é comparado, para a frase "… a menos que ontem". */
-const getComparisonLabel = (period: Period, range: PeriodRange) => {
-  if (period === "today") return "ontem";
-  if (period === "yesterday") return "anteontem";
-  if (period === "last_week") return "na semana anterior";
-  const days = daysBetween(range.startKey, range.endKey);
-  return days === 1 ? "no dia anterior" : `nos ${days} dias anteriores`;
-};
-
 const shortDayLabel = (key: string) =>
   `${key.slice(8, 10)} ${MONTH_SHORT[Number(key.slice(5, 7)) - 1] ?? ""}`;
 
 /** Período escrito para frases ("hoje", "nos últimos 7 dias", "de 03 out a 09 out"). */
-const getPeriodPhrase = (period: Period, range: PeriodRange) => {
-  if (period === "custom") {
-    return range.startKey === range.endKey
-      ? `em ${shortDayLabel(range.startKey)}`
-      : `de ${shortDayLabel(range.startKey)} a ${shortDayLabel(range.endKey)}`;
-  }
-  switch (period) {
-    case "today":
-      return "hoje";
-    case "yesterday":
-      return "ontem";
-    case "last7":
-      return "nos últimos 7 dias";
-    case "last30":
-      return "nos últimos 30 dias";
-    case "this_week":
-      return "nesta semana";
-    case "last_week":
-      return "na semana passada";
-    case "this_month":
-      return "neste mês";
-    case "last_month":
-      return "no mês passado";
-    case "last3m":
-      return "nos últimos 3 meses";
-    default:
-      return "neste ano";
-  }
-};
-
 const getBelemDateKey = (value: string | Date) => {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Belem",
@@ -738,76 +674,9 @@ const getSubscriptionStatus = (status: string) => {
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
-const parseValidaPayAmount = (value: unknown): number | null => {
-  if (typeof value !== "number" && typeof value !== "string") return null;
-  const normalized = typeof value === "string"
-    ? value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", ".")
-    : value;
-  const amount = Number(normalized);
-  return Number.isFinite(amount) ? amount : null;
-};
-
-const firstValidaPayAmount = (record: Record<string, unknown>, keys: string[]) => {
-  for (const key of keys) {
-    const amount = parseValidaPayAmount(record[key]);
-    if (amount !== null) return amount;
-  }
-  return null;
-};
-
 // Alguns webhooks da ValidaPay incluem o saldo do livro-caixa após a transação.
 // Ele é uma fonte real e pode sustentar a tela enquanto o endpoint de saldo não
 // responde. Não inferimos saldo a partir de faturamento, reembolsos ou projeções.
-const getBalanceFromValidaPayEvents = (events: ValidaPayEventRow[]): ValidaPayBalance | null => {
-  const ordered = [...events].sort(
-    (left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime(),
-  );
-
-  for (const event of ordered) {
-    const payload = asRecord(event.payload);
-    const data = asRecord(payload.data);
-    const transaction = asRecord(payload.transaction);
-    const dataTransaction = asRecord(data.transaction);
-    const wallet = asRecord(payload.wallet);
-    const dataWallet = asRecord(data.wallet);
-    const balance = asRecord(payload.balance);
-    const dataBalance = asRecord(data.balance);
-    const candidates = [dataTransaction, transaction, dataWallet, wallet, dataBalance, balance, data, payload];
-
-    for (const candidate of candidates) {
-      const available = firstValidaPayAmount(candidate, [
-        "availableBalance",
-        "available_balance",
-        "balanceAvailable",
-        "saldoDisponivel",
-        "balanceAfter",
-        "balance_after",
-      ]);
-      if (available === null) continue;
-
-      return {
-        available,
-        blocked: firstValidaPayAmount(candidate, [
-          "blockedBalance",
-          "blocked_balance",
-          "balanceBlocked",
-          "saldoBloqueado",
-        ]),
-        receivable: firstValidaPayAmount(candidate, [
-          "receivableBalance",
-          "receivable_balance",
-          "pendingBalance",
-          "balanceReceivable",
-          "amountToReceive",
-          "saldoAReceber",
-        ]),
-      };
-    }
-  }
-
-  return null;
-};
-
 const normalizeValidaPayStatus = (status: string | null, event: string) => {
   const value = `${status ?? ""} ${event}`.toLowerCase();
   if (["refund", "refunded", "reembols"].some((word) => value.includes(word))) return "refunded";
@@ -821,6 +690,7 @@ const getValidaPayEventKey = (row: ValidaPayEventRow) =>
   row.charge_id || row.payment_id || row.subscription_id || row.id;
 
 const AdminPainelPage = () => {
+  const { user } = useAuth();
   // atualização automática pausa quando o painel está numa aba escondida
   const polling5min = useAdminPolling(5 * 60_000);
   const [period, setPeriod] = useState<Period>(getStoredPeriod);
@@ -831,6 +701,18 @@ const AdminPainelPage = () => {
   const periodRange = useMemo(
     () => (period === "custom" && customRange ? customRange : getPeriodRange(period === "custom" ? "last30" : period)),
     [period, customRange],
+  );
+  // Período próprio da tabela de transações; null = acompanha o período do topo.
+  const [txPeriod, setTxPeriod] = useState<Period | null>(null);
+  const [txCustomRange, setTxCustomRange] = useState<PeriodRange | null>(null);
+  const tableRange = useMemo(
+    () =>
+      txPeriod === null
+        ? periodRange
+        : txPeriod === "custom" && txCustomRange
+          ? txCustomRange
+          : getPeriodRange(txPeriod === "custom" ? "last30" : txPeriod),
+    [txPeriod, txCustomRange, periodRange],
   );
   const todayKey = getBelemDateKey(new Date());
   const grouping: Grouping = groupingChoice === "auto" ? getAutoGrouping(periodRange) : groupingChoice;
@@ -879,14 +761,14 @@ const AdminPainelPage = () => {
           hasPaymentReference(subscription) &&
           isValidaPaySubscription(subscription) &&
           BILLING_ACTIVITY_STATUSES.has(String(subscription.status ?? "").toLowerCase()) &&
-          isInRange(subscriptionEventAt(subscription), periodRange),
+          isInRange(subscriptionEventAt(subscription), tableRange),
       );
       return [...subscriptions].sort(
         (left, right) =>
           new Date(subscriptionEventAt(right)).getTime() - new Date(subscriptionEventAt(left)).getTime(),
       );
     },
-    [data.validapayAvailable, uniqueSubscriptions, periodRange],
+    [data.validapayAvailable, uniqueSubscriptions, tableRange],
   );
 
   const allValidapayActivities = useMemo<FinanceActivity[]>(() => {
@@ -1071,22 +953,11 @@ const AdminPainelPage = () => {
     providerMatchesPeriod(period) && (providerHasMetrics || !localHasMetrics)
       ? (providerFinance ?? localFinance)
       : localFinance;
-  const eventWalletBalance = useMemo(
-    () => getBalanceFromValidaPayEvents(data.validapayEvents),
-    [data.validapayEvents],
-  );
-  const walletBalance = providerFinance?.balance ?? eventWalletBalance;
   const hasLocalFinanceRecords = data.validapayEvents.length > 0 || data.subscriptions.length > 0;
   const financialDataLoading = isLoading || (isFinanceLoading && !hasLocalFinanceRecords);
   const financialDataUnavailable = isError && isFinanceError && !hasLocalFinanceRecords;
   const hideFinancialValues = financialDataLoading || financialDataUnavailable;
   const panelRefreshing = (isFetching || isFinanceFetching) && !financialDataLoading;
-  const walletBalanceDetails = walletBalance
-    ? [
-        walletBalance.blocked === null ? null : `Bloqueado ${formatBRL(walletBalance.blocked)}`,
-        walletBalance.receivable === null ? null : `A receber ${formatBRL(walletBalance.receivable)}`,
-      ].filter((value): value is string => value !== null).join(" · ")
-    : "";
   const databaseActivities = useMemo<FinanceActivity[]>(
     () => visibleSubscriptions.map((subscription) => {
       const eventAt = subscriptionEventAt(subscription);
@@ -1106,11 +977,28 @@ const AdminPainelPage = () => {
     }),
     [visibleSubscriptions],
   );
+  /** Recorte da tabela de transações (pode ter período próprio). */
+  const tableValidapayActivities = useMemo(
+    () => allValidapayActivities.filter((activity) => isInRange(activity.created_at, tableRange)),
+    [allValidapayActivities, tableRange],
+  );
   const paymentActivities = useMemo(
-    () => [...validapayActivities, ...databaseActivities].sort(
+    () => [...tableValidapayActivities, ...databaseActivities].sort(
       (left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime(),
     ),
-    [databaseActivities, validapayActivities],
+    [databaseActivities, tableValidapayActivities],
+  );
+  /** Faturamento bruto aprovado nos dias escolhidos na tabela. */
+  const tableRevenue = useMemo(
+    () =>
+      data.validapayAvailable
+        ? paymentActivities
+            .filter((activity) => activity.status === "approved")
+            .reduce((sum, activity) => sum + activity.amount, 0)
+        : visibleSubscriptions
+            .filter((subscription) => PAID_STATUSES.has(subscription.status.toLowerCase()))
+            .reduce((sum, subscription) => sum + Number(subscription.amount ?? 0), 0),
+    [data.validapayAvailable, paymentActivities, visibleSubscriptions],
   );
 
   // Nomes só de quem aparece na tela; os números não esperam por eles para aparecer.
@@ -1177,7 +1065,7 @@ const AdminPainelPage = () => {
 
   useEffect(() => {
     setActivityPage(1);
-  }, [activitySearch, periodRange, statusFilter]);
+  }, [activitySearch, tableRange, statusFilter]);
 
   useEffect(() => {
     setActivityPage((current) => Math.min(current, activityTotalPages));
@@ -1228,14 +1116,6 @@ const AdminPainelPage = () => {
     () => allValidapayActivities.filter((activity) => activity.status === "refunded"),
     [allValidapayActivities],
   );
-  /** Mesma definição do churn do card: reembolso ou cancelamento. */
-  const allChurnActivities = useMemo(
-    () =>
-      allValidapayActivities.filter((activity) =>
-        ["refunded", "cancelled", "canceled"].includes(activity.status.toLowerCase()),
-      ),
-    [allValidapayActivities],
-  );
   const allPaidSubscriptions = useMemo(
     () =>
       data.validapayAvailable
@@ -1264,10 +1144,6 @@ const AdminPainelPage = () => {
     () => allRefundedActivities.map((activity) => ({ at: activity.created_at, amount: activity.amount })),
     [allRefundedActivities],
   );
-  const churnEvents = useMemo<SeriesEvent[]>(
-    () => allChurnActivities.map((activity) => ({ at: activity.created_at, amount: activity.amount })),
-    [allChurnActivities],
-  );
 
   /** Soma (ou conta) os eventos de cada balde do intervalo. */
   const seriesFor = useCallback(
@@ -1295,11 +1171,6 @@ const AdminPainelPage = () => {
   const approvedCountSeries = useMemo(
     () => seriesFor(revenueEvents, periodRange, buckets, "count"),
     [revenueEvents, periodRange, buckets, seriesFor],
-  );
-  /** Barras do card de churn: quantidade de cancelamentos em cada balde. */
-  const churnCountSeries = useMemo(
-    () => seriesFor(churnEvents, periodRange, buckets, "count"),
-    [churnEvents, periodRange, buckets, seriesFor],
   );
   const netSparklineValues = useMemo(
     () => revenueSparklineValues.map((value, index) => Math.max(value - (costSparklineValues[index] ?? 0), 0)),
@@ -1344,20 +1215,22 @@ const AdminPainelPage = () => {
   };
   const currentRevenue = sumOf(revenueSparklineValues);
   const currentRefunds = sumOf(costSparklineValues);
-  const revenueDelta = deltaAgainst(currentRevenue, previousTotals.revenue);
-  const salesDelta = deltaAgainst(sumOf(approvedCountSeries), previousTotals.sales);
-  const refundsDelta = deltaAgainst(currentRefunds, previousTotals.refunds);
   const netDelta = deltaAgainst(currentRevenue - currentRefunds, previousTotals.revenue - previousTotals.refunds);
-  const churnCount = sumOf(churnCountSeries);
-  const comparedTo = getComparisonLabel(period, periodRange);
-  const periodPhrase = getPeriodPhrase(period, periodRange);
-  const churnNote =
-    churnCount === 0
-      ? `Nenhum cancelamento ${periodPhrase}`
-      : `${churnCount} cancelamento${churnCount === 1 ? "" : "s"} ${periodPhrase}`;
 
   const tooltipLabels = buckets.map((key) => formatBucketLabel(key, grouping));
   const axisLabels = buckets.map((key) => formatAxisLabel(key, grouping));
+
+  // ---- números do desenho novo ----
+  const periodStatuses = usePaymentActivities
+    ? paymentActivities.map((activity) => activity.status)
+    : visibleSubscriptions.map((subscription) => subscription.status);
+  const issueCount = periodStatuses.filter((status) => matchesActivityStatusFilter(status, "issue")).length;
+  const adminFirstName =
+    (
+      (user?.user_metadata?.full_name as string | undefined) ||
+      (user?.user_metadata?.name as string | undefined) ||
+      (user?.email ? user.email.split("@")[0] : "")
+    ).split(/\s+/)[0] || "admin";
 
   const downloadReport = () => {
     const activityRows = usePaymentActivities
@@ -1440,294 +1313,262 @@ const AdminPainelPage = () => {
           />
         </div>
 
-        <div className="max-md:hidden" data-admin-native>
-          <motion.div
-            className="ov-panel overflow-hidden"
-            initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.45, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <div className="px-6 pb-8 pt-6 lg:px-7">
-              <header className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <ChartBarIcon aria-hidden="true" className="h-5 w-5 text-[color:var(--ov-text)]" />
-                  <h1 className="text-[19px] font-medium tracking-[-0.02em] text-[color:var(--ov-text)]">Painel</h1>
-                  {panelRefreshing ? <span className="text-[12.5px] text-[color:var(--ov-text-4)]">Atualizando…</span> : null}
-                  {isError && !isFetching ? (
-                    <span className="ml-1 inline-flex items-center gap-2 text-[12.5px] text-[color:var(--ov-negative)]">
-                      Não foi possível carregar os dados.
-                      <button
-                        type="button"
-                        onClick={() => void refetchWallet()}
-                        className="rounded-md px-2 py-0.5 font-medium text-[color:var(--ov-text)] underline-offset-2 hover:underline"
-                      >
-                        Tentar de novo
-                      </button>
+        <div className="at-page max-md:hidden -mx-5 -mt-1 md:-mt-4 lg:-mx-7" data-admin-native>
+          <AtPageHead
+            title={
+              <>
+                Bem-vindo de volta, {adminFirstName} <span aria-hidden="true">👋</span>
+              </>
+            }
+            aside={
+              <>
+                {panelRefreshing ? <span className="text-[13px] text-[color:var(--at-text-3)]">Atualizando…</span> : null}
+                {isError && !isFetching ? (
+                  <span className="inline-flex items-center gap-2 text-[13px] text-[color:var(--at-bad)]">
+                    Não foi possível carregar os dados.
+                    <button type="button" onClick={() => void refetchWallet()} className="font-medium text-[color:var(--at-text)] underline-offset-2 hover:underline">
+                      Tentar de novo
+                    </button>
+                  </span>
+                ) : null}
+              </>
+            }
+          />
+
+          <div className="space-y-4 px-5 pb-10 pt-5 lg:px-6">
+            <div className="grid gap-4 xl:grid-cols-2">
+            <AtEarningCard
+              title="Receita líquida"
+              hint="Vendas aprovadas menos reembolsos no período escolhido."
+              value={hideFinancialValues ? null : finance.metrics.net_revenue}
+              previous={netDelta ? netDelta.previous : null}
+              values={netSparklineValues}
+              tooltipLabels={tooltipLabels}
+              axisLabels={axisLabels}
+              loading={financialDataLoading}
+              aside={
+                <AdminDateRangePicker
+                  presets={PERIOD_OPTIONS}
+                  value={period}
+                  range={periodRange}
+                  todayKey={todayKey}
+                  onPreset={(value) => {
+                    setPeriod(value as Period);
+                    setTxPeriod(null);
+                  }}
+                  onCustom={(range) => {
+                    setCustomRange(range);
+                    setPeriod("custom");
+                    setTxPeriod(null);
+                  }}
+                />
+              }
+            />
+
+            <AtCashFlowCard
+              title="Fluxo de caixa"
+              hint="Entradas (vendas aprovadas), saídas (reembolsos) e o líquido, em cada período do gráfico."
+              tooltipLabels={tooltipLabels}
+              axisLabels={axisLabels}
+              loading={financialDataLoading}
+              tabs={[
+                { value: "entradas", label: "Entradas", total: hideFinancialValues ? null : finance.metrics.gross_revenue, series: revenueSparklineValues },
+                { value: "saidas", label: "Saídas", total: hideFinancialValues ? null : finance.metrics.costs, series: costSparklineValues },
+                { value: "liquido", label: "Líquido", total: hideFinancialValues ? null : finance.metrics.net_revenue, series: netSparklineValues },
+              ]}
+              aside={
+                <label className="at-select">
+                  <span className="sr-only">Agrupar gráficos por</span>
+                  <select value={groupingChoice} onChange={(event) => setGroupingChoice(event.target.value as Grouping | "auto")}>
+                    {MOBILE_GROUPING_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              }
+            />
+
+            </div>
+
+            <motion.section
+              ref={activitySectionRef}
+              className="at-panel scroll-mt-4"
+              initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: reduceMotion ? 0 : 0.5, delay: reduceMotion ? 0 : 0.15, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <header className="flex flex-wrap items-center gap-3">
+                <h3 className="at-panel-title">
+                  Transações recentes
+                  <span className="text-[13px] font-normal text-[color:var(--at-text-3)] tabular-nums">
+                    {activityCount.toLocaleString("pt-BR")} no período
+                  </span>
+                  {!hideFinancialValues ? (
+                    <span className="at-tx-revenue" title="Faturamento aprovado nos dias escolhidos">
+                      {formatBRL(tableRevenue)} faturados
                     </span>
                   ) : null}
-                </div>
-                <div className="flex items-center gap-1">
-                  <button type="button" onClick={downloadReport} className="ov-icon-button" aria-label="Exportar CSV" title="Exportar CSV">
-                    <ArrowDownTrayIcon aria-hidden="true" />
+                </h3>
+                <AdminDateRangePicker
+                  align="start"
+                  presets={PERIOD_OPTIONS}
+                  value={txPeriod ?? period}
+                  range={tableRange}
+                  todayKey={todayKey}
+                  onPreset={(value) => setTxPeriod(value as Period)}
+                  onCustom={(range) => {
+                    setTxCustomRange(range);
+                    setTxPeriod("custom");
+                  }}
+                />
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  <label className="at-table-search">
+                    <MagnifyingGlassIcon aria-hidden="true" />
+                    <span className="sr-only">Buscar assinante</span>
+                    <input value={activitySearch} onChange={(event) => setActivitySearch(event.target.value)} placeholder="Buscar um nome…" />
+                  </label>
+                  <AtSegmented<ActivityStatusFilter>
+                    label="Filtrar por status"
+                    value={statusFilter}
+                    onChange={setStatusFilter}
+                    options={[
+                      { value: "all", label: "Todas" },
+                      { value: "approved", label: "Aprovadas" },
+                      { value: "pending", label: "Pendentes" },
+                      { value: "issue", label: "Com problema", dot: issueCount > 0 },
+                    ]}
+                  />
+                  <button type="button" onClick={downloadReport} className="at-icon-btn" aria-label="Baixar relatório CSV" title="Baixar relatório CSV">
+                    <ArrowDownToLine aria-hidden="true" strokeWidth={1.8} />
                   </button>
-                  <OverviewMenu label="Opções do painel" trigger={<EllipsisVerticalIcon aria-hidden="true" />}>
-                    {(close) => (
-                      <>
-                        <p className="ov-menu-label">Agrupar gráfico por</p>
-                        {GROUPING_OPTIONS.map((option) => (
-                          <button
-                            key={option.value}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={groupingChoice === option.value}
-                            className="ov-menu-item"
-                            onClick={() => {
-                              setGroupingChoice(option.value);
-                              close();
-                            }}
-                          >
-                            <span className="flex-1 text-left">{option.label}</span>
-                            {groupingChoice === option.value ? <Check aria-hidden="true" /> : null}
-                          </button>
-                        ))}
-                      </>
-                    )}
-                  </OverviewMenu>
                 </div>
               </header>
 
-              <section className="mt-6 grid gap-4 md:grid-cols-2 min-[1400px]:grid-cols-4">
-                <OverviewStatCard
-                  icon={BanknotesIcon}
-                  label="Receita bruta"
-                  value={hideFinancialValues ? null : finance.metrics.gross_revenue}
-                  format="currency"
-                  delta={revenueDelta}
-                  comparedTo={comparedTo}
-                  loading={financialDataLoading}
-                />
-                <OverviewStatCard
-                  icon={ShoppingBagIcon}
-                  label="Vendas aprovadas"
-                  value={hideFinancialValues ? null : finance.metrics.approved_sales}
-                  format="integer"
-                  delta={salesDelta}
-                  unit={{ singular: "venda", plural: "vendas" }}
-                  comparedTo={comparedTo}
-                  loading={financialDataLoading}
-                />
-                <OverviewStatCard
-                  icon={UserMinusIcon}
-                  label="Churn"
-                  value={hideFinancialValues ? null : churnRate}
-                  format="percent"
-                  note={churnNote}
-                  comparedTo={comparedTo}
-                  loading={financialDataLoading}
-                />
-                <OverviewStatCard
-                  icon={ReceiptRefundIcon}
-                  label="Saídas"
-                  value={hideFinancialValues ? null : finance.metrics.costs}
-                  format="currency"
-                  delta={refundsDelta}
-                  invertDelta
-                  comparedTo={comparedTo}
-                  loading={financialDataLoading}
-                />
-              </section>
-
-              <section className="mt-4">
-                <OverviewRevenueCard
-                  label="Receita líquida"
-                  value={hideFinancialValues ? null : finance.metrics.net_revenue}
-                  delta={netDelta}
-                  comparedTo={comparedTo}
-                  values={netSparklineValues}
-                  tooltipLabels={tooltipLabels}
-                  axisLabels={axisLabels}
-                  seriesName="Receita líquida"
-                  loading={financialDataLoading}
-                  periodSelect={
-                    <AdminDateRangePicker
-                      presets={PERIOD_OPTIONS}
-                      value={period}
-                      range={periodRange}
-                      todayKey={todayKey}
-                      onPreset={(value) => setPeriod(value as Period)}
-                      onCustom={(range) => {
-                        setCustomRange(range);
-                        setPeriod("custom");
-                      }}
-                    />
-                  }
-                />
-              </section>
-
-        <motion.section
-          ref={activitySectionRef}
-          className="ov-card mt-4 overflow-hidden"
-          initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduceMotion ? 0 : 0.5, delay: reduceMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <div className="px-6 pb-4 pt-5">
-            <h3 className="flex items-center gap-2 text-[15px] font-medium text-[color:var(--ov-text)]">
-              <UsersIcon aria-hidden="true" className="h-5 w-5 text-[color:var(--ov-text)]" />
-              Transações recentes
-              <span aria-hidden="true" className="text-[color:var(--ov-text-5)]">•</span>
-              <span className="tabular-nums">{activityCount.toLocaleString("pt-BR")} no período</span>
-            </h3>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <label className="ov-search">
-                <MagnifyingGlassIcon aria-hidden="true" />
-                <span className="sr-only">Buscar assinante</span>
-                <input
-                  value={activitySearch}
-                  onChange={(event) => setActivitySearch(event.target.value)}
-                  placeholder="Buscar um nome…"
-                />
-              </label>
-              <label className="ov-filter-chip">
-                <FunnelIcon aria-hidden="true" />
-                <span className="sr-only">Filtrar por status</span>
-                <select
-                  value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}
-                >
-                  <option value="all">Status: todos</option>
-                  <option value="approved">Aprovados</option>
-                  <option value="pending">Pendentes</option>
-                  <option value="issue">Com problema</option>
-                </select>
-              </label>
-              <button type="button" onClick={downloadReport} className="ov-filter-chip">
-                <ArrowDownTrayIcon aria-hidden="true" />
-                Baixar relatório
-              </button>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[940px] border-collapse text-left">
-              <thead>
-                <tr className="border-y border-[color:var(--ov-divider)]">
-                  <th className="px-4 py-3"><span className="ov-th"><UserIcon aria-hidden="true" />Assinante</span></th>
-                  <th className="px-3 py-3"><span className="ov-th"><CalendarIcon aria-hidden="true" />Cobrança</span></th>
-                  <th className="px-3 py-3"><span className="ov-th"><ArrowPathIcon aria-hidden="true" />Intervalo</span></th>
-                  <th className="px-3 py-3"><span className="ov-th"><CurrencyDollarIcon aria-hidden="true" />Valor</span></th>
-                  <th className="px-3 py-3"><span className="ov-th"><CubeIcon aria-hidden="true" />Produto</span></th>
-                  <th className="px-3 py-3"><span className="ov-th"><CreditCardIcon aria-hidden="true" />Pagamento</span></th>
-                  <th className="px-4 py-3"><span className="ov-th"><CheckCircleIcon aria-hidden="true" />Status</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading ? <ActivityTableSkeleton /> : usePaymentActivities ? paginatedPaymentActivities.map((activity, index) => {
-                  const status = getSubscriptionStatus(activity.status);
-                  const identity = activity.user_id ? identitiesByUser.get(activity.user_id) : undefined;
-                  const name = identity?.name || activity.payer_name || activity.payer_email || "Assinante não identificado";
-                  const email = identity?.email || activity.payer_email;
-                  return (
-                    <motion.tr
-                      key={"payment:" + activity.id}
-                      className="border-t text-[13px] transition-colors"
-                      initial={reduceMotion ? false : { opacity: 0, y: 7 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: reduceMotion ? 0 : 0.32, delay: reduceMotion ? 0 : Math.min(index, 10) * 0.035 }}
-                    >
-                      <td className="max-w-[210px] px-4 py-2.5">
-                        <div className="flex items-center gap-2">
-                          <span className="admin-avatar">
-                            {name.slice(0, 2).toUpperCase()}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-[color:var(--ov-text)]">{name}</p>
-                            {email && email !== name ? <p className="mt-0.5 truncate text-[12px] text-[color:var(--ov-text-4)]">{email}</p> : null}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <p className="font-medium text-[color:var(--ov-text-2)]">{formatChargeDay(activity.created_at)}</p>
-                        <p className="mt-0.5 text-[12px] text-[color:var(--ov-text-4)]">{formatDate(activity.created_at)} · {formatTime(activity.created_at)}</p>
-                      </td>
-                      <td className="px-3 py-2.5"><AdminBadge>{activity.interval}</AdminBadge></td>
-                      <td className="admin-number px-3 py-2.5 font-medium text-[color:var(--ov-text)]">{activity.amount > 0 ? formatBRL(activity.amount) : "—"}</td>
-                      <td className="px-3 py-2.5 font-medium">{getPlanLabel(activity.plan ?? "")}</td>
-                      <td className="px-3 py-2.5 font-medium">{getPaymentMethodLabel(activity.payment_method)}</td>
-                      <td className="px-4 py-2.5" title={"Status registrado: " + activity.status}><StatusBadge label={status.label} tone={status.tone} /></td>
-                    </motion.tr>
-                  );
-                }) : paginatedSubscriptions.map((subscription, index) => {
-                  const status = getSubscriptionStatus(subscription.status);
-                  const identity = identitiesByUser.get(subscription.user_id);
-                  const eventAt = subscriptionEventAt(subscription);
-                  const chargeAt = subscription.next_charge_at || subscription.current_period_start || eventAt;
-                  const name = identity?.name || identity?.email || "Assinante não identificado";
-                  return (
-                    <motion.tr
-                      key={subscription.id}
-                      className="border-t text-[13px] transition-colors"
-                      initial={reduceMotion ? false : { opacity: 0, y: 7 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: reduceMotion ? 0 : 0.32, delay: reduceMotion ? 0 : Math.min(index, 10) * 0.035 }}
-                    >
-                      <td className="max-w-[210px] px-4 py-2.5">
-                        <div className="flex items-center gap-2">
-                          <span className="admin-avatar">
-                            {name.slice(0, 2).toUpperCase()}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-[color:var(--ov-text)]">{name}</p>
-                            {identity?.name && identity.email ? <p className="mt-0.5 truncate text-[12px] text-[color:var(--ov-text-4)]">{identity.email}</p> : null}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <p className="font-medium text-[color:var(--ov-text-2)]">{formatChargeDay(chargeAt)}</p>
-                        <p className="mt-0.5 text-[12px] text-[color:var(--ov-text-4)]">{formatDate(eventAt)} · {formatTime(eventAt)}</p>
-                      </td>
-                      <td className="px-3 py-2.5"><AdminBadge>{getBillingInterval(subscription)}</AdminBadge></td>
-                      <td className="admin-number px-3 py-2.5 font-medium text-[color:var(--ov-text)]">{formatBRL(Number(subscription.amount ?? 0))}</td>
-                      <td className="px-3 py-2.5 font-medium">{getPlanLabel(subscription.plan)}</td>
-                      <td className="px-3 py-2.5">
-                        <p className="font-medium">{getPaymentMethodLabel(subscription.payment_method)}</p>
-                        {subscription.charge_attempts > 0 ? <p className="mt-0.5 text-[12px] text-[color:var(--ov-text-4)]">{subscription.charge_attempts} tentativa{subscription.charge_attempts === 1 ? "" : "s"}</p> : null}
-                      </td>
-                      <td className="px-4 py-2.5" title={"Status registrado: " + subscription.status}>
-                        <StatusBadge label={status.label} tone={status.tone} />
-                      </td>
-                    </motion.tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {!isLoading && isError ? (
-            <div className="grid min-h-44 place-items-center border-t border-[color:var(--ov-divider)] px-6 text-center text-[13px] text-[color:var(--ov-negative)]">
-              Não foi possível carregar os dados do painel.
-            </div>
-          ) : null}
-          {!isLoading && !isError && activityCount === 0 ? (
-            <div className="grid min-h-44 place-items-center border-t border-[color:var(--ov-divider)] px-6 text-center">
-              <div>
-                <span className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-[color:var(--ov-accent-soft)] text-[color:var(--ov-accent-text)]"><Search size={18} /></span>
-                <p className="mt-3 text-[13px] font-medium text-[color:var(--ov-text-3)]">Nenhuma atividade encontrada neste período.</p>
+              <div className="mt-4 overflow-x-auto">
+                <table className="at-tx">
+                  <thead>
+                    <tr>
+                      <th>Atividade</th>
+                      <th>Data</th>
+                      <th>Valor</th>
+                      <th>Produto</th>
+                      <th>Pagamento</th>
+                      <th>Intervalo</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {isLoading
+                      ? Array.from({ length: 6 }, (_, rowIndex) => (
+                          <tr key={rowIndex}>
+                            {Array.from({ length: 7 }, (_, cellIndex) => (
+                              <td key={cellIndex}>
+                                <span className="at-shimmer h-3.5 w-24" style={{ animationDelay: `${(rowIndex + cellIndex) * 60}ms` }} />
+                              </td>
+                            ))}
+                          </tr>
+                        ))
+                      : (usePaymentActivities
+                          ? paginatedPaymentActivities.map((activity) => {
+                              const identity = activity.user_id ? identitiesByUser.get(activity.user_id) : undefined;
+                              const name = identity?.name || activity.payer_name || activity.payer_email || "Assinante não identificado";
+                              const email = identity?.email || activity.payer_email;
+                              return {
+                                key: "payment:" + activity.id,
+                                name,
+                                email: email && email !== name ? email : null,
+                                eventAt: activity.created_at,
+                                interval: activity.interval as string,
+                                amount: activity.amount > 0 ? formatBRL(activity.amount) : "—",
+                                plan: getPlanLabel(activity.plan ?? ""),
+                                method: getPaymentMethodLabel(activity.payment_method),
+                                attempts: 0,
+                                rawStatus: activity.status,
+                              };
+                            })
+                          : paginatedSubscriptions.map((subscription) => {
+                              const identity = identitiesByUser.get(subscription.user_id);
+                              return {
+                                key: subscription.id,
+                                name: identity?.name || identity?.email || "Assinante não identificado",
+                                email: identity?.name && identity.email ? identity.email : null,
+                                eventAt: subscriptionEventAt(subscription),
+                                interval: getBillingInterval(subscription) as string,
+                                amount: formatBRL(Number(subscription.amount ?? 0)),
+                                plan: getPlanLabel(subscription.plan),
+                                method: getPaymentMethodLabel(subscription.payment_method),
+                                attempts: subscription.charge_attempts,
+                                rawStatus: subscription.status,
+                              };
+                            })
+                        ).map((row, index) => {
+                          const status = getSubscriptionStatus(row.rawStatus);
+                          return (
+                            <motion.tr
+                              key={row.key}
+                              initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ duration: reduceMotion ? 0 : 0.3, delay: reduceMotion ? 0 : Math.min(index, 10) * 0.03 }}
+                            >
+                              <td className="max-w-[300px]">
+                                <div className="flex items-center gap-3">
+                                  <AtAvatar name={row.name} />
+                                  <div className="min-w-0">
+                                    <p className="truncate font-medium text-[color:var(--at-text)]">{row.name}</p>
+                                    {row.email ? <p className="at-sub truncate">{row.email}</p> : null}
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="whitespace-nowrap">
+                                {formatDate(row.eventAt)} <span className="text-[color:var(--at-text-3)]">{formatTime(row.eventAt)}</span>
+                              </td>
+                              <td className="font-medium tabular-nums text-[color:var(--at-text)]">{row.amount}</td>
+                              <td>{row.plan}</td>
+                              <td>
+                                <p>{row.method}</p>
+                                {row.attempts > 0 ? (
+                                  <p className="at-sub">{row.attempts} tentativa{row.attempts === 1 ? "" : "s"}</p>
+                                ) : null}
+                              </td>
+                              <td>{row.interval}</td>
+                              <td title={"Status registrado: " + row.rawStatus}>
+                                <span className="at-status" data-tone={status.tone}>{status.label}</span>
+                              </td>
+                            </motion.tr>
+                          );
+                        })}
+                  </tbody>
+                </table>
               </div>
-            </div>
-          ) : null}
-          {!isLoading && !isError && activityCount > 0 ? (
-            <ActivityPagination
-              page={activityPage}
-              totalPages={activityTotalPages}
-              totalItems={activityCount}
-              pageSize={ACTIVITY_PAGE_SIZE}
-              onPageChange={changeActivityPage}
-            />
-          ) : null}
-        </motion.section>
-            </div>
-          </motion.div>
+
+              {!isLoading && isError ? (
+                <div className="grid min-h-40 place-items-center px-6 text-center text-[13.5px] text-[color:var(--at-bad)]">
+                  Não foi possível carregar os dados do painel.
+                </div>
+              ) : null}
+              {!isLoading && !isError && activityCount === 0 ? (
+                <div className="grid min-h-40 place-items-center px-6 text-center">
+                  <div>
+                    <Search size={18} className="mx-auto text-[color:var(--at-text-3)]" />
+                    <p className="mt-2.5 text-[13.5px] text-[color:var(--at-text-3)]">Nenhuma transação encontrada neste período.</p>
+                  </div>
+                </div>
+              ) : null}
+              {!isLoading && !isError && activityCount > 0 ? (
+                <div className="mt-2 overflow-hidden rounded-[12px]">
+                  <ActivityPagination
+                    page={activityPage}
+                    totalPages={activityTotalPages}
+                    totalItems={activityCount}
+                    pageSize={ACTIVITY_PAGE_SIZE}
+                    onPageChange={changeActivityPage}
+                  />
+                </div>
+              ) : null}
+            </motion.section>
+          </div>
         </div>
       </motion.div>
     </AdminShell>
@@ -1960,34 +1801,6 @@ const LoadingShimmer = ({ className, delay = 0 }: { className: string; delay?: n
   );
 };
 
-const ActivityTableSkeleton = () => (
-  <>
-    {Array.from({ length: 6 }, (_, rowIndex) => (
-      <motion.tr
-        key={rowIndex}
-        className="border-t border-[color:var(--ov-divider)]"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.28, delay: rowIndex * 0.045 }}
-      >
-        <td className="px-4 py-3.5">
-          <LoadingShimmer className="h-3 w-36" delay={rowIndex * 0.04} />
-          <LoadingShimmer className="mt-2 h-2 w-44" delay={0.08 + rowIndex * 0.04} />
-        </td>
-        <td className="px-4 py-3.5">
-          <LoadingShimmer className="h-3 w-14" delay={0.04 + rowIndex * 0.04} />
-          <LoadingShimmer className="mt-2 h-2 w-28" delay={0.1 + rowIndex * 0.04} />
-        </td>
-        <td className="px-4 py-3.5"><LoadingShimmer className="h-6 w-16 rounded-full" delay={0.08 + rowIndex * 0.04} /></td>
-        <td className="px-4 py-3.5"><LoadingShimmer className="h-3 w-16" delay={0.12 + rowIndex * 0.04} /></td>
-        <td className="px-4 py-3.5"><LoadingShimmer className="h-3 w-20" delay={0.16 + rowIndex * 0.04} /></td>
-        <td className="px-4 py-3.5"><LoadingShimmer className="h-3 w-24" delay={0.2 + rowIndex * 0.04} /></td>
-        <td className="px-4 py-3.5"><LoadingShimmer className="h-6 w-16 rounded-full" delay={0.24 + rowIndex * 0.04} /></td>
-      </motion.tr>
-    ))}
-  </>
-);
-
 const ActivityPagination = ({
   page,
   totalPages,
@@ -2059,16 +1872,6 @@ const ActivityPagination = ({
       </div>
     </motion.footer>
   );
-};
-
-const StatusBadge = ({
-  label,
-  tone,
-}: {
-  label: string;
-  tone: "success" | "danger" | "warning" | "neutral";
-}) => {
-  return <AdminBadge tone={tone}>{label}</AdminBadge>;
 };
 
 export default AdminPainelPage;

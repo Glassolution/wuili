@@ -1,0 +1,685 @@
+/*
+ * Rastreio do admin novo (desenho limpo): abas sublinhadas, barra de resumo
+ * com o número principal à esquerda e o período à direita, cartões planos.
+ * Tudo sob .admin-frame, que o admin antigo não tem.
+ */
+
+.admin-frame .trk-page {
+  padding: 0 24px 40px;
+}
+
+/* abas sublinhadas */
+.admin-frame .trk-tabs {
+  display: flex;
+  gap: 28px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--at-line);
+  scrollbar-width: none;
+}
+
+.admin-frame .trk-tab {
+  position: relative;
+  height: 48px;
+  flex-shrink: 0;
+  color: var(--at-text-3);
+  font-size: 15px;
+  font-weight: 450;
+  transition: color 150ms ease;
+}
+
+.admin-frame .trk-tab:hover {
+  color: var(--at-text);
+}
+
+.admin-frame .trk-tab[aria-selected="true"] {
+  color: var(--at-line-accent);
+  font-weight: 500;
+}
+
+.admin-frame .trk-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--at-line-accent);
+}
+
+/* barra de resumo: número principal + controles */
+.admin-frame .trk-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 0;
+}
+
+.admin-frame .trk-summary {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-frame .trk-summary-icon {
+  display: grid;
+  height: 36px;
+  width: 36px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--at-tray);
+  box-shadow: inset 0 0 0 1px var(--at-card-line);
+  color: var(--at-text-2);
+}
+
+.admin-frame .trk-summary-icon svg {
+  height: 18px;
+  width: 18px;
+}
+
+.admin-frame .trk-summary strong {
+  color: var(--at-text);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-frame .trk-summary-label {
+  color: var(--at-text-3);
+  font-size: 14px;
+}
+
+.admin-frame .trk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-frame .trk-actions .at-segmented {
+  height: 36px;
+  border-radius: 10px;
+}
+
+.admin-frame .trk-actions .at-segment {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 13.5px;
+}
+
+.admin-frame .trk-button {
+  display: inline-flex;
+  height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--at-card);
+  box-shadow: var(--at-card-shadow), inset 0 0 0 1px var(--at-card-line);
+  color: var(--at-text);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: opacity 150ms ease;
+}
+
+.admin-frame .trk-button:hover {
+  opacity: 0.88;
+}
+
+.admin-frame .trk-button:disabled {
+  opacity: 0.5;
+}
+
+.admin-frame .trk-button svg {
+  height: 16px;
+  width: 16px;
+}
+
+.admin-frame .trk-button[data-variant="primary"] {
+  background: var(--at-line-accent);
+  box-shadow: none;
+  color: #ffffff;
+}
+
+/* cartões */
+.admin-frame .trk-stack > * + * {
+  margin-top: 16px;
+}
+
+.admin-frame .trk-grid-2 {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 1200px) {
+  .admin-frame .trk-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.admin-frame .trk-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-frame .trk-hint {
+  margin-top: 3px;
+  color: var(--at-text-3);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* faixa de números: um cartão dividido em colunas */
+.admin-frame .trk-stats {
+  display: grid;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--at-card);
+  box-shadow: var(--at-card-shadow);
+}
+
+@media (min-width: 768px) {
+  .admin-frame .trk-stats {
+    grid-template-columns: repeat(var(--trk-cols, 3), minmax(0, 1fr));
+  }
+
+  .admin-frame .trk-stat + .trk-stat {
+    border-left: 1px solid var(--at-card-line);
+  }
+}
+
+@media (max-width: 767px) {
+  .admin-frame .trk-stat + .trk-stat {
+    border-top: 1px solid var(--at-card-line);
+  }
+}
+
+.admin-frame .trk-stat {
+  min-width: 0;
+  padding: 18px 20px;
+}
+
+.admin-frame .trk-stat-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--at-text-2);
+  font-size: 13.5px;
+}
+
+.admin-frame .trk-dot {
+  height: 8px;
+  width: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+}
+
+.admin-frame .trk-stat-value {
+  margin-top: 10px;
+  color: var(--at-text);
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-frame .trk-stat-foot {
+  margin-top: 8px;
+  min-height: 18px;
+  color: var(--at-text-3);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.admin-frame .trk-up {
+  color: var(--at-good);
+}
+
+.admin-frame .trk-down {
+  color: var(--at-bad);
+}
+
+/* ícone de explicação (passa o mouse) */
+.admin-frame .trk-info {
+  display: inline-grid;
+  height: 18px;
+  width: 18px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--at-text-4);
+  cursor: help;
+}
+
+.admin-frame .trk-info:hover,
+.admin-frame .trk-info:focus-visible {
+  color: var(--at-text-2);
+}
+
+.admin-frame .trk-info svg {
+  height: 14px;
+  width: 14px;
+}
+
+/* legenda */
+.admin-frame .trk-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  color: var(--at-text-2);
+  font-size: 13px;
+}
+
+.admin-frame .trk-legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* avisos */
+.admin-frame .trk-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--at-tray);
+  color: var(--at-text-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.admin-frame .trk-message svg {
+  height: 16px;
+  width: 16px;
+  flex-shrink: 0;
+}
+
+.admin-frame .trk-message[data-tone="error"] {
+  background: color-mix(in srgb, var(--at-bad) 12%, transparent);
+  color: var(--at-bad);
+}
+
+.admin-frame .trk-message[data-tone="warn"] {
+  background: color-mix(in srgb, #e5a13a 14%, transparent);
+  color: #d4922c;
+}
+
+.admin-frame .trk-message .trk-button {
+  height: 30px;
+  margin-left: auto;
+}
+
+.admin-frame .trk-empty {
+  padding: 28px 0;
+  color: var(--at-text-3);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+/* listas com barra (páginas, saídas, motivos) */
+.admin-frame .trk-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-frame .trk-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--at-card-line);
+  font-size: 13.5px;
+}
+
+.admin-frame .trk-row:first-child {
+  border-top: 0;
+}
+
+.admin-frame .trk-row-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--at-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-frame .trk-row-sub {
+  color: var(--at-text-4);
+  font-size: 12px;
+}
+
+.admin-frame .trk-row-value {
+  color: var(--at-text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.admin-frame .trk-row-value small {
+  margin-left: 6px;
+  color: var(--at-text-4);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.admin-frame .trk-row-bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--at-tray);
+}
+
+.admin-frame .trk-row-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--at-line-accent);
+}
+
+/* funil: etapas */
+.admin-frame .trk-phase + .trk-phase {
+  margin-top: 18px;
+}
+
+.admin-frame .trk-phase-title {
+  margin-bottom: 6px;
+  color: var(--at-text-4);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.admin-frame .trk-step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1.2fr) minmax(80px, 1fr) 72px 150px;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 12px;
+  border-radius: 10px;
+}
+
+.admin-frame .trk-step + .trk-step {
+  margin-top: 2px;
+}
+
+.admin-frame .trk-step:hover {
+  background: var(--at-hover);
+}
+
+.admin-frame .trk-step[data-drop] {
+  background: color-mix(in srgb, var(--at-bad) 9%, transparent);
+}
+
+.admin-frame .trk-step-n {
+  color: var(--at-text-4);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-frame .trk-step-name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--at-text);
+  font-size: 13.5px;
+}
+
+.admin-frame .trk-step-name > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-frame .trk-step-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--at-tray);
+}
+
+.admin-frame .trk-step-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.admin-frame .trk-step-people {
+  color: var(--at-text);
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.admin-frame .trk-step-rate {
+  color: var(--at-text-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.admin-frame .trk-step[data-drop] .trk-step-rate {
+  color: var(--at-bad);
+  font-weight: 500;
+}
+
+@media (max-width: 900px) {
+  .admin-frame .trk-step {
+    grid-template-columns: 24px minmax(0, 1fr) 64px;
+  }
+
+  .admin-frame .trk-step-bar,
+  .admin-frame .trk-step-rate {
+    display: none;
+  }
+}
+
+/* pílulas e etiquetas */
+.admin-frame .trk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.admin-frame .trk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-frame .trk-chip {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--at-card);
+  box-shadow: var(--at-card-shadow), inset 0 0 0 1px var(--at-card-line);
+  color: var(--at-text-2);
+  font-size: 13px;
+  white-space: nowrap;
+  transition: box-shadow 150ms ease, color 150ms ease;
+}
+
+.admin-frame .trk-chip:hover {
+  color: var(--at-text);
+}
+
+.admin-frame .trk-chip[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--trk-chip-color, var(--at-line-accent));
+  color: var(--at-text);
+  font-weight: 500;
+}
+
+.admin-frame .trk-chip b {
+  color: var(--at-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* filtros do funil */
+.admin-frame .trk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-frame .trk-filters .at-select {
+  height: 34px;
+  gap: 6px;
+  padding-left: 11px;
+  color: var(--at-text-3);
+  font-weight: 450;
+}
+
+.admin-frame .trk-filters .at-select select {
+  color: var(--at-text);
+  font-weight: 500;
+}
+
+.admin-frame .trk-switch {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 4px;
+  color: var(--at-text-2);
+  font-size: 13px;
+}
+
+.admin-frame .trk-switch-track {
+  position: relative;
+  height: 20px;
+  width: 34px;
+  border-radius: 999px;
+  background: var(--at-tray);
+  box-shadow: inset 0 0 0 1px var(--at-card-line);
+  transition: background-color 150ms ease;
+}
+
+.admin-frame .trk-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  height: 14px;
+  width: 14px;
+  border-radius: 999px;
+  background: var(--at-text-3);
+  transition: transform 180ms ease, background-color 150ms ease;
+}
+
+.admin-frame .trk-switch[aria-checked="true"] .trk-switch-track {
+  background: var(--at-line-accent);
+  box-shadow: none;
+}
+
+.admin-frame .trk-switch[aria-checked="true"] .trk-switch-track::after {
+  background: #ffffff;
+  transform: translateX(14px);
+}
+
+/* tabelas simples dentro dos cartões */
+.admin-frame .trk-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13.5px;
+  text-align: left;
+}
+
+.admin-frame .trk-table th {
+  padding: 10px 14px;
+  background: var(--at-tx-head);
+  color: var(--at-text-3);
+  font-size: 12.5px;
+  font-weight: 450;
+  white-space: nowrap;
+}
+
+.admin-frame .trk-table th:first-child {
+  border-radius: 10px 0 0 10px;
+}
+
+.admin-frame .trk-table th:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.admin-frame .trk-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--at-card-line);
+  color: var(--at-text-2);
+  vertical-align: middle;
+}
+
+.admin-frame .trk-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.admin-frame .trk-table .num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.admin-frame .trk-link {
+  color: var(--at-line-accent);
+}
+
+.admin-frame .trk-link:hover {
+  text-decoration: underline;
+}
+
+.admin-frame .trk-text-button {
+  color: var(--at-text-3);
+  font-size: 13px;
+}
+
+.admin-frame .trk-text-button:hover {
+  color: var(--at-text);
+}
+
+.admin-frame .trk-tip {
+  position: absolute;
+  top: 0;
+  z-index: 5;
+  min-width: 220px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--at-card);
+  box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--at-card-line);
+  color: var(--at-text-2);
+  font-size: 13px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.admin-frame .trk-tip p + p {
+  margin-top: 4px;
+}
