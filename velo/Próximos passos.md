@@ -6,7 +6,7 @@ atualizado: 2026-12-03
 # Próximos passos
 
 ## Fluxo da página de vendas no Rastreio (03/12)
-- [ ] Lovable liberar `vender_etapa`, `vender_vsl` e `vender_plano` na lista de eventos da `rpc_signup_track` (sem isso a aba "Página de vendas" fica zerada).
+- [x] (03/12/2026, feito) Lovable liberar `vender_etapa`, `vender_vsl` e `vender_plano` na lista de eventos da `rpc_signup_track` (sem isso a aba "Página de vendas" fica zerada).
 - [ ] Depois de ~1 semana no ar (30+ pessoas por tela), revisar as telas marcadas "candidata a sair" e testar o funil sem elas.
 
 ## Tilo agente geral sem reativação (03/12)
