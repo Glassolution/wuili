@@ -1,9 +1,11 @@
 # Roadmap
 
 ## Tilo agente — novo teste oficial autorizado — 03/12 03:10 UTC
-- [ ] Criar somente um anúncio novo no vendedor oficial 3898517042, com o título autorizado; nunca contornar revisão ou pendências
-- [ ] Ligar TILO_AGENTE somente na conta Velo de teste e verificar pausa, reativação, preço e encerramento pelo chat, com prints e GETs
-- [ ] Encerrar/excluir somente esse anúncio e desligar a flag mesmo em caso de falha; registrar resultado e entregar provas
+- [x] Criar somente MLB8091633768 no vendedor oficial 3898517042, com título autorizado, preço 24,90 e quantidade 1; nenhum segundo anúncio criado
+- [x] Ligar TILO_AGENTE somente na conta Velo de teste; quatro respostas HTTP 200 e zero quick_reply, com prints e GETs. Pausa/reativação/encerramento bloqueados honestamente sem card por pendência/revisão
+- [x] Preço gerou proposta em snapshot active entre GET externo paused/picture_download_pending e GET externo under_review/waiting_for_patch; não houve clique nem alteração. Não considerar falha comprovada do GET interno, nem aprovação do fluxo de confirmação
+- [x] Limpeza direta autorizada somente do anúncio de teste: PUT closed e deleted HTTP 200; GET final inactive com waiting_for_patch e deleted. Flag ausente reconfirmada; 16 publicações preexistentes inalteradas
+- [ ] Pausa/reativação/preço/encerramento efetivos pelo chat: bloqueados por revisão e estado instável; qualquer novo anúncio exige nova autorização. Registro local de teste conservado em under_review, sem exclusão local ou correção dos demais fluxos
 
 ## Confirmações otimistas fora do Tilo — registro, sem correção — 03/12
 - [x] Conferir por leitura edição/exclusão de anúncios e robô de estoque; registrar pontos otimistas, efeito para o lojista e riscos em Bugs conhecidos
@@ -15,7 +17,7 @@
 - [x] Alinhar prompt ao estilo compartilhado: até três frases entre todas as rodadas, falas geradas sem negrito indevido, estoque desconhecido preservado
 - [x] Testar com ML falso revisão, PUT 200 sem mudança, falha de GET, outro vendedor e estado local desatualizado; 60 Deno e 2 Vitest passaram, flag ausente
 - [x] Documentar e salvar correção; atlas-chat publicada (SHA 2b121c3af1ea8736b773693493f4d92a236460a6e1d26515d5fc4de09f48024e), flag ausente reconfirmada; chamada sem login recusada com 401
-- [ ] Teste real: bloqueado até autorização explícita para novo anúncio oficial, estado sem revisão/pendências e permissão de flag isolada; nenhum anúncio novo criado
+- [ ] Teste real efetivo: tentativa autorizada de 03:10 concluída com bloqueios honestos por revisão; anúncio novo excluído no ML, sem confirmação de mutação pelo chat. Outra tentativa exige nova autorização e estado sem pendências
 
 ## Tilo agente — Partes A e B — 03/12
 - [x] Ferramentas de leitura, prompt mestre e planos gerados das constantes, atrás de TILO_AGENTE
