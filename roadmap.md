@@ -1,3 +1,8 @@
+## Restaurar preços e retirar descontos — 03/12/2026
+- [x] Base R$39,90 e Pro R$79,90; desativar cupons, boas-vindas e indicação para novas compras.
+- [x] Conferir preços ValidaPay, publicar funções afetadas e validar duas páginas de pagamento sem pagar; conta existente recusou recompra (409).
+- [x] 27 testes Vitest e 3 Deno; modal/checkout autenticados, sem descontos; notas Planos, ValidaPay, Assinatura e Próximos passos atualizadas.
+
 ## Otimização do Rastreio admin — 03/12/2026
 - [x] EXPLAIN ANALYZE: entrada 3 d = 7079 ms/3,827 milhões de hits; funil 7 d = 4233 ms; gargalo visitante sem índice e payloads/eventos repetidos
 - [x] Migrations 0080/0081 aplicadas, seis índices parciais e eventos por usuário; SQL completo em supabase/migrations/20261203163000_optimize_admin_cohort.sql

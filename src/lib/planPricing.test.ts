@@ -11,9 +11,9 @@ describe("oferta vitalícia", () => {
     expect(LIFETIME_PLANS[plan].amount).toBe(amount);
     expect(LIFETIME_PLANS[plan].compareAt).toBe(reference);
   });
-  it("mensal com os preços de 29/11/2026", () => {
-    expect(VELO_PLAN_PRICES.base.monthly).toBe(49.9);
-    expect(VELO_PLAN_PRICES.pro.monthly).toBe(89.9);
+  it("mensal com os preços de 03/12/2026", () => {
+    expect(VELO_PLAN_PRICES.base.monthly).toBe(39.9);
+    expect(VELO_PLAN_PRICES.pro.monthly).toBe(79.9);
     expect(VELO_PLAN_PRICES.business.monthly).toBe(189.9);
   });
   it("mantém os valores anuais anteriores sem transformar contratos existentes", () => {

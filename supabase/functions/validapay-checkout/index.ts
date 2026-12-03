@@ -7,13 +7,11 @@ import { LIFETIME_PLANS, lifetimePaymentMatches, lifetimePeriod } from "../_shar
 import { validateCoupon } from "../_shared/coupons.ts";
 import { quoteUpgrade, confirmUpgrade, readUpgrade } from "../_shared/planUpgrade.ts";
 import { buildCheckoutDiscounts } from "./discounts.ts";
+import { PLAN_DISCOUNTS_ENABLED } from "../_shared/planCatalog.ts";
+import { MONTHLY_PRICE_ENV } from "../_shared/planPriceConfig.ts";
 
 const PRICE_ENV: Record<string, Record<string, string>> = {
-  monthly: {
-    base: "VALIDAPAY_PRICE_BASE",
-    pro: "VALIDAPAY_PRICE_PRO",
-    business: "VALIDAPAY_PRICE_BUSINESS",
-  },
+  monthly: MONTHLY_PRICE_ENV,
   // Anual = mensal x 12 (preços cadastrados na ValidaPay).
   annual: {
     base: "VALIDAPAY_PRICE_BASE_ANNUAL",
@@ -23,7 +21,7 @@ const PRICE_ENV: Record<string, Record<string, string>> = {
 };
 
 const PLAN_AMOUNT: Record<string, Record<string, number>> = {
-  monthly: { base: 49.9, pro: 89.9, business: 189.9 },
+  monthly: { base: 39.9, pro: 79.9, business: 189.9 },
   annual: { base: 430.92, pro: 861.84, business: 2278.8 },
 };
 
@@ -154,7 +152,7 @@ Deno.serve(async (req) => {
         Boolean(boasVindas.coupon.contaNovaHoras) &&
         (await contaNovaSemPagamento(userId, boasVindas.coupon.contaNovaHoras ?? 0));
       if (!liberado) {
-        return json({ error: "O plano anual com desconto vale só na oferta de boas-vindas, nas primeiras 48 horas da conta. Escolha o plano mensal." }, 400);
+        return json({ error: "O plano anual não está disponível para novas compras. Escolha o plano mensal." }, 400);
       }
     }
     const cycle = requestedCycle;
@@ -241,7 +239,7 @@ Deno.serve(async (req) => {
     );
     let referralPercentOff = 0;
     let referralId: string | null = null;
-    try {
+    if (PLAN_DISCOUNTS_ENABLED) try {
       const { data: referral } = await referralLookup
         .from("referrals")
         .select("id,status")
@@ -285,7 +283,7 @@ Deno.serve(async (req) => {
 
     // Não acumula com cupom: vale o maior desconto.
     const couponPercentOff = coupon?.percentOff ?? 0;
-    const discountPercent = Math.max(couponPercentOff, referralPercentOff);
+    const discountPercent = PLAN_DISCOUNTS_ENABLED ? Math.max(couponPercentOff, referralPercentOff) : 0;
     const discountSource = discountPercent === 0
       ? null
       : referralPercentOff >= couponPercentOff

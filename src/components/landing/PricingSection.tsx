@@ -44,7 +44,7 @@ const plans: Plan[] = [
   {
     id: "base",
     name: "Base",
-    price: "49,90",
+    price: "39,90",
     currency: "R$",
     period: "BRL / mês",
     desc: "Pra quem quer começar a vender sem travar no operacional.",
@@ -62,7 +62,7 @@ const plans: Plan[] = [
   {
     id: "pro",
     name: "Pro",
-    price: "89,90",
+    price: "79,90",
     currency: "R$",
     period: "BRL / mês",
     desc: "Pra quem já vendeu e quer parar de fazer tudo na mão.",

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X, Mail, CreditCard, Gift } from "lucide-react";
+import { PLAN_DISCOUNTS_ENABLED } from "../../../supabase/functions/_shared/planCatalog";
 
 type Props = {
   open: boolean;
@@ -30,6 +31,7 @@ const STEPS = [
 ];
 
 const ReferralRewardModal = ({ open, onClose, onInvite }: Props) => {
+  open = open && PLAN_DISCOUNTS_ENABLED;
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {

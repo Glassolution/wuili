@@ -5,6 +5,7 @@ Velo ("Apenas venda."): plataforma de dropshipping com IA para iniciantes brasil
 Stack: React + TypeScript + Tailwind (frontend); Supabase/Lovable Cloud (Postgres, Auth, Edge Functions Deno, Storage); Gemini via Edge Functions; deploy Lovable Cloud + Vercel.
 
 ## Padrões
+- Share provider price config to preserve old contracts.
 - Cohort RPCs preserve historical visitor matches; aggregate events after the dated cohort and use partial covering indexes to avoid payload scans. Compare all outputs in one snapshot.
 - Tilo agent mutations confirm only a server-held proposal ID, with owner checks, expiry, live seller GET before proposal/confirmation and after mutation, snapshot revalidation and CAS; GET governs local state and success, review/pending blocks proposals. Uncertain proposals are GET-reconciled before the next confirmation and never resent; only executing reserves the listing, so old uncertainty cannot freeze new explicit proposals. Verified recovery preserves the prior result and uses CAS. Agent closure retains the local row and uses a single closed PUT so its result can be verified before claiming success.
 - Tilo scoped test windows use server-owned structured configuration with account, listing and a maximum two-hour expiry; guards run before proposals and immediately before PUT, and allow only pause/reactivate. Sanitized GET and mutation-phase logs retain evidence without relying on a running assistant or timer.

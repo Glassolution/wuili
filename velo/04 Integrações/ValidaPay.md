@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-02
+atualizado: 2026-12-03
 fontes: [supabase/functions/_shared/validapay.ts, AGENTS.md, roadmap.md]
 ---
 # ValidaPay
@@ -20,3 +20,8 @@ Gateway de pagamento atual (cartão e Pix) das assinaturas da Velo. Substituiu M
 - **Voucher Base (02/12/2026):** republicada somente `validapay-checkout`, única importadora de `_shared/coupons.ts`. Quatro sessões reais, todas HTTP 200, confirmaram no Pix e cartão: Base R$ 34,93 na primeira cobrança e R$ 49,90/mês depois; Pro R$ 49,90 e R$ 89,90/mês depois. Desconto apenas no ciclo 1, sem anual/Business e até 30/06/2027. Dez testes passaram (3 Vitest e 7 Deno); nenhuma cobrança concluída, quatro assinaturas pendentes de teste removidas. Preços e secrets preservados.
 
 Ver também: [[Assinatura e checkout]], [[Cancelamento confirmado no provedor]], [[Tabelas - Assinaturas e pagamentos]].
+
+## Preços integrais restaurados (03/12/2026)
+- Base mensal R$39,90, Pro mensal R$79,90, Business preservado R$189,90; dois produtos/preços novos, sem alterar produtos ou contratos anteriores. Configuração compartilhada em `_shared/planPriceConfig.ts` com secrets novos `VALIDAPAY_PRICE_BASE_20261203`/`VALIDAPAY_PRICE_PRO_20261203`.
+- Cupons e descontos de indicação/boas-vindas retirados; anual de boas-vindas deixa de ser oferecido. Republicadas validapay-checkout, atlas-chat, support-assistant, validapay-webhook e payments-reconcile (consumidores dos preços/upgrade). Nenhuma flag do Tilo alterada.
+- GET de produtos confirmou MONTHLY e valores exatos. Duas sessões diretas sem comprador/sem pagamento confirmaram os valores integrais na página hospedada. Não geradas cobranças nem assinaturas de teste no banco. A conta disponível tem plano ativo e o checkout do app recusou recompra (409), comportamento preservado.

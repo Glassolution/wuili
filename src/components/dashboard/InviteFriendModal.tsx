@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X, Mail, Loader2, Check, Copy } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { veloToast as toast } from "@/components/ui/velo-toast";
+import { PLAN_DISCOUNTS_ENABLED } from "../../../supabase/functions/_shared/planCatalog";
 
 type Props = {
   open: boolean;
@@ -12,6 +13,7 @@ type Props = {
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 export const InviteFriendModal = ({ open, onClose }: Props) => {
+  open = open && PLAN_DISCOUNTS_ENABLED;
   const reduceMotion = useReducedMotion();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);

@@ -26,8 +26,9 @@ atualizado: 2026-12-03
 ## Nome Tilo no servidor (29/11)
 - [ ] Implantar `atlas-chat`, `atlas-search` e as funções que usam `_shared/atlas-knowledge.ts`, `atlas-context.ts`, `atlas-quota.ts`, `atlas-faq.ts` e `supportNavigation.ts`, para a IA se apresentar como Tilo. Até lá o site diz Tilo e a IA ainda pode dizer "sou o Atlas".
 
-## Preço novo dos planos (29/11)
-- [ ] Criar na ValidaPay os preços mensais Base R$ 49,90 e Pro R$ 89,90 e trocar os secrets `VALIDAPAY_PRICE_BASE`/`VALIDAPAY_PRICE_PRO`.
+## Preços restaurados dos planos (03/12)
+- [x] Base R$39,90 e Pro R$79,90 cadastrados na ValidaPay em preços novos; descontos retirados e funções publicadas. Contratos antigos preservados.
+- [ ] Publicar o site para levar os novos valores e retirada de ofertas à interface pública.
 - [ ] Só depois: publicar o site e implantar `validapay-checkout`, `admin-sandbox-subscription`, `support-assistant`, `support-chat`, `atlas-search` e as funções que usam `_shared/atlas-knowledge.ts`/`planUpgradePolicy.ts`. Ver [[Planos e preços]].
 
 ## Atlas: vender no ML (28/11)
@@ -132,3 +133,5 @@ atualizado: 2026-12-03
 - [x] **Lovable (26/11/2026, feito no commit 75f572fc):** em `generate-store-banner`, tirar do `promptTelaCheia` as frases que fixam o título à esquerda ("The left side is simply more of that same background" e "(the left side, or around the center…)") para valer o lado que vem na `scene`; e trocar 4K por 2K. Com a pessoa à esquerda, o texto fixo às vezes faz a IA dividir a imagem.
 - [x] **Lovable (26/11/2026, feito em f3746a49):** `generate-store-banner` aceitar `formato: "detalhe"` (imagens dos cards e atalhos no estilo criativo da loja): prompt próprio (foto de detalhe da mesma campanha, sem espaço para título), 4:3 em 1K no Pro com queda para o Flash. Até lá o campo é descartado pelo zod e o detalhe sai como capa 16:9 (prompt colado no chat do Claude; a Lovable fez só a parte do lado esquerdo e do 2K em 75f572fc — reenviar só este pedido).
 - **Editar a loja criada pelo Atlas** (26/11/2026): a Vitrine moda/editorial já fica salva em Projetos e reabre como foi montada (`EditorDoProjeto`), mas só para ver; trocar texto, foto e preço dela no editor (e publicar) ainda não existe — o `GeneratedStoreEditorPage` só conhece os templates loja-1/loja-2.
+
+- Valores/vouchers citados na nota histórica da v2 no topo foram substituídos pela decisão de 03/12: novas compras mensais Base R$39,90 e Pro R$79,90, sem descontos.
