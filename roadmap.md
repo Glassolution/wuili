@@ -1,3 +1,13 @@
+## Liberação geral do Tilo sem reativação — 03/12 04:31 UTC
+- [x] Remover reativação das ferramentas e bloquear propostas/cliques antigos; orientar Vendas > Anúncios
+- [x] Desligar janela anterior e cancelar duas propostas pending do dono sem executar
+- [x] Publicar atlas-chat antes de ligar TILO_AGENTE para todos
+- [x] Verificar retorno ao antigo com flag desligada e regressões de confirmação/dono
+- [x] Comparar custos medidos e registrar limites do acompanhamento de 24 horas
+- [x] Atualizar Atlas e Próximos passos
+
+- [ ] Auditoria completa das primeiras 24h e reação fora do turno: bloqueadas por ausência de observador persistente; relatório exige novo turno ou serviço de acompanhamento
+
 # Roadmap
 
 ## Confirmar resultado incerto antigo — 03/12 04:20 UTC
@@ -11,7 +21,7 @@
 - [x] Conferir somente por GET o MLB5645053353 na conta autorizada: 04:12:31.579 UTC, vendedor 2522145515, paused/[paused_by_seller], preço 96, tags good_quality_thumbnail/user_product_listing/immediate_payment/cart_eligible
 - [x] Manter TILO_AGENTE ausente, sem PUT/deploy/publicação: condição inicial active não satisfeita; pausa normal não é revisão
 - [x] Após reativação manual, GET 04:15:56 active/[]; liberar somente conta autorizada e MLB5645053353 de 04:15:56 a 05:15:56 UTC. Chat autenticado HTTP 200, ver_anuncio com GET 04:16:27 active/[], actions=[]; 37 linhas locais registradas antes, cinco testes de janela passaram, nenhum PUT pelo assistente
-- [ ] Conferir GETs/logs e escopo ao encerrar; remover flag antecipadamente se solicitado, liberação expira automaticamente ao fim da janela
+- [x] Janela encerrada nesta tarefa: flag removida antes de deploy geral; duas pausas completed e duas propostas pending canceladas, nenhum envio pelo assistente
 
 ## Encerrar teste e corrigir pausa normal do Tilo — 03/12 04:01 UTC
 - [x] Remover TILO_AGENTE imediatamente; não religar nem alterar anúncios reais

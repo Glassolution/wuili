@@ -51,3 +51,16 @@ Deno.test("sobra considera custo tarifa e frete sem inventar valores", () => {
   assertEquals(calcularSobraLiquida(89.9, 50, 10, 8), 21.9);
   assertEquals(calcularSobraLiquida(90, 50, NaN, 0), null);
 });
+Deno.test("proposta cancelada do teste não executa nem volta a pending", async () => {
+  const p = proposta();
+  p.state = "rejected";
+  p.result = { ok: false, message: "Esta proposta do teste foi cancelada. Nenhuma alteração foi enviada." };
+  let chamadas = 0;
+  const r = await confirmarProposta(banco(p), "u1", "p1", async () => {
+    chamadas++;
+    return { ok: true, message: "não deveria executar" };
+  });
+  assertEquals(r.ok, false);
+  assertEquals(chamadas, 0);
+  assertEquals(p.state, "rejected");
+});

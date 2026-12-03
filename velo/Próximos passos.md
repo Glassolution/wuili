@@ -1,9 +1,17 @@
 ---
-atualizado: 2026-12-02
+atualizado: 2026-12-03
 ---
 
 > **01/12/2026: Velo v2 publicada na `main`** (merge `e48529605`, pedido do dono). A v2 ficou como base, então a volta da main para `d3129bb` (Lucas, 29/11) **não** vale mais; por cima entraram tudo o que a main ganhou depois (Utmify, `visitor_origins`/origem entre navegadores, conferência de anúncios, prévia de variações, 1ª compra no webhook) e as escolhas da volta (contato nos reembolsos, opções da fornecedora, guia pós-venda, Ver tutorial). Falta no Supabase: publicar as functions da v2 (`validapay-checkout`, `funil-numeros --no-verify-jwt`, `atlas-search`, `atlas-chat`, `support-chat`, `support-assistant`, `generate-product-image`, `generate-store-banner`, `ml-publish`, `admin-sandbox-subscription`), conferir os preços da ValidaPay (`VALIDAPAY_PRICE_BASE` = R$ 49,90, `VALIDAPAY_PRICE_PRO` = R$ 89,90; o voucher de 44,4939% só dá R$ 49,90 em cima de R$ 89,90) e as URLs de retorno do Auth.
 # Próximos passos
+
+## Tilo agente geral sem reativação (03/12)
+- [x] Publicar retirada de reativar_anuncio, bloquear cards antigos e cancelar duas propostas pending do teste sem executar. Liberar TILO_AGENTE=1 somente depois; 65 testes locais passaram.
+- [x] Conferir retorno ao antigo com flag ausente e orientação Vendas > Anúncios com agente ligado, sem card nem alteração ML.
+- [ ] Auditoria das primeiras 24h, de 03/12 04:37 a 04/12 04:37 UTC: conversas distintas, pausas/preços/encerramentos confirmados, incertos, erros e respostas >3 frases. Logs sanitizados adicionados; contagem de frases aproximada. Assistente não acompanha continuamente fora do turno; falta observador persistente/alerta ou novo turno para relatório e reação fora da conversa. Não afirmar monitoramento automático existente.
+- [ ] Se aparecer execução sem confirmação ou em outra conta, desligar TILO_AGENTE imediatamente e avisar Felipe; sem incidente observado na conferência inicial.
+- [ ] Reativação desligada por decisão do dono. Para religar, falta teste autorizado em anúncio com produto ativo do catálogo e mensagem que explique motivo real em vez de “esse produto não está disponível para alterar pela conversa”. Não realizar outro teste agora.
+- Comparação de custo estimado: agente ~0,0376 créditos/mensagem contra antigo leve ~0,00633 (5,9x) e robusto ~0,0279 (1,35x), sem memória/resumo/Cloud; detalhes e evidências em [[Atlas]].
 
 ## Nota de atualização da v2 (01/12)
 - [ ] Antes de publicar: dono confirmar os textos de "O que mudou" e "Em breve" em `src/lib/novidadesDaV2.ts` e acertar `DATA_DA_V2` para o dia da publicação (contas criadas antes veem a nota uma vez) → [[Frontend]]

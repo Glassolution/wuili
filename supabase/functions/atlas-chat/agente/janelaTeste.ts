@@ -36,6 +36,9 @@ export function agenteLigadoPara(email: string | null, valor = Deno.env.get("TIL
 
 export function recusaDoTeste(userId: string, acao: string, itemId?: string,
   valor = Deno.env.get("TILO_AGENTE") ?? "", agora = Date.now()): string | null {
+  if (!valor.trim() || ["0", "false"].includes(valor.trim().toLowerCase())) {
+    return "O Tilo agente está desligado. Nenhuma alteração foi enviada.";
+  }
   if (!valor.trim().startsWith("{")) return null;
   const p = lerJanelaTeste(valor);
   if (!p || p.user_id !== userId || agora < Date.parse(p.started_at) || agora >= Date.parse(p.expires_at)) {

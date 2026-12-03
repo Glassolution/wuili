@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { confirmarProposta } from "./confirmacoes.ts";
+Deno.env.set("TILO_AGENTE", "1"); // Explicit simulated rollout, never a production secret.
 import {
   executarAcaoConfirmada,
   executarFerramenta,
@@ -208,11 +209,10 @@ const confirmar = (
 for (const caso of [
   { acao: "editar_anuncio", args: { anuncio_id: ANUNCIO_ID, preco: 89.9 }, esperada: "ml-update-listing" },
   { acao: "pausar_anuncio", args: { anuncio_id: ANUNCIO_ID }, esperada: "PUT https://api.mercadolibre.com/items/MLB123" },
-  { acao: "reativar_anuncio", args: { anuncio_id: ANUNCIO_ID }, esperada: "PUT https://api.mercadolibre.com/items/MLB123" },
   { acao: "encerrar_anuncio", args: { anuncio_id: ANUNCIO_ID }, esperada: "PUT https://api.mercadolibre.com/items/MLB123" },
 ] as const) {
   Deno.test(`${caso.acao}: nenhuma mutação antes de Confirmar e exatamente uma depois, mesmo com clique duplo`, async () => {
-    const estado = estadoInicial(caso.acao === "reativar_anuncio" ? "paused" : "active");
+    const estado = estadoInicial("active");
     const ml = clienteMlFalso(String(estado.anuncio.status));
     const proposta = await propor(estado, caso.acao, caso.args, ml.dependencias);
 
@@ -284,7 +284,7 @@ Deno.test("anúncio de outra conta não gera confirmação nem pode ser alterado
   assertEquals(estado.anuncio.status, "active");
 });
 
-for (const acao of ["editar_anuncio", "pausar_anuncio", "reativar_anuncio", "encerrar_anuncio"] as const) {
+for (const acao of ["editar_anuncio", "pausar_anuncio", "encerrar_anuncio"] as const) {
   Deno.test(`${acao}: revisão no GET bloqueia card mesmo com estado local ativo`, async () => {
     const estado = estadoInicial();
     const ml = clienteMlFalso("under_review");
@@ -309,9 +309,9 @@ Deno.test("pendência no GET bloqueia card mesmo com status active", async () =>
   assertEquals(ml.chamadas.length, 0);
 });
 
-for (const acao of ["pausar_anuncio", "reativar_anuncio", "editar_anuncio", "encerrar_anuncio"] as const) {
+for (const acao of ["pausar_anuncio", "editar_anuncio", "encerrar_anuncio"] as const) {
   Deno.test(`${acao}: PUT 200 sem mudança no GET fica incerto e nunca é reenviado`, async () => {
-    const estado = estadoInicial(acao === "reativar_anuncio" ? "paused" : "active");
+    const estado = estadoInicial("active");
     const ml = clienteMlFalso(String(estado.anuncio.status));
     ml.naoAplicarPut();
     const p = await propor(estado, acao, { anuncio_id: ANUNCIO_ID, ...(acao === "editar_anuncio" ? { preco: 89.9 } : {}) }, ml.dependencias);
@@ -331,7 +331,6 @@ for (const acao of ["pausar_anuncio", "reativar_anuncio", "editar_anuncio", "enc
 
 for (const [acao, local, vivo] of [
   ["pausar_anuncio", "paused", "active"],
-  ["reativar_anuncio", "active", "paused"],
 ] as const) {
   Deno.test(`${acao}: GET vence estado local desatualizado na proposta e no resultado`, async () => {
     const estado = estadoInicial(local);
@@ -342,15 +341,15 @@ for (const [acao, local, vivo] of [
     assertEquals(ml.chamadas.length, 0);
     const r = await confirmar(p.db, String(p.card.proposta_id), ml.dependencias);
     assertEquals(r.ok, true);
-    assertEquals(estado.anuncio.status, acao === "pausar_anuncio" ? "paused" : "active");
-    assertEquals(estado.anuncio.paused_reason, acao === "pausar_anuncio" ? "user_paused" : null);
+    assertEquals(estado.anuncio.status, "paused");
+    assertEquals(estado.anuncio.paused_reason, "user_paused");
   });
 }
 
 Deno.test("revisão surgida depois do card é sincronizada e impede a mutação", async () => {
-  const estado = estadoInicial("paused");
-  const ml = clienteMlFalso("paused");
-  const p = await propor(estado, "reativar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  const estado = estadoInicial();
+  const ml = clienteMlFalso();
+  const p = await propor(estado, "pausar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
   assert(p.card);
   ml.vivo.status = "under_review";
   const r = await confirmar(p.db, String(p.card.proposta_id), ml.dependencias);
@@ -360,15 +359,15 @@ Deno.test("revisão surgida depois do card é sincronizada e impede a mutação"
 });
 
 Deno.test("GET pós PUT em revisão mantém resultado incerto e status local fiel", async () => {
-  const estado = estadoInicial("paused");
-  const ml = clienteMlFalso("paused");
+  const estado = estadoInicial();
+  const ml = clienteMlFalso();
   const original = ml.dependencias.mlFetch;
   ml.dependencias.mlFetch = async (input, init) => {
     const res = await original(input, init);
     if (init?.method === "PUT") { ml.vivo.status = "under_review"; ml.vivo.sub_status = ["waiting_for_patch"]; }
     return res;
   };
-  const p = await propor(estado, "reativar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  const p = await propor(estado, "pausar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
   assert(p.card);
   const id = String(p.card.proposta_id);
   const r = await confirmar(p.db, id, ml.dependencias);
@@ -478,18 +477,18 @@ Deno.test("janela real bloqueia anúncio não escolhido antes de GET ou PUT", ()
   assertEquals(ml.leituras.length, 0);
 }));
 
-Deno.test("janela permite confirmar pausa e reativação somente no anúncio escolhido", () => comJanela("MLB123", async () => {
+Deno.test("janela permite pausa mas reativação continua desligada", () => comJanela("MLB123", async () => {
   const estado = estadoInicial(), ml = clienteMlFalso();
   const p = await propor(estado, "pausar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
   assert(p.card);
   assertEquals((await confirmar(p.db, String(p.card.proposta_id), ml.dependencias)).ok, true);
   assertEquals(ml.vivo.status, "paused");
   const r = await propor(estado, "reativar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
-  assert(r.card);
-  assertEquals((await confirmar(r.db, String(r.card.proposta_id), ml.dependencias)).ok, true);
-  assertEquals(ml.vivo.status, "active");
-  assertEquals(ml.chamadas.length, 2);
-  assertEquals(ml.leituras.length, 6);
+  assertEquals(r.card, undefined);
+  assertEquals(r.saida.recusado, true);
+  assertEquals(ml.vivo.status, "paused");
+  assertEquals(ml.chamadas.length, 1);
+  assertEquals(ml.leituras.length, 3);
 }));
 
 Deno.test("janela vencida durante obtenção de token bloqueia PUT já proposto", () => comJanela("MLB123", async () => {
@@ -510,7 +509,24 @@ Deno.test("janela vencida durante obtenção de token bloqueia PUT já proposto"
   assertEquals(ml.vivo.status, "active");
 }));
 
-Deno.test("GET real após pausa: paused_by_seller confirma pausa, reativação oferece card e executa uma vez", async () => {
+Deno.test("desligar flag durante token impede PUT de pausa já confirmada", async () => {
+  const estado = estadoInicial(), ml = clienteMlFalso();
+  const p = await propor(estado, "pausar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
+  assert(p.card);
+  const original = ml.dependencias.getSellerAccessToken;
+  let tokens = 0;
+  ml.dependencias.getSellerAccessToken = async (...args) => {
+    if (++tokens === 2) Deno.env.delete("TILO_AGENTE");
+    return await original(...args);
+  };
+  try {
+    assertEquals((await confirmar(p.db, String(p.card.proposta_id), ml.dependencias)).ok, false);
+    assertEquals(ml.chamadas.length, 0);
+    assertEquals(ml.vivo.status, "active");
+  } finally { Deno.env.set("TILO_AGENTE", "1"); }
+});
+
+Deno.test("GET real após pausa: paused_by_seller confirma pausa e não permite reativação", async () => {
   const estado = estadoInicial();
   estado.anuncio.ml_item_id = "MLB5645053353";
   estado.anuncio.price = 96;
@@ -535,11 +551,11 @@ Deno.test("GET real após pausa: paused_by_seller confirma pausa, reativação o
   assertEquals(estado.anuncio.status, "paused");
   assertEquals(ml.vivo.sub_status, ["paused_by_seller"]);
   const r = await propor(estado, "reativar_anuncio", { anuncio_id: ANUNCIO_ID }, ml.dependencias);
-  assert(r.card);
-  assertEquals((await confirmar(r.db, String(r.card.proposta_id), ml.dependencias)).ok, true);
-  assertEquals(estado.anuncio.status, "active");
-  assertEquals(ml.chamadas.length, 2);
-  assertEquals(ml.leituras.length, 6);
+  assertEquals(r.card, undefined);
+  assertEquals(r.saida.recusado, true);
+  assertEquals(estado.anuncio.status, "paused");
+  assertEquals(ml.chamadas.length, 1);
+  assertEquals(ml.leituras.length, 3);
 });
 
 Deno.test("ver_anuncio: GET real paused_by_seller não inventa revisão e vence o estado local", async () => {

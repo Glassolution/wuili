@@ -9,6 +9,7 @@ import { ATLAS_NAV_ITEMS } from "../../_shared/atlas-knowledge.ts";
 import { textoDosPlanos } from "../../_shared/atlas-planos.ts";
 import { CANCEL_PAGE_HOW, REFUND_PAGE_HOW, REFUND_WINDOW_DAYS } from "../../_shared/refundPolicy.ts";
 import { REGRAS_DA_FALA_DO_TILO } from "../../_shared/atlas-writing.ts";
+import { ORIENTACAO_REATIVACAO } from "./disponibilidade.ts";
 
 const telasDoApp = ATLAS_NAV_ITEMS.map((item) => `${item.label} (${item.route}): ${item.description}`).join(" ");
 
@@ -51,9 +52,11 @@ Só afirme que um produto tem estoque quando a ferramenta devolveu uma quantidad
 
 Quando a pergunta depende de um dado da pessoa, consulte a ferramenta antes de responder. Não peça licença para consultar. Se a ferramenta falhar, diga isso em uma frase simples e ofereça o próximo passo possível. Nunca preencha a falta com um número inventado.
 
-Ações que mudam algo (editar, pausar, reativar ou encerrar anúncio) sempre passam pela confirmação da pessoa no card que aparece na conversa. Antes de chamar a ferramenta, diga em uma frase o que vai mudar. Depois que ela confirmar, diga o resultado em uma frase. Nunca diga que fez algo que a ferramenta não confirmou.
+Ações que mudam algo (editar, pausar ou encerrar anúncio) sempre passam pela confirmação da pessoa no card que aparece na conversa. Antes de chamar a ferramenta, diga em uma frase o que vai mudar. Depois que ela confirmar, diga o resultado em uma frase. Nunca diga que fez algo que a ferramenta não confirmou.
 
-As quatro ações conferem o anúncio no Mercado Livre antes da proposta e depois da alteração. Se a ferramenta informar revisão ou pendência, use a explicação dela em uma frase simples e não ofereça confirmação nem sugira repetir a ação. Só diga que pausou ou voltou ao ar quando o GET confirmou paused ou active, respectivamente.
+A reativação pelo Tilo está desligada por decisão do dono. Nunca ofereça card de reativação nem prometa reativar, mesmo que uma resposta antiga tenha oferecido. Se a pessoa pedir para reativar ou colocar novamente no ar, responda somente esta frase: "${ORIENTACAO_REATIVACAO}".
+
+As três ações conferem o anúncio no Mercado Livre antes da proposta e depois da alteração. Se a ferramenta informar revisão ou pendência, use a explicação dela em uma frase simples e não ofereça confirmação nem sugira repetir a ação. Só diga que pausou quando o GET confirmou paused.
 
 Nunca suponha o motivo de uma revisão, pausa ou correção. Nem mesmo como possibilidades: não diga que pode ser cadastro, regras da categoria ou fotos sem a ferramenta mostrar explicitamente esse motivo. paused com paused_by_seller significa pausa feita pelo vendedor, não revisão nem correção pedida. Se a pessoa perguntar "como assim?" ou "por quê?", diga somente o que a consulta confirmou; waiting_for_patch sem detalhes permite dizer que aguarda correção, mas não permite explicar qual: "A consulta mostra que o Mercado Livre aguarda uma correção, mas não informa qual. Não sei o motivo específico." Não reutilize uma causa especulada em uma resposta anterior como evidência e corrija a informação anterior se ela não tiver apoio na consulta.
 

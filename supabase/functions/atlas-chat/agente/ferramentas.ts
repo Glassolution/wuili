@@ -16,6 +16,7 @@ import { listarOpcoesDaFornecedora } from "../../_shared/supplierOptions.ts";
 import { guardarProposta, type Resultado } from "./confirmacoes.ts";
 import { lerEstadoMl, pendenciaDoEstadoMl, sincronizarEstadoMl } from "./estadoMl.ts";
 import { recusaDoTeste } from "./janelaTeste.ts";
+import { recusaDaAcao } from "./disponibilidade.ts";
 import { cotarSobra } from "./preco.ts";
 import {
   COLUNAS_DO_PEDIDO,
@@ -116,7 +117,6 @@ export const DEFINICOES_ACAO: Definicao[] = [
     descricao: { type: "string" },
   }, ["anuncio_id"]),
   def("pausar_anuncio", "Propõe pausar um anúncio no Mercado Livre. Só pausa quando a pessoa confirma no card.", { anuncio_id: { type: "string" } }, ["anuncio_id"]),
-  def("reativar_anuncio", "Propõe reativar um anúncio pausado, só se o fornecedor tiver estoque. Só reativa quando a pessoa confirma no card.", { anuncio_id: { type: "string" } }, ["anuncio_id"]),
   def("encerrar_anuncio", "Propõe encerrar de vez um anúncio no Mercado Livre. Não tem volta. Só encerra quando a pessoa confirma no card.", { anuncio_id: { type: "string" } }, ["anuncio_id"]),
   def("conectar_mercado_livre", "Mostra o botão de conectar a conta do Mercado Livre."),
   def("abrir_tela", "Atalho para uma tela do app, só quando ir até lá for mais fácil que resolver na conversa.", {
@@ -446,6 +446,8 @@ export const validarAcao = async (
   cotar = cotarSobra,
   dependencias: Partial<DependenciasDeAcao> = {},
 ): Promise<{ ok: true; anuncio: Anuncio; mudancas: Array<{ campo: string; antes: string; depois: string }>; params: Record<string, unknown> } | { ok: false; motivo: string }> => {
+  const indisponivel = recusaDaAcao(acao);
+  if (indisponivel) return { ok: false, motivo: indisponivel };
   const bloqueio = recusaDoTeste(userId, acao);
   if (bloqueio) return { ok: false, motivo: bloqueio };
   let a = await acharAnuncio(db, userId, str(args.anuncio_id, 60));
@@ -632,6 +634,8 @@ export const executarFerramenta = async (
   ctx: ContextoDaFerramenta,
   incluirAcoes: boolean,
 ): Promise<unknown> => {
+  const indisponivel = recusaDaAcao(nome);
+  if (indisponivel) return { recusado: true, motivo: indisponivel };
   const fn = leitura[nome] ?? (incluirAcoes ? acao[nome] : undefined);
   if (!fn) return { erro: `ferramenta desconhecida: ${nome}` };
   if (!leitura[nome]) {
@@ -714,6 +718,8 @@ export const executarAcaoConfirmada = async (
   });
 
   if (nome === "editar_anuncio") {
+    const bloqueio = recusaDoTeste(userId, nome, a.ml_item_id);
+    if (bloqueio) return { ok: false, message: bloqueio };
     await chamar("ml-update-listing", authHeader, {
       publication_id: a.id,
       ...(r.params.titulo ? { title: r.params.titulo } : {}),

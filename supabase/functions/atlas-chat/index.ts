@@ -36,6 +36,7 @@ import { executarAcaoConfirmada, type AcaoConfirmavel, type ContextoDaFerramenta
 import { confirmarProposta } from "./agente/confirmacoes.ts";
 import { conferirResultadoIncerto } from "./agente/reconciliacao.ts";
 import { evidenciaSegura } from "./agente/evidencia.ts";
+import { recusaDaAcao } from "./agente/disponibilidade.ts";
 import { z } from "npm:zod@3";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
@@ -1929,8 +1930,13 @@ serve(async (req) => {
       if (!db) return jsonResponse({ error: "Indisponível" }, 503);
       const inicio = Date.now();
       const resultado = await confirmarProposta(db, authenticatedUserId, confirmar.proposta_id, async (proposta) => {
+        const indisponivel = recusaDaAcao(proposta.action);
+        if (indisponivel) return { ok: false, message: indisponivel };
         const resultado = await executarAcaoConfirmada(db, authenticatedUserId, req.headers.get("Authorization") ?? "",
           proposta.action as AcaoConfirmavel, { ...proposta.params, anuncio_id: proposta.publication_id }, proposta.snapshot);
+        console.info("tilo confirmacao", JSON.stringify({ userId: authenticatedUserId, proposta_id: proposta.id,
+          publication_id: proposta.publication_id, acao: proposta.action, ok: resultado.ok,
+          incerto: resultado.incerto === true, horario: new Date().toISOString() }));
         registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: `ferramenta:${proposta.action}:confirmada`,
           duracaoMs: Date.now() - inicio, erro: resultado.ok ? null : resultado.message.slice(0, 200) });
         return resultado;
@@ -2059,6 +2065,10 @@ serve(async (req) => {
           erro: r.erro,
         });
         if (!r.memoriaAtualizada) lembrar(r.message);
+        console.info("tilo resposta", JSON.stringify({ userId: authenticatedUserId, modo: "agente",
+          ferramentas: r.ferramentasUsadas.length, erro: r.erro,
+          frases: (r.message.replace(/\d+[.,]\d+/g, "numero").match(/[^.!?]+(?:[.!?]+|$)/g) ?? []).length,
+          horario: new Date().toISOString() }));
         return {
           message: r.message,
           actions: r.actions.filter((a) => a.type !== "quick_reply"),

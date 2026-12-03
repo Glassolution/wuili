@@ -4,6 +4,7 @@ import { executarFerramenta, validarAcao, type ContextoDaFerramenta } from "./fe
 import { textoDosPlanos } from "../../_shared/atlas-planos.ts";
 import { criarPolidorIncremental } from "../../_shared/atlas-writing.ts";
 import { evidenciaSegura } from "./evidencia.ts";
+Deno.env.set("TILO_AGENTE", "1"); // Local fake-client tests require the rollout to be enabled.
 
 /** Banco falso: devolve sempre a mesma linha e guarda as escritas. */
 const bancoFalso = (linha: Record<string, unknown> | null, escritas: unknown[] = []) => {
