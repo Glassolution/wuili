@@ -4,6 +4,8 @@ fontes: [supabase/functions/atlas-chat, src/contexts/AtlasChatContext.tsx]
 ---
 # Atlas (agora "Tilo")
 
+> **02/12/2026: plano do Tilo agente** (pedido do dono: IA de verdade, especialista em Mercado Livre, que administra anúncios, estoque e pedidos). Arquitetura com ferramentas, streaming e o prompt de sistema novo em [[Tilo prompt mestre]], para a Lovable implementar atrás da flag `TILO_AGENTE`.
+
 > **02/12/2026: conversa curta e adaptada à pessoa.** Todas as falas seguem no máximo 3 frases curtas, uma ideia e uma pergunta por vez, sem hífen ou travessão no texto, sem jargão, negrito só na palavra a escrever ou no produto e no máximo 1 emoji. Listas só para escolhas, até 4 opções, uma por linha. `_shared/atlas-writing.ts` limpa a saída e transforma a quebra simples em quebra Markdown para as opções não se juntarem. O guia usa `Passo N de 4: ...`, com detectores de nicho atualizados. `_shared/atlas-knowledge.ts` manda acompanhar experiência e formalidade; o servidor lê `profiles` e `velo_onboarding_answers` no Auth, além da memória, e confirma nicho conhecido sem perguntar de novo. "Como você está?" responde só à conversa, sem empurrar guia ou catálogo. Foram 15 testes aprovados, Deno check e fluxos reais em conta iniciante, conversa solta e perfil que já vende, todos HTTP 200, sem quick_reply, com vitrine abrindo e prints conferidos. Somente `atlas-chat` publicada.
 
 > **02/12/2026: Tilo sem botões de resposta e com memória** (pedido do dono, comparando com o ChatGPT: "não parece que o usuário está conversando com a IA e tomando as próprias decisões").
