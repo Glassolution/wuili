@@ -1,5 +1,10 @@
 # Roadmap
 
+## Próximo teste Tilo — espera pelo estado ativo — 03/12 03:19 UTC
+- [x] Registrar: após publicação autorizada, consultar GET a cada 5 minutos por até 30 minutos; só iniciar o roteiro com active sem pendências
+- [x] Registrar: under_review/waiting_for_patch interrompe o roteiro; informar apenas a correção realmente descrita no GET, ou que não foi especificada
+- [ ] Nova publicação e espera: aguardam autorização para outro anúncio, pois MLB8091633768 já foi excluído; flag permanece desligada
+
 ## Tilo agente — novo teste oficial autorizado — 03/12 03:10 UTC
 - [x] Criar somente MLB8091633768 no vendedor oficial 3898517042, com título autorizado, preço 24,90 e quantidade 1; nenhum segundo anúncio criado
 - [x] Ligar TILO_AGENTE somente na conta Velo de teste; quatro respostas HTTP 200 e zero quick_reply, com prints e GETs. Pausa/reativação/encerramento bloqueados honestamente sem card por pendência/revisão
