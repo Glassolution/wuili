@@ -1,5 +1,9 @@
 # Roadmap
 
+## Confirmações otimistas fora do Tilo — registro, sem correção — 03/12
+- [x] Conferir por leitura edição/exclusão de anúncios e robô de estoque; registrar pontos otimistas, efeito para o lojista e riscos em Bugs conhecidos
+- [x] Preservar esses fluxos sem alterações de código, deploy ou teste de mutação; correção fica para tarefa separada após o Tilo passar no teste real
+
 ## Tilo agente — estado vivo e confirmação honesta — 03/12
 - [x] Consultar GET do ML antes das quatro propostas e ao confirmar; bloquear revisão/pendências e sincronizar estado local
 - [x] Conferir GET depois da mutação, registrar divergência como incerta e impedir reenvio; encerrar mantém registro local para conferência
