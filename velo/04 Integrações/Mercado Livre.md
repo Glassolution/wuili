@@ -1,8 +1,10 @@
 ---
-atualizado: 2026-12-01
+atualizado: 2026-12-03
 fontes: [CLAUDE.md §7, AGENTS.md, supabase/functions/ml-*]
 ---
 # Mercado Livre
+
+> Investigação 03/12: `ml-publish` envia fotos aprovadas por URLs normalizadas em weserv, não diretamente pelas URLs do catálogo. Cinco originais do adaptador abriram HTTP 200, normalizadas retornaram 403 neste ambiente; cópias dos dois anúncios de teste já processadas no ML abriram HTTP 200. `picture_download_pending` transitório não prova falha definitiva; `waiting_for_patch` no GET não especificou correção. Terceiro teste com produto de anúncio cliente confirmado active também entrou em revisão após cinco minutos, fotos processadas. Causa de moderação não confirmada; nenhuma rotina alterada. Ver [[Atlas]] e [[Bugs conhecidos]].
 
 Canal principal de venda. App ML: Client ID `5831446135077053`; redirect `https://nqzpoioxvbqavrtphtoa.supabase.co/functions/v1/ml-callback`. Há um **app novo do DevCenter**; tokens emitidos pelo app antigo falham no refresh.
 

@@ -1,9 +1,17 @@
 # Roadmap
 
+## Fotos e terceiro teste oficial — 03/12 03:20 UTC
+- [x] Investigar fotos somente por leitura; originais HTTP 200 e cópias ML processadas, causa de waiting_for_patch não confirmada
+- [x] Conferir clientes com a conta administrativa indicada: anúncio MLB8091299080 active sem pendências, quatro fotos processadas; amostra do adaptador tem revisão/pendências, sem correção específica informada
+- [x] Publicar somente MLB8091714644, mini processador com anúncio cliente MLB8091299080 confirmado active/sem pendências/quatro fotos processadas
+- [x] GET 03:27:56 paused/picture_download_pending; GET 03:32:56 under_review/waiting_for_patch. Interromper por revisão e avisar antes de seguir, sem iniciar roteiro ou contornar pendências; não atingiu dois active
+- [x] Encerrar/excluir apenas o anúncio oficial novo; PUTs 200 e GET final inactive/waiting_for_patch/deleted. Flag nunca ligada nesta tentativa e ausência reconfirmada; 17 publicações preexistentes inalteradas
+- [ ] Causa específica da revisão e teste efetivo pelo chat: dependem de indicação de moderação do ML; GET não informa correção. Sem nova publicação automática
+
 ## Próximo teste Tilo — espera pelo estado ativo — 03/12 03:19 UTC
 - [x] Registrar: após publicação autorizada, consultar GET a cada 5 minutos por até 30 minutos; só iniciar o roteiro com active sem pendências
 - [x] Registrar: under_review/waiting_for_patch interrompe o roteiro; informar apenas a correção realmente descrita no GET, ou que não foi especificada
-- [ ] Nova publicação e espera: aguardam autorização para outro anúncio, pois MLB8091633768 já foi excluído; flag permanece desligada
+- [x] Nova tentativa autorizada em 03:20, com fotos comprovadas e espera substituída por dois active separados por 5 minutos, limite 60 minutos
 
 ## Tilo agente — novo teste oficial autorizado — 03/12 03:10 UTC
 - [x] Criar somente MLB8091633768 no vendedor oficial 3898517042, com título autorizado, preço 24,90 e quantidade 1; nenhum segundo anúncio criado
