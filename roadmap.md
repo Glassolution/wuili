@@ -1,5 +1,11 @@
 # Roadmap
 
+## Repetição autorizada por uma hora — 03/12 04:11 UTC
+- [x] Conferir somente por GET o MLB5645053353 na conta autorizada: 04:12:31.579 UTC, vendedor 2522145515, paused/[paused_by_seller], preço 96, tags good_quality_thumbnail/user_product_listing/immediate_payment/cart_eligible
+- [x] Manter TILO_AGENTE ausente, sem PUT/deploy/publicação: condição inicial active não satisfeita; pausa normal não é revisão
+- [ ] Liberar uma hora apenas para pausa/reativação neste anúncio após GET active; aguarda o dono reativar manualmente e avisar
+- [ ] Conferir GETs/logs e escopo ao encerrar; remover flag antecipadamente se solicitado, liberação expira automaticamente ao fim da janela
+
 ## Encerrar teste e corrigir pausa normal do Tilo — 03/12 04:01 UTC
 - [x] Remover TILO_AGENTE imediatamente; não religar nem alterar anúncios reais
 - [x] GET 03:58:19 e 03:59:43 paused/paused_by_seller; catch-all de sub_status causou pendência falsa. Tags históricas não registradas. Uma única reserva/PUT de pausa no anúncio escolhido, nenhum registro de ação em MLB7259465400
