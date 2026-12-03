@@ -383,6 +383,11 @@ const AtlasAnuncioPronto = ({ produtoId, compacto = false }: Props) => {
             ? "Quando sair uma venda, o pedido aparece em Pedidos e você confirma o envio com o fornecedor."
             : mensagemPendente}
         </p>
+        {resultado && (
+          <p className="mt-2 rounded-[10px] bg-[#EFF6FF] px-3 py-2 text-[12.5px] leading-5 text-[#1E3A8A]">
+            Nos primeiros 5 a 10 minutos o Mercado Livre verifica todo anúncio novo, e ele pode aparecer como pausado ou em revisão. Isso é normal, não é erro: depois da verificação ele entra no ar sozinho.
+          </p>
+        )}
         {resultado?.permalink && (
           <a
             href={resultado.permalink}
