@@ -6,7 +6,8 @@
 - [x] Propostas congeladas no servidor, confirmação por ID, dono, expiração, CAS, preço/estoque revalidados; execução ML ainda não validada
 - [x] Contagens exatas de anúncios, pedidos e uso; dados ausentes ficam indisponíveis (vídeos, rascunhos e vendas por anúncio sem fonte central)
 - [ ] Parte C na conta solicitante, prints e verificação de streaming celular/desktop
-- [ ] Conectar o usuário oficial já criado à conta Velo de teste e testar somente 1 anúncio: preço, pausa, reativação, prejuízo e encerramento; confirmar por GET antes/depois de cada clique. Bloqueio: ML respondeu 403 no OAuth e também na página pública de login, antes de usar as credenciais
+- [x] Conexão oficial de teste confirmada em 03/12 pelo painel autenticado e ml-account-info na conta Velo indicada; nenhuma conexão real usada
+- [ ] Testar somente 1 anúncio oficial: publicação, preço, pausa, reativação, prejuízo e encerramento; confirmar por GET antes/depois de cada clique
 - [x] Usar o token da conexão real indicada somente no POST /users/test_user; usuário oficial criado, id/nickname/senha guardados em nota interna protegida, conexão real removida (0 restantes) e função temporária apagada localmente e no backend
 - [x] Testes automatizados com ML falso: editar, pausar, reativar e encerrar não chamam mutação antes de Confirmar, chamam exatamente uma vez depois e não repetem em clique duplo
 - [x] Testes automatizados: preço com prejuízo é recusado antes da API e anúncio de outra conta não pode ser alterado; 34 testes do atlas-chat passaram
