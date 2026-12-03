@@ -3,7 +3,7 @@
 ## Repetição autorizada por uma hora — 03/12 04:11 UTC
 - [x] Conferir somente por GET o MLB5645053353 na conta autorizada: 04:12:31.579 UTC, vendedor 2522145515, paused/[paused_by_seller], preço 96, tags good_quality_thumbnail/user_product_listing/immediate_payment/cart_eligible
 - [x] Manter TILO_AGENTE ausente, sem PUT/deploy/publicação: condição inicial active não satisfeita; pausa normal não é revisão
-- [ ] Liberar uma hora apenas para pausa/reativação neste anúncio após GET active; aguarda o dono reativar manualmente e avisar
+- [x] Após reativação manual, GET 04:15:56 active/[]; liberar somente conta autorizada e MLB5645053353 de 04:15:56 a 05:15:56 UTC. Chat autenticado HTTP 200, ver_anuncio com GET 04:16:27 active/[], actions=[]; 37 linhas locais registradas antes, cinco testes de janela passaram, nenhum PUT pelo assistente
 - [ ] Conferir GETs/logs e escopo ao encerrar; remover flag antecipadamente se solicitado, liberação expira automaticamente ao fim da janela
 
 ## Encerrar teste e corrigir pausa normal do Tilo — 03/12 04:01 UTC
