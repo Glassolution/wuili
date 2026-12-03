@@ -6,6 +6,7 @@ import AcessosTab from "@/components/admin/rastreio/AcessosTab";
 import FunilTab from "@/components/admin/rastreio/FunilTab";
 import NavegacaoTab from "@/components/admin/rastreio/NavegacaoTab";
 import PagouTab from "@/components/admin/rastreio/PagouTab";
+import VenderFluxoTab from "@/components/admin/rastreio/VenderFluxoTab";
 import "@/styles/admin-rastreio.css";
 
 /*
@@ -16,6 +17,7 @@ import "@/styles/admin-rastreio.css";
 
 const ABAS = [
   { id: "acessos", label: "Acessos e cadastros", Componente: AcessosTab },
+  { id: "vender", label: "Página de vendas", Componente: VenderFluxoTab },
   { id: "funil", label: "Funil até publicar", Componente: FunilTab },
   { id: "navegacao", label: "Navegação", Componente: NavegacaoTab },
   { id: "pagou", label: "Pagou e não publicou", Componente: PagouTab },

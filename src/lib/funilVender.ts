@@ -7,9 +7,15 @@
   pessoas param. O clique no plano conta como `Lead` (o mesmo evento dos
   botões de cadastro da landing). PageView, CompleteRegistration,
   InitiateCheckout e Purchase continuam saindo de onde já saíam.
+
+  Desde 03/12/2026 as mesmas três medidas também vão para o nosso banco
+  (landing_events, via rpc_signup_track): `vender_etapa` (detail = id da
+  etapa), `vender_vsl` (detail = 0/25/50/75/100) e `vender_plano` (detail =
+  plano). É o que alimenta a aba "Página de vendas" do Rastreio no admin.
 */
 import { validateCoupon } from "./coupons";
 import { medirMetaVelo, metaVeloCliqueCadastro } from "./veloMetaPixel";
+import { trackSignup } from "./signupFunnel";
 import { formatPlanPriceBRL, VELO_PLAN_PRICES, type VeloPaidPlanId } from "./planPricing";
 
 type Janela = Window & {
@@ -32,17 +38,20 @@ function enviar(evento: string, params: Record<string, string | number>) {
 export function medirEtapaDoFunil(numero: number, nome: string): void {
   enviar("vender_etapa", { etapa: numero, nome });
   medirMetaVelo("FunilVenderEtapa", { etapa: numero, nome }, true);
+  trackSignup("vender_etapa", nome);
 }
 
 /** Quanto da VSL a pessoa assistiu: 0 (deu play), 25, 50, 75 e 100%. */
 export function medirVsl(porcento: number): void {
   enviar("vender_vsl", { porcento });
   medirMetaVelo("FunilVenderVsl", { porcento }, true);
+  trackSignup("vender_vsl", String(porcento));
 }
 
 export function medirEscolhaDoPlano(plano: VeloPaidPlanId): void {
   enviar("vender_plano_escolhido", { plano });
   metaVeloCliqueCadastro(`vender_${plano}`);
+  trackSignup("vender_plano", plano);
 }
 
 /*
