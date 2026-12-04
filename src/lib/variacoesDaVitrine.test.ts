@@ -279,6 +279,18 @@ describe("cena da capa", () => {
   const nichos = ["roupas masculinas", "moda feminina", "moda infantil", "roupas", "moda fitness feminina", "roupas de academia"];
   const lados = ["direita", "esquerda", "centro"] as const;
 
+  it("modelos com fotos próprias: a cena cabe no limite sem cortar a direção", () => {
+    for (const modelo of ["solar", "cuidado", "vibrante", "terra", "grafite", "elegante"] as const)
+      for (const { id } of VARIACOES_DA_CAPA)
+        for (const lado of ["direita", "esquerda", "centro", "pontas"] as const)
+          for (const nicho of ["roupas femininas", "moda masculina", "moda fitness feminina"])
+            for (let s = 0; s < 40; s++) {
+              const { texto } = cenaDaCapa({ capa: id, lado, nicho, semente: s * 7919, modelo });
+              expect(texto.length).toBeLessThanOrEqual(LIMITE_DA_CENA);
+              expect(texto.endsWith("never stock or catalogue.")).toBe(true);
+            }
+  });
+
   it("sempre cabe no limite da função e leva um look", () => {
     for (const { id } of VARIACOES_DA_CAPA)
       for (const lado of lados)

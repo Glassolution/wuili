@@ -817,6 +817,31 @@ const FOTOS_DO_MODELO: Partial<Record<ModeloDaVitrine, FotosDoModelo>> = {
     direcao: "People fill most of the frame height, each in a different outfit. Warm golden light, soft real shadows. Cozy rich campaign, never stock or catalogue.",
     pessoas: [1, 2],
   },
+  /*
+    Elegante (04/12/2026). Usava os cenários genéricos de campanha esportiva e uma loja verde e creme
+    saiu numa rua molhada à noite, com luzes de semáforo verde-água e laranja desfocadas atrás de roupa
+    de alfaiataria: o fundo brigava com a roupa. Aqui o fundo é pensado como direção de moda: tom sobre
+    tom com a roupa e a paleta (creme, pedra, madeira, um tom suave da cor da loja), luz natural macia
+    com direção, arquitetura calma e nada que dispute o olhar (luz colorida, neon, trânsito, bokeh).
+  */
+  elegante: {
+    cenarios: [
+      { nome: "Galeria de pedra clara", cena: "Quiet gallery in warm off-white plaster and pale stone, side window light, soft shadows." },
+      { nome: "Estúdio tom sobre tom", cena: "Seamless studio in a muted tone that echoes the outfits, soft side light." },
+      { nome: "Fachada clássica no fim da tarde", cena: "Classic limestone facade, warm late-afternoon light, soft shadows, quiet street." },
+      { nome: "Pátio com sebes e pedra", cena: "Courtyard with clipped hedges and pale stone, soft overcast light." },
+      { nome: "Sala com madeira e linho", cena: "Calm room with warm wood and linen curtains, soft window light." },
+    ],
+    direcao:
+      "Backdrop tone-on-tone with the outfits; no neon or colored lights. Soft directional light. Elegant fashion campaign, never stock or catalogue.",
+    poses: [
+      "standing, one hand in a pocket, calm gaze, from the knees up",
+      "walking past the camera, looking aside, from the thighs up",
+      "seated upright on a low ledge, legs crossed, from the knees up",
+      "leaning one shoulder on the wall, from the thighs up",
+    ],
+    pessoas: [1, 2],
+  },
   // Minimalista: escuro, concreto, uma luz só, quase sem cor.
   grafite: {
     cenarios: [
@@ -857,8 +882,8 @@ export function cenaDaCapa(dados: { capa: VariacaoDaCapa; lado: LadoDaFoto; nich
   const look = escolher(looks, s, 0x10c5);
   // Paleta como acento (fundo ou uma peça): todo mundo na cor da loja virava foto de catálogo.
   // Preto e branco fica sem cor nenhuma: com "acento" a IA pintava uma faixa lilás no top (27/11/2026).
-  // 04/12/2026: a cor da loja aparece na roupa e no tom da luz, nunca como filtro sobre a foto toda.
-  const cor = /^Black-and-white/.test(cenario) ? "no color anywhere" : "palette in outfits and light, no tint";
+  // 04/12/2026: a cor da loja aparece na roupa e no fundo, que combinam entre si; nunca como filtro.
+  const cor = /^Black-and-white/.test(cenario) ? "no color anywhere" : "outfits and backdrop in one palette, no tint";
   const texto = `${cenario} ${quem}, ${ONDE[dados.lado]}. Styling: ${look}; ${cor}. ${doModelo ? doModelo.direcao : DIRECAO_DE_ARTE}`;
   return { texto: texto.slice(0, LIMITE_DA_CENA), pessoas, pose, cenario, estilo: { nome: nomeDoCenario, cenario, look, modelo: MODELO_DO_DETALHE[publico] } };
 }
