@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ImagePlus, ListPlus, Quote, Store, X, type LucideIcon } from "lucide-react";
+import { Check, ImagePlus, ListPlus, PenLine, Quote, Store, Upload, X, type LucideIcon } from "lucide-react";
 
 import { veloToast } from "@/components/ui/velo-toast";
 import { recortarLogoDaImagem } from "@/lib/recorteDaLogo";
@@ -40,13 +40,15 @@ type OpcaoProps = {
   sufixo?: string;
   ativa: boolean;
   feita: boolean;
+  /** O que o botão faz: abrir um arquivo ou abrir o campo para escrever. */
+  acao: "enviar" | "escrever";
   rotulo: string;
   onEscolher: () => void;
   children?: ReactNode;
 };
 
 /** Cartão de uma pergunta, no estilo de lista de opções: abre o campo ao escolher. */
-const Opcao = ({ icone, titulo, selo, descricao, valor, vazio, sufixo, ativa, feita, rotulo, onEscolher, children }: OpcaoProps) => (
+const Opcao = ({ icone, titulo, selo, descricao, valor, vazio, sufixo, ativa, feita, acao, rotulo, onEscolher, children }: OpcaoProps) => (
   <div
     className={`rounded-[16px] border bg-white transition-[border-color,box-shadow] duration-200 ${
       ativa ? "border-[#2563EB] shadow-[0_0_0_3px_rgba(37,99,235,0.10)]" : "border-[#EAECF0] hover:border-[#D0D5DD]"
@@ -82,10 +84,12 @@ const Opcao = ({ icone, titulo, selo, descricao, valor, vazio, sufixo, ativa, fe
       >
         {feita ? (
           <span className="grid h-[18px] w-[18px] place-items-center rounded-full" style={{ background: AZUL }}>
-            <span className="h-[7px] w-[7px] rounded-full bg-white" />
+            <Check className="h-3 w-3 text-white" strokeWidth={3} />
           </span>
+        ) : acao === "enviar" ? (
+          <Upload className="h-4 w-4 text-[#2563EB]" strokeWidth={2} />
         ) : (
-          <span className="h-[18px] w-[18px] rounded-full border-[1.5px] border-[#D0D5DD] bg-white" />
+          <PenLine className="h-4 w-4 text-[#2563EB]" strokeWidth={2} />
         )}
         {rotulo}
       </button>
@@ -209,12 +213,13 @@ const AtlasCriarLojaModal = ({ briefing, onFechar, onCriar }: Props) => {
                   icone={Store}
                   titulo="Nome da loja"
                   selo="Obrigatório"
-                  descricao="Aparece no topo da loja e na aba do navegador."
+                  descricao="Escreva o nome que aparece no topo da loja."
                   valor={nome.trim() || "Ainda sem nome"}
                   vazio={!nome.trim()}
                   ativa={aberta === "nome"}
                   feita={!!nome.trim()}
-                  rotulo={nome.trim() ? "Pronto" : "Preencher"}
+                  acao="escrever"
+                  rotulo={nome.trim() ? "Pronto" : "Escrever"}
                   onEscolher={() => alternar("nome")}
                 >
                   <input
@@ -232,13 +237,14 @@ const AtlasCriarLojaModal = ({ briefing, onFechar, onCriar }: Props) => {
                   icone={ImagePlus}
                   titulo={briefing.marca?.tem ? "Logo da sua marca" : "Logo da marca"}
                   selo={briefing.marca?.tem ? "Recomendado" : undefined}
-                  descricao="PNG, JPG ou SVG, até 5 MB."
+                  descricao="Envie a imagem da logo: PNG, JPG ou SVG, até 5 MB."
                   valor={lendoLogo ? "Preparando a imagem..." : logo ? "Logo enviada" : "Sem logo"}
                   vazio={!logo}
                   sufixo={logo ? undefined : "/ a loja usa o nome"}
                   ativa={aberta === "logo"}
                   feita={!!logo}
-                  rotulo={logo ? "Pronto" : "Enviar"}
+                  acao="enviar"
+                  rotulo={logo ? "Enviada" : "Enviar imagem"}
                   onEscolher={() => {
                     setAberta("logo");
                     if (!logo) arquivoRef.current?.click();
@@ -271,13 +277,14 @@ const AtlasCriarLojaModal = ({ briefing, onFechar, onCriar }: Props) => {
                 <Opcao
                   icone={Quote}
                   titulo="Uma frase sobre a loja"
-                  descricao="Uma linha curta que apresenta a loja."
+                  descricao="Escreva uma linha curta que apresenta a loja."
                   valor={descricao.trim() || "Sem frase"}
                   vazio={!descricao.trim()}
                   sufixo={descricao.trim() ? undefined : "/ opcional"}
                   ativa={aberta === "frase"}
                   feita={!!descricao.trim()}
-                  rotulo={descricao.trim() ? "Pronto" : "Preencher"}
+                  acao="escrever"
+                  rotulo={descricao.trim() ? "Pronto" : "Escrever"}
                   onEscolher={() => alternar("frase")}
                 >
                   <input
@@ -294,13 +301,14 @@ const AtlasCriarLojaModal = ({ briefing, onFechar, onCriar }: Props) => {
                 <Opcao
                   icone={ListPlus}
                   titulo={`${ehServico ? "Serviços" : "Produtos"} da loja`}
-                  descricao={`${descreverProdutos(briefing)}.`}
+                  descricao={`Escreva um por linha. ${descreverProdutos(briefing)}.`}
                   valor={itens ? `${itens} ${ehServico ? (itens === 1 ? "serviço" : "serviços") : itens === 1 ? "produto" : "produtos"}` : "Nenhum ainda"}
                   vazio={!itens}
                   sufixo={itens ? undefined : "/ opcional"}
                   ativa={aberta === "produtos"}
                   feita={itens > 0}
-                  rotulo={itens ? "Pronto" : "Preencher"}
+                  acao="escrever"
+                  rotulo={itens ? "Pronto" : "Escrever"}
                   onEscolher={() => alternar("produtos")}
                 >
                   <textarea
@@ -312,8 +320,7 @@ const AtlasCriarLojaModal = ({ briefing, onFechar, onCriar }: Props) => {
                     aria-label={`${ehServico ? "Serviços" : "Produtos"} que você quer na loja, um por linha`}
                     className={CAMPO + " resize-none px-3.5 py-2.5 leading-[1.55]"}
                   />
-                  <span className="mt-1.5 block text-[12.5px] text-[#98A2B3]">Um por linha.</span>
-                </Opcao>
+                                  </Opcao>
               </div>
 
               <div className="flex shrink-0 items-center justify-end gap-2.5 px-5 pb-6 pt-5 sm:px-8">
