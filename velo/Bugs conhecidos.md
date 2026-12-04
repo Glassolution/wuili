@@ -1,11 +1,18 @@
 ---
-atualizado: 2026-12-03
+atualizado: 2026-12-04
 ---
 # Bugs conhecidos
 
 Formato: **problema** — onde — origem/data. Ao corrigir, mova para "Resolvidos" com a data.
 
 ## Abertos (confirmados)
+- **Criar loja (admin), teste de 04/12/2026 no modo demo local** (`VITE_ATLAS_DEMO=1`; roteiro igual ao do `atlas-chat`) → [[Lojas públicas e páginas de venda]]:
+  - `extrairNicho` (`src/lib/briefingDaLoja.ts`) não tira "vender meu/minha" quando vem depois de "loja para/pra": vira "loja de vender meu e-book de receitas fit", "loja de minha barbearia", "Tudo de vender meu e-book… em um só lugar" na capa.
+  - Pergunta do diferencial usa "o tecido, o caimento" para qualquer tipo (e-book, barbearia, jogo).
+  - "Escolhe por mim" nas cores responde "Ótima escolha: Preto e dourado", como se a pessoa tivesse escolhido.
+  - Exemplos do modal "Criar meu site" fixos por tipo: físico mostra "Kit de potes herméticos" numa loja de roupa; serviço mostra "Clareamento dental" numa barbearia.
+  - Infoproduto, curso, serviço e jogo usam a mesma "Vitrine clássica" (só muda menu e botão): "Coleção…", botão "Comprar" em serviço, sacola, diferencial não aparece, sem rodapé, nome cortado ("Teste Coz…"); foto da capa de moda (modelos fitness) num e-book de receitas.
+  - A 1ª resposta promete o que as lojas não têm: entrega digital por e-mail, área do aluno, agendamento no checkout, campos de nick/ID/servidor (nenhum existe em `store-templates`/`store-sections`).
 - **Revisão de anúncios oficiais de teste, causa não confirmada:** três anúncios chegaram a waiting_for_patch, incluindo MLB8091714644 de produto com quatro fotos em anúncio cliente confirmado active. Fotos dos três testes foram processadas/hospedadas pelo ML; originais HTTP 200. URLs do intermediário weserv retornam 403 HTML deste ambiente, risco confirmado de acessibilidade mas não prova da causa da revisão no ML. GET não especifica a correção. Amostra de clientes do adaptador inclui waiting_for_patch e suspended_for_prevention; não afirmar que ambos têm a mesma causa. Terceiro teste parado antes do roteiro após cinco minutos por revisão, anúncio excluído, flag ausente; sem mudança em catálogo/fotos/cliente/rotina de publicação — 2026-12-03.
 - **Confirmações otimistas fora do Tilo: correção adiada por decisão de Felipe.** Os três fluxos abaixo foram conferidos somente por leitura em 03/12/2026. Não houve alteração de código, deploy nem chamada de mutação. Corrigir em tarefa separada **depois que o Tilo passar no teste real**.
   - **Edição de anúncio:** `supabase/functions/ml-update-listing/index.ts`, blocos de preço/título/descrição e montagem de `synced`/`updates`. PUT com HTTP de sucesso é tratado como aplicação dos valores solicitados. Existe GET posterior para preço/título, mas ele só copia `status` e `permalink`: não compara preço/título, pode falhar sem impedir `ok: true` e não confirma descrição. **O lojista vê hoje:** em `src/pages/dashboard/ProductDetailPage.tsx`, `updateMutation.onSuccess` mostra “Anúncio atualizado no Mercado Livre.”; havendo aviso, afirma “As demais alterações foram aplicadas.” A Velo salva preço/título solicitados e recalcula os dados exibidos com esses valores. **Risco:** anunciar alteração concluída e mostrar preço/margem diferentes do ML, mesmo com alteração não aplicada ou GET indisponível. Não confundir o GET parcial existente com confirmação dos campos alterados.
