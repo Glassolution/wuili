@@ -429,7 +429,9 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
 
   const renderAcoes = (mensagem: AtlasMessage) => {
     const acoes = getMessageActions(mensagem);
-    if (acoes.length === 0) return null;
+    // A etapa "logo" vem sem ações: o cartão "Enviar logo" aparece mesmo assim.
+    const pedeLogo = mensagem.product_data?.briefing?.etapa === "logo" && mensagens[mensagens.length - 1]?.id === mensagem.id;
+    if (acoes.length === 0 && !pedeLogo) return null;
 
     const atalhos = acoes.filter(
       (a): a is AtlasNavigationAction => a.type === "navigation" && a.variant === "primary",
@@ -611,7 +613,7 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
         )}
 
 
-        {mensagem.product_data?.briefing?.etapa === "logo" && mensagens[mensagens.length - 1]?.id === mensagem.id && (
+        {pedeLogo && (
           <AtlasEnviarLogo
             desativado={enviando}
             onEnviar={(logo) => {
