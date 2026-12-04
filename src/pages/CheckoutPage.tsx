@@ -20,7 +20,6 @@ import { Button } from "@/components/ui/button";
 import { billingCycleForPlan, formatPlanPriceBRL, LIFETIME_PLAN_ENABLED, VELO_PLAN_PRICES } from "@/lib/planPricing";
 import { MonthlyRenewalNotice } from "@/components/MonthlyRenewalNotice";
 import { cupomDoCheckout } from "@/lib/funilVender";
-import { PLAN_DISCOUNTS_ENABLED } from "../../supabase/functions/_shared/planCatalog";
 
 
 type PaymentMethod = "pix" | "credit_card";
@@ -178,7 +177,7 @@ const CheckoutPage = () => {
   const checkoutPrice = isTrial ? TRIAL_AMOUNT_BRL : recurringPrice;
   const checkoutPeriodLabel = isTrial ? `por ${TRIAL_DAYS} dias` : billingCycle === "lifetime" ? "uma vez" : "por mês";
   const checkoutDescription = isTrial
-    ? `Trial de ${TRIAL_DAYS} dias do plano Pro. Depois, sua assinatura continua automaticamente no plano Pro (${formatPlanPriceBRL(VELO_PLAN_PRICES.pro.monthly)}/mês).`
+    ? `Trial de ${TRIAL_DAYS} dias do plano Pro. Depois, sua assinatura continua automaticamente no plano Pro (R$89,90/mês).`
     : `Assinatura ${recurringCycleLabel} do plano ${plan.name}`;
 
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>("credit_card");
@@ -223,7 +222,7 @@ const CheckoutPage = () => {
   useEffect(() => {
     const userId = session?.user?.id;
     const userEmail = session?.user?.email;
-    if (!PLAN_DISCOUNTS_ENABLED || !userId) return;
+    if (!userId) return;
     let cancelled = false;
     (async () => {
       // Se já tem assinatura paga ativa, não aplica.

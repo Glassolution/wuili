@@ -17,9 +17,6 @@
 
 const CHAVE_FUNIL_VISTO = "velo_funil_visto";
 
-// Suspenso por decisão do dono; mantém o funil preservado para reativação explícita.
-export const FUNIL_VENDER_ATIVO = false;
-
 const ORIGENS_DO_META = /^(facebook|fb|instagram|ig|meta|facebook_ads|instagram_ads)$/i;
 const SITES_DO_META = /(^|\.)(facebook\.com|fb\.com|fb\.me|instagram\.com|messenger\.com)$/i;
 // Navegador interno dos apps do Facebook e do Instagram.
@@ -86,12 +83,6 @@ const estaLogado = (): boolean => {
 export function abrirFunilParaQuemVemDoMeta(): void {
   if (typeof window === "undefined") return;
   const { pathname, search, hash } = window.location;
-  if (!FUNIL_VENDER_ATIVO) {
-    if (pathname === "/vender" || pathname === "/vender/") {
-      window.history.replaceState(window.history.state, "", `/${search}${hash}`);
-    }
-    return;
-  }
   if (pathname !== "/") return;
   if (estaLogado() || jaViuOFunil()) return;
   if (!veioDoMeta(search, document.referrer, navigator.userAgent)) return;

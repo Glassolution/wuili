@@ -4,7 +4,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Loader2, Gift, AlertTriangle, Check } from "lucide-react";
 import { veloToast as toast } from "@/components/ui/velo-toast";
-import { PLAN_DISCOUNTS_ENABLED } from "../../supabase/functions/_shared/planCatalog";
 
 type LookupOk = {
   ok: true;
@@ -32,10 +31,6 @@ const ReferralAcceptPage = () => {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!PLAN_DISCOUNTS_ENABLED) {
-      navigate("/cadastro", { replace: true });
-      return;
-    }
     if (!token) {
       setState({ kind: "invalid", message: "Token ausente." });
       return;

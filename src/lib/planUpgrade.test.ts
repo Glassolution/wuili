@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { upgradeDifference, sameBillingDate, upgradePaymentMatches } from "../../supabase/functions/_shared/planUpgradePolicy";
 describe("upgrade pela diferença integral", () => {
   it("Base para Pro cobra R$40,00", () => expect(upgradeDifference("base", "pro")).toBe(40));
-  it("Pro para Business cobra R$110,00", () => expect(upgradeDifference("pro", "business")).toBe(110));
-  it("Base para Business cobra R$150,00", () => expect(upgradeDifference("base", "business")).toBe(150));
+  it("Pro para Business cobra R$100,00", () => expect(upgradeDifference("pro", "business")).toBe(100));
+  it("Base para Business cobra R$140,00", () => expect(upgradeDifference("base", "business")).toBe(140));
   it("não aceita downgrade ou recompra", () => {
     expect(() => upgradeDifference("pro", "base")).toThrow();
     expect(() => upgradeDifference("base", "base")).toThrow();

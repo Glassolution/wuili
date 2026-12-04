@@ -38,7 +38,6 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import { UpgradeModalProvider } from "@/components/PlansUpgradeModal";
 import { ConfiguracoesEmModal, RotasComConfiguracoesEmModal } from "@/components/configuracoes/ConfiguracoesEmModal";
 import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
-import { FUNIL_VENDER_ATIVO } from "@/lib/entradaDoFunil";
 
 /*
   TourLab e AtlasChatProvider entram por lazy(): os dois só existem dentro do
@@ -287,11 +286,6 @@ const MorePage = () => (
   />
 );
 
-const EntradaVender = () => {
-  const { search, hash } = useLocation();
-  return FUNIL_VENDER_ATIVO ? <VenderPage /> : <Navigate to={`/${search}${hash}`} replace />;
-};
-
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
@@ -313,8 +307,8 @@ const App = () => (
               <Route path="/" element={<Index />} />
               <Route path="/auth" element={<Navigate to="/login" replace />} />
               <Route path="/login" element={<LoginPage />} />
-              {/* Funil suspenso: links antigos preservam a origem e abrem a landing padrão. */}
-              <Route path="/vender" element={<EntradaVender />} />
+              {/* Página de vendas em etapas para o Meta Ads e a bio do Instagram (01/12/2026). */}
+              <Route path="/vender" element={<VenderPage />} />
               <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
               <Route path="/__tour-lab" element={<TourLab />} />
               {/* Fluxo de cadastro/onboarding removido — rotas antigas redirecionam ao dashboard. */}

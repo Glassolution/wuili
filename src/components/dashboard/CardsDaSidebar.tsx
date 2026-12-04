@@ -28,7 +28,6 @@ import agenteLua from "@/assets/agentes/lua.png";
 import agenteCubo from "@/assets/agentes/cubo.png";
 import agenteFolha from "@/assets/agentes/folha.png";
 import agenteSino from "@/assets/agentes/sino.png";
-import { PLAN_DISCOUNTS_ENABLED } from "../../../supabase/functions/_shared/planCatalog";
 
 /*
   Cards no pé da sidebar (26/11/2026), no modelo da referência "Connect your
@@ -196,7 +195,7 @@ const CardsDaSidebar = ({ cardDoPlano }: Props) => {
 
   // "Conheça os agentes" leva à criação do site da loja, que está só para
   // admins enquanto é ajustada (28/11/2026).
-  const cards = todos.filter((c) => !fechados.includes(c.id) && (ehAdmin || c.id !== "agentes") && (PLAN_DISCOUNTS_ENABLED || c.id !== "indique"));
+  const cards = todos.filter((c) => !fechados.includes(c.id) && (ehAdmin || c.id !== "agentes"));
   const total = cards.length;
   const indice = total ? atual % total : 0;
   const card = total ? cards[indice] : null;

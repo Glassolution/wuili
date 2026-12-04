@@ -1,7 +1,6 @@
 import { validaPayFetch, getCharge, isPaidStatus } from "./validapay.ts";
 import { upgradeDifference, sameBillingDate, upgradePaymentMatches, UPGRADE_MONTHLY_PRICES } from "./planUpgradePolicy.ts";
 import { hasTerminatingRefund, type LifecycleAdmin } from "./subscriptionLifecycle.ts";
-import { MONTHLY_PRICE_ENV } from "./planPriceConfig.ts";
 
 type Item = { itemId: string; priceId: string; type: string; status: string; amount: number; quantity: number };
 type Contract = { subscriptionId: string; status: string; interval: string; cancelAtPeriodEnd: boolean;
@@ -55,8 +54,7 @@ export async function quoteUpgrade(admin: LifecycleAdmin, userId: string, plan: 
   const provider = await contract(sub.validapay_subscription_id);
   const items = provider.items.filter(i => i.type === "RECURRING" && i.status === "ACTIVE");
   const item = items[0];
-  const targetEnv = MONTHLY_PRICE_ENV[plan];
-  const target = targetEnv ? Deno.env.get(targetEnv) : undefined;
+  const target = Deno.env.get(`VALIDAPAY_PRICE_${plan.toUpperCase()}`);
   if (!target || provider.status !== "ACTIVE" || provider.interval !== "MONTHLY" || provider.cancelAtPeriodEnd ||
     items.length !== 1 || !item || item.quantity !== 1 || Number(item.amount) !== UPGRADE_MONTHLY_PRICES[sub.plan] ||
     !provider.nextCycleChargeDate || Date.parse(provider.nextCycleChargeDate) <= Date.now()) {

@@ -1,5 +1,6 @@
 // Cupons promocionais da Velo.
-// Nenhum cupom disponível para novas compras.
+// Regra atual: VELONACIONAL = 20% de desconto na PRIMEIRA cobrança,
+// válido só no ciclo mensal e apenas nos planos Pro (R$ 89,90) e Business (R$ 189,90).
 // A validação definitiva acontece na edge function `validapay-checkout`.
 
 export type CouponRule = {
@@ -25,8 +26,47 @@ export type CouponRule = {
   expiresAt: string; // ISO
 };
 
-// Descontos retirados por decisão do dono em 03/12/2026.
-export const COUPONS: CouponRule[] = [];
+export const COUPONS: CouponRule[] = [
+  {
+    code: "VELONACIONAL",
+    percentOff: 20,
+    plans: ["pro", "business"],
+    cycles: ["monthly"],
+    firstChargeOnly: true,
+    // Uma semana de campanha.
+    expiresAt: "2026-08-10T23:59:59-03:00",
+  },
+  {
+    // Voucher do funil /vender ("Oportunidade primeiro acesso", 01/12/2026):
+    // só a 1ª mensalidade, nos dois planos do funil (pedido do dono, 02/12/2026,
+    // volta o desconto do Base): Pro R$ 89,90 → R$ 49,90, ou seja R$ 40 = 44,4939%
+    // (a conta abaixo dá exatamente R$ 40,00); Base 30%, R$ 49,90 → R$ 34,93.
+    // Chega no checkout pelo link do funil (`?cupom=`).
+    // Validade e porcentagens ajustáveis aqui E em _shared/coupons.ts.
+    code: "PRIMEIROACESSO",
+    percentOff: 44.4939,
+    percentOffByPlan: { base: 30 },
+    plans: ["base", "pro"],
+    cycles: ["monthly"],
+    firstChargeOnly: true,
+    primeiraCompra: true,
+    expiresAt: "2027-06-30T23:59:59-03:00",
+  },
+  {
+    // Oferta de boas-vindas (`src/lib/ofertaBoasVindas.ts`, 02/12/2026): 15% no
+    // plano ANUAL (pedido do dono; antes 30%), só na 1ª cobrança, para conta com
+    // menos de 48h que nunca pagou. É a única porta do anual: sem ela, a
+    // `validapay-checkout` recusa o ciclo anual (trocado pelo vitalício).
+    code: "BOASVINDAS",
+    percentOff: 15,
+    plans: ["base", "pro", "business"],
+    cycles: ["annual"],
+    firstChargeOnly: true,
+    contaNovaHoras: 48,
+    primeiraCompra: true,
+    expiresAt: "2027-12-31T23:59:59-03:00",
+  },
+];
 
 export const normalizeCouponCode = (code: string) =>
   code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
