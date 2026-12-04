@@ -28,10 +28,11 @@ const PRETO = "#111111";
 const BEGE = "#EEE9E2";
 /** Faixas e painéis de texto. */
 const AREIA = "#F4F0EA";
-/** Fotos de campanha em preto e branco. */
-const PB = "grayscale(1) contrast(1.06)";
-/** Quanto da cor da loja entra nas fotos P&B (27/11/2026: o dono pediu os banners no tom da loja). */
-const OPACIDADE_DO_TOM = 0.6;
+/*
+  Fotos de campanha com a cor original (04/12/2026). Antes iam em P&B com uma camada na cor
+  da loja por cima, e a foto inteira ficava verde. A cor da loja entra na própria foto (roupa
+  e luz da cena, ver `cenaDaCapa`), nunca como filtro.
+*/
 
 type Peca = { item: ItemDoPalco; i: number };
 
@@ -58,8 +59,6 @@ const VitrineElegante = (props: PropsDaVitrine) => {
   const tinta = comCor ? daPessoa.tinta : PRETO;
   const areia = comCor ? daPessoa.painel : AREIA;
   const bege = comCor ? daPessoa.estudio : BEGE;
-  /** Fotos de campanha (P&B) no tom da cor principal da loja, depois da etapa de cores. */
-  const tomDaMarca = (mostrar: number) => (comCor ? <div className="pointer-events-none absolute inset-0" style={{ background: dados.destaque, mixBlendMode: "color", opacity: OPACIDADE_DO_TOM * mostrar }} /> : null);
   const nomeDaLoja = comecou("marca.nome") ? dados.nome : "Sua marca";
   const terminou = t >= montagem.duracao;
   const fotosDaLoja = { ...dados, itens };
@@ -165,8 +164,7 @@ const VitrineElegante = (props: PropsDaVitrine) => {
             <div key={qual} className="absolute inset-0 transition-opacity duration-700" style={{ opacity: visivel ? 1 : 0, pointerEvents: visivel ? "auto" : "none" }}>
               {foto ? (
                 <>
-                  <Foto src={foto} mostrar={qual === 0 ? capa : 1} claro className="inset-0 h-full w-full object-cover" style={{ filter: PB }} />
-                  {tomDaMarca(qual === 0 ? capa : 1)}
+                  <Foto src={foto} mostrar={qual === 0 ? capa : 1} claro className="inset-0 h-full w-full object-cover" />
                 </>
               ) : (
                 <div className="absolute inset-0 transition-colors duration-500" style={{ background: cor, opacity: capa }} />
@@ -349,8 +347,7 @@ const VitrineElegante = (props: PropsDaVitrine) => {
           return (
             <div key={i} data-alvo={`categoria-${i}`} data-ir={`catalogo:${nome}`} className="group relative aspect-[7/8] overflow-hidden" style={{ background: "#D9D6D1" }}>
               <span className="absolute inset-0 transition-transform duration-700 group-hover:scale-[1.04]">
-                <Foto src={foto.src} mostrar={pronto} claro className="inset-0 h-full w-full object-cover" style={foto.gerada ? { filter: PB } : undefined} />
-                {foto.gerada && tomDaMarca(pronto)}
+                <Foto src={foto.src} mostrar={pronto} claro className="inset-0 h-full w-full object-cover" />
               </span>
               <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/5 to-transparent" style={{ opacity: pronto }} />
               <div className="absolute bottom-9 left-8 right-8 text-white" style={{ fontFamily: LETRA }}>
@@ -398,8 +395,7 @@ const VitrineElegante = (props: PropsDaVitrine) => {
       );
     return (
       <div data-alvo={alvo} data-ir={ir} className="relative overflow-hidden" style={{ height: Math.round(L * 0.25), background: foto.produto ? bege : "#C9C9C9" }}>
-        <Foto src={foto.src} mostrar={pronto} claro={!foto.produto} className="inset-0 h-full w-full object-cover" style={foto.produto ? undefined : { filter: PB }} />
-        {!foto.produto && tomDaMarca(pronto)}
+        <Foto src={foto.src} mostrar={pronto} claro={!foto.produto} className="inset-0 h-full w-full object-cover" />
         {!foto.produto && <div className="absolute inset-0 bg-black/[0.18]" style={{ opacity: pronto }} />}
         <div className={`absolute inset-y-0 flex flex-col items-center justify-center text-center ${foto.produto ? "text-[#111]" : "text-white"}`} style={{ [lado === "direita" ? "right" : "left"]: Math.round(L * 0.12), width: Math.round(L * 0.4), opacity: pronto > 0.3 ? 1 : 0.35, fontFamily: LETRA, ...(foto.produto ? {} : sombra) }}>
           <p className="text-[15px] font-semibold uppercase tracking-[0.16em]">{nomeDaLoja}</p>
@@ -503,9 +499,8 @@ const VitrineElegante = (props: PropsDaVitrine) => {
             </div>
           )}
           <div data-alvo={`destaque-${i}`} data-ir={destinoDoAtalho(i)} className="relative overflow-hidden" style={{ background: foto.produto ? bege : "#C9C9C9" }}>
-            <Foto src={foto.src} mostrar={pronto} claro={!foto.produto} className="inset-0 h-full w-full object-cover" style={foto.produto ? undefined : { filter: PB }} />
-            {!foto.produto && tomDaMarca(pronto)}
-            {!foto.produto && <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/10 to-transparent" style={{ opacity: pronto }} />}
+            <Foto src={foto.src} mostrar={pronto} claro={!foto.produto} className="inset-0 h-full w-full object-cover" />
+                {!foto.produto && <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/10 to-transparent" style={{ opacity: pronto }} />}
             <div className={`absolute inset-x-10 bottom-14 flex flex-col items-center text-center ${foto.produto ? "text-[#111]" : "text-white"}`} style={{ opacity: pronto > 0.3 ? 1 : 0.35, fontFamily: LETRA, ...(foto.produto ? {} : sombra) }}>
               <p className="text-[50px] font-bold uppercase leading-none tracking-[0.01em]">{atalho.titulo}</p>
               <p className="mt-3 text-[30px] font-medium uppercase leading-none tracking-[0.04em]" style={{ fontFamily: SERIFA }}>

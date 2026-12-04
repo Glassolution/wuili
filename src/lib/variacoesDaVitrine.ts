@@ -857,7 +857,8 @@ export function cenaDaCapa(dados: { capa: VariacaoDaCapa; lado: LadoDaFoto; nich
   const look = escolher(looks, s, 0x10c5);
   // Paleta como acento (fundo ou uma peça): todo mundo na cor da loja virava foto de catálogo.
   // Preto e branco fica sem cor nenhuma: com "acento" a IA pintava uma faixa lilás no top (27/11/2026).
-  const cor = /^Black-and-white/.test(cenario) ? "no color anywhere" : "palette only as an accent";
+  // 04/12/2026: a cor da loja aparece na roupa e no tom da luz, nunca como filtro sobre a foto toda.
+  const cor = /^Black-and-white/.test(cenario) ? "no color anywhere" : "palette in outfits and light, no tint";
   const texto = `${cenario} ${quem}, ${ONDE[dados.lado]}. Styling: ${look}; ${cor}. ${doModelo ? doModelo.direcao : DIRECAO_DE_ARTE}`;
   return { texto: texto.slice(0, LIMITE_DA_CENA), pessoas, pose, cenario, estilo: { nome: nomeDoCenario, cenario, look, modelo: MODELO_DO_DETALHE[publico] } };
 }

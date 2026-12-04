@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-26
+atualizado: 2026-12-04
 fontes: [src/lib/construcaoDaLoja.ts]
 ---
 # Imagem do tema gerada por IA
@@ -53,3 +53,5 @@ Três defeitos corrigidos só na loja (`variacoesDaVitrine.ts`, sem publicar fun
 - **Emenda vertical no fundo escuro:** a capa centralizada pede "one seamless backdrop all around (no edge or seam)".
 
 A maior cena tem 579 caracteres e a direção de arte nunca é cortada. Total gasto nos dois testes: cerca de US$ 0,80.
+
+**Cor da loja na roupa e na luz, nunca como filtro (04/12/2026):** numa loja verde, o modelo Elegante passava as fotos geradas para preto e branco e punha uma camada verde por cima (`mix-blend-mode: color`, 60%), e a foto inteira ficava verde. O dono pediu a cor como coloração da cena (iluminação, roupas). Saíram o filtro P&B e a camada (`VitrineElegante.tsx`), e a cena pede "palette in outfits and light, no tint" no lugar de "palette only as an accent" (`cenaDaCapa`, `variacoesDaVitrine.ts`; maior cena ainda dentro dos 600 caracteres, testes passando). Conferido na loja de teste verde: as fotos já vinham com blusa, calça e jaqueta verdes em rua à noite; era só a camada que cobria tudo. Os modelos Premium (capa em `grayscale(0.35)`) e Grafite (`saturate(0.7)`) só tiram um pouco de cor, não pintam: ficaram como estão.
