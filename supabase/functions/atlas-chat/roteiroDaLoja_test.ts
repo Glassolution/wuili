@@ -10,6 +10,15 @@ Deno.test("loja com marca: marca → cores → fonte → público → estilo →
   assert(r.message.includes("Você já tem uma marca ou loja?"));
   r = await passo(r.briefing!, "Já tenho uma marca");
   assertEquals(r.briefing!.marca, { tem: true });
+  assertEquals(r.briefing!.etapa, "nome");
+  assertEquals(r.message, "Ótimo, vou usar a cara da sua marca.\n\nQual é o nome da sua marca?");
+  r = await passo(r.briefing!, 'O nome é "Fit Mov"');
+  assertEquals(r.briefing!.nomeDaLoja, "Fit Mov");
+  assertEquals(r.briefing!.etapa, "logo");
+  assert(r.message.includes("Toca em Enviar logo aqui embaixo"));
+  assertEquals(r.actions, []);
+  r = await passo(r.briefing!, "Enviei a minha logo");
+  assertEquals(r.briefing!.temLogo, true);
   assertEquals(r.briefing!.etapa, "cores");
   r = await passo(r.briefing!, "Minhas cores: verde (#2F7D46) e creme (#F5F0E6)");
   assertEquals(r.briefing!.cores, "verde (#2F7D46) e creme (#F5F0E6)");
@@ -25,15 +34,32 @@ Deno.test("loja com marca: marca → cores → fonte → público → estilo →
   r = await passo(r.briefing!, "Pular");
   assertEquals(r.briefing!.diferencial, null);
   assertEquals(r.briefing!.etapa, "produtos");
-  r = await passo(r.briefing!, "Usar o catálogo da Velo");
+  r = await passo(r.briefing!, "Os dois");
+  assertEquals(r.briefing!.etapa, "oferta");
+  assert(r.message.includes("Quais produtos você vai vender?"));
+  assert(r.message.includes("Vestido midi canelado"));
+  r = await passo(r.briefing!, "Legging cintura alta R$ 89\nTop de alta sustentação, Shorts\n\n");
   assertEquals(r.briefing!.etapa, "resumo");
-  assert(r.message.includes("Sua loja de roupas fitness"));
-  assert(r.message.includes("Criar meu site"));
-  assertEquals(r.actions[0].type, "create_store");
+  assert(r.message.includes("A Fit Mov vai ser uma loja de roupas fitness"));
+  assert(r.message.includes("a logo enviada e 3 produtos listados."));
+  assert(r.message.endsWith("Toque em Criar meu site e eu monto tudo aqui na sua frente."));
+  const criar = r.actions[0];
+  assertEquals(criar.type, "create_store");
+  if (criar.type !== "create_store") throw new Error();
+  assertEquals(criar.briefing.nomeDaLoja, "Fit Mov");
+  assertEquals(criar.briefing.temLogo, true);
+  assertEquals(criar.briefing.oferta, ["Legging cintura alta R$ 89", "Top de alta sustentação", "Shorts"]);
 });
 
 Deno.test("sem marca: estilo vem antes das cores e personalidade livre é ligada", async () => {
   let r = await passo(comecarLoja("loja de velas").briefing!, "Ainda não tenho");
+  assertEquals(r.briefing!.etapa, "nome");
+  assertEquals(r.briefing!.temLogo, false);
+  r = await passo(r.briefing!, "Me sugere nomes");
+  assertEquals(r.briefing!.etapa, "nome");
+  assertEquals(r.actions.length, 3);
+  r = await passo(r.briefing!, r.actions[0].label);
+  assertEquals(r.briefing!.nomeDaLoja, "Casa Vela");
   assertEquals(r.briefing!.etapa, "publico");
   r = await passo(r.briefing!, "Ainda não sei");
   assertEquals(r.briefing!.publico, null);
@@ -65,10 +91,10 @@ Deno.test("pedeLoja só abre o roteiro para loja ou site novo", () => {
 });
 
 Deno.test("personalidade e resumo usam frases curtas sem listas", async () => {
-  const base = { ...comecarLoja("loja de velas").briefing!, marca: { tem: false }, publico: null, etapa: "estilo" as const };
+  const base = { ...comecarLoja("loja de velas").briefing!, marca: { tem: false }, nomeDaLoja: "Luz", temLogo: false, publico: null, etapa: "estilo" as const };
   const r = await passo(base, "Elegante");
   assert(r.message.startsWith("Boa, sua marca será elegante."));
-  const fim = await passo({ ...base, estilo: "Elegante (bem sofisticada, discreta)", cores: "Azul", diferencial: null, etapa: "produtos" }, "Meus próprios produtos");
+  const fim = await passo({ ...base, estilo: "Elegante (bem sofisticada, discreta)", cores: "Azul", diferencial: null, produtos: "proprios", etapa: "oferta" }, "Pular");
   assert(fim.message.includes("estilo elegante (bem sofisticada, discreta), cores azul"));
   assert(!fim.message.includes("\n-"));
 });
@@ -80,4 +106,40 @@ Deno.test("nicho sem vender/meu/minha e diferencial por tipo", async () => {
   assertEquals(extrairNicho("Quero uma loja pra vender diamantes de Free Fire"), "diamantes de Free Fire");
   assertEquals(novoBriefing("Quero criar um site para minha barbearia").tipo, "servico");
   assertEquals(EXEMPLOS_DO_DIFERENCIAL.jogo, "a entrega rápida, o suporte, o preço");
+});
+
+Deno.test("serviço pergunta a oferta no lugar dos produtos; Pular dá lista vazia", async () => {
+  const b: BriefingDaLoja = { ...comecarLoja("Quero criar um site para minha barbearia").briefing!, marca: { tem: false }, nomeDaLoja: "Navalha", temLogo: false, publico: null, estilo: "Elegante", cores: "Preto e dourado", etapa: "diferencial" };
+  let r = await passo(b, "Pular");
+  assertEquals(r.briefing!.etapa, "oferta");
+  assert(r.message.startsWith("Quais serviços você oferece? Um por linha."));
+  assert(r.message.includes("Corte masculino"));
+  assertEquals(r.actions.map((a) => a.label), ["Pular"]);
+  r = await passo(r.briefing!, "Pular");
+  assertEquals(r.briefing!.oferta, []);
+  assertEquals(r.briefing!.etapa, "resumo");
+  assert(r.message.includes("A Navalha vai ser uma loja de barbearia"));
+});
+
+Deno.test("só catálogo não pergunta a oferta; mudar algo oferece nome, logo e lista", async () => {
+  const b: BriefingDaLoja = { ...comecarLoja("loja de velas").briefing!, marca: { tem: true, fonte: null }, nomeDaLoja: "Luz", temLogo: false, publico: null, estilo: "Elegante", cores: "Azul", diferencial: null, etapa: "produtos" };
+  const r = await passo(b, "Usar o catálogo da Velo");
+  assertEquals(r.briefing!.etapa, "resumo");
+  assertEquals(r.briefing!.oferta, []);
+  const m = await passo(r.briefing!, "Quero mudar algo");
+  for (const l of ["Mudar o nome", "Mudar a logo", "Mudar a lista de produtos"]) assert(m.actions.some((a) => a.label === l), l);
+  const n = await passo(m.briefing!, "Mudar o nome");
+  assertEquals(n.briefing!.etapa, "nome");
+  const fim = await passo(n.briefing!, "Brilho");
+  assertEquals(fim.briefing!.nomeDaLoja, "Brilho");
+  assertEquals(fim.briefing!.etapa, "resumo");
+});
+
+Deno.test("logo: texto livre repete o pedido; conversa antiga sem nome não quebra", async () => {
+  const b: BriefingDaLoja = { ...comecarLoja("loja de velas").briefing!, marca: { tem: true }, nomeDaLoja: "Luz", etapa: "logo" };
+  assertEquals((await passo(b, "como assim?")).briefing!.etapa, "logo");
+  assertEquals((await passo(b, "não tenho logo")).briefing!.temLogo, false);
+  const { resumo } = await import("./roteiroDaLoja.ts");
+  const velho = resumo({ ...comecarLoja("loja de velas").briefing!, marca: { tem: false }, estilo: "Elegante", cores: "Azul", produtos: "proprios" });
+  assert(velho.message.includes("Sua loja de velas terá estilo"));
 });

@@ -51,31 +51,41 @@ describe("conversa de criar loja (demonstração)", () => {
     const r = await conversar([
       "Quero uma loja de produtos do agro",
       "Ainda não tenho",
+      "Raiz do Campo",
       "Produtores rurais que compram pelo celular",
       "Natural e rústico",
       "Verde e bege",
       "Pular",
       "Usar o catálogo da Velo",
     ]);
-    // O catálogo (simulado vazio) não tem o nicho: o Tilo avisa e segue com produtos próprios.
+    // O catálogo (simulado vazio) não tem o nicho: o Tilo avisa e pergunta os produtos próprios.
     expect(r.message).toContain("não tem produtos de");
     expect(r.briefing?.produtos).toBe("proprios");
+    expect(r.briefing?.etapa).toBe("oferta");
+    const fim = await respostaDemoDoAtlas("Pular", [{ role: "assistant", content: r.message, product_data: { briefing: r.briefing } }]);
+    expect(fim.actions.some((a) => a.type === "create_store")).toBe(true);
+  });
+  it("produtos próprios: lista pulada e botão de criar", async () => {
+    const r = await conversar(["Quero uma loja de produtos do agro", "Ainda não tenho", "Raiz do Campo", "Ok", "Natural", "Verde e bege", "Pular", "Meus próprios produtos", "Pular"]);
     expect(r.actions.some((a) => a.type === "create_store")).toBe(true);
   });
 
   it("loja que não é de produto físico não pergunta sobre o catálogo", async () => {
-    const r = await conversar(["Sou professor e quero vender meus cursos de violão", "Ainda não tenho", "Ainda não sei", "Escolhe por mim", "Azul e branco", "Pular"]);
-    expect(r.briefing?.etapa).toBe("resumo");
+    const r = await conversar(["Sou professor e quero vender meus cursos de violão", "Ainda não tenho", "Violão Fácil", "Ainda não sei", "Escolhe por mim", "Azul e branco", "Pular"]);
+    expect(r.briefing?.etapa).toBe("oferta");
     expect(r.message).toContain("catálogo da Velo tem só produtos físicos");
+    expect(r.message).toContain("Quais cursos você vai vender?");
   });
 
   it("mudar uma resposta volta direto ao resumo", async () => {
     const r = await conversar([
       "Quero um catálogo dos serviços do meu consultório odontológico",
       "Ainda não tenho",
+      "Sorriso Bom",
       "Ainda não sei",
       "Elegante",
       "Preto e dourado",
+      "Pular",
       "Pular",
       "Quero mudar algo",
       "Mudar as cores",
@@ -95,23 +105,26 @@ describe("quem já tem marca", () => {
   });
 
   it("com marca: cores da marca → fonte → estilo, sem paleta pronta, e o resumo diz que é a marca dela", async () => {
-    const cores = await conversar(["Quero uma loja de roupas masculinas", "Já tenho uma marca"]);
+    const cores = await conversar(["Quero uma loja de roupas masculinas", "Já tenho uma marca", "Alfaiate", "Enviei a minha logo"]);
     expect(cores.briefing?.etapa).toBe("cores");
     expect(cores.message).toMatch(/cores da sua marca/);
     expect(cores.actions.map((a) => ("label" in a ? a.label : ""))).not.toContain("Azul e branco");
 
-    const fonte = await conversar(["Quero uma loja de roupas masculinas", "Já tenho uma marca", "Minhas cores: azul-marinho (#1E3A8A) e creme (#F5F0E6)"]);
+    const fonte = await conversar(["Quero uma loja de roupas masculinas", "Já tenho uma marca", "Alfaiate", "Enviei a minha logo", "Minhas cores: azul-marinho (#1E3A8A) e creme (#F5F0E6)"]);
     expect(fonte.briefing?.etapa).toBe("fonte");
 
     const r = await conversar([
       "Quero uma loja de roupas masculinas",
       "Já tenho uma marca",
+      "Alfaiate",
+      "Enviei a minha logo",
       "Minhas cores: azul-marinho (#1E3A8A) e creme (#F5F0E6)",
       "montserrat",
       "Homens de 30 a 45 que trabalham de social e querem conforto",
       "Elegante",
       "modelagem pensada para o corpo brasileiro",
       "Meus próprios produtos",
+      "Camisa social slim\nCalça de alfaiataria",
     ]);
     expect(r.message).toMatch(/\*\*Pra quem:\*\* Homens de 30 a 45/);
     expect(r.message).toMatch(/\*\*Personalidade:\*\* Elegante \(discreta, sofisticada/);
@@ -119,12 +132,20 @@ describe("quem já tem marca", () => {
     expect(r.briefing?.marca).toEqual({ tem: true, fonte: "Montserrat" });
     expect(r.briefing?.cores).toBe("azul-marinho (#1E3A8A) e creme (#F5F0E6)");
     expect(r.message).toMatch(/\*\*Marca:\*\* a sua \(logo, cores e fonte Montserrat\)/);
-    expect(r.message).toMatch(/logo da sua marca/);
+    expect(r.message).toMatch(/A \*\*Alfaiate\*\* vai ser uma loja de roupas masculinas/);
+    expect(r.message).toMatch(/\*\*Logo:\*\* enviada/);
+    expect(r.message).toMatch(/\*\*Produtos listados:\*\* 2/);
+    expect(r.message).not.toMatch(/Só vou te pedir/);
+    expect(r.message).toContain("Toque em **Criar meu site** e eu monto tudo aqui na sua frente.");
+    const criar = r.actions.find((a) => a.type === "create_store") as { briefing: { nomeDaLoja?: string; temLogo?: boolean; oferta?: string[] } };
+    expect(criar.briefing).toMatchObject({ nomeDaLoja: "Alfaiate", temLogo: true, oferta: ["Camisa social slim", "Calça de alfaiataria"] });
     expect(fonteDaLoja(r.briefing!)).toBe("Montserrat");
   });
 
   it("sem saber a fonte, a loja usa a do estilo", async () => {
-    const r = await conversar(["Quero uma loja de bolsas", "Sim, já tenho", "preto e dourado", "Não sei a fonte", "Ainda não sei", "Elegante", "Pular", "Meus próprios produtos"]);
+    const r = await conversar(["Quero uma loja de bolsas", "Sim, já tenho", "Bolsa Nobre", "Não tenho logo", "preto e dourado", "Não sei a fonte", "Ainda não sei", "Elegante", "Pular", "Meus próprios produtos", "Pular"]);
+    expect(r.briefing?.temLogo).toBe(false);
+    expect(r.briefing?.oferta).toEqual([]);
     expect(r.briefing?.marca).toEqual({ tem: true, fonte: null });
     expect(fonteDaLoja(r.briefing!)).toBe("Georgia");
   });
@@ -145,23 +166,26 @@ describe("quem já tem marca", () => {
 
 describe("personalidade da marca", () => {
   it("sem marca: pra quem → personalidade → cores → diferencial, e a pergunta da personalidade explica cada uma", async () => {
-    const publico = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho"]);
+    const publico = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Fit Mov"]);
     expect(publico.briefing?.etapa).toBe("publico");
-    const pers = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Mulheres que treinam cedo"]);
+    const nome = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho"]);
+    expect(nome.briefing?.etapa).toBe("nome");
+    expect(nome.briefing?.temLogo).toBe(false);
+    const pers = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Fit Mov", "Mulheres que treinam cedo"]);
     expect(pers.briefing?.etapa).toBe("estilo");
     expect(pers.message).toMatch(/se a sua marca fosse uma pessoa/i);
     expect(pers.message).toMatch(/\*\*Ousada:\*\*/);
-    const cores = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Mulheres que treinam cedo", "Cheia de energia"]);
+    const cores = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Fit Mov", "Mulheres que treinam cedo", "Cheia de energia"]);
     expect(cores.briefing?.etapa).toBe("cores");
     expect(cores.message).toMatch(/marca cheia de energia/);
-    const dif = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Mulheres que treinam cedo", "Cheia de energia", "Rosa e lilás"]);
+    const dif = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Fit Mov", "Mulheres que treinam cedo", "Cheia de energia", "Rosa e lilás"]);
     expect(dif.briefing?.etapa).toBe("diferencial");
   });
 
   it("texto livre vira a personalidade mais próxima; sem pista, pergunta de novo", async () => {
-    const livre = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Ainda não sei", "bem sofisticada e discreta"]);
+    const livre = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Fit Mov", "Ainda não sei", "bem sofisticada e discreta"]);
     expect(livre.briefing?.estilo).toBe("Elegante (bem sofisticada e discreta)");
-    const semPista = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Ainda não sei", "hmm não sei explicar"]);
+    const semPista = await conversar(["Quero uma loja de roupas fitness", "Ainda não tenho", "Fit Mov", "Ainda não sei", "hmm não sei explicar"]);
     expect(semPista.briefing?.etapa).toBe("estilo");
     expect(semPista.message).toMatch(/qual dessas chega mais perto/);
   });
@@ -190,16 +214,16 @@ describe("nicho sem 'do quê'", () => {
 
 describe("personalidade com texto livre", () => {
   it("não repete a descrição no resumo nem escreve 'que discreta'", async () => {
-    const base = ["quero criar uma loja de moda masculina", "Ainda não tenho", "homens de 30 a 45", "bem sofisticada, discreta"];
+    const base = ["quero criar uma loja de moda masculina", "Ainda não tenho", "Linho", "homens de 30 a 45", "bem sofisticada, discreta"];
     expect((await conversar(base)).message).toMatch(/marca \*\*elegante\*\*: discreta/);
-    const fim = await conversar([...base, "Escolhe por mim", "Pular", "Meus próprios produtos"]);
+    const fim = await conversar([...base, "Escolhe por mim", "Pular", "Meus próprios produtos", "Pular"]);
     expect(fim.message).toContain("**Personalidade:** Elegante (bem sofisticada, discreta)\n");
   });
 });
 
 describe("tom das perguntas", () => {
   it("emoji no jeito do ChatGPT: ícone no começo da pergunta, nunca carinha nem enfeite no fim da frase", async () => {
-    const falas = ["quero criar uma loja de roupa fitness", "Já tenho uma marca", "preto e branco", "Não sei a fonte", "mulheres que treinam", "Minimalista", "tecido que não fica transparente", "Meus próprios produtos"];
+    const falas = ["quero criar uma loja de roupa fitness", "Já tenho uma marca", "Fit Mov", "Enviei a minha logo", "preto e branco", "Não sei a fonte", "mulheres que treinam", "Minimalista", "tecido que não fica transparente", "Meus próprios produtos", "Legging"];
     for (let i = 1; i <= falas.length; i++) {
       const { message } = await conversar(falas.slice(0, i));
       // A lista de personalidades usa um ícone por item; fora dela, no máximo 2 por mensagem.
@@ -207,5 +231,27 @@ describe("tom das perguntas", () => {
       expect(foraDaLista.match(/\p{Extended_Pictographic}/gu)?.length ?? 0).toBeLessThanOrEqual(2);
       expect(message).not.toMatch(/[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}]/u);
     }
+  });
+});
+
+describe("nome, logo e lista no chat (sem modal)", () => {
+  it("sem marca não pergunta a logo e sugere três nomes", async () => {
+    const sug = await conversar(["Quero criar uma loja de velas", "Ainda não tenho", "Me ajuda"]);
+    expect(sug.briefing?.etapa).toBe("nome");
+    expect(sug.actions.map((a) => ("label" in a ? a.label : ""))).toEqual(["Casa Vela", "Vela & Cia", "Ponto Vela"]);
+    const r = await conversar(["Quero criar uma loja de velas", "Ainda não tenho", "Me ajuda", "Casa Vela"]);
+    expect(r.briefing?.nomeDaLoja).toBe("Casa Vela");
+    expect(r.briefing?.etapa).toBe("publico");
+  });
+
+  it("serviço pergunta a lista de serviços no lugar dos produtos, e Pular dá []", async () => {
+    const base = ["Quero criar um site para minha barbearia", "Ainda não tenho", "Navalha", "Ainda não sei", "Elegante", "Preto e dourado", "Pular"];
+    const oferta = await conversar(base);
+    expect(oferta.briefing?.etapa).toBe("oferta");
+    expect(oferta.message).toContain("Quais serviços você oferece?");
+    expect(oferta.message).toContain("Corte masculino");
+    const fim = await conversar([...base, "Pular"]);
+    expect(fim.briefing?.oferta).toEqual([]);
+    expect(fim.briefing?.etapa).toBe("resumo");
   });
 });

@@ -44,13 +44,27 @@ Deno.test("roteiro de loja inteiro mantém no máximo três frases por resposta"
 
   let atual = respostas[0];
   atual = await passo(atual.briefing!, "Já tenho uma marca");
+  atual = await passo(atual.briefing!, "Fit Mov");
+  atual = await passo(atual.briefing!, "Enviei a minha logo");
   atual = await passo(atual.briefing!, "Minhas cores: verde e creme");
   atual = await passo(atual.briefing!, "Não sei a fonte");
   atual = await passo(atual.briefing!, "mulheres que treinam cedo");
   atual = await passo(atual.briefing!, "Ousada");
   atual = await passo(atual.briefing!, "Pular");
-  await passo(atual.briefing!, "Usar o catálogo da Velo");
+  atual = await passo(atual.briefing!, "Os dois");
+  await passo(atual.briefing!, "Legging\nTop");
 
-  assertEquals(respostas.length, 8);
+  assertEquals(respostas.length, 11);
   for (const resposta of respostas) assertFalaCurta(resposta.message);
+});
+
+Deno.test("roteiro sem marca, com sugestão de nomes e serviço, também fica curto", async () => {
+  let r = comecarLoja("Quero criar um site para minha barbearia");
+  const todas = [r];
+  for (const t of ["Ainda não tenho", "Me sugere nomes", "Navalha", "Ainda não sei", "Elegante", "Preto e dourado", "Pular", "Corte, Barba"]) {
+    r = (await continuarLoja(t, r.briefing!, async () => 5))!;
+    todas.push(r);
+  }
+  assertEquals(r.briefing!.etapa, "resumo");
+  for (const resposta of todas) assertFalaCurta(resposta.message);
 });

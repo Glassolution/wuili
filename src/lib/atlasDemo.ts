@@ -11,9 +11,10 @@
   catálogo, para avisar quando o nicho não tem produto.
 
   Roteiro (o mesmo que o `atlas-chat` de verdade deve seguir, ver
-  src/lib/briefingDaLoja.ts): que loja e do quê → já tem marca? → (com marca:
-  cores → fonte) → pra quem é → personalidade → (sem marca: cores) →
-  diferencial → produtos próprios ou do catálogo → resumo com "Criar meu site".
+  src/lib/briefingDaLoja.ts): que loja e do quê → já tem marca? → nome →
+  (com marca: logo → cores → fonte) → pra quem é → personalidade → (sem marca:
+  cores) → diferencial → produtos próprios ou do catálogo → lista de produtos
+  ou serviços → resumo com "Criar meu site" (o botão já começa a construção).
 */
 
 import type { AtlasAction } from "@/contexts/AtlasChatContext";
@@ -29,6 +30,8 @@ import {
   ROTULO_DO_TIPO,
   produtosParaALoja,
   descreverProdutos,
+  exemploDeProdutos,
+  termosDoNicho,
   nomeDaFonte,
   novoBriefing,
   temMarca,
@@ -89,7 +92,61 @@ const ultimoBriefing = (historico: Historico): BriefingDaLoja | null => {
 
 const escolheuPorMim = (texto: string) => /escolhe|tanto faz|voc[êe] decide|pode escolher|sei l[áa]/i.test(texto);
 
+/* ----- Nome, logo e oferta (mesmas regras de supabase/functions/atlas-chat/roteiroDaLoja.ts) ----- */
+
+const nomeDaOferta = (t: TipoDeLoja) => (t === "servico" ? "serviços" : t === "curso" ? "cursos" : "produtos");
+const pedeSugestaoDeNome = (t: string) => /me ajuda|sugere|sugest|sugir|n[ãa]o sei|n[ãa]o pensei|escolhe|tanto faz/i.test(t);
+export function limparNomeDaLoja(t: string): string {
+  return t.replace(/\s+/g, " ").trim()
+    .replace(/^(?:o\s+)?(?:nome\s+(?:da\s+(?:minha\s+)?(?:marca|loja)\s+)?(?:[ée]|ser[áa])|(?:ela|a\s+loja|a\s+marca|minha\s+marca|minha\s+loja)\s+(?:se\s+chama|[ée])|se\s+chama|chama)\s*:?\s*/i, "")
+    .replace(/["“”'‘’«»]/g, "").replace(/[.!]+$/, "").trim().slice(0, 60).trim();
+}
+export function sugerirNomes(b: Pick<BriefingDaLoja, "nicho" | "termos">): string[] {
+  const base = b.termos[0] ?? termosDoNicho(b.nicho)[0];
+  const p = base ? base[0].toUpperCase() + base.slice(1) : "Bela";
+  return [`Casa ${p}`, `${p} & Cia`, `Ponto ${p}`];
+}
+const respondeuLogo = (t: string): boolean | null =>
+  /^enviei a minha logo$/i.test(t.trim()) ? true : /n[ãa]o tenho|sem logo|n[ãa]o tem logo|pular/i.test(t) ? false : null;
+export function lerOferta(t: string): string[] {
+  if (/^\s*pular\s*$/i.test(t)) return [];
+  return t.split(/\n|,|;/).map((x) => x.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, "").trim()).filter((x) => x && !/^ex\.?:?$/i.test(x)).slice(0, 30).map((x) => x.slice(0, 120));
+}
+
 /* ----- Perguntas ----- */
+
+const perguntarNome = (b: BriefingDaLoja, abertura = ""): RespostaDemo => ({
+  message: b.marca?.tem
+    ? `${abertura}✍️ **Qual é o nome da sua marca?**`
+    : `${abertura}✍️ **Que nome você quer dar pra loja?** Se ainda não pensou, eu sugiro alguns.`,
+  actions: b.marca?.tem ? [] : respostas(["Me sugere nomes"]),
+  briefing: { ...b, etapa: "nome" },
+});
+
+const sugerirNome = (b: BriefingDaLoja): RespostaDemo => {
+  const nomes = sugerirNomes(b);
+  return {
+    message: `Que tal **${nomes[0]}**, **${nomes[1]}** ou **${nomes[2]}**? Qual você prefere? Pode escrever outro também.`,
+    actions: respostas(nomes),
+    briefing: { ...b, etapa: "nome" },
+  };
+};
+
+const perguntarLogo = (b: BriefingDaLoja, abertura = ""): RespostaDemo => ({
+  message: `${abertura}🖼️ **Me manda a logo da sua marca?** Toca em Enviar logo aqui embaixo. Se não tiver, tudo bem.`,
+  actions: [],
+  briefing: { ...b, etapa: "logo" },
+});
+
+const perguntarOferta = (b: BriefingDaLoja, abertura = ""): RespostaDemo => {
+  const pergunta =
+    b.tipo === "servico"
+      ? "**Quais serviços você oferece?** Um por linha."
+      : b.tipo === "curso"
+        ? "**Quais cursos você vai vender?** Um por linha."
+        : "**Quais produtos você vai vender?** Escreve um por linha, com o preço se já souber.";
+  return { message: `${abertura}📝 ${pergunta}\n\n${exemploDeProdutos(b)}`, actions: respostas(["Pular"]), briefing: { ...b, etapa: "oferta" } };
+};
 
 const perguntarMarca = (b: BriefingDaLoja, abertura = ""): RespostaDemo => ({
   message:
@@ -158,7 +215,7 @@ const perguntarFonte = (b: BriefingDaLoja, abertura = ""): RespostaDemo => ({
 
 const perguntarProdutos = (b: BriefingDaLoja, abertura = ""): RespostaDemo => ({
   message:
-    `${abertura}📦 **Última pergunta! Você vai vender produtos seus ou quer usar o catálogo da Velo?**\n` +
+    `${abertura}📦 **Você vai vender produtos seus ou quer usar o catálogo da Velo?**\n` +
     "No catálogo, os produtos vêm de fornecedores brasileiros e você não precisa ter nada em estoque.",
   actions: respostas(["Meus próprios produtos", "Usar o catálogo da Velo", "Os dois"]),
   briefing: { ...b, etapa: "produtos" },
@@ -169,8 +226,9 @@ const resumo = (b: BriefingDaLoja, abertura = "✅ Prontinho!"): RespostaDemo =>
   const aviso = AVISO_DO_TIPO[b.tipo];
   return {
     message: [
-      `${abertura} Olha como ficou a sua loja:`,
+      b.nomeDaLoja ? `${abertura} A **${b.nomeDaLoja}** vai ser uma loja de ${b.nicho}. Olha como ficou:` : `${abertura} Olha como ficou a sua loja:`,
       [
+        b.nomeDaLoja ? `- **Nome:** ${b.nomeDaLoja}` : "",
         `- **Loja de:** ${b.nicho}`,
         `- **Tipo:** ${ROTULO_DO_TIPO[b.tipo]}`,
         `- **Marca:** ${b.marca?.tem ? `a sua (logo, cores${b.marca.fonte ? ` e fonte ${b.marca.fonte}` : ""})` : "criada agora"}`,
@@ -183,13 +241,13 @@ const resumo = (b: BriefingDaLoja, abertura = "✅ Prontinho!"): RespostaDemo =>
         `- **Cores:** ${b.cores}`,
         b.diferencial ? `- **Diferencial:** ${b.diferencial}` : "",
         `- **Produtos:** ${descreverProdutos(b)}`,
+        b.temLogo === true ? "- **Logo:** enviada" : b.temLogo === false ? "- **Logo:** sem logo por enquanto" : "",
+        b.oferta?.length ? `- **${nomeDaOferta(b.tipo)[0].toUpperCase() + nomeDaOferta(b.tipo).slice(1)} listados:** ${b.oferta.length}` : "",
       ]
         .filter(Boolean)
         .join("\n"),
       aviso ? `> ${aviso}` : "",
-      b.marca?.tem
-        ? "Gostou? Clica em **Criar meu site** e eu monto tudo aqui na sua frente, passo a passo. Só vou te pedir o nome e **a logo da sua marca**.\n\nQuer trocar alguma coisa antes? É só me dizer o quê."
-        : "Gostou? Clica em **Criar meu site** e eu monto tudo aqui na sua frente, passo a passo. Só vou te pedir o nome da loja e a logo, se você tiver.\n\nQuer trocar alguma coisa antes? É só me dizer o quê.",
+      "Quer trocar alguma coisa? É só me dizer o quê. Toque em **Criar meu site** e eu monto tudo aqui na sua frente.",
     ]
       .filter(Boolean)
       .join("\n\n"),
@@ -209,6 +267,8 @@ const resumo = (b: BriefingDaLoja, abertura = "✅ Prontinho!"): RespostaDemo =>
 const depoisDe = async (b: BriefingDaLoja, abertura = ""): Promise<RespostaDemo> => {
   if (b.revisando) return resumo(b, "✅ Prontinho, mudei!");
   if (!b.marca) return perguntarMarca(b, abertura);
+  if (b.nomeDaLoja === undefined) return perguntarNome(b, abertura);
+  if (b.marca.tem && b.temLogo === undefined) return perguntarLogo(b, abertura);
   if (b.marca.tem && !b.cores) return perguntarCores(b, abertura);
   if (b.marca.tem && b.marca.fonte === undefined) return perguntarFonte(b, abertura);
   if (b.publico === undefined) return perguntarPublico(b, abertura);
@@ -217,12 +277,16 @@ const depoisDe = async (b: BriefingDaLoja, abertura = ""): Promise<RespostaDemo>
   if (b.diferencial === undefined) return perguntarDiferencial(b, abertura);
   if (!b.produtos) {
     if (tipoUsaCatalogo(b.tipo)) return perguntarProdutos(b, abertura);
-    return resumo(
+    return perguntarOferta(
       { ...b, produtos: "proprios" },
-      `${abertura}Como é uma loja de ${ROTULO_DO_TIPO[b.tipo]}, o que você vende é seu: o catálogo da Velo tem só produtos físicos.\n\n✅ Prontinho!`,
+      `${abertura}Como é uma loja de ${ROTULO_DO_TIPO[b.tipo]}, o que você vende é seu: o catálogo da Velo tem só produtos físicos.\n\n`,
     );
   }
-  return resumo(b);
+  if (b.oferta === undefined) {
+    if (b.produtos === "catalogo") return resumo({ ...b, oferta: [] }, `${abertura}✅ Prontinho!`);
+    return perguntarOferta(b, abertura);
+  }
+  return resumo(b, `${abertura}✅ Prontinho!`);
 };
 
 const lojaNova = (): RespostaDemo => ({
@@ -318,16 +382,22 @@ async function responder(mensagem: string, historico: Historico): Promise<Respos
   }
 
   if (/^quero mudar algo/i.test(texto) || b.etapa === "mudar") {
-    if (/marca/i.test(texto)) return perguntarMarca({ ...b, marca: undefined, cores: undefined, estilo: undefined }, "Tranquilo! ");
+    if (/\bnome\b/i.test(texto)) return perguntarNome({ ...b, revisando: true }, "Tranquilo! ");
+    if (/logo/i.test(texto) && b.marca?.tem) return perguntarLogo({ ...b, revisando: true }, "Tranquilo! ");
+    if (/marca/i.test(texto)) return perguntarMarca({ ...b, marca: undefined, cores: undefined, estilo: undefined, nomeDaLoja: undefined, temLogo: undefined }, "Tranquilo! ");
     if (/estilo|personalidade/i.test(texto)) return perguntarEstilo({ ...b, revisando: true }, "Tranquilo! ");
     if (/p[úu]blico|cliente|pra quem/i.test(texto)) return perguntarPublico({ ...b, revisando: true }, "Tranquilo! ");
     if (/diferencial/i.test(texto)) return perguntarDiferencial({ ...b, revisando: true }, "Tranquilo! ");
     if (/fonte/i.test(texto) && b.marca?.tem) return perguntarFonte({ ...b, revisando: true }, "Tranquilo! ");
     if (/cor/i.test(texto)) return perguntarCores({ ...b, revisando: true }, "Tranquilo! ");
+    if (/lista|servi[çc]o|curso|oferta/i.test(texto) || (/produto/i.test(texto) && !tipoUsaCatalogo(b.tipo)))
+      return perguntarOferta({ ...b, revisando: true }, "Tranquilo! ");
     if (/produto/i.test(texto) && tipoUsaCatalogo(b.tipo)) return perguntarProdutos({ ...b, revisando: true });
     return {
       message: "Claro! O que você quer mudar?",
       actions: respostas([
+        "Mudar o nome",
+        ...(b.marca?.tem ? ["Mudar a logo"] : []),
         "Mudar a marca",
         "Mudar a personalidade",
         "Mudar o público",
@@ -335,6 +405,7 @@ async function responder(mensagem: string, historico: Historico): Promise<Respos
         "Mudar o diferencial",
         ...(b.marca?.tem ? ["Mudar a fonte"] : []),
         ...(tipoUsaCatalogo(b.tipo) ? ["Mudar os produtos"] : []),
+        b.tipo === "fisico" ? "Mudar a lista de produtos" : `Mudar os ${nomeDaOferta(b.tipo)}`,
         "Começar outra loja",
       ]),
       briefing: { ...b, etapa: "mudar" },
@@ -346,8 +417,26 @@ async function responder(mensagem: string, historico: Historico): Promise<Respos
     if (tem === null)
       return { ...perguntarMarca(b), message: "Não entendi direitinho. **Você já tem uma marca** (nome, logo, cores) **ou vamos criar uma agora?**" };
     // Recomeça o visual: as perguntas mudam conforme a resposta.
-    const base: BriefingDaLoja = { ...b, marca: { tem }, cores: undefined, revisando: false };
+    const base: BriefingDaLoja = { ...b, marca: { tem }, cores: undefined, revisando: false, ...(tem ? {} : { temLogo: false }) };
     return depoisDe(base, tem ? "Show! Então a loja vai ficar com a **cara da sua marca**.\n\n" : "Tranquilo! A gente cria a sua marca juntos agora.\n\n");
+  }
+
+  if (b.etapa === "nome") {
+    if (pedeSugestaoDeNome(texto)) return sugerirNome(b);
+    const nomeDaLoja = limparNomeDaLoja(texto);
+    if (nomeDaLoja.length < 2) return perguntarNome(b);
+    return depoisDe({ ...b, nomeDaLoja }, `Lindo nome: **${nomeDaLoja}**.\n\n`);
+  }
+
+  if (b.etapa === "logo") {
+    const temLogo = respondeuLogo(texto);
+    if (temLogo === null) return perguntarLogo(b);
+    return depoisDe({ ...b, temLogo }, temLogo ? "Recebi a sua logo!\n\n" : "Tudo bem, a loja fica sem logo por enquanto.\n\n");
+  }
+
+  if (b.etapa === "oferta") {
+    const oferta = lerOferta(texto);
+    return depoisDe({ ...b, oferta }, oferta.length ? "Anotado!\n\n" : "");
   }
 
   if (b.etapa === "publico") {
@@ -404,18 +493,18 @@ async function responder(mensagem: string, historico: Historico): Promise<Respos
     }
     const origem = /os dois|ambos|tamb[ée]m/i.test(texto) ? "ambos" : "catalogo";
     if (achados === 0) {
-      return resumo(
+      return depoisDe(
         { ...b, produtos: "proprios", noCatalogo: 0 },
-        `Hoje o catálogo da Velo **não tem produtos de ${b.nicho}**. Mas tudo bem: você cadastra os seus na loja e eu deixo tudo pronto pra isso.\n\n✅ Prontinho!`,
+        `Hoje o catálogo da Velo **não tem produtos de ${b.nicho}**. Mas tudo bem: você cadastra os seus na loja e eu deixo tudo pronto pra isso.\n\n`,
       );
     }
     const abertura =
       achados > 0
         ? b.nicho === NICHO_GERAL
-          ? "Separo os mais vendidos do catálogo da Velo na hora de criar.\n\n✅ Prontinho!"
-          : `Achei produtos de **${b.nicho}** no catálogo. Separo os melhores na hora de criar.\n\n✅ Prontinho!`
-        : "✅ Prontinho!";
-    return resumo({ ...b, produtos: origem, noCatalogo: achados > 0 ? achados : null }, abertura);
+          ? "Separo os mais vendidos do catálogo da Velo na hora de criar.\n\n"
+          : `Achei produtos de **${b.nicho}** no catálogo. Separo os melhores na hora de criar.\n\n`
+        : "";
+    return depoisDe({ ...b, produtos: origem, noCatalogo: achados > 0 ? achados : null }, abertura);
   }
 
   // Resumo já mostrado e a pessoa escreveu outra coisa.
