@@ -431,4 +431,3 @@
 - [x] 5. MP: token morto (401), 2 preapprovals exigem cheque manual; Stripe: 2 ativas cobrando sem sincronizar período
 - [x] 6. Lista das 94 duplicadas MP entregue em CSV (R$ 4.839,40)
 - [x] 7. Anúncios ML NÃO são pausados ao voltar ao grátis (só no reembolso); aviso não promete pausa
-- 04/12: página de vendas reativada; descontos e preços Base R$49,90 / Pro R$89,90 restaurados.
