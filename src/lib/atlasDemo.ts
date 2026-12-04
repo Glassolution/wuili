@@ -21,6 +21,9 @@ import { PERSONALIDADES, dadosDaPersonalidade, fraseDoDiferencial, personalidade
 import {
   ESTILOS,
   ESTILO_PADRAO,
+  CORES_ESCOLHIDAS_POR_MIM,
+  EXEMPLOS_DO_DIFERENCIAL,
+  FRASE_CORES_POR_MIM,
   NICHO_GERAL,
   PALETAS,
   ROTULO_DO_TIPO,
@@ -122,7 +125,7 @@ const perguntarEstilo = (b: BriefingDaLoja, abertura = ""): RespostaDemo => ({
 const perguntarDiferencial = (b: BriefingDaLoja, abertura = ""): RespostaDemo => ({
   message:
     `${abertura}⭐ **Agora a pergunta mais importante: por que alguém compraria de você e não de outra loja de ${b.nicho}?**\n` +
-    "Pode ser o tecido, o caimento, o atendimento, a sua história… Escreve do seu jeito que eu coloco na loja com as suas palavras.",
+    `Pode ser ${EXEMPLOS_DO_DIFERENCIAL[b.tipo]}, a sua história… Escreve do seu jeito que eu coloco na loja com as suas palavras.`,
   actions: respostas(["Pular"]),
   briefing: { ...b, etapa: "diferencial" },
 });
@@ -383,7 +386,8 @@ async function responder(mensagem: string, historico: Historico): Promise<Respos
 
   if (b.etapa === "cores") {
     // Do seletor de cor vem "Minhas cores: azul-marinho (#1E3A8A) e creme (#F5F0E6)".
-    const naoSabe = escolheuPorMim(texto) || /n[ãa]o sei/i.test(texto);
+    if (escolheuPorMim(texto)) return depoisDe({ ...b, cores: CORES_ESCOLHIDAS_POR_MIM }, `${FRASE_CORES_POR_MIM}\n\n`);
+    const naoSabe = /n[ãa]o sei/i.test(texto);
     const cores = naoSabe ? ESTILO_PADRAO[b.tipo].cores : texto.replace(/^minhas cores:\s*/i, "").slice(0, 120);
     return depoisDe({ ...b, cores }, `Ótima escolha: **${cores}**.\n\n`);
   }

@@ -8,9 +8,9 @@ import {
   ROTULO_DO_TIPO,
   corPrincipal,
   descreverProdutos,
+  exemploDeProdutos,
   type BriefingDaLoja,
   type PedidoDeLoja,
-  type TipoDeLoja,
 } from "@/lib/briefingDaLoja";
 
 /**
@@ -18,13 +18,6 @@ import {
  * Ao confirmar, o chat mostra a construção passo a passo (AtlasConstrucaoDaLoja).
  */
 
-const EXEMPLO_DE_PRODUTOS: Record<TipoDeLoja, string> = {
-  fisico: "Ex.:\nKit de potes herméticos\nOrganizador de gaveta",
-  infoproduto: "Ex.:\nE-book de receitas fit\nPlanilha de cardápio semanal",
-  curso: "Ex.:\nViolão do zero\nHarmonia para iniciantes",
-  jogo: "Ex.:\n100 diamantes\nPasse de elite",
-  servico: "Ex.:\nLimpeza e profilaxia\nClareamento dental",
-};
 
 /** Reduz a logo para no máximo 256px (vai no metadata da loja). SVG fica como veio. */
 async function lerLogo(arquivo: File): Promise<string> {
@@ -237,7 +230,7 @@ const AtlasCriarLojaModal = ({ briefing, onFechar, onCriar }: Props) => {
                     value={produtos}
                     onChange={(e) => setProdutos(e.target.value)}
                     rows={3}
-                    placeholder={EXEMPLO_DE_PRODUTOS[briefing.tipo]}
+                    placeholder={exemploDeProdutos(briefing)}
                     className="mt-2 block w-full resize-none rounded-[10px] border border-black/[0.12] bg-white px-3 py-2.5 text-[14px] leading-[1.5] text-[#1F1F1F] outline-none transition-colors placeholder:text-[#A3A3A3] focus:border-black/[0.35]"
                   />
                   <span className="mt-1.5 block text-[12px] text-[#8A8A8A]">{descreverProdutos(briefing)}.</span>

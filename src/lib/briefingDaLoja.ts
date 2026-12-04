@@ -102,7 +102,10 @@ export function extrairNicho(ideia: string): string {
 const limparNicho = (texto: string) =>
   texto
     .replace(/[.!?;].*$/, "")
-    .replace(/^(?:os\s+|as\s+)?(?:produtos?|itens?|coisas?|artigos?)\s+(?:de|do|da|dos|das|para|pra)\s+/i, "")
+    .trim()
+    .replace(/^(?:vender|vendo|ofere[çc]er|ofere[çc]o)\s+/i, "")
+    .replace(/^(?:meus|minhas|meu|minha|os|as|o|a)\s+/i, "")
+    .replace(/^(?:produtos?|itens?|coisas?|artigos?)\s+(?:de|do|da|dos|das|para|pra)\s+/i, "")
     .trim()
     .slice(0, 60);
 
@@ -127,6 +130,20 @@ export function novoBriefing(ideia: string): BriefingDaLoja {
     etapa: "marca",
   };
 }
+
+
+/** Exemplos da pergunta do diferencial, por tipo de loja. */
+export const EXEMPLOS_DO_DIFERENCIAL: Record<TipoDeLoja, string> = {
+  fisico: "o tecido, o caimento, a entrega",
+  infoproduto: "quem criou, o resultado, os bônus",
+  curso: "o método, o suporte, o certificado",
+  servico: "a hora marcada, a experiência, a localização",
+  jogo: "a entrega rápida, o suporte, o preço",
+};
+
+/** Cores quando a pessoa pede "escolhe por mim". */
+export const CORES_ESCOLHIDAS_POR_MIM = "Preto e dourado";
+export const FRASE_CORES_POR_MIM = "Escolhi preto e dourado pra você: combina com uma marca ousada.";
 
 /* ----- Visual ----- */
 
@@ -309,3 +326,30 @@ export type PedidoDeLoja = {
   /** Produtos ou serviços que a pessoa listou (um por linha), opcionais. */
   produtosPlanejados: string[];
 };
+
+/* ----- Exemplo do campo de produtos (modal "Criar meu site") ----- */
+
+/** Exemplo neutro por tipo, quando o nicho não tem um próprio. */
+const EXEMPLO_NEUTRO: Record<TipoDeLoja, string> = {
+  fisico: "Ex.:\nProduto 1 (nome e preço)\nProduto 2 (nome e preço)",
+  infoproduto: "Ex.:\nE-book principal\nMaterial bônus",
+  curso: "Ex.:\nCurso completo\nMódulo para iniciantes",
+  jogo: "Ex.:\nPacote pequeno\nPacote grande",
+  servico: "Ex.:\nServiço principal\nPacote com desconto",
+};
+
+const EXEMPLOS_POR_NICHO: [RegExp, string][] = [
+  [/roupa|moda|vestido|camis|blusa|lingerie|fitness/i, "Ex.:\nVestido midi canelado\nConjunto de blusa e saia"],
+  [/cozinha|pote|casa|organiza/i, "Ex.:\nKit de potes herméticos\nOrganizador de gaveta"],
+  [/receita|fit|dieta|emagrec/i, "Ex.:\nE-book de receitas fit\nPlanilha de cardápio semanal"],
+  [/viol[ãa]o|m[úu]sica|guitarra/i, "Ex.:\nViolão do zero\nHarmonia para iniciantes"],
+  [/free ?fire|diamante/i, "Ex.:\n100 diamantes\nPasse de elite"],
+  [/barb|cabelo|sal[ãa]o/i, "Ex.:\nCorte masculino\nBarba completa"],
+  [/dent|odonto/i, "Ex.:\nLimpeza e profilaxia\nClareamento dental"],
+];
+
+/** Exemplo do campo de produtos: segue o nicho; sem exemplo do nicho, um neutro do tipo. */
+export function exemploDeProdutos(b: Pick<BriefingDaLoja, "tipo" | "nicho">): string {
+  const achado = EXEMPLOS_POR_NICHO.find(([r]) => r.test(b.nicho ?? ""));
+  return achado ? achado[1] : EXEMPLO_NEUTRO[b.tipo];
+}

@@ -72,3 +72,12 @@ Deno.test("personalidade e resumo usam frases curtas sem listas", async () => {
   assert(fim.message.includes("estilo elegante (bem sofisticada, discreta), cores azul"));
   assert(!fim.message.includes("\n-"));
 });
+
+Deno.test("nicho sem vender/meu/minha e diferencial por tipo", async () => {
+  const { extrairNicho, novoBriefing, EXEMPLOS_DO_DIFERENCIAL } = await import("./roteiroDaLoja.ts");
+  assertEquals(extrairNicho("Quero criar uma loja para vender meu e-book de receitas fit"), "e-book de receitas fit");
+  assertEquals(extrairNicho("Quero criar um site para minha barbearia"), "barbearia");
+  assertEquals(extrairNicho("Quero uma loja pra vender diamantes de Free Fire"), "diamantes de Free Fire");
+  assertEquals(novoBriefing("Quero criar um site para minha barbearia").tipo, "servico");
+  assertEquals(EXEMPLOS_DO_DIFERENCIAL.jogo, "a entrega rápida, o suporte, o preço");
+});

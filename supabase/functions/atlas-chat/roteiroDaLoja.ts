@@ -52,8 +52,21 @@ const SEM_SENTIDO = new Set([
   "item", "todo", "toda", "todos", "mais", "muito", "bem", "isso", "esse", "essa", "sobre", "pelo", "pela",
 ]);
 export const NICHO_GERAL = "produtos variados";
+/** Exemplos da pergunta do diferencial, por tipo de loja. */
+export const EXEMPLOS_DO_DIFERENCIAL: Record<TipoDeLoja, string> = {
+  fisico: "o tecido, o caimento, a entrega",
+  infoproduto: "quem criou, o resultado, os bônus",
+  curso: "o método, o suporte, o certificado",
+  servico: "a hora marcada, a experiência, a localização",
+  jogo: "a entrega rápida, o suporte, o preço",
+};
+
+/** Cores quando a pessoa pede "escolhe por mim". */
+export const CORES_ESCOLHIDAS_POR_MIM = "Preto e dourado";
+export const FRASE_CORES_POR_MIM = "Escolhi preto e dourado pra você: combina com uma marca ousada.";
+
 const limparNicho = (t: string) =>
-  t.replace(/[.!?;].*$/, "").replace(/^(?:os\s+|as\s+)?(?:produtos?|itens?|coisas?|artigos?)\s+(?:de|do|da|dos|das|para|pra)\s+/i, "").trim().slice(0, 60);
+  t.replace(/[.!?;].*$/, "").trim().replace(/^(?:vender|vendo|ofere[çc]er|ofere[çc]o)\s+/i, "").replace(/^(?:meus|minhas|meu|minha|os|as|o|a)\s+/i, "").replace(/^(?:produtos?|itens?|coisas?|artigos?)\s+(?:de|do|da|dos|das|para|pra)\s+/i, "").trim().slice(0, 60);
 export function extrairNicho(ideia: string): string {
   const linha = ideia.split("\n")[0].trim();
   for (const p of [
@@ -186,7 +199,7 @@ const perguntarEstilo = (b: BriefingDaLoja, a = ""): RespostaDaLoja => ({
   briefing: { ...b, etapa: "estilo" },
 });
 const perguntarDiferencial = (b: BriefingDaLoja, a = ""): RespostaDaLoja => ({
-  message: `${a}Por que alguém compraria de você? Pode ser preço ou atendimento, e você pode pular.`,
+  message: `${a}Por que alguém compraria de você? Pode ser ${EXEMPLOS_DO_DIFERENCIAL[b.tipo]}, e você pode pular.`,
   actions: respostas(["Pular"]),
   briefing: { ...b, etapa: "diferencial" },
 });
@@ -324,7 +337,8 @@ export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: C
     return depoisDe({ ...b, marca: { tem: true, fonte } }, fonte ? `Anotado, fonte ${fonte}.\n\n` : "Sem problema, escolho uma fonte que combine.\n\n");
   }
   if (b.etapa === "cores") {
-    const naoSabe = escolheuPorMim(texto) || /n[ãa]o sei/i.test(texto);
+    if (escolheuPorMim(texto)) return depoisDe({ ...b, cores: CORES_ESCOLHIDAS_POR_MIM }, `${FRASE_CORES_POR_MIM}\n\n`);
+    const naoSabe = /n[ãa]o sei/i.test(texto);
     const cores = naoSabe ? ESTILO_PADRAO[b.tipo].cores : texto.replace(/^minhas cores:\s*/i, "").slice(0, 120);
     return depoisDe({ ...b, cores }, `Anotado, ${cores}.\n\n`);
   }
