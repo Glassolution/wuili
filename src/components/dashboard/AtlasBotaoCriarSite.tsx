@@ -8,7 +8,7 @@ import { ArrowRight } from "lucide-react";
  * Preto, com um ícone de página (janela com cabeçalho e blocos). No hover um
  * brilho atravessa o botão e a seta anda. No clique: o botão afunda, o brilho
  * passa inteiro, a janela "monta" (os blocos acendem um a um) e só então o
- * modal abre — ~0,5 s, para a pessoa sentir que algo começou.
+ * a construção da loja começa no chat — ~0,5 s, para a pessoa sentir que algo começou.
  */
 
 const SUAVE = [0.22, 1, 0.36, 1] as const;

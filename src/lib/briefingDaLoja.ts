@@ -9,8 +9,9 @@
   recebe paleta pronta: a loja usa as cores, a fonte e a logo dela. O briefing vai junto da mensagem
   do Tilo (`product_data.briefing`), então a conversa sabe em que etapa está
   só olhando a última resposta. Com tudo respondido, a resposta traz a ação
-  `create_store` ("Criar meu site"), que abre o modal e depois a construção
-  passo a passo (AtlasConstrucaoDaLoja).
+  `create_store` ("Criar meu site"). O clique já começa a construção passo a
+  passo (AtlasConstrucaoDaLoja), sem modal (04/12/2026): nome, logo e
+  produtos também são perguntados no chat (etapas "nome", "logo", "oferta").
 */
 
 import { supabase, withFreshSupabaseSession } from "@/integrations/supabase/client";
@@ -20,7 +21,8 @@ import { PERSONALIDADES } from "@/lib/personalidadeDaMarca";
 
 export type TipoDeLoja = "fisico" | "infoproduto" | "curso" | "jogo" | "servico";
 export type OrigemDosProdutos = "proprios" | "catalogo" | "ambos";
-export type EtapaDoBriefing = "marca" | "publico" | "estilo" | "cores" | "fonte" | "diferencial" | "produtos" | "resumo" | "mudar";
+export type EtapaDoBriefing =
+  | "marca" | "nome" | "logo" | "publico" | "estilo" | "cores" | "fonte" | "diferencial" | "produtos" | "oferta" | "resumo" | "mudar";
 
 /** Marca que a pessoa já tem. `fonte` null = não sabe (a loja escolhe pelo estilo). */
 export type MarcaDaPessoa = { tem: boolean; fonte?: string | null };
@@ -32,6 +34,12 @@ export type BriefingDaLoja = {
   termos: string[];
   /** Respondido na etapa "marca"; sem isso, a pergunta ainda não foi feita. */
   marca?: MarcaDaPessoa;
+  /** Nome da loja, perguntado no chat (etapa "nome"). */
+  nomeDaLoja?: string;
+  /** Etapa "logo": true = enviou pelo cartão do chat; false = não tem. */
+  temLogo?: boolean;
+  /** Etapa "oferta": produtos ou serviços que a pessoa listou; [] = pulou. */
+  oferta?: string[];
   /** Pra quem é a loja, nas palavras da pessoa; null = não sabe. */
   publico?: string | null;
   /** Personalidade da marca (rótulo de PERSONALIDADES ou texto livre). */
@@ -315,7 +323,7 @@ export async function buscarMaisVendidos(limite = 8): Promise<ProdutoDoCatalogo[
 export const produtosParaALoja = (b: Pick<BriefingDaLoja, "nicho" | "termos">, limite = 8) =>
   b.nicho === NICHO_GERAL ? buscarMaisVendidos(limite) : buscarNoCatalogo(b.termos, limite);
 
-/* ----- Pedido feito no modal "Criar meu site" ----- */
+/* ----- Pedido do "Criar meu site" (montado do briefing da conversa) ----- */
 
 export type PedidoDeLoja = {
   briefing: BriefingDaLoja;
@@ -327,7 +335,24 @@ export type PedidoDeLoja = {
   produtosPlanejados: string[];
 };
 
-/* ----- Exemplo do campo de produtos (modal "Criar meu site") ----- */
+/**
+ * Pedido da loja a partir do que a conversa juntou. A logo não passa pelo
+ * servidor: fica no navegador (cartão "Enviar logo" do chat) e entra aqui.
+ * Sem nome no briefing (conversa antiga), usa "Loja de <nicho>".
+ */
+export function pedidoDoBriefing(b: BriefingDaLoja, logo: string | null): PedidoDeLoja {
+  const nicho = b.nicho === NICHO_GERAL ? "" : ` de ${b.nicho}`;
+  const nome = (b.nomeDaLoja ?? "").trim() || `Loja${nicho}`;
+  return {
+    briefing: b,
+    nome: nome.slice(0, 60),
+    logo: b.temLogo === false ? null : logo,
+    descricao: (b.diferencial ?? "").trim().slice(0, 160),
+    produtosPlanejados: (b.oferta ?? []).map((p) => p.trim()).filter(Boolean).slice(0, 30),
+  };
+}
+
+/* ----- Exemplo de produtos (pergunta "oferta" do chat) ----- */
 
 /** Exemplo neutro por tipo, quando o nicho não tem um próprio. */
 const EXEMPLO_NEUTRO: Record<TipoDeLoja, string> = {

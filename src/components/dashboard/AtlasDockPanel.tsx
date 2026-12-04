@@ -21,11 +21,11 @@ import AtlasAnuncioPronto from "@/components/dashboard/AtlasAnuncioPronto";
 import TiloAbrirSuporte from "@/components/dashboard/TiloAbrirSuporte";
 import { TiloConfirmarAcao } from "@/components/dashboard/TiloConfirmarAcao";
 import AtlasProductCarousel from "@/components/dashboard/AtlasProductCarousel";
-import AtlasCriarLojaModal from "@/components/dashboard/AtlasCriarLojaModal";
+import AtlasEnviarLogo from "@/components/dashboard/AtlasEnviarLogo";
 import AtlasBotaoCriarSite from "@/components/dashboard/AtlasBotaoCriarSite";
 import AtlasEscolherCores from "@/components/dashboard/AtlasEscolherCores";
 import AtlasConstrucaoDaLoja from "@/components/dashboard/AtlasConstrucaoDaLoja";
-import type { BriefingDaLoja } from "@/lib/briefingDaLoja";
+import { pedidoDoBriefing } from "@/lib/briefingDaLoja";
 import VideoTutorialModal from "@/components/dashboard/VideoTutorialModal";
 import { TUTORIAL_CONTA_VENDEDOR } from "@/lib/tutorialMercadoLivre";
 import { TILO_CREATE_ACTIONS } from "@/lib/tiloCreateActions";
@@ -64,6 +64,9 @@ const AssistantAvatar = () => (
   Texto das respostas. O plugin de tipografia do Tailwind não está ligado, então
   `prose` não fazia nada e as listas saíam sem marcador: o estilo vai aqui direto.
 */
+/** Logo do "Criar meu site" guardada na aba (sessionStorage). */
+const CHAVE_DA_LOGO = "velo:logo-da-loja";
+
 const ESTILO_DA_RESPOSTA = [
   "max-w-none break-words text-[#1F1F1F]",
   "[&_p]:my-2 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0",
@@ -223,8 +226,17 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
     fechar, novaConversa, enviar, abrirConversa, aoApagarConversa, construcao, criarLoja,
     respostaAoVivo, registrarResultadoDaAcao,
   } = useAtlasChat();
-  // Briefing do "Criar meu site" clicado: abre o modal da loja.
-  const [briefingDoModal, setBriefingDoModal] = useState<BriefingDaLoja | null>(null);
+  // Logo enviada no cartão do chat (etapa "logo"): fica só no navegador e entra no "Criar meu site".
+  const [logoDaLoja, setLogoDaLoja] = useState<string | null>(() => {
+    try { return sessionStorage.getItem(CHAVE_DA_LOGO); } catch { return null; }
+  });
+  const guardarLogo = (logo: string | null) => {
+    setLogoDaLoja(logo);
+    try {
+      if (logo) sessionStorage.setItem(CHAVE_DA_LOGO, logo);
+      else sessionStorage.removeItem(CHAVE_DA_LOGO);
+    } catch { /* sem espaço: a logo vale só enquanto a tela estiver aberta */ }
+  };
   const navegarPeloAtlas = useAtlasNavegacao();
 
   const [texto, setTexto] = useState("");
@@ -576,7 +588,10 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
         })}
 
         {pedidoDeLoja && (
-          <AtlasBotaoCriarSite rotulo={pedidoDeLoja.label} onClick={() => setBriefingDoModal(pedidoDeLoja.briefing)} />
+          <AtlasBotaoCriarSite
+            rotulo={pedidoDeLoja.label}
+            onClick={() => criarLoja(pedidoDoBriefing(pedidoDeLoja.briefing, logoDaLoja))}
+          />
         )}
 
         {atalhos.length > 0 && (
@@ -595,6 +610,20 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
           </div>
         )}
 
+
+        {mensagem.product_data?.briefing?.etapa === "logo" && mensagens[mensagens.length - 1]?.id === mensagem.id && (
+          <AtlasEnviarLogo
+            desativado={enviando}
+            onEnviar={(logo) => {
+              guardarLogo(logo);
+              void enviar("Enviei a minha logo");
+            }}
+            onPular={() => {
+              guardarLogo(null);
+              void enviar("Não tenho logo");
+            }}
+          />
+        )}
 
         {mensagem.product_data?.briefing?.etapa === "cores" && mensagens[mensagens.length - 1]?.id === mensagem.id && (
           <AtlasEscolherCores desativado={enviando} onEscolher={(texto) => void enviar(texto)} />
@@ -1085,16 +1114,6 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
       </div>
         </motion.aside>
       )}
-
-      <AtlasCriarLojaModal
-        key="atlas-modal-criar-loja"
-        briefing={briefingDoModal}
-        onFechar={() => setBriefingDoModal(null)}
-        onCriar={(pedido) => {
-          setBriefingDoModal(null);
-          criarLoja(pedido);
-        }}
-      />
 
       <VideoTutorialModal
         key="atlas-video-tutorial"

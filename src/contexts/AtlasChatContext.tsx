@@ -97,7 +97,7 @@ export type AtlasPublishMlAction = {
   variant?: "primary";
 };
 
-/** "Criar meu site": abre o modal da loja com o briefing que a conversa montou. */
+/** "Criar meu site": começa a construção da loja com o briefing que a conversa montou. */
 export type AtlasCreateStoreAction = { type: "create_store"; label: string; briefing: BriefingDaLoja };
 
 /**
@@ -318,7 +318,7 @@ type AtlasChatContextValue = {
   navegarPorLink: (rota: string) => Promise<void>;
   aoApagarConversa: (threadId: string) => void;
   /**
-   * Loja sendo montada no chat depois do modal "Criar meu site". `depoisDe` é
+   * Loja sendo montada no chat depois do "Criar meu site". `depoisDe` é
    * quantas mensagens havia na hora: o cartão da construção entra nesse ponto.
    */
   construcao: { id: string; pedido: PedidoDeLoja; depoisDe: number } | null;
@@ -579,7 +579,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
   const [construcao, setConstrucao] = useState<AtlasChatContextValue["construcao"]>(null);
 
   /*
-    Modal "Criar meu site" confirmado: entra como fala da pessoa e o cartão da
+    "Criar meu site" clicado: entra como fala da pessoa e o cartão da
     construção (AtlasConstrucaoDaLoja) aparece logo abaixo, rodando os passos.
     Fica só na tela: a conversa salva no banco não guarda o cartão.
   */
