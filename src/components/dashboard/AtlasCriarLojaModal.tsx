@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ImagePlus, ListPlus, Quote, Sparkles, Store, X, type LucideIcon } from "lucide-react";
+import { ImagePlus, ListPlus, Quote, Store, X, type LucideIcon } from "lucide-react";
 
 import { veloToast } from "@/components/ui/velo-toast";
 import { recortarLogoDaImagem } from "@/lib/recorteDaLogo";
@@ -18,21 +18,15 @@ import {
 
 /** Campo de texto do modal (borda clara, anel suave no foco). */
 const CAMPO =
-  "block w-full rounded-[12px] border border-[#E4E7EC] bg-white text-[14px] text-[#101828] shadow-[0_1px_2px_rgba(16,24,40,0.04)] outline-none transition-[border-color,box-shadow] placeholder:text-[#98A2B3] hover:border-[#D0D5DD] focus:border-[#98A2B3] focus:shadow-[0_0_0_4px_rgba(152,162,179,0.18)]";
+  "block w-full rounded-[12px] border border-[#E4E7EC] bg-white text-[14px] text-[#101828] outline-none transition-[border-color,box-shadow] placeholder:text-[#98A2B3] hover:border-[#D0D5DD] focus:border-[#2563EB] focus:shadow-[0_0_0_3px_rgba(37,99,235,0.12)]";
 
-/** Verde das opções (borda da escolhida, bolinha marcada e botão principal). */
-const VERDE = "#16A34A";
+/** Azul da Velo (ícones, borda da escolhida, bolinha marcada e botão principal). */
+const AZUL = "#2563EB";
 
-/** Ilustração do cartão: quadrado claro com o ícone num bloco branco e um brilho. */
+/** Ícone do cartão: azul num quadrado azul bem claro. */
 const Ilustracao = ({ icone: Icone }: { icone: LucideIcon }) => (
-  <span
-    aria-hidden
-    className="relative grid h-[76px] w-[76px] shrink-0 place-items-center rounded-[18px] border border-[#E6E8EB] bg-[linear-gradient(180deg,#FCFCFD_0%,#EEF0F3_100%)] shadow-[inset_0_1px_0_#FFFFFF,0_1px_2px_rgba(16,24,40,0.05)]"
-  >
-    <span className="grid h-[46px] w-[46px] place-items-center rounded-[12px] border border-[#EEF0F2] bg-white shadow-[0_3px_8px_-2px_rgba(16,24,40,0.14)]" style={{ color: VERDE }}>
-      <Icone className="h-[22px] w-[22px]" strokeWidth={1.8} />
-    </span>
-    <Sparkles className="absolute right-[9px] top-[8px] h-3.5 w-3.5" style={{ color: VERDE }} strokeWidth={2.2} />
+  <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] bg-[#EFF4FF]" style={{ color: AZUL }}>
+    <Icone className="h-[22px] w-[22px]" strokeWidth={1.8} />
   </span>
 );
 
@@ -54,26 +48,28 @@ type OpcaoProps = {
 /** Cartão de uma pergunta, no estilo de lista de opções: abre o campo ao escolher. */
 const Opcao = ({ icone, titulo, selo, descricao, valor, vazio, sufixo, ativa, feita, rotulo, onEscolher, children }: OpcaoProps) => (
   <div
-    className={`rounded-[18px] border bg-white transition-[border-color,box-shadow] duration-200 ${
-      ativa ? "border-[#22A55B] shadow-[0_0_0_3px_rgba(34,165,91,0.13)]" : "border-[#E4E7EC] hover:border-[#D0D5DD]"
+    className={`rounded-[16px] border bg-white transition-[border-color,box-shadow] duration-200 ${
+      ativa ? "border-[#2563EB] shadow-[0_0_0_3px_rgba(37,99,235,0.10)]" : "border-[#EAECF0] hover:border-[#D0D5DD]"
     }`}
   >
-    <div className="flex cursor-pointer items-center gap-4 p-4 sm:gap-5 sm:p-5" onClick={onEscolher}>
+    <div className="flex cursor-pointer items-center gap-4 px-4 py-4 sm:px-5" onClick={onEscolher}>
       <Ilustracao icone={icone} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[16.5px] font-semibold tracking-[-0.01em] text-[#101828]">{titulo}</span>
+          <span className="text-[15.5px] font-semibold tracking-[-0.01em] text-[#101828]">{titulo}</span>
           {selo && (
-            <span className="rounded-full border border-[#F1D9F3] bg-[linear-gradient(90deg,#F6EEFF_0%,#FFEFF3_100%)] px-2 py-[1px] text-[12px] font-semibold text-[#B35CC6]">
+            <span className="rounded-full bg-[#EFF4FF] px-2 py-[1px] text-[11.5px] font-medium text-[#2563EB]">
               {selo}
             </span>
           )}
         </div>
-        <p className="mt-0.5 text-[14px] leading-5 text-[#475467]">{descricao}</p>
-        <p className="mt-2 truncate text-[15.5px] leading-6">
-          <span className={vazio ? "font-medium text-[#98A2B3]" : "font-semibold text-[#101828]"}>{valor}</span>
-          {sufixo && <span className="ml-1.5 text-[14px] text-[#98A2B3]">{sufixo}</span>}
-        </p>
+        <p className="mt-0.5 text-[13.5px] leading-5 text-[#667085]">{descricao}</p>
+        {!ativa && (
+          <p className="mt-1.5 truncate text-[14px] leading-5">
+            <span className={vazio ? "text-[#98A2B3]" : "font-medium text-[#101828]"}>{valor}</span>
+            {sufixo && <span className="ml-1.5 text-[13px] text-[#98A2B3]">{sufixo}</span>}
+          </p>
+        )}
       </div>
       <button
         type="button"
@@ -82,14 +78,14 @@ const Opcao = ({ icone, titulo, selo, descricao, valor, vazio, sufixo, ativa, fe
           onEscolher();
         }}
         aria-expanded={ativa}
-        className="inline-flex h-11 shrink-0 items-center gap-2.5 rounded-[12px] border border-[#D0D5DD] bg-white pl-3 pr-4 text-[14.5px] font-medium text-[#101828] shadow-[0_1px_2px_rgba(16,24,40,0.06)] transition-colors hover:bg-[#F9FAFB]"
+        className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-[10px] border pl-2.5 pr-3.5 text-[14px] font-medium transition-colors ${feita ? "border-[#C7D7FE] bg-[#EFF4FF] text-[#1D4ED8]" : "border-[#E4E7EC] bg-white text-[#344054] hover:bg-[#F9FAFB]"}`}
       >
         {feita ? (
-          <span className="grid h-5 w-5 place-items-center rounded-full" style={{ background: VERDE }}>
-            <span className="h-2 w-2 rounded-full bg-white" />
+          <span className="grid h-[18px] w-[18px] place-items-center rounded-full" style={{ background: AZUL }}>
+            <span className="h-[7px] w-[7px] rounded-full bg-white" />
           </span>
         ) : (
-          <span className="h-5 w-5 rounded-full border-[1.5px] border-[#D0D5DD] bg-white" />
+          <span className="h-[18px] w-[18px] rounded-full border-[1.5px] border-[#D0D5DD] bg-white" />
         )}
         {rotulo}
       </button>
@@ -183,32 +179,32 @@ const AtlasCriarLojaModal = ({ briefing, onFechar, onCriar }: Props) => {
   return (
     <DialogPrimitive.Root open={!!briefing} onOpenChange={(aberto) => !aberto && onFechar()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[80] bg-[#0B1220]/20 backdrop-blur-[8px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-[80] bg-[#0B1220]/25 backdrop-blur-[4px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           // Desliga o relevo global dos botões escuros (index.css).
           data-velo-flat-buttons
-          className="fixed left-1/2 top-1/2 z-[81] flex max-h-[calc(100svh-32px)] w-[calc(100vw-24px)] max-w-[640px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[28px] bg-white shadow-[0_0_0_1px_rgba(16,24,40,0.05),0_40px_90px_-28px_rgba(16,24,40,0.38)] focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97]"
+          className="fixed left-1/2 top-1/2 z-[81] flex max-h-[calc(100svh-32px)] w-[calc(100vw-24px)] max-w-[760px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[24px] bg-white shadow-[0_0_0_1px_rgba(16,24,40,0.05),0_32px_80px_-32px_rgba(16,24,40,0.30)] focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97]"
         >
           {briefing && (
             <form onSubmit={criar} className="flex min-h-0 flex-col">
-              <div className="flex shrink-0 items-start justify-between gap-4 px-5 pb-5 pt-6 sm:px-7 sm:pt-7">
+              <div className="flex shrink-0 items-start justify-between gap-4 px-5 pb-5 pt-6 sm:px-8 sm:pt-7">
                 <div className="min-w-0">
-                  <DialogPrimitive.Title className="text-[21px] font-semibold leading-7 tracking-[-0.02em] text-[#10241B] sm:text-[23px]">
+                  <DialogPrimitive.Title className="text-[20px] font-semibold leading-7 tracking-[-0.02em] text-[#101828] sm:text-[22px]">
                     Como vai ser a sua loja de {briefing.nicho}?
                   </DialogPrimitive.Title>
-                  <DialogPrimitive.Description className="mt-1 text-[15px] leading-6 text-[#475467]">
+                  <DialogPrimitive.Description className="mt-1 text-[14.5px] leading-6 text-[#667085]">
                     Escolha o que quer preencher agora. Você muda tudo depois no editor.
                   </DialogPrimitive.Description>
                 </div>
                 <DialogPrimitive.Close
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] border border-[#E4E7EC] bg-white text-[#344054] shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-colors hover:bg-[#F9FAFB]"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] text-[#667085] transition-colors hover:bg-[#F2F4F7] hover:text-[#101828]"
                   aria-label="Fechar"
                 >
                   <X className="h-[18px] w-[18px]" strokeWidth={2} />
                 </DialogPrimitive.Close>
               </div>
 
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-1 sm:px-7">
+              <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-5 pb-1 sm:px-8">
                 <Opcao
                   icone={Store}
                   titulo="Nome da loja"
@@ -320,14 +316,14 @@ const AtlasCriarLojaModal = ({ briefing, onFechar, onCriar }: Props) => {
                 </Opcao>
               </div>
 
-              <div className="flex shrink-0 items-center justify-between gap-3 px-5 pb-6 pt-5 sm:px-7">
-                <DialogPrimitive.Close className="h-11 rounded-[12px] border border-[#D0D5DD] bg-white px-4 text-[15px] font-medium text-[#101828] shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-colors hover:bg-[#F9FAFB]">
+              <div className="flex shrink-0 items-center justify-end gap-2.5 px-5 pb-6 pt-5 sm:px-8">
+                <DialogPrimitive.Close className="h-11 rounded-[12px] px-4 text-[14.5px] font-medium text-[#344054] transition-colors hover:bg-[#F2F4F7]">
                   Cancelar
                 </DialogPrimitive.Close>
                 <button
                   type="submit"
                   disabled={!nome.trim() || lendoLogo}
-                  className="h-11 rounded-[12px] border border-[#15803D]/40 bg-[linear-gradient(180deg,#22C55E_0%,#16A34A_100%)] px-5 text-[15px] font-semibold text-white shadow-[0_1px_2px_rgba(16,24,40,0.1),inset_0_1px_0_rgba(255,255,255,0.22)] transition-[filter] hover:brightness-[1.04] disabled:border-transparent disabled:bg-none disabled:bg-[#F2F4F7] disabled:text-[#98A2B3] disabled:shadow-none"
+                  className="h-11 rounded-[12px] bg-[#2563EB] px-5 text-[14.5px] font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:bg-[#F2F4F7] disabled:text-[#98A2B3]"
                 >
                   Criar meu site
                 </button>
