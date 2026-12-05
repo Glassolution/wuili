@@ -55,12 +55,8 @@ const TiloProdutosCarrossel = ({
         className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {produtos.map((p, i) => (
-          <button
-            key={`${p.id}-${i}`}
-            type="button"
-            onClick={() => onAbrir(p.rota)}
-            className={`group ${largura} shrink-0 snap-start text-left`}
-          >
+          <div key={`${p.id}-${i}`} className={`group ${largura} shrink-0 snap-start text-left`}>
+            <button type="button" onClick={() => onAbrir(p.rota)} className="block w-full text-left">
             <div className="grid aspect-square w-full place-items-center overflow-hidden rounded-2xl bg-[#F3F3F3]">
               {p.imagem ? (
                 <img
@@ -77,11 +73,21 @@ const TiloProdutosCarrossel = ({
             <p className="mt-2 line-clamp-2 px-1 text-[13px] font-medium leading-[1.35] text-[#111111]">
               {p.titulo}
             </p>
-            <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 px-1">
+            </button>
+            <div className="mt-1 flex items-center justify-between gap-2 px-1">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
               {p.preco ? <span className="text-[14px] font-semibold text-[#111111]">{p.preco}</span> : null}
               {p.margem ? <span className="text-[11px] font-medium text-emerald-700">{p.margem}</span> : null}
+              </div>
+              <button
+                type="button"
+                onClick={() => onAbrir(p.rota)}
+                className="shrink-0 rounded-full bg-[#2563EB] px-3 py-1 text-[11.5px] font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
+              >
+                Ver
+              </button>
             </div>
-          </button>
+          </div>
         ))}
       </div>
       {podeVoltar && (

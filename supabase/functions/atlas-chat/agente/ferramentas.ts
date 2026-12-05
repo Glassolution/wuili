@@ -81,6 +81,8 @@ export const DEFINICOES_LEITURA: Definicao[] = [
     termo: { type: "string", description: "Palavra do produto, como garrafa ou pet." },
     categoria: { type: "string", description: "Categoria do catálogo, se a pessoa citou." },
     ordenar: { type: "string", enum: ["vendas", "margem", "preco"] },
+    preco_max: { type: "number", description: "Preço sugerido máximo em reais, para quem está começando ou quer produto mais barato." },
+    preco_min: { type: "number", description: "Preço sugerido mínimo em reais." },
     limite: { type: "integer", minimum: 1, maximum: 8 },
   }),
   def("ver_produto", "Detalhes de um produto do catálogo: ficha, fotos, preço sugerido, sobra estimada, estoque e variações. Use quando a pessoa quer saber mais de um produto.", {
@@ -247,8 +249,12 @@ const leitura: Record<string, (args: Record<string, unknown>, ctx: ContextoDaFer
   async buscar_produtos(args, ctx) {
     const termo = limparBusca(str(args.termo));
     const categoria = limparBusca(str(args.categoria));
-    const limite = lim(args.limite, 4, 8);
+    const limite = lim(args.limite, 6, 8);
     let q = catalogoBase(ctx.db, "id,title,images,suggested_price,cost_price,margin_percent,category,stock_quantity,orders_count");
+    const precoMax = Number(args.preco_max);
+    const precoMin = Number(args.preco_min);
+    if (Number.isFinite(precoMax) && precoMax > 0) q = q.lte("suggested_price", precoMax);
+    if (Number.isFinite(precoMin) && precoMin > 0) q = q.gte("suggested_price", precoMin);
     const filtros: string[] = [];
     for (const palavra of termo.split(" ").filter((p) => p.length >= 3).slice(0, 3)) {
       filtros.push(`title.ilike.%${palavra}%`, `category.ilike.%${palavra}%`);
@@ -261,7 +267,7 @@ const leitura: Record<string, (args: Record<string, unknown>, ctx: ContextoDaFer
     if (error) throw new Error(error.message);
     const produtos = (data ?? []) as Produto[];
     ctx.acoes = ctx.acoes.filter((a) => a.type !== "product_card");
-    ctx.acoes.push(...produtos.slice(0, 4).map(cardDoProduto));
+    ctx.acoes.push(...produtos.slice(0, 8).map(cardDoProduto));
     return {
       produtos: produtos.map(fichaCurta),
       observacao: produtos.length
