@@ -4,13 +4,18 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpDown,
+  Lock,
   Search,
   X,
 } from "lucide-react";
 import { getActiveStore } from "@/components/dashboard/FirstStoreOnboarding";
+import { useAuth } from "@/contexts/AuthContext";
+import { usePlan } from "@/hooks/usePlan";
+import { useUpgradeModal } from "@/components/PlansUpgradeModal";
 import { supabase } from "@/integrations/supabase/client";
 import { veloToast } from "@/components/ui/velo-toast";
 import type { ExampleProduct } from "@/types/onboarding";
+import { isAdminEmail } from "@/lib/adminAccess";
 import MascoteVelo from "@/components/MascoteVelo";
 import {
   Apple01Icon,
@@ -218,6 +223,8 @@ const primeFirstStoreOnboarding = (product: TrendingProduct) => {
 
 const TrendingProductsPage = () => {
   const navigate = useNavigate();
+  const upgradeModal = useUpgradeModal();
+  const { user, role } = useAuth();
   const [products, setProducts] = useState<TrendingProduct[]>([]);
   const [niche, setNiche] = useState<string | null>(null);
   const period: Period = "week";
@@ -227,6 +234,15 @@ const TrendingProductsPage = () => {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const metadataRole =
+    (user?.app_metadata?.role as string | undefined) ??
+    (user?.user_metadata?.role as string | undefined);
+  const isAdmin = role === "admin" || metadataRole === "admin" || isAdminEmail(user?.email);
+  const { plan: currentPlan } = usePlan();
+  // Mesma regra de "plano gratuito" usada em StoreProjectsPage: gratis/go ficam
+  // bloqueados, admin nunca é bloqueado.
+  const isFreePlan = !isAdmin && (currentPlan === "gratis" || currentPlan === "go");
+
   const normalizedSearchQuery = appliedSearchQuery.trim().toLocaleLowerCase("pt-BR");
   const visibleProducts = useMemo(() => {
     if (!normalizedSearchQuery) return products;
@@ -344,9 +360,12 @@ const TrendingProductsPage = () => {
     setPage(1);
   };
 
-  // O plano grátis também explora os produtos; o limite de uma publicação é
-  // conferido somente no fluxo de publicação, não antes de conhecer o produto.
-  const abrirProduto = (product: TrendingProduct) => navigate(`/dashboard/catalogo/${product.id}`);
+  // Clicar no produto abre a mesma ficha do Catálogo (29/11/2026, pedido do dono); a seta de
+  // lá volta para cá. No plano gratis/go o produto fica oculto, então abre o modal de planos.
+  const abrirProduto = (product: TrendingProduct) =>
+    isFreePlan ? acaoBloqueada() : navigate(`/dashboard/catalogo/${product.id}`);
+
+  const acaoBloqueada = () => upgradeModal.open({ origin: "produtos_em_alta" });
 
   return (
     <div className="-m-5 min-h-[calc(100%+2.5rem)] bg-white text-[#111111] sm:-m-6 sm:min-h-[calc(100%+3rem)] lg:-m-7 lg:min-h-[calc(100%+3.5rem)]">
@@ -401,6 +420,22 @@ const TrendingProductsPage = () => {
             ) : null}
           </form>
         </div>
+
+        {isFreePlan ? (
+          <div className="mt-5 flex items-center gap-3 rounded-[12px] bg-[#FFF7ED] px-4 py-3 text-[12.5px] font-medium text-[#9A5B13]">
+            <Lock size={15} strokeWidth={1.8} className="shrink-0 text-[#C77923]" />
+            <p>
+              Nome, imagens e link de origem ficam ocultos no seu plano.{" "}
+              <button
+                type="button"
+                onClick={acaoBloqueada}
+                className="font-semibold underline underline-offset-2 hover:text-[#7A4610]"
+              >
+                Escolha um plano para ver tudo
+              </button>
+            </p>
+          </div>
+        ) : null}
 
         {/* Abas de categoria (rolam de lado) + ordenação, no estilo da vitrine de referência */}
         <div className="mt-7 flex items-end justify-between gap-6 border-b border-black/[0.07]">
@@ -518,15 +553,24 @@ const TrendingProductsPage = () => {
                       type="button"
                       onClick={() => abrirProduto(product)}
                       className="relative block aspect-square w-full overflow-hidden bg-[#F4F4F4] transition-colors duration-700 ease-out group-hover:bg-[#EDEDED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111111]/30"
-                      aria-label={`Ver detalhes de ${product.title}`}
+                      aria-label={isFreePlan ? "Ver detalhes do produto" : `Ver detalhes de ${product.title}`}
                     >
                       <img
                         src={getProductImage(product)}
                         alt=""
                         loading="lazy"
-                        className="absolute inset-0 h-full w-full object-contain p-[13%] mix-blend-multiply transition-transform will-change-transform group-hover:-translate-y-[2%] group-hover:scale-[1.07] motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-hover:scale-100"
+                        className={`absolute inset-0 h-full w-full object-contain p-[13%] mix-blend-multiply transition-transform will-change-transform motion-reduce:transition-none ${
+                          isFreePlan
+                            ? "scale-110 blur-[12px]"
+                            : "group-hover:-translate-y-[2%] group-hover:scale-[1.07] motion-reduce:group-hover:translate-y-0 motion-reduce:group-hover:scale-100"
+                        }`}
                         style={{ transitionDuration: "900ms", transitionTimingFunction: "cubic-bezier(.2,.7,.2,1)" }}
                       />
+                      {isFreePlan ? (
+                        <span className="absolute inset-0 flex items-center justify-center">
+                          <Lock size={18} strokeWidth={1.8} className="text-[#111111]" />
+                        </span>
+                      ) : null}
                     </button>
 
                     {/*
@@ -538,7 +582,9 @@ const TrendingProductsPage = () => {
                     <button
                       type="button"
                       onClick={() => abrirProduto(product)}
-                      className="mt-3 line-clamp-2 block w-full text-left text-[12.5px] font-medium uppercase leading-[1.4] tracking-[0.03em] text-[#111111] hover:underline hover:underline-offset-4"
+                      className={`mt-3 line-clamp-2 block w-full text-left text-[12.5px] font-medium uppercase leading-[1.4] tracking-[0.03em] text-[#111111] ${
+                        isFreePlan ? "select-none blur-[5px]" : "hover:underline hover:underline-offset-4"
+                      }`}
                     >
                       {product.title}
                     </button>

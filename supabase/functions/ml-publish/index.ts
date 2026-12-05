@@ -953,27 +953,6 @@ Deno.serve(async (req) => {
       }, 403)
     }
 
-    // Conta sem plano: 1 publicação grátis na vida da conta, contando
-    // pausadas e encerradas. Falha de leitura bloqueia (não libera grátis).
-    if (userPlan === 'gratis' && !isAdminValidate) {
-      const totalQuery = await supabase
-        .from('user_publications')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', user_id)
-      if (totalQuery.error) {
-        return json({
-          error: 'Não foi possível confirmar sua publicação grátis agora. Tente novamente.',
-          code: 'PUBLICATION_COUNT_UNAVAILABLE',
-        }, 503)
-      }
-      if ((totalQuery.count ?? 0) >= 1) {
-        return json({
-          error: 'Você já usou sua publicação grátis. Assine um plano para publicar mais produtos.',
-          code: 'FREE_PUBLICATION_USED',
-        }, 403)
-      }
-    }
-
     if (typeof productLimit === 'number' && !isAdminValidate) {
       const activePublicationsQuery = await supabase
         .from('user_publications')

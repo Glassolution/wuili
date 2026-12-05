@@ -48,7 +48,7 @@ export const usePlanLimits = () => {
     setUsageLoading(true);
 
     try {
-      const [integrationsResult, activePublicationsResult, totalPublicationsResult] = await Promise.all([
+      const [integrationsResult, activePublicationsResult] = await Promise.all([
         supabase
           .from("user_integrations")
           .select("platform, access_token")
@@ -58,10 +58,6 @@ export const usePlanLimits = () => {
           .select("id", { count: "exact", head: true })
           .eq("user_id", user.id)
           .in("status", ["active", "published"]),
-        supabase
-          .from("user_publications" as any)
-          .select("id", { count: "exact", head: true })
-          .eq("user_id", user.id),
       ]);
 
       if (integrationsResult.error) {
@@ -86,7 +82,6 @@ export const usePlanLimits = () => {
       setUsage({
         connectedMarketplaces: connectedPlatforms.size,
         publishedProducts,
-        totalPublications: totalPublicationsResult.count ?? publishedProducts,
         aiAgents: 0,
         automations: 0,
       });

@@ -76,9 +76,9 @@ Deno.test("ferramentas de ação não rodam quando desligadas", async () => {
   assertEquals(ctx.acoes.length, 0);
 });
 
-Deno.test("planos do Tilo saem do código: 1 publicação incluída e preços mensais atuais", () => {
+Deno.test("planos do Tilo saem do código: sem publicação incluída e preços mensais atuais", () => {
   const t = textoDosPlanos();
-  assert(t.includes("1 publicação no Mercado Livre incluída na vida da conta"));
+  assert(t.includes("sem publicações no Mercado Livre"));
   assert(t.includes("Base (R$ 49,90 por mês)"));
   assert(t.includes("Pro (R$ 89,90 por mês)"));
   assert(t.includes("Business (R$ 189,90 por mês)"));

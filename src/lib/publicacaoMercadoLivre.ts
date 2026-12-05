@@ -263,8 +263,6 @@ export const montarAtributosMl = (dados: {
  * conta, e os de categoria pedem outra mensagem. Sem ele, quem chama só teria
  * um texto solto para tentar interpretar.
  */
-export const FREE_PUBLICATION_USED_CODE = "FREE_PUBLICATION_USED";
-
 export class ErroDePublicacao extends Error {
   codigo?: string;
   /**
@@ -281,10 +279,6 @@ export class ErroDePublicacao extends Error {
     this.sellerCodes = sellerCodes;
   }
 }
-
-/** A segunda tentativa gratuita sempre abre os planos, mesmo com a tela desatualizada. */
-export const usouPublicacaoGratis = (erro: unknown): boolean =>
-  erro instanceof ErroDePublicacao && erro.codigo === FREE_PUBLICATION_USED_CODE;
 
 export type ResultadoDaPublicacao = {
   pendente?: boolean;

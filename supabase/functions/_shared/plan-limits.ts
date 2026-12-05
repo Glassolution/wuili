@@ -41,9 +41,8 @@ export type PlanLimits = {
 
 export const PLAN_LIMITS: Record<PlanKey, PlanLimits> = {
   gratis: {
-    // Teste grátis: 1 publicação na vida da conta (ml-publish confere o total).
-    mlActiveListings: 1,
-    mlPublicationsPerMonth: 1,
+    mlActiveListings: 0,
+    mlPublicationsPerMonth: 0,
     mlBulkPublish: false,
     mlVariations: false,
     mlAutoSync: false,

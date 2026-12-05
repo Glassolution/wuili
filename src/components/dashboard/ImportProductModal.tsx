@@ -30,7 +30,6 @@ import {
   montarCorpoDePublicacao,
   primeiraImagemDoProduto,
   publicarNoMercadoLivre,
-  usouPublicacaoGratis,
   type ResultadoDaPublicacao,
   type ProdutoDoCatalogo,
 } from "@/lib/publicacaoMercadoLivre";
@@ -474,12 +473,6 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
       } catch (erro) {
         const codigo = erro instanceof ErroDePublicacao ? erro.codigo : undefined;
 
-        if (usouPublicacaoGratis(erro)) {
-          veloToast.dismiss(toastId);
-          irParaPaginaDePlanos();
-          return;
-        }
-
         // Categoria não pôde ser resolvida automaticamente → apenas informa o usuário.
         // (O modal manual foi removido a pedido: publicação no Mercado Livre está
         // temporariamente indisponível para produtos sem categoria confiável.)
@@ -647,7 +640,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
     : "Desbloqueie a operação completa";
   const publishUpgradeMessage = reachedProProductLimit
     ? "Você atingiu o limite de 300 produtos do plano Pro."
-    : "Você já usou sua publicação grátis. Escolha um plano para continuar publicando no Mercado Livre.";
+    : "O plano grátis é modo teste: você pode explorar o catálogo e conectar 1 marketplace, mas publicações reais exigem um plano operacional.";
   const publishUpgradeCta = reachedProProductLimit
     ? "Upgrade Business"
     : "Desbloquear operação completa";

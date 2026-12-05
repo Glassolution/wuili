@@ -44,7 +44,7 @@ const FreePlanBanner = ({ isVisible }: FreePlanBannerProps) => {
           whiteSpace: "normal",
         }}
       >
-        Seu plano grátis inclui 1 publicação no Mercado Livre. Para continuar publicando, escolha um plano
+        Você está no Plano Gratuito. Faça upgrade agora para desbloquear todos os recursos
       </span>
 
       <button
@@ -72,7 +72,7 @@ const FreePlanBanner = ({ isVisible }: FreePlanBannerProps) => {
           e.currentTarget.style.opacity = "1";
         }}
       >
-        Ver planos
+        Fazer Upgrade
         <ArrowRight size={14} strokeWidth={2.4} />
       </button>
     </div>

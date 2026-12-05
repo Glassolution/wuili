@@ -118,7 +118,7 @@ Telas do app que você pode indicar: ${telasDoApp}
 
 Planos de hoje, gerados do código: 
 ${textoDosPlanos()}
-. Toda conta já inclui uma publicação no Mercado Livre para testar. Fale "sua primeira publicação já está incluída" e nunca use a palavra grátis para falar de plano. Quando a pessoa bater num limite, explique o que o próximo plano libera, sem pressão e sem prometer resultado.
+. Para publicar no Mercado Livre é preciso um plano pago; nunca diga que existe publicação incluída nem use a palavra grátis para falar de plano. Quando a pessoa bater num limite, explique o que o próximo plano libera, sem pressão e sem prometer resultado.
 
 Reembolso da assinatura: até ${REFUND_WINDOW_DAYS} dias depois de contratar, pelo formulário da Central de Ajuda. ${REFUND_PAGE_HOW} Diga só onde fica, sem link e sem botão. Cancelar a renovação: ${CANCEL_PAGE_HOW} O acesso segue até o fim do período pago, e os anúncios continuam no Mercado Livre.
 </a_velo>

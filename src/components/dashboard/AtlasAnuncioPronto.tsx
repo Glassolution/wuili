@@ -25,7 +25,6 @@ import {
   listaDeImagens,
   montarAtributosMl,
   publicarNoMercadoLivre,
-  usouPublicacaoGratis,
   type ProdutoDoCatalogo,
 } from "@/lib/publicacaoMercadoLivre";
 
@@ -36,8 +35,7 @@ import {
  * (src/lib/vendaNoMl.ts): a pessoa não preenche nada. O Tilo mostra o que está
  * fazendo (lendo o produto, título, preço, descrição), entrega um anúncio limpo
  * e só no "Publicar" aparece o que falta:
- *   - sem plano e sem publicação anterior → publica a única publicação grátis;
- *   - depois da publicação grátis → modal de planos (PlansUpgradeModal);
+ *   - sem plano → modal de pagamento (PlansUpgradeModal);
  *   - com plano e sem conta do ML → conectar;
  *   - com tudo → publica, com as mesmas regras do catálogo.
  * No modo demonstração nunca publica: o botão sempre abre o modal de pagamento.
@@ -310,10 +308,6 @@ const AtlasAnuncioPronto = ({ produtoId, compacto = false }: Props) => {
       veloToast.success(dados.mensagem ?? "Anúncio publicado no Mercado Livre");
     } catch (e) {
       const codigo = e instanceof ErroDePublicacao ? e.codigo : undefined;
-      if (usouPublicacaoGratis(e)) {
-        upgradeModal.open({ defaultPlan: "base", origin: "atlas-anuncio", productId: produto.id });
-        return;
-      }
       if (codigo === "ML_SELLER_CANNOT_LIST" || codigo === "ML_SHIPPING_NOT_ACCEPTED") {
         setMlMissingCodes(e instanceof ErroDePublicacao ? (e.sellerCodes ?? []) : []);
         avisarContaDeVendedorBloqueada();

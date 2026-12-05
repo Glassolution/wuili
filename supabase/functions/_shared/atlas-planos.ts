@@ -19,7 +19,7 @@ export const nomeDoPlano = (plano: PlanKey) => NOMES[plano];
 export const descreverPlano = (plano: PlanKey): string => {
   const l = PLAN_LIMITS[plano];
   if (plano === "gratis") {
-    return `${NOMES.gratis}: 1 publicação no Mercado Livre incluída na vida da conta, ${teto(l.aiImagesPerMonth, "imagens com IA por mês")} e ${teto(l.atlasMessagesPerDay, "mensagens do Tilo por dia")}.`;
+    return `${NOMES.gratis}: sem publicações no Mercado Livre (é preciso um plano pago para publicar), ${teto(l.aiImagesPerMonth, "imagens com IA por mês")} e ${teto(l.atlasMessagesPerDay, "mensagens do Tilo por dia")}.`;
   }
   const preco = VELO_PLAN_PRICES[plano].monthly;
   const recursos = [
