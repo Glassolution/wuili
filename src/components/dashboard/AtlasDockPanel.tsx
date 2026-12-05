@@ -20,6 +20,7 @@ import AtlasPublishComposer from "@/components/dashboard/AtlasPublishComposer";
 import AtlasAnuncioPronto from "@/components/dashboard/AtlasAnuncioPronto";
 import TiloAbrirSuporte from "@/components/dashboard/TiloAbrirSuporte";
 import { TiloConfirmarAcao } from "@/components/dashboard/TiloConfirmarAcao";
+import TiloProdutosCarrossel from "@/components/dashboard/TiloProdutosCarrossel";
 import AtlasProductCarousel from "@/components/dashboard/AtlasProductCarousel";
 import AtlasEnviarLogo from "@/components/dashboard/AtlasEnviarLogo";
 import AtlasBotaoCriarSite from "@/components/dashboard/AtlasBotaoCriarSite";
@@ -450,11 +451,29 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
       (a): a is Exclude<AtlasAction, AtlasQuickReplyAction | AtlasCreateStoreAction> =>
         a.type !== "quick_reply" &&
         a.type !== "create_store" &&
+        a.type !== "product_card" &&
         !(a.type === "navigation" && a.variant === "primary"),
+    );
+    const produtosSugeridos = acoes.filter(
+      (a): a is Extract<AtlasAction, { type: "product_card" }> => a.type === "product_card",
     );
 
     return (
       <div className="mt-4 flex flex-col gap-2">
+        {produtosSugeridos.length > 0 && (
+          <TiloProdutosCarrossel
+            compacto={lateral}
+            onAbrir={(rota) => navigate(rota)}
+            produtos={produtosSugeridos.map((a) => ({
+              id: a.product_id,
+              titulo: a.product?.title ?? "Produto do catálogo Velo",
+              imagem: a.product?.image_url,
+              preco: formatPrice(a.product?.suggested_price),
+              margem: typeof a.product?.margin_percent === "number" ? formatMargin(a.product.margin_percent) : null,
+              rota: a.product?.route ?? `/dashboard/catalogo/${a.product_id}`,
+            }))}
+          />
+        )}
         {demais.map((acao, i) => {
           if (acao.type === "navigation") {
             return (

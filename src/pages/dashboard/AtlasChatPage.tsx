@@ -39,6 +39,7 @@ import { TiloConfirmarAcao, type AcaoParaConfirmar } from "@/components/dashboar
 import { chamarTilo, type EventoAoVivo } from "@/lib/tiloStream";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAtlasNavegacao, type NichoDaVitrine } from "@/contexts/AtlasChatContext";
+import TiloProdutosCarrossel from "@/components/dashboard/TiloProdutosCarrossel";
 import AtlasProductCarousel from "@/components/dashboard/AtlasProductCarousel";
 import VideoTutorialModal from "@/components/dashboard/VideoTutorialModal";
 import { TUTORIAL_CONTA_VENDEDOR } from "@/lib/tutorialMercadoLivre";
@@ -492,62 +493,31 @@ const AtlasChatPage = () => {
     // No celular os produtos saem da lista e viram uma grade de dois cards, no
     // formato de vitrine: a linha horizontal espremia foto, preço e botão numa
     // faixa de 60px e nada era legível.
-    const produtosEmGrade = isMobile
-      ? actions.filter((action): action is AtlasProductCardAction => action.type === "product_card")
-      : [];
+    const produtosEmGrade = actions.filter(
+      (action): action is AtlasProductCardAction => action.type === "product_card",
+    );
     const demais = actions.filter(
       (action): action is Exclude<AtlasAction, AtlasQuickReplyAction> =>
         action.type !== "quick_reply" &&
         !(action.type === "navigation" && action.variant === "primary") &&
-        !(isMobile && action.type === "product_card"),
+        action.type !== "product_card",
     );
 
     return (
       <div className="mt-3 flex flex-col gap-2">
         {produtosEmGrade.length > 0 && (
-          <div className="grid grid-cols-2 gap-2.5">
-            {produtosEmGrade.map((action, index) => {
-              const product = action.product;
-              const title = product?.title ?? "Produto do catálogo Velo";
-              const route = product?.route ?? `/dashboard/catalogo/${action.product_id}`;
-              const price = formatPrice(product?.suggested_price);
-
-              return (
-                <div
-                  key={`grid-${action.product_id}-${index}`}
-                  className="flex flex-col rounded-2xl border border-black/[0.07] bg-white p-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.04)]"
-                >
-                  <div className="mb-2 grid aspect-square place-items-center overflow-hidden rounded-xl bg-[#F6F6F6]">
-                    {product?.image_url ? (
-                      <img
-                        src={product.image_url}
-                        alt=""
-                        className="h-full w-full object-cover"
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                      />
-                    ) : (
-                      <PackageSearch className="h-6 w-6 text-black/25" />
-                    )}
-                  </div>
-                  <p className="line-clamp-2 min-h-[32px] text-[12px] font-bold leading-[1.35] text-[#111111]">
-                    {title}
-                  </p>
-                  <p className="mt-1 truncate text-[11px] text-black/45">
-                    {price ? `${price} • ` : ""}
-                    {formatMargin(product?.margin_percent)}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => navigate(route)}
-                    className="mt-2.5 w-full rounded-full border border-[#2563EB]/35 py-1.5 text-[11.5px] font-semibold text-[#2563EB] transition-colors active:bg-[#EFF4FF]"
-                  >
-                    Ver produto
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <TiloProdutosCarrossel
+            compacto={isMobile}
+            onAbrir={(rota) => navigate(rota)}
+            produtos={produtosEmGrade.map((action) => ({
+              id: action.product_id,
+              titulo: action.product?.title ?? "Produto do catálogo Velo",
+              imagem: action.product?.image_url,
+              preco: formatPrice(action.product?.suggested_price),
+              margem: typeof action.product?.margin_percent === "number" ? formatMargin(action.product.margin_percent) : null,
+              rota: action.product?.route ?? `/dashboard/catalogo/${action.product_id}`,
+            }))}
+          />
         )}
         {demais.map((action, index) => {
           if (action.type === "navigation") {
