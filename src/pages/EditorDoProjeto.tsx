@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import GeneratedStoreEditorPage from "@/pages/GeneratedStoreEditorPage";
 import VitrineEditorial, { LARGURA_DA_VITRINE } from "@/components/modelos-de-loja/VitrineEditorial";
+import VitrineVariedades from "@/components/modelos-de-loja/VitrineVariedades";
 import LojaModa from "@/components/modelos-de-loja/PaginasDaLojaModa";
 import { montarMontagem } from "@/lib/montagemDaVitrine";
 import { fetchUserProject } from "@/lib/userProjects";
@@ -56,6 +57,8 @@ const VitrineSalva = ({ id, nome, vitrine }: { id: string; nome: string; vitrine
           <div ref={loja} style={{ width: largura, transform: `scale(${escala})`, transformOrigin: "top left" }} className="absolute left-0 top-0">
             {montagem.modelo === "vitrine-moda" ? (
               <LojaModa dados={vitrine.dados} montagem={montagem} largura={largura} chave={id} previa aoTrocarDePagina={() => folha.current?.scrollTo({ top: 0 })} />
+            ) : montagem.modelo === "vitrine-variedades" ? (
+              <VitrineVariedades dados={vitrine.dados} montagem={montagem} t={PRONTA} largura={largura} />
             ) : (
               <VitrineEditorial dados={vitrine.dados} montagem={montagem} t={PRONTA} largura={largura} />
             )}

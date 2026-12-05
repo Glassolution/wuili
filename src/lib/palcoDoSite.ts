@@ -46,6 +46,11 @@ export type DadosDoPalco = {
   /** Loja de roupa/moda: o modelo fica igual ao original; muda só imagem, texto e produtos. */
   moda?: boolean;
   /**
+   * Loja de variedades (produto físico que não é moda: eletrônicos, casa, acessórios…,
+   * onde entra o catálogo da Velo): usa a Vitrine variedades (05/12/2026).
+   */
+  variedades?: boolean;
+  /**
    * Fotos geradas no estilo criativo da loja (Vitrine moda), além da capa:
    * cards de categoria (pelo nome da categoria) e atalhos (posição 1 e 2; a 0 é a capa).
    */

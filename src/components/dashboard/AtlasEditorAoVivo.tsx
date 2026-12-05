@@ -7,6 +7,7 @@ import CursoresDaMontagem from "@/components/dashboard/CursoresDaMontagem";
 import MontagemDasPaginas from "@/components/dashboard/MontagemDasPaginas";
 import LojaModa from "@/components/modelos-de-loja/PaginasDaLojaModa";
 import VitrineEditorial, { LARGURA_DA_VITRINE } from "@/components/modelos-de-loja/VitrineEditorial";
+import VitrineVariedades from "@/components/modelos-de-loja/VitrineVariedades";
 import VitrineModa from "@/components/modelos-de-loja/VitrineModa";
 import type { DestinoDaLoja } from "@/lib/lojaModa";
 import { etapaAtual, montarMontagem, paginaDaMontagem, paginasDaMontagem, type Montagem, type PaginaDaMontagem } from "@/lib/montagemDaVitrine";
@@ -196,6 +197,8 @@ const PaginaEmMontagem = ({ dados, montagem, t, reduzir }: { dados: DadosDoPalco
             />
           ) : montagem.modelo === "vitrine-moda" ? (
             <VitrineModa dados={dados} montagem={montagem} t={t} largura={largura} />
+          ) : montagem.modelo === "vitrine-variedades" ? (
+            <VitrineVariedades dados={dados} montagem={montagem} t={t} largura={largura} />
           ) : (
             <VitrineEditorial dados={dados} montagem={montagem} t={t} largura={largura} />
           )}

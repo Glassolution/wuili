@@ -272,6 +272,8 @@ async function construir(id: string, pedido: PedidoDeLoja) {
 
   const lojaDeModa = briefing.tipo === "fisico" && ehModa(briefing.nicho, pedido.descricao);
   const usaCatalogo = tipoUsaCatalogo(briefing.tipo) && briefing.produtos !== "proprios";
+  // Vitrine variedades (eletrônicos, casa…): a capa é feita com os próprios produtos, sem imagem de IA.
+  const lojaDeVariedades = briefing.tipo === "fisico" && !lojaDeModa;
   // 3. Imagens (geradas por IA; ver a nota no topo). Na loja de moda o Tilo define um
   //    estilo criativo (cenário, luz, paleta e look) e faz nele a capa e as imagens dos
   //    cards, como fotos da mesma campanha.
@@ -316,7 +318,9 @@ async function construir(id: string, pedido: PedidoDeLoja) {
     cena ? `Estilo criativo: ${cena.estilo.nome.toLowerCase()}` : "Montando a cena",
     async () => {
       await abrir(id, "imagens", { tipo: "documento", nome: `cena_${arquivo(briefing.nicho)}_${arquivo(briefing.estilo ?? "")}.txt` });
-      if (!cena) {
+      if (lojaDeVariedades) {
+        await abrir(id, "imagens", { tipo: "modelo", nome: "capa_com_os_produtos" });
+      } else if (!cena) {
         r.capa = await gerarImagem({});
       } else {
         r.estiloCriativo = cena.estilo.nome;
@@ -350,7 +354,9 @@ async function construir(id: string, pedido: PedidoDeLoja) {
   mudarPasso(
     id,
     "imagens",
-    r.capa
+    lojaDeVariedades
+      ? { status: "feito", detalhe: "A capa vai usar as fotos dos seus produtos sobre um degradê nas cores da marca." }
+      : r.capa
       ? {
           status: "feito",
           detalhe: r.estiloCriativo
@@ -442,6 +448,8 @@ const MENU: Record<TipoDeLoja, string[]> = {
   infoproduto: ["Início", "Materiais", "Sobre", "Contato"],
   jogo: ["Início", "Jogos", "Pacotes", "Ajuda"],
 };
+/** Menu da Vitrine variedades (estrutura de loja de eletrônicos e casa). */
+const MENU_DE_VARIEDADES = ["Loja", "Categorias", "Sobre", "Contato"];
 const BOTAO: Record<TipoDeLoja, string> = {
   fisico: "Ver produtos",
   servico: "Agendar horário",
@@ -475,6 +483,7 @@ export function dadosDoPalco(
   const { briefing } = pedido;
   const geral = briefing.nicho === NICHO_GERAL;
   const moda = briefing.tipo === "fisico" && ehModa(briefing.nicho, pedido.descricao);
+  const variedades = briefing.tipo === "fisico" && !moda;
   // Itens de verdade: os do catálogo (com foto e preço) ou os que a pessoa listou. Nada inventado.
   const itens =
     achado.produtos.length > 0
@@ -484,7 +493,7 @@ export function dadosDoPalco(
           imagem: null,
           preco: null,
           // Moda: "Camisa de linho" entra na categoria "Camisas" (do texto da pessoa, nada inventado).
-          categoria: moda ? categoriaDoProduto(titulo) : null,
+          categoria: moda || variedades ? categoriaDoProduto(titulo) : null,
         }));
   const categorias = moda ? categoriasDosItens(itens) : [];
   return {
@@ -496,10 +505,11 @@ export function dadosDoPalco(
     fonte: achado.fonte,
     etiqueta: etiquetaDaLoja(briefing.nicho),
     subtitulo: pedido.descricao.trim() || (geral ? `Bem-vindo à ${pedido.nome}.` : `Tudo de ${briefing.nicho} em um só lugar.`),
-    menu: moda ? menuDaLojaDeModa(categorias, MENU[briefing.tipo]) : MENU[briefing.tipo],
+    menu: moda ? menuDaLojaDeModa(categorias, MENU[briefing.tipo]) : variedades ? MENU_DE_VARIEDADES : MENU[briefing.tipo],
     botao: BOTAO[briefing.tipo],
     tituloDaSecao: MENU[briefing.tipo][1],
     itens,
     moda,
+    ...(variedades ? { variedades } : {}),
   };
 }

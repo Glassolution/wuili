@@ -20,7 +20,7 @@ export const ESPERA_DA_TRANSICAO = 900;
 /** Pausa depois de cada troca, para o cursor ir com calma até o próximo ponto. */
 const PAUSA = 320;
 
-export type IdDoModelo = "vitrine-editorial" | "vitrine-moda";
+export type IdDoModelo = "vitrine-editorial" | "vitrine-moda" | "vitrine-variedades";
 /** Id da seção (`data-secao` no componente do modelo). */
 export type SecaoDaVitrine = string;
 
@@ -137,6 +137,80 @@ function montarEditorial(dados: DadosDoPalco): Montagem {
     etapa(`Preparando ${dados.tituloDaSecao.toLowerCase()}`, "novidades", () => digitar("secao.titulo", dados.tituloDaSecao, 80, 900));
   }
   etapa("Montando os destaques", "destaques", () => [0, 1, 2, 3].forEach((i) => troca(`destaque.${i}`, 1000, 800)));
+  return fechar();
+}
+
+/* ----- Vitrine variedades ----- */
+
+/** Textos fixos da Vitrine variedades (o componente lê daqui também). Sem promessa de frete, desconto ou número inventado. */
+export function textosDaVitrineVariedades(dados: DadosDoPalco) {
+  const categorias = categoriasDosItens(dados.itens, 4);
+  return {
+    botaoDoTopo: "Comprar agora",
+    categoriasTitulo: "Categorias em destaque",
+    categoriasSub: "Encontre o que você procura em poucos cliques.",
+    escolhidosTitulo: "Escolhidos para você",
+    escolhidosSub: `Os produtos mais procurados da ${dados.nome}.`,
+    bannerEtiqueta: `Por que a ${dados.nome}`,
+    bannerTitulo: dados.diferencial?.trim() || dados.subtitulo,
+    categorias,
+  };
+}
+
+function montarVariedades(dados: DadosDoPalco): Montagem {
+  const { etapa, troca, digitar, fechar } = linhaDoTempo(
+    "vitrine-variedades",
+    "Vitrine variedades",
+    [
+      ["topo", "Topo"],
+      ["capa", "Capa"],
+      ["categorias", "Categorias"],
+      ["escolhidos", "Escolhidos"],
+      ["banner", "Banner"],
+      ["rodape", "Rodapé"],
+    ],
+    950,
+    500,
+  );
+  const textos = textosDaVitrineVariedades(dados);
+  const itens = dados.itens.slice(0, 7);
+
+  etapa(dados.logo ? "Colocando a sua logo e o nome" : "Colocando o nome da loja", "topo", () => {
+    if (dados.logo) troca("marca.logo", 900);
+    digitar("marca.nome", dados.nome, 110, 1300);
+  });
+  etapa("Ajustando o menu", "topo", () => {
+    dados.menu.forEach((item, i) => digitar(`menu.${i}`, item, 65, 560));
+    digitar("topo.botao", textos.botaoDoTopo, 60, 700);
+  });
+  etapa(`Trocando a fonte para ${dados.fonte}`, "capa", () => troca("fonte", 1000));
+  etapa("Aplicando as suas cores", "capa", () => troca("cores", 1200));
+  etapa("Escrevendo o nome na capa", "capa", () => {
+    digitar("capa.titulo", dados.nome, 110, 1400);
+    digitar("capa.etiqueta", dados.etiqueta, 60, 800);
+  });
+  etapa(itens[0]?.imagem ? "Colocando o produto da capa" : "Preparando a capa", "capa", () => {
+    troca("capa.imagem", 1300);
+    digitar("capa.botao", dados.botao, 70, 800);
+  });
+  etapa("Criando as categorias", "categorias", () => {
+    digitar("categorias.titulo", textos.categoriasTitulo, 45, 1100);
+    // Mesma conta do componente: as categorias reais (2 a 4) ou, sem elas, até 4 produtos.
+    const cartoes = textos.categorias.length >= 2 ? Math.min(4, textos.categorias.length) : Math.max(1, Math.min(4, itens.length));
+    Array.from({ length: cartoes }, (_, i) => troca(`categoria.${i}`, 800, 520));
+  });
+  if (itens.length > 0) {
+    etapa(`Adicionando ${itens.length} ${itens.length === 1 ? "produto" : "produtos"}`, "escolhidos", () => {
+      digitar("secao.titulo", textos.escolhidosTitulo, 60, 1000);
+      troca("secao.abas", 700);
+      itens.forEach((_, i) => troca(`produto.${i}`, 700, 500));
+    });
+    if (itens.some((i) => i.preco !== null))
+      etapa("Colocando os preços", "escolhidos", () => itens.forEach((_, i) => troca(`preco.${i}`, 360, 220)));
+  } else {
+    etapa("Preparando os produtos", "escolhidos", () => digitar("secao.titulo", textos.escolhidosTitulo, 60, 1000));
+  }
+  etapa("Montando o banner", "banner", () => [0, 1].forEach((i) => troca(`destaque.${i}`, 1000, 700)));
   return fechar();
 }
 
@@ -358,7 +432,8 @@ function montarModa(dados: DadosDoPalco): Montagem {
 }
 
 export function montarMontagem(dados: DadosDoPalco): Montagem {
-  return dados.moda ? montarModa(dados) : montarEditorial(dados);
+  if (dados.moda) return montarModa(dados);
+  return dados.variedades ? montarVariedades(dados) : montarEditorial(dados);
 }
 
 /* ----- Perguntas à montagem ----- */

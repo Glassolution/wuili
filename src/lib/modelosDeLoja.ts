@@ -109,4 +109,37 @@ export const VITRINE_MODA: ModeloDeLoja = {
   produtosNaGrade: 8,
 };
 
-export const MODELOS_DE_LOJA: ModeloDeLoja[] = [VITRINE_EDITORIAL, VITRINE_MODA];
+/**
+ * Loja de variedades (05/12/2026): produto físico que não é moda (eletrônicos,
+ * casa, acessórios), onde entra o catálogo da Velo. Estrutura de loja de
+ * eletrônicos e lifestyle; capa feita com os produtos, sem imagem de IA.
+ */
+export const VITRINE_VARIEDADES: ModeloDeLoja = {
+  id: "vitrine-variedades",
+  nome: "Vitrine variedades",
+  descricao: "Capa num cartão com o nome enorme e o produto em destaque, categorias em cartões, escolhidos com preço e banner duplo. Para eletrônicos, casa e acessórios.",
+  paraTipos: ["fisico"],
+  secoes: [
+    { id: "topo", nome: "Topo" },
+    { id: "capa", nome: "Capa" },
+    { id: "categorias", nome: "Categorias" },
+    { id: "escolhidos", nome: "Escolhidos" },
+    { id: "banner", nome: "Banner" },
+    { id: "rodape", nome: "Rodapé" },
+  ],
+  personalizaveis: [
+    { ponto: "logo", onde: "Topo, à esquerda" },
+    { ponto: "nome", onde: "Topo, capa (enorme) e rodapé" },
+    { ponto: "menu", onde: "Topo" },
+    { ponto: "fonte", onde: "Nome da capa e títulos" },
+    { ponto: "cores", onde: "Degradê da capa, botões, fundo dos cartões e aba ativa" },
+    { ponto: "capa", onde: "Produto principal recortado e mini cartão de produto" },
+    { ponto: "categorias", onde: "Cartões de categoria (das categorias reais dos produtos)" },
+    { ponto: "produtos", onde: "Escolhidos para você (até 7) e cartão de coleção" },
+    { ponto: "precos", onde: "No recorte do canto de cada cartão" },
+    { ponto: "destaques", onde: "Banner duplo: foto e frase da marca" },
+  ],
+  produtosNaGrade: 7,
+};
+
+export const MODELOS_DE_LOJA: ModeloDeLoja[] = [VITRINE_EDITORIAL, VITRINE_MODA, VITRINE_VARIEDADES];
