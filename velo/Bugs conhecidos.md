@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-04
+atualizado: 2026-12-05
 ---
 # Bugs conhecidos
 
@@ -24,6 +24,7 @@ Formato: **problema** — onde — origem/data. Ao corrigir, mova para "Resolvid
 - **`validapay-overdue-check`** é diagnóstico temporário: apagar depois do uso. — nov/2026.
 
 - **Textos do Tilo na criação de loja (05/12/2026, teste da loja de fones "Voltra"):** a pergunta do diferencial dá exemplos de roupa ("o tecido, o caimento") também para eletrônicos; o resumo repete a personalidade ("Minimalista (minimalista)"); o exemplo de produtos de loja fitness sugere vestido. É texto do Tilo: vai por prompt para a Lovable.
+- **Tilo recusa o catálogo da Velo (05/12/2026):** quem abre com "me ajude a criar uma loja e começar a vender" fica com o nicho igual à frase inteira (`extrairNicho` não tira "me ajude a…"); ao escolher "Usar o catálogo da Velo", a busca não acha nada e o Tilo diz "o catálogo não tem produtos de me ajude a criar…" e pede para a pessoa cadastrar produtos com preço. Certo: quem usa o catálogo nunca informa produto, preço ou foto; o Tilo pergunta **que tipos de produto** quer, com as categorias reais do catálogo (`catalog_products.category`) como botões. Correção enviada por prompt para a Lovable (`roteiroDaLoja.ts`, `atlasDemo.ts`, `briefingDaLoja.ts`).
 
 ## Achados de ago/2026 — status não reconferido
 Fonte: `00_maestro_relatorio.md` (18–19/08/2026). Verificar no código antes de agir.
