@@ -7,7 +7,7 @@
 
 export type TipoDeLoja = "fisico" | "infoproduto" | "curso" | "jogo" | "servico";
 export type OrigemDosProdutos = "proprios" | "catalogo" | "ambos";
-export type EtapaDoBriefing = "marca" | "nome" | "logo" | "publico" | "estilo" | "cores" | "fonte" | "diferencial" | "produtos" | "categorias" | "oferta" | "resumo" | "mudar";
+export type EtapaDoBriefing = "marca" | "nome" | "logo" | "publico" | "estilo" | "modelo" | "cores" | "fonte" | "diferencial" | "produtos" | "categorias" | "oferta" | "resumo" | "mudar";
 export type BriefingDaLoja = {
   tipo: TipoDeLoja;
   ideia: string;
@@ -19,6 +19,9 @@ export type BriefingDaLoja = {
   oferta?: string[];
   publico?: string | null;
   estilo?: string;
+  modeloDaLoja?: ModeloDaLoja;
+  /** Etapa "modelo" já respondida (mesmo sem escolha). */
+  modeloRespondido?: boolean;
   diferencial?: string | null;
   cores?: string;
   produtos?: OrigemDosProdutos;
@@ -44,7 +47,7 @@ const ROTULO_DO_TIPO: Record<TipoDeLoja, string> = {
 };
 const tipoUsaCatalogo = (t: TipoDeLoja) => t === "fisico";
 const TIPOS = Object.keys(ROTULO_DO_TIPO);
-const ETAPAS = ["marca", "nome", "logo", "publico", "estilo", "cores", "fonte", "diferencial", "produtos", "categorias", "oferta", "resumo", "mudar"];
+const ETAPAS = ["marca", "nome", "logo", "publico", "estilo", "modelo", "cores", "fonte", "diferencial", "produtos", "categorias", "oferta", "resumo", "mudar"];
 
 const PALAVRAS_DO_TIPO: [TipoDeLoja, RegExp][] = [
   ["jogo", /\b(jogos?|games?|gamer|free ?fire|roblox|robux|minecraft|valorant|fortnite|lol|league of legends|cs ?2|csgo|gta|skins?|diamantes|gold|moedas? do jogo|itens? (de|do|em) jogos?|contas? de jogo|gift ?card)\b/i],
@@ -159,6 +162,32 @@ function descreverProdutos(b: BriefingDaLoja) {
   return "seus próprios produtos";
 }
 
+
+/* ----- Estilo da loja (etapa "modelo", 05/12/2026): só produtos físicos fora de moda ----- */
+export type ModeloDaLoja = "variedades" | "leve" | "minimalista";
+export const ROTULO_DO_MODELO: Record<ModeloDaLoja, string> = { variedades: "Variedades", leve: "Leve", minimalista: "Minimalista" };
+export const PERGUNTA_DO_MODELO =
+  "🖼️ **Qual estilo de loja combina mais com você?**\n" +
+  "• **Variedades**: moderna e colorida, capa com o produto em destaque e muitas categorias.\n" +
+  "• **Leve**: suave e aconchegante, cartões claros, ótima para beleza, casa e bem-estar.\n" +
+  "• **Minimalista**: fundo claro e limpo, um produto grande por vez e grade organizada.\n" +
+  "Se não souber, eu escolho pelo tipo de produto.";
+export const FRASE_MODELO_POR_MIM = "Deixo comigo: escolho o estilo pelo tipo de produto.";
+const LOJA_DE_MODA = /\b(roupas?|moda|vestu[áa]rio|vestidos?|camis\w*|blusas?|lingerie|cal[çc]as?|saias?|biqu[íi]nis?|moda praia|fitness|looks?|boutique)\b/i;
+/** Pergunta só para loja de produtos físicos que não é de moda. */
+export const perguntaModeloDaLoja = (b: { tipo: string; nicho: string; ideia: string }) =>
+  b.tipo === "fisico" && !LOJA_DE_MODA.test(`${b.nicho} ${b.ideia}`);
+/** "Escolhe por mim"/"não sei" → "por_mim"; sem reconhecer → null. */
+export function lerModeloDaLoja(t: string): ModeloDaLoja | "por_mim" | null {
+  if (/escolhe|n[ãa]o sei|tanto faz|voc[êe] decide|pode escolher/i.test(t)) return "por_mim";
+  if (/minimal|limp/i.test(t)) return "minimalista";
+  if (/\bleve|suave|delicad/i.test(t)) return "leve";
+  if (/variedade|colorid|modern/i.test(t)) return "variedades";
+  return null;
+}
+export const linhaDoModelo = (b: { modeloDaLoja?: ModeloDaLoja }) =>
+  b.modeloDaLoja ? ROTULO_DO_MODELO[b.modeloDaLoja] : "escolhido pelo Tilo";
+
 const AVISO_DO_TIPO: Partial<Record<TipoDeLoja, string>> = {
   jogo: "Antes de publicar, confira as regras de cada jogo: alguns proíbem a venda de contas ou itens fora da loja oficial.",
 };
@@ -227,6 +256,7 @@ export function lerBriefing(v: unknown): BriefingDaLoja | null {
     nomeDaLoja: typeof b.nomeDaLoja === "string" ? b.nomeDaLoja.slice(0, 60) : undefined,
     temLogo: typeof b.temLogo === "boolean" ? b.temLogo : undefined,
     oferta: Array.isArray(b.oferta) ? b.oferta.filter((t): t is string => typeof t === "string").slice(0, 30) : undefined,
+    modeloDaLoja: typeof b.modeloDaLoja === "string" && b.modeloDaLoja in ROTULO_DO_MODELO ? b.modeloDaLoja as ModeloDaLoja : undefined,
     categorias: Array.isArray(b.categorias) ? b.categorias.filter((t): t is string => typeof t === "string").slice(0, 8) : undefined,
   };
 }
@@ -292,6 +322,11 @@ const perguntarEstilo = (b: BriefingDaLoja, a = ""): RespostaDaLoja => ({
     `${listaPersonalidades()}\n\nEscreva a que combina com você, ou peça para eu escolher.`,
   actions: respostas([...ESTILOS, "Escolhe por mim"]),
   briefing: { ...b, etapa: "estilo" },
+});
+const perguntarModelo = (b: BriefingDaLoja, a = ""): RespostaDaLoja => ({
+  message: `${a}${PERGUNTA_DO_MODELO}`,
+  actions: respostas(["Variedades", "Leve", "Minimalista", "Escolhe por mim"]),
+  briefing: { ...b, etapa: "modelo" },
 });
 const perguntarDiferencial = (b: BriefingDaLoja, a = ""): RespostaDaLoja => ({
   message: `${a}Por que alguém compraria de você? Pode ser ${EXEMPLOS_DO_DIFERENCIAL[b.tipo]}, e você pode pular.`,
@@ -416,11 +451,12 @@ export function resumo(b: BriefingDaLoja, abertura = "Fechado!"): RespostaDaLoja
     n > 0 ? `${n} ${n === 1 ? nomeDaOferta(b.tipo).replace(/s$/, "") : nomeDaOferta(b.tipo)} ${n === 1 ? "listado" : "listados"}` : "",
   ].filter(Boolean);
   const resumoDaLoja = `${comeco}${publico}${b.nomeDaLoja ? ", com" : verbo} estilo ${String(b.estilo).toLowerCase()}, cores ${String(b.cores).toLowerCase()} e ${descreverProdutos(b)}${extras.length ? `; ${extras.join(" e ")}` : ""}.`;
+  const linhaModelo = perguntaModeloDaLoja(b) ? `\n\nEstilo da loja: ${linhaDoModelo(b)}.` : "";
   const fechamento = "Toque em Criar meu site e eu monto tudo aqui na sua frente.";
   return {
     message: aviso
-      ? `${resumoDaLoja} ${aviso} ${fechamento}`
-      : `${abertura} ${resumoDaLoja} ${fechamento}`,
+      ? `${resumoDaLoja} ${aviso} ${fechamento}${linhaModelo}`
+      : `${abertura} ${resumoDaLoja} ${fechamento}${linhaModelo}`,
     actions: [
       { type: "create_store", label: "Criar meu site", briefing: final },
       { type: "quick_reply", label: "Quero mudar algo", message: "Quero mudar algo" },
@@ -438,6 +474,7 @@ function depoisDe(b: BriefingDaLoja, a = ""): RespostaDaLoja {
   if (b.marca.tem && b.marca.fonte === undefined) return perguntarFonte(b, a);
   if (b.publico === undefined) return perguntarPublico(b, a);
   if (!b.estilo) return perguntarEstilo(b, a);
+  if (perguntaModeloDaLoja(b) && !b.modeloRespondido) return perguntarModelo(b, a);
   if (!b.cores) return perguntarCores(b, a);
   if (b.diferencial === undefined) return perguntarDiferencial(b, a);
   if (!b.produtos) {
@@ -483,6 +520,7 @@ export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: C
     if (/\bnome\b/i.test(texto)) return perguntarNome({ ...b, revisando: true }, tudoBem);
     if (/logo/i.test(texto) && b.marca?.tem) return perguntarLogo({ ...b, revisando: true }, tudoBem);
     if (/marca/i.test(texto)) return perguntarMarca({ ...b, marca: undefined, cores: undefined, estilo: undefined, nomeDaLoja: undefined, temLogo: undefined }, tudoBem);
+    if (/estilo da loja|modelo da loja/i.test(texto) && perguntaModeloDaLoja(b)) return perguntarModelo({ ...b, revisando: true }, tudoBem);
     if (/estilo|personalidade/i.test(texto)) return perguntarEstilo({ ...b, revisando: true }, tudoBem);
     if (/p[úu]blico|cliente|pra quem/i.test(texto)) return perguntarPublico({ ...b, revisando: true }, tudoBem);
     if (/diferencial/i.test(texto)) return perguntarDiferencial({ ...b, revisando: true }, tudoBem);
@@ -497,7 +535,7 @@ export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: C
       actions: respostas([
         "Mudar o nome",
         ...(b.marca?.tem ? ["Mudar a logo"] : []),
-        "Mudar a marca", "Mudar a personalidade", "Mudar o público", "Mudar as cores", "Mudar o diferencial",
+        "Mudar a marca", "Mudar a personalidade", ...(perguntaModeloDaLoja(b) ? ["Muda o estilo da loja"] : []), "Mudar o público", "Mudar as cores", "Mudar o diferencial",
         ...(b.marca?.tem ? ["Mudar a fonte"] : []),
         ...(tipoUsaCatalogo(b.tipo) ? ["Mudar os produtos"] : []),
         b.tipo === "fisico" ? "Mudar a lista de produtos" : `Mudar os ${nomeDaOferta(b.tipo)}`,
@@ -542,6 +580,12 @@ export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: C
     if (!p) return { ...perguntarEstilo(b), message: `Qual dessas combina mais com a sua marca?\n\n${listaPersonalidades()}` };
     const estilo = PERSONALIDADES.some((x) => x.rotulo === texto) ? p.rotulo : `${p.rotulo} (${texto.slice(0, 60)})`;
     return depoisDe({ ...b, estilo }, `Boa, sua marca será ${p.rotulo.toLowerCase()}.\n\n`);
+  }
+  if (b.etapa === "modelo") {
+    const m = lerModeloDaLoja(texto);
+    if (!m) return perguntarModelo(b);
+    if (m === "por_mim") return depoisDe({ ...b, modeloDaLoja: undefined, modeloRespondido: true }, `${FRASE_MODELO_POR_MIM}\n\n`);
+    return depoisDe({ ...b, modeloDaLoja: m, modeloRespondido: true }, `Fechado: loja no estilo ${ROTULO_DO_MODELO[m]}.\n\n`);
   }
   if (b.etapa === "diferencial") {
     const diferencial = /^(pular|n[ãa]o sei|n[ãa]o tenho|nenhum)/i.test(texto) ? null : fraseDoDiferencial(texto);

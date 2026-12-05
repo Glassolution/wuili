@@ -17,3 +17,8 @@ describe("respostas rápidas do Tilo", () => {
     expect(deveMostrarRespostasDeCategoria("categorias", false)).toBe(false);
   });
 });
+
+import { it as caso, expect as esperar } from "vitest";
+caso("mostra os botões na etapa do estilo da loja", () => {
+  esperar(deveMostrarRespostasDeCategoria("modelo", true)).toBe(true);
+});

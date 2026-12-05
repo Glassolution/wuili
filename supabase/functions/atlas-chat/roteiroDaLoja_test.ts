@@ -80,6 +80,8 @@ Deno.test("sem marca: estilo vem antes das cores e personalidade livre é ligada
   assertEquals(r.briefing!.publico, null);
   r = await passo(r.briefing!, "bem sofisticada");
   assertEquals(r.briefing!.estilo, "Elegante (bem sofisticada)");
+  assertEquals(r.briefing!.etapa, "modelo");
+  r = await passo(r.briefing!, "Escolhe por mim");
   assertEquals(r.briefing!.etapa, "cores");
 });
 
@@ -106,7 +108,7 @@ Deno.test("pedeLoja só abre o roteiro para loja ou site novo", () => {
 });
 
 Deno.test("personalidade e resumo usam frases curtas sem listas", async () => {
-  const base = { ...comecarLoja("loja de velas").briefing!, marca: { tem: false }, nomeDaLoja: "Luz", temLogo: false, publico: null, etapa: "estilo" as const };
+  const base = { ...comecarLoja("loja de velas").briefing!, marca: { tem: false }, nomeDaLoja: "Luz", temLogo: false, publico: null, modeloRespondido: true, etapa: "estilo" as const };
   const r = await passo(base, "Elegante");
   assert(r.message.startsWith("Boa, sua marca será elegante."));
   const fim = await passo({ ...base, estilo: "Elegante (bem sofisticada, discreta)", cores: "Azul", diferencial: null, produtos: "proprios", etapa: "oferta" }, "Pular");
@@ -129,7 +131,7 @@ Deno.test("nicho sem vender/meu/minha e diferencial por tipo", async () => {
 Deno.test("pedido sem produto vira nicho geral e texto livre escolhe duas categorias reais", async () => {
   const inicial = comecarLoja("me ajude a criar uma loja e comecar a vender");
   assertEquals(inicial.briefing!.nicho, "produtos variados");
-  const b: BriefingDaLoja = { ...inicial.briefing!, marca: { tem: false }, nomeDaLoja: "Som", temLogo: false, publico: null, estilo: "Minimalista", cores: "Azul", diferencial: null, etapa: "produtos" };
+  const b: BriefingDaLoja = { ...inicial.briefing!, marca: { tem: false }, nomeDaLoja: "Som", temLogo: false, publico: null, estilo: "Minimalista", modeloRespondido: true, cores: "Azul", diferencial: null, etapa: "produtos" };
   let r = await passo(b, "Usar o catálogo da Velo");
   assertEquals(r.briefing!.etapa, "categorias");
   assert(r.actions.some((a) => a.label === "Fones de Ouvido"));
@@ -143,7 +145,7 @@ Deno.test("pedido sem produto vira nicho geral e texto livre escolhe duas catego
 });
 
 Deno.test("De tudo um pouco mantém nicho geral e falha de busca não pede produtos próprios", async () => {
-  const b: BriefingDaLoja = { ...comecarLoja("me ajude a criar uma loja").briefing!, marca: { tem: false }, nomeDaLoja: "Loja", temLogo: false, publico: null, estilo: "Minimalista", cores: "Azul", diferencial: null, etapa: "produtos" };
+  const b: BriefingDaLoja = { ...comecarLoja("me ajude a criar uma loja").briefing!, marca: { tem: false }, nomeDaLoja: "Loja", temLogo: false, publico: null, estilo: "Minimalista", modeloRespondido: true, cores: "Azul", diferencial: null, etapa: "produtos" };
   let r = await passo(b, "Usar o catálogo da Velo");
   r = await passo(r.briefing!, "De tudo um pouco");
   assertEquals(r.briefing!.categorias, []);
@@ -173,7 +175,7 @@ Deno.test("serviço pergunta a oferta no lugar dos produtos; Pular dá lista vaz
 });
 
 Deno.test("só catálogo escolhe categoria, não pergunta preço nem oferta; mudar algo oferece nome, logo e lista", async () => {
-  const b: BriefingDaLoja = { ...comecarLoja("loja de velas").briefing!, marca: { tem: true, fonte: null }, nomeDaLoja: "Luz", temLogo: false, publico: null, estilo: "Elegante", cores: "Azul", diferencial: null, etapa: "produtos" };
+  const b: BriefingDaLoja = { ...comecarLoja("loja de velas").briefing!, marca: { tem: true, fonte: null }, nomeDaLoja: "Luz", temLogo: false, publico: null, estilo: "Elegante", modeloRespondido: true, cores: "Azul", diferencial: null, etapa: "produtos" };
   let r = await passo(b, "Usar o catálogo da Velo");
   assertEquals(r.briefing!.etapa, "categorias");
   assert(r.actions.some((a) => a.label === "Fones de Ouvido"));
@@ -203,4 +205,44 @@ Deno.test("logo: texto livre repete o pedido; conversa antiga sem nome não queb
   const { resumo } = await import("./roteiroDaLoja.ts");
   const velho = resumo({ ...comecarLoja("loja de velas").briefing!, marca: { tem: false }, estilo: "Elegante", cores: "Azul", produtos: "proprios" });
   assert(velho.message.includes("Sua loja de velas terá estilo"));
+});
+
+const ateEstilo = async (ideia: string) => {
+  let r = comecarLoja(ideia);
+  r = await passo(r.briefing!, "Ainda não tenho");
+  r = await passo(r.briefing!, "Casa Som");
+  r = await passo(r.briefing!, "Ainda não sei");
+  return await passo(r.briefing!, "Ousada");
+};
+
+Deno.test("estilo da loja: fones recebe a pergunta depois da personalidade", async () => {
+  const r = await ateEstilo("Quero uma loja de fones de ouvido");
+  assertEquals(r.briefing!.etapa, "modelo");
+  assert(r.message.includes("Qual estilo de loja combina mais com você?"));
+  assertEquals(r.actions.map((a) => a.label), ["Variedades", "Leve", "Minimalista", "Escolhe por mim"]);
+});
+
+Deno.test("estilo da loja: Minimalista grava e Escolhe por mim não grava", async () => {
+  const r = await ateEstilo("Quero uma loja de fones de ouvido");
+  const m = await passo(r.briefing!, "Minimalista");
+  assertEquals(m.briefing!.modeloDaLoja, "minimalista");
+  assert(m.message.startsWith("Fechado: loja no estilo Minimalista."));
+  assertEquals(m.briefing!.etapa, "cores");
+  const p = await passo(r.briefing!, "Escolhe por mim");
+  assertEquals(p.briefing!.modeloDaLoja, undefined);
+  assert(p.message.startsWith("Deixo comigo: escolho o estilo pelo tipo de produto."));
+  assertEquals(p.briefing!.etapa, "cores");
+});
+
+Deno.test("estilo da loja: loja de roupa não recebe a pergunta", async () => {
+  const r = await ateEstilo("Quero criar uma loja de roupas femininas");
+  assertEquals(r.briefing!.etapa, "cores");
+});
+
+Deno.test("estilo da loja: resumo mostra a linha e muda o estilo da loja volta para a etapa", async () => {
+  const b: BriefingDaLoja = { ...comecarLoja("loja de fones de ouvido").briefing!, marca: { tem: false }, nomeDaLoja: "Som", temLogo: false, publico: null, estilo: "Elegante", modeloDaLoja: "leve", modeloRespondido: true, cores: "Azul", diferencial: null, produtos: "proprios", etapa: "oferta" };
+  const fim = await passo(b, "Pular");
+  assert(fim.message.includes("Estilo da loja: Leve."));
+  const m = await passo(fim.briefing!, "muda o estilo da loja");
+  assertEquals(m.briefing!.etapa, "modelo");
 });

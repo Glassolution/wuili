@@ -21,6 +21,12 @@ import type { AtlasAction } from "@/contexts/AtlasChatContext";
 import { PERSONALIDADES, dadosDaPersonalidade, fraseDoDiferencial, personalidadeDe } from "@/lib/personalidadeDaMarca";
 import {
   ESTILOS,
+  FRASE_MODELO_POR_MIM,
+  PERGUNTA_DO_MODELO,
+  ROTULO_DO_MODELO,
+  lerModeloDaLoja,
+  linhaDoModelo,
+  perguntaModeloDaLoja,
   ESTILO_PADRAO,
   CORES_ESCOLHIDAS_POR_MIM,
   EXEMPLOS_DO_DIFERENCIAL,
@@ -184,6 +190,12 @@ const perguntarEstilo = (b: BriefingDaLoja, abertura = ""): RespostaDemo => ({
   briefing: { ...b, etapa: "estilo" },
 });
 
+const perguntarModelo = (b: BriefingDaLoja, abertura = ""): RespostaDemo => ({
+  message: `${abertura}${PERGUNTA_DO_MODELO}`,
+  actions: respostas(["Variedades", "Leve", "Minimalista", "Escolhe por mim"]),
+  briefing: { ...b, etapa: "modelo" },
+});
+
 const perguntarDiferencial = (b: BriefingDaLoja, abertura = ""): RespostaDemo => ({
   message:
     `${abertura}⭐ **Agora a pergunta mais importante: por que alguém compraria de você e não de outra loja de ${b.nicho}?**\n` +
@@ -259,6 +271,7 @@ const resumo = (b: BriefingDaLoja, abertura = "✅ Prontinho!"): RespostaDemo =>
           // "Elegante (bem sofisticada)" já traz as palavras da pessoa: não repete a descrição.
           return p && !b.estilo?.includes("(") ? ` (${dadosDaPersonalidade(p).descricao})` : "";
         })()}`,
+        perguntaModeloDaLoja(b) ? `- **Estilo da loja:** ${linhaDoModelo(b)}` : "",
         `- **Cores:** ${b.cores}`,
         b.diferencial ? `- **Diferencial:** ${b.diferencial}` : "",
         `- **Produtos:** ${descreverProdutos(b)}`,
@@ -294,6 +307,7 @@ const depoisDe = async (b: BriefingDaLoja, abertura = ""): Promise<RespostaDemo>
   if (b.marca.tem && b.marca.fonte === undefined) return perguntarFonte(b, abertura);
   if (b.publico === undefined) return perguntarPublico(b, abertura);
   if (!b.estilo) return perguntarEstilo(b, abertura);
+  if (perguntaModeloDaLoja(b) && !b.modeloRespondido) return perguntarModelo(b, abertura);
   if (!b.cores) return perguntarCores(b, abertura);
   if (b.diferencial === undefined) return perguntarDiferencial(b, abertura);
   if (!b.produtos) {
@@ -406,6 +420,7 @@ async function responder(mensagem: string, historico: Historico): Promise<Respos
     if (/\bnome\b/i.test(texto)) return perguntarNome({ ...b, revisando: true }, "Tranquilo! ");
     if (/logo/i.test(texto) && b.marca?.tem) return perguntarLogo({ ...b, revisando: true }, "Tranquilo! ");
     if (/marca/i.test(texto)) return perguntarMarca({ ...b, marca: undefined, cores: undefined, estilo: undefined, nomeDaLoja: undefined, temLogo: undefined }, "Tranquilo! ");
+    if (/estilo da loja|modelo da loja/i.test(texto) && perguntaModeloDaLoja(b)) return perguntarModelo({ ...b, revisando: true }, "Tranquilo! ");
     if (/estilo|personalidade/i.test(texto)) return perguntarEstilo({ ...b, revisando: true }, "Tranquilo! ");
     if (/p[úu]blico|cliente|pra quem/i.test(texto)) return perguntarPublico({ ...b, revisando: true }, "Tranquilo! ");
     if (/diferencial/i.test(texto)) return perguntarDiferencial({ ...b, revisando: true }, "Tranquilo! ");
@@ -422,6 +437,7 @@ async function responder(mensagem: string, historico: Historico): Promise<Respos
         ...(b.marca?.tem ? ["Mudar a logo"] : []),
         "Mudar a marca",
         "Mudar a personalidade",
+        ...(perguntaModeloDaLoja(b) ? ["Muda o estilo da loja"] : []),
         "Mudar o público",
         "Mudar as cores",
         "Mudar o diferencial",
@@ -482,6 +498,12 @@ async function responder(mensagem: string, historico: Historico): Promise<Respos
     return depoisDe({ ...b, estilo }, `Boa escolha! Uma marca **${p.rotulo.toLowerCase()}**: ${p.descricao}.\n\n`);
   }
 
+  if (b.etapa === "modelo") {
+    const m = lerModeloDaLoja(texto);
+    if (!m) return perguntarModelo(b);
+    if (m === "por_mim") return depoisDe({ ...b, modeloDaLoja: undefined, modeloRespondido: true }, `${FRASE_MODELO_POR_MIM}\n\n`);
+    return depoisDe({ ...b, modeloDaLoja: m, modeloRespondido: true }, `Fechado: loja no estilo ${ROTULO_DO_MODELO[m]}.\n\n`);
+  }
   if (b.etapa === "diferencial") {
     const diferencial = /^(pular|n[ãa]o sei|n[ãa]o tenho|nenhum)/i.test(texto) ? null : fraseDoDiferencial(texto);
     return depoisDe({ ...b, diferencial }, diferencial ? "Amei! Isso vai pra loja do jeitinho que você falou.\n\n" : "Sem problema, seguimos!\n\n");

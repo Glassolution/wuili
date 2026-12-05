@@ -71,6 +71,7 @@ describe("conversa de criar loja (demonstração)", () => {
       "Raiz do Campo",
       "Produtores rurais que compram pelo celular",
       "Natural e rústico",
+      "Escolhe por mim",
       "Verde e bege",
       "Pular",
       "Usar o catálogo da Velo",
@@ -94,6 +95,7 @@ describe("conversa de criar loja (demonstração)", () => {
       "Som na Caixa",
       "Pessoas que gostam de música",
       "Minimalista",
+      "Escolhe por mim",
       "Azul e branco",
       "Pular",
       "Usar o catálogo da Velo",
@@ -107,7 +109,7 @@ describe("conversa de criar loja (demonstração)", () => {
     expect(r.message).not.toContain("com o preço");
   });
   it("produtos próprios: lista pulada e botão de criar", async () => {
-    const r = await conversar(["Quero uma loja de produtos do agro", "Ainda não tenho", "Raiz do Campo", "Ok", "Natural", "Verde e bege", "Pular", "Meus próprios produtos", "Pular"]);
+    const r = await conversar(["Quero uma loja de produtos do agro", "Ainda não tenho", "Raiz do Campo", "Ok", "Natural", "Escolhe por mim", "Verde e bege", "Pular", "Meus próprios produtos", "Pular"]);
     expect(r.actions.some((a) => a.type === "create_store")).toBe(true);
   });
 
@@ -184,7 +186,7 @@ describe("quem já tem marca", () => {
   });
 
   it("sem saber a fonte, a loja usa a do estilo", async () => {
-    const r = await conversar(["Quero uma loja de bolsas", "Sim, já tenho", "Bolsa Nobre", "Não tenho logo", "preto e dourado", "Não sei a fonte", "Ainda não sei", "Elegante", "Pular", "Meus próprios produtos", "Pular"]);
+    const r = await conversar(["Quero uma loja de bolsas", "Sim, já tenho", "Bolsa Nobre", "Não tenho logo", "preto e dourado", "Não sei a fonte", "Ainda não sei", "Elegante", "Escolhe por mim", "Pular", "Meus próprios produtos", "Pular"]);
     expect(r.briefing?.temLogo).toBe(false);
     expect(r.briefing?.oferta).toEqual([]);
     expect(r.briefing?.marca).toEqual({ tem: true, fonte: null });
@@ -315,5 +317,24 @@ describe("nome, logo e lista no chat (sem modal)", () => {
     const fim = await conversar([...base, "Pular"]);
     expect(fim.briefing?.oferta).toEqual([]);
     expect(fim.briefing?.etapa).toBe("resumo");
+  });
+});
+
+describe("estilo da loja (demo)", () => {
+  const base = ["Ainda não tenho", "Casa Som", "Ainda não sei", "Ousada"];
+  it("fones recebe a pergunta depois da personalidade", async () => {
+    const r = await conversar(["Quero uma loja de fones de ouvido", ...base]);
+    expect(r.briefing?.etapa).toBe("modelo");
+  });
+  it("Minimalista grava; Escolhe por mim não grava", async () => {
+    const m = await conversar(["Quero uma loja de fones de ouvido", ...base, "Minimalista"]);
+    expect(m.briefing?.modeloDaLoja).toBe("minimalista");
+    const p = await conversar(["Quero uma loja de fones de ouvido", ...base, "Escolhe por mim"]);
+    expect(p.briefing?.modeloDaLoja).toBeUndefined();
+    expect(p.briefing?.etapa).toBe("cores");
+  });
+  it("loja de roupa não recebe a pergunta", async () => {
+    const r = await conversar(["Quero criar uma loja de roupas femininas", ...base]);
+    expect(r.briefing?.etapa).toBe("cores");
   });
 });

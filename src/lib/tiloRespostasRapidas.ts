@@ -6,4 +6,4 @@
 export const deveMostrarRespostasDeCategoria = (
   etapa: string | null | undefined,
   ehUltimaMensagem: boolean,
-): boolean => etapa === "categorias" && ehUltimaMensagem;
+): boolean => (etapa === "categorias" || etapa === "modelo") && ehUltimaMensagem;

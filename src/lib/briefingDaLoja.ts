@@ -22,7 +22,7 @@ import { PERSONALIDADES } from "@/lib/personalidadeDaMarca";
 export type TipoDeLoja = "fisico" | "infoproduto" | "curso" | "jogo" | "servico";
 export type OrigemDosProdutos = "proprios" | "catalogo" | "ambos";
 export type EtapaDoBriefing =
-  | "marca" | "nome" | "logo" | "publico" | "estilo" | "cores" | "fonte" | "diferencial" | "produtos" | "categorias" | "oferta" | "resumo" | "mudar";
+  | "marca" | "nome" | "logo" | "publico" | "estilo" | "modelo" | "cores" | "fonte" | "diferencial" | "produtos" | "categorias" | "oferta" | "resumo" | "mudar";
 
 /** Marca que a pessoa já tem. `fonte` null = não sabe (a loja escolhe pelo estilo). */
 export type MarcaDaPessoa = { tem: boolean; fonte?: string | null };
@@ -44,6 +44,10 @@ export type BriefingDaLoja = {
   publico?: string | null;
   /** Personalidade da marca (rótulo de PERSONALIDADES ou texto livre). */
   estilo?: string;
+  /** Etapa "modelo": estilo visual da loja; ausente = a construção decide. */
+  modeloDaLoja?: ModeloDaLoja;
+  /** Etapa "modelo" já respondida (mesmo sem escolha). */
+  modeloRespondido?: boolean;
   /** Por que comprariam dela, nas palavras da pessoa; null = pulou. */
   diferencial?: string | null;
   cores?: string;
@@ -56,6 +60,32 @@ export type BriefingDaLoja = {
   /** Mudando uma resposta a partir do resumo: depois dela, volta ao resumo. */
   revisando?: boolean;
 };
+
+
+/* ----- Estilo da loja (etapa "modelo", 05/12/2026): só produtos físicos fora de moda ----- */
+export type ModeloDaLoja = "variedades" | "leve" | "minimalista";
+export const ROTULO_DO_MODELO: Record<ModeloDaLoja, string> = { variedades: "Variedades", leve: "Leve", minimalista: "Minimalista" };
+export const PERGUNTA_DO_MODELO =
+  "🖼️ **Qual estilo de loja combina mais com você?**\n" +
+  "• **Variedades**: moderna e colorida, capa com o produto em destaque e muitas categorias.\n" +
+  "• **Leve**: suave e aconchegante, cartões claros, ótima para beleza, casa e bem-estar.\n" +
+  "• **Minimalista**: fundo claro e limpo, um produto grande por vez e grade organizada.\n" +
+  "Se não souber, eu escolho pelo tipo de produto.";
+export const FRASE_MODELO_POR_MIM = "Deixo comigo: escolho o estilo pelo tipo de produto.";
+const LOJA_DE_MODA = /\b(roupas?|moda|vestu[áa]rio|vestidos?|camis\w*|blusas?|lingerie|cal[çc]as?|saias?|biqu[íi]nis?|moda praia|fitness|looks?|boutique)\b/i;
+/** Pergunta só para loja de produtos físicos que não é de moda. */
+export const perguntaModeloDaLoja = (b: { tipo: string; nicho: string; ideia: string }) =>
+  b.tipo === "fisico" && !LOJA_DE_MODA.test(`${b.nicho} ${b.ideia}`);
+/** "Escolhe por mim"/"não sei" → "por_mim"; sem reconhecer → null. */
+export function lerModeloDaLoja(t: string): ModeloDaLoja | "por_mim" | null {
+  if (/escolhe|n[ãa]o sei|tanto faz|voc[êe] decide|pode escolher/i.test(t)) return "por_mim";
+  if (/minimal|limp/i.test(t)) return "minimalista";
+  if (/\bleve|suave|delicad/i.test(t)) return "leve";
+  if (/variedade|colorid|modern/i.test(t)) return "variedades";
+  return null;
+}
+export const linhaDoModelo = (b: { modeloDaLoja?: ModeloDaLoja }) =>
+  b.modeloDaLoja ? ROTULO_DO_MODELO[b.modeloDaLoja] : "escolhido pelo Tilo";
 
 export const ROTULO_DO_TIPO: Record<TipoDeLoja, string> = {
   fisico: "produtos físicos",
