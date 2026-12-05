@@ -214,7 +214,12 @@ export function iniciarConstrucao(id: string, pedido: PedidoDeLoja) {
     passos: [
       novo("entender", "Entendendo a sua loja"),
       novo("visual", "Escolhendo modelo, cores e fonte"),
-      novo("imagens", `Criando imagens no clima de ${briefing.nicho}`),
+      novo(
+        "imagens",
+        briefing.tipo === "fisico" && !ehModa(briefing.nicho, pedido.descricao)
+          ? "Montando a capa com os seus produtos"
+          : `Criando imagens no clima de ${briefing.nicho}`,
+      ),
       novo("produtos", ehServico ? "Organizando os serviços" : "Organizando os produtos"),
       novo("criar", `Montando a ${pedido.nome} ao vivo`),
     ],
@@ -250,6 +255,9 @@ async function construir(id: string, pedido: PedidoDeLoja) {
 
   // 2. Visual.
   const modelo = modeloDaLoja(briefing);
+  // Loja de variedades: o passo mostra o modelo que a pessoa vai ver (o `modelo.id` antigo segue no projeto).
+  const variedadesNoVisual = briefing.tipo === "fisico" && !ehModa(briefing.nicho, pedido.descricao);
+  const nomeDoModelo = variedadesNoVisual ? "Vitrine variedades" : modelo.nome;
   const cor = corPrincipal(briefing.cores);
   // Quem já tem marca: a fonte dela; senão, a que combina com o estilo.
   const fonte = fonteDaLoja(briefing);
@@ -258,16 +266,20 @@ async function construir(id: string, pedido: PedidoDeLoja) {
   const variante = Math.floor(Math.random() * 1_000_000_000);
   const fonteDaMarca = briefing.marca?.tem ? (briefing.marca.fonte ?? null) : null;
   await passo(id, "visual", "Comparando os modelos da Velo", async () => {
-    await abrir(id, "visual", { tipo: "modelo", nome: "modelo_vitrine_classica" });
-    await abrir(id, "visual", { tipo: "modelo", nome: "modelo_marketly" });
+    if (variedadesNoVisual) {
+      await abrir(id, "visual", { tipo: "modelo", nome: "modelo_vitrine_variedades" });
+    } else {
+      await abrir(id, "visual", { tipo: "modelo", nome: "modelo_vitrine_classica" });
+      await abrir(id, "visual", { tipo: "modelo", nome: "modelo_marketly" });
+    }
     await abrir(id, "visual", { tipo: "cor", nome: `paleta_${arquivo(briefing.cores ?? "neutra")}`, cor: cor.hex });
     await abrir(id, "visual", { tipo: "documento", nome: `fonte_${arquivo(fonte)}` });
   });
   mudarPasso(id, "visual", {
     status: "feito",
     detalhe: briefing.marca?.tem
-      ? `Modelo ${modelo.nome} com a sua marca: destaque em ${cor.nome} e fonte ${fonte}${fonteDaMarca ? " (a da marca)" : ""}.`
-      : `Modelo ${modelo.nome}, destaque em ${cor.nome} e fonte ${fonte}.`,
+      ? `Modelo ${nomeDoModelo} com a sua marca: destaque em ${cor.nome} e fonte ${fonte}${fonteDaMarca ? " (a da marca)" : ""}.`
+      : `Modelo ${nomeDoModelo}, destaque em ${cor.nome} e fonte ${fonte}.`,
   });
 
   const lojaDeModa = briefing.tipo === "fisico" && ehModa(briefing.nicho, pedido.descricao);

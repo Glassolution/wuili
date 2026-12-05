@@ -23,6 +23,8 @@ Formato: **problema** — onde — origem/data. Ao corrigir, mova para "Resolvid
 - **Central de Ajuda, coleção `pos-venda`:** card sem descrição (correção no `PROMPT_LOVABLE_COLECOES_AJUDA.md`, ainda não aplicada); resumo do artigo "Cliente comprou mas o fornecedor sumiu" mostra link Markdown cru com âncora antiga (`#pos-venda-fluxo`). — 2026-11-08.
 - **`validapay-overdue-check`** é diagnóstico temporário: apagar depois do uso. — nov/2026.
 
+- **Textos do Tilo na criação de loja (05/12/2026, teste da loja de fones "Voltra"):** a pergunta do diferencial dá exemplos de roupa ("o tecido, o caimento") também para eletrônicos; o resumo repete a personalidade ("Minimalista (minimalista)"); o exemplo de produtos de loja fitness sugere vestido. É texto do Tilo: vai por prompt para a Lovable.
+
 ## Achados de ago/2026 — status não reconferido
 Fonte: `00_maestro_relatorio.md` (18–19/08/2026). Verificar no código antes de agir.
 - Função das lojas públicas devolve `user_id` do dono a visitantes sem login → [[Lojas públicas e páginas de venda]]
