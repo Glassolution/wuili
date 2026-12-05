@@ -257,7 +257,8 @@ async function construir(id: string, pedido: PedidoDeLoja) {
   const modelo = modeloDaLoja(briefing);
   // Loja de variedades: o passo mostra o modelo que a pessoa vai ver (o `modelo.id` antigo segue no projeto).
   const variedadesNoVisual = briefing.tipo === "fisico" && !ehModa(briefing.nicho, pedido.descricao);
-  const nomeDoModelo = variedadesNoVisual ? "Vitrine variedades" : modelo.nome;
+  const linhaLeve = variedadesNoVisual && ehLinhaLeve(briefing.nicho, pedido.descricao);
+  const nomeDoModelo = variedadesNoVisual ? (linhaLeve ? "Vitrine leve" : "Vitrine variedades") : modelo.nome;
   const cor = corPrincipal(briefing.cores);
   // Quem já tem marca: a fonte dela; senão, a que combina com o estilo.
   const fonte = fonteDaLoja(briefing);
@@ -267,7 +268,7 @@ async function construir(id: string, pedido: PedidoDeLoja) {
   const fonteDaMarca = briefing.marca?.tem ? (briefing.marca.fonte ?? null) : null;
   await passo(id, "visual", "Comparando os modelos da Velo", async () => {
     if (variedadesNoVisual) {
-      await abrir(id, "visual", { tipo: "modelo", nome: "modelo_vitrine_variedades" });
+      await abrir(id, "visual", { tipo: "modelo", nome: linhaLeve ? "modelo_vitrine_leve" : "modelo_vitrine_variedades" });
     } else {
       await abrir(id, "visual", { tipo: "modelo", nome: "modelo_vitrine_classica" });
       await abrir(id, "visual", { tipo: "modelo", nome: "modelo_marketly" });
@@ -333,7 +334,10 @@ async function construir(id: string, pedido: PedidoDeLoja) {
       if (lojaDeVariedades) {
         // Vitrine variedades: uma foto de produto na mão sobre uma onda de seda na cor da loja
         // (formato "produto", Pro 16:9). Sem a foto, a capa usa a onda em SVG (VitrineVariedades).
-        r.capa = await gerarImagem({ scene: cenaDaCapaDeProduto(briefing.nicho, briefing.cores), formato: "produto" });
+        // Vitrine leve: pessoa sorrindo com o produto perto do rosto, céu claro (formato "estilo-de-vida").
+        r.capa = linhaLeve
+          ? await gerarImagem({ scene: cenaDaCapaLeve(briefing.nicho, briefing.cores, briefing.publico), formato: "estilo-de-vida" })
+          : await gerarImagem({ scene: cenaDaCapaDeProduto(briefing.nicho, briefing.cores), formato: "produto" });
       } else if (!cena) {
         r.capa = await gerarImagem({});
       } else {
@@ -467,6 +471,19 @@ const MENU: Record<TipoDeLoja, string[]> = {
   infoproduto: ["Início", "Materiais", "Sobre", "Contato"],
   jogo: ["Início", "Jogos", "Pacotes", "Ajuda"],
 };
+/**
+ * Tipo de produto que vai para a Vitrine leve (beleza, cuidado pessoal, casa, bem-estar,
+ * pet, bebê). O resto das lojas de variedades (eletrônicos, gadgets, ferramentas,
+ * esporte, carro…) fica na Vitrine variedades.
+ */
+export const ehLinhaLeve = (...textos: (string | null | undefined)[]) =>
+  /\b(beleza|cosm[eé]tic\w*|skin ?care|pele|rosto|facial|cabelos?|capilar|maquiage[mn]s?|make|perfum\w*|fragr[aâ]ncias?|higiene|cuidados?|autocuidado|bem[- ]estar|sa[uú]de|spa|unhas?|barba|sabonetes?|hidratante\w*|cremes?|s[eé]runs?|casa|lar|cozinha|decora\w*|banho|cama|mesa|org[aâ]nic\w*|naturais?|velas?|aroma\w*|difusor\w*|beb[eê]s?|maternidade|pets?|cachorros?|gatos?)\b/i.test(
+    textos.filter(Boolean).join(" "),
+  );
+
+/** Menu da Vitrine leve: menu curto numa pílula no centro do topo. */
+const MENU_DA_LINHA_LEVE = ["Catálogo", "Sobre nós", "Contato"];
+
 /** Menu da Vitrine variedades (estrutura de loja de eletrônicos e casa). */
 const MENU_DE_VARIEDADES = ["Loja", "Categorias", "Sobre", "Contato"];
 const BOTAO: Record<TipoDeLoja, string> = {
@@ -504,6 +521,22 @@ export function cenaDaCapaDeProduto(nicho: string, cores: string | null | undefi
   ).slice(0, 600);
 }
 
+/**
+ * Cena da capa da Vitrine leve (formato "estilo-de-vida"): uma pessoa do público da loja,
+ * dos ombros para cima, segurando UM produto típico perto do rosto, céu claro. O terço
+ * esquerdo fica calmo para o título; o canto direito, para o cartão de destaque.
+ */
+export function cenaDaCapaLeve(nicho: string, cores: string | null | undefined, publico?: string | null): string {
+  const loja = nicho === NICHO_GERAL ? "a personal care and home store" : `a store that sells "${nicho.slice(0, 50)}"`;
+  const tom = (cores ?? "").replace(/^minhas cores:\s*/i, "").replace(/#[0-9a-f]{6}/gi, "").replace(/[()]/g, "").trim().slice(0, 50) || "soft pastel";
+  const quem = publico ? `a person who fits "${publico.slice(0, 60)}"` : "a young adult";
+  return (
+    `One natural-looking portrait of ${quem}, shoulders up, slightly right of center, relaxed smile, looking off camera, ` +
+    `holding one product from ${loja} close to the face, label turned away. Clear soft sky in ${tom} tones, gentle sunlight. ` +
+    "Left third and right edge calm and uncluttered."
+  ).slice(0, 600);
+}
+
 /** Loja de roupa, calçado ou acessório de moda: usa o modelo exatamente como ele é. */
 export const ehModa = (...textos: (string | null | undefined)[]) =>
   /\b(roupas?|moda|vestu[aá]rio|camis[ae]t?a?s?|cal[cç]ados?|vestidos?|t[eê]nis|sapatos?|bolsas?|acess[oó]rios?|lingerie|jeans|streetwear|boutique|fitness)\b/i.test(
@@ -518,6 +551,7 @@ export function dadosDoPalco(
   const geral = briefing.nicho === NICHO_GERAL;
   const moda = briefing.tipo === "fisico" && ehModa(briefing.nicho, pedido.descricao);
   const variedades = briefing.tipo === "fisico" && !moda;
+  const linha = variedades && ehLinhaLeve(briefing.nicho, pedido.descricao) ? "leve" : "tech";
   // Itens de verdade: os do catálogo (com foto e preço) ou os que a pessoa listou. Nada inventado.
   const itens =
     achado.produtos.length > 0
@@ -539,11 +573,11 @@ export function dadosDoPalco(
     fonte: achado.fonte,
     etiqueta: etiquetaDaLoja(briefing.nicho),
     subtitulo: pedido.descricao.trim() || (geral ? `Bem-vindo à ${pedido.nome}.` : `Tudo de ${briefing.nicho} em um só lugar.`),
-    menu: moda ? menuDaLojaDeModa(categorias, MENU[briefing.tipo]) : variedades ? MENU_DE_VARIEDADES : MENU[briefing.tipo],
+    menu: moda ? menuDaLojaDeModa(categorias, MENU[briefing.tipo]) : variedades ? (linha === "leve" ? MENU_DA_LINHA_LEVE : MENU_DE_VARIEDADES) : MENU[briefing.tipo],
     botao: BOTAO[briefing.tipo],
     tituloDaSecao: MENU[briefing.tipo][1],
     itens,
     moda,
-    ...(variedades ? { variedades } : {}),
+    ...(variedades ? { variedades, linha } : {}),
   };
 }

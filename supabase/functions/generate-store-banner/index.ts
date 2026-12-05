@@ -14,7 +14,7 @@ const BodySchema = z.object({
   layout: z.string().max(80).optional(),
   scene: z.string().max(600).optional(),
   people: z.string().max(80).optional(),
-  formato: z.enum(["capa", "detalhe", "produto"]).optional(),
+  formato: z.enum(["capa", "detalhe", "produto", "estilo-de-vida"]).optional(),
 });
 
 const corsHeaders = {
@@ -51,7 +51,9 @@ serve(async (req) => {
     // painel/moldura, pessoa à direita e as cores escolhidas pela pessoa, suaves.
     // "produto" (05/12/2026): capa da Vitrine variedades, foto de produto em tela cheia (16:9 2K, Pro).
     const produto = formato === "produto";
-    const telaCheia = layout === "tela-cheia" || produto;
+    // "estilo-de-vida" (05/12/2026): capa da Vitrine leve, pessoa com o produto perto do rosto (16:9 2K, Pro).
+    const estiloDeVida = formato === "estilo-de-vida";
+    const telaCheia = layout === "tela-cheia" || produto || estiloDeVida;
     const paleta = typeof palette === "string" && palette.trim() ? palette.trim().slice(0, 200) : "";
     // Cena e modelos escolhidos pela variação da capa da loja (Vitrine moda).
     const cena = typeof scene === "string" && scene.trim() ? scene.trim().slice(0, 600) : "";
@@ -112,7 +114,20 @@ Strict constraints:
 - ONE product only, real and plausible, no brand marks.
 - NO text, letters, numbers, logos, watermarks, UI, packaging text, borders, frames, panels or collage.
 - Ultra sharp, high-end tech brand campaign, never a stock or catalogue photo.`;
-    const prompt = detalhe ? promptDetalhe : produto ? promptProduto : telaCheia ? promptTelaCheia : promptPadrao;
+    // Capa da Vitrine leve (beleza, cuidado pessoal, casa): retrato natural com UM produto, céu claro.
+    const promptEstiloDeVida = `Full-bleed horizontal 16:9 premium lifestyle campaign photograph for an online store hero (personal care, beauty, home and wellness). The photo fills the ENTIRE frame edge to edge.
+
+Composition: ${cena || "One natural-looking young adult, shoulders up, slightly right of center, relaxed smile, holding one product close to the face, clear soft sky, gentle sunlight. Left third and right edge calm."}
+
+Store: ${salesAngle || "personal care products"}. Audience: ${persona || "adults who enjoy self-care"}.
+Color: bright, airy natural daylight; the store palette (${paleta || "soft pastel"}) lives in the sky, the product and the clothing, never as an all-over filter, never neon. Real skin texture, no heavy retouching.
+The left third stays calm (more of the same sky) for a headline; the right edge stays calm for a small floating card.
+
+Strict constraints:
+- ONE person only, ONE product only, real and plausible, label turned away.
+- NO text, letters, numbers, logos, brand marks, watermarks, UI, borders, frames, panels or collage.
+- Ultra sharp, high-end skincare or wellness brand campaign, never a stock or catalogue photo.`;
+    const prompt = detalhe ? promptDetalhe : estiloDeVida ? promptEstiloDeVida : produto ? promptProduto : telaCheia ? promptTelaCheia : promptPadrao;
 
     let imageUrl: string | undefined;
     let usedModel = "";

@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { ehLinhaLeve } from "@/lib/construcaoDaLoja";
+import { montarMontagem, textosDaVitrineLeve } from "@/lib/montagemDaVitrine";
+import type { DadosDoPalco } from "@/lib/palcoDoSite";
+
+const base: DadosDoPalco = {
+  nome: "Brisa", logo: null, capa: null, destaque: "#7FA6C9", fundo: null, fonte: "Manrope", etiqueta: "Cuidado pessoal",
+  subtitulo: "Cuidado diário.", menu: ["Catálogo", "Sobre nós", "Contato"], botao: "Comprar", tituloDaSecao: "Produtos",
+  itens: [
+    { titulo: "Difusor de aromas", imagem: "a.png", preco: 93, categoria: "Aromas" },
+    { titulo: "Kit de pincéis", imagem: "b.png", preco: 60, categoria: "Maquiagem" },
+  ],
+  variedades: true,
+};
+
+describe("Vitrine leve", () => {
+  it("separa as lojas pelo tipo de produto", () => {
+    expect(ehLinhaLeve("Cuidado com a pele")).toBe(true);
+    expect(ehLinhaLeve("Casa e cozinha")).toBe(true);
+    expect(ehLinhaLeve("Pet")).toBe(true);
+    expect(ehLinhaLeve("Eletrônicos e fones")).toBe(false);
+    expect(ehLinhaLeve("Ferramentas")).toBe(false);
+  });
+
+  it("linha leve usa a Vitrine leve; sem linha ou tech, a Vitrine variedades", () => {
+    expect(montarMontagem({ ...base, linha: "leve" }).modelo).toBe("vitrine-leve");
+    expect(montarMontagem({ ...base, linha: "tech" }).modelo).toBe("vitrine-variedades");
+    expect(montarMontagem(base).modelo).toBe("vitrine-variedades");
+    expect(montarMontagem({ ...base, linha: "leve", moda: true }).modelo).toBe("vitrine-moda");
+  });
+
+  it("textos sem promessa de desconto, frete ou número inventado", () => {
+    const textos = Object.values(textosDaVitrineLeve({ ...base, linha: "leve" })).flat().join(" ");
+    expect(textos).not.toMatch(/desconto|frete|gr[áa]tis|%|\boff\b|parcel/i);
+  });
+});

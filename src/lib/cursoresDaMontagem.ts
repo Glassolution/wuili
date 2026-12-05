@@ -49,6 +49,7 @@ const ROTULO_DO_TEXTO: Record<string, string> = {
   frase: "Escrevendo a frase",
   newsletter: "Escrevendo a newsletter",
   rodape: "Fechando o rodapé",
+  missao: "Escrevendo a missão",
 };
 
 export function acoesDosCursores(m: Montagem, dados: DadosDoPalco): AcaoDoCursor[] {

@@ -142,4 +142,38 @@ export const VITRINE_VARIEDADES: ModeloDeLoja = {
   produtosNaGrade: 7,
 };
 
-export const MODELOS_DE_LOJA: ModeloDeLoja[] = [VITRINE_EDITORIAL, VITRINE_MODA, VITRINE_VARIEDADES];
+/**
+ * Segunda vitrine das lojas de variedades (05/12/2026): beleza, cuidado pessoal, casa,
+ * bem-estar, pet e bebê (`ehLinhaLeve`). Estrutura de marca de cuidado pessoal: menu em
+ * pílula, capa com pessoa e produto, cartões "[categoria]", missão, produtos e destaque.
+ */
+export const VITRINE_LEVE: ModeloDeLoja = {
+  id: "vitrine-leve",
+  nome: "Vitrine leve",
+  descricao: "Capa com pessoa e produto, cartões de categoria, missão da marca, produtos e um produto em destaque. Para beleza, cuidado pessoal, casa e bem-estar.",
+  paraTipos: ["fisico"],
+  secoes: [
+    { id: "topo", nome: "Topo" },
+    { id: "capa", nome: "Capa" },
+    { id: "categorias", nome: "Categorias" },
+    { id: "missao", nome: "Missão" },
+    { id: "produtos", nome: "Produtos" },
+    { id: "destaque", nome: "Destaque" },
+    { id: "rodape", nome: "Rodapé" },
+  ],
+  personalizaveis: [
+    { ponto: "logo", onde: "Topo, à esquerda" },
+    { ponto: "nome", onde: "Topo, missão e rodapé" },
+    { ponto: "menu", onde: "Pílula no centro do topo" },
+    { ponto: "fonte", onde: "Título da capa e títulos" },
+    { ponto: "cores", onde: "Céu da capa sem foto" },
+    { ponto: "capa", onde: "Foto de pessoa com produto (IA), cartão de categoria e cartão de vidro" },
+    { ponto: "categorias", onde: "Cartões \"[categoria]\" com seta" },
+    { ponto: "produtos", onde: "Grade de produtos (até 8)" },
+    { ponto: "precos", onde: "Embaixo de cada produto" },
+    { ponto: "destaques", onde: "Produto em destaque na faixa cinza" },
+  ],
+  produtosNaGrade: 8,
+};
+
+export const MODELOS_DE_LOJA: ModeloDeLoja[] = [VITRINE_EDITORIAL, VITRINE_MODA, VITRINE_VARIEDADES, VITRINE_LEVE];
