@@ -36,7 +36,10 @@ Deno.test("venda no ML usa no máximo quatro opções e falas curtas", () => {
 Deno.test("roteiro de loja inteiro mantém no máximo três frases por resposta", async () => {
   const respostas: RespostaDaLoja[] = [comecarLoja("Quero uma loja de roupas fitness")];
   const passo = async (b: BriefingDaLoja, texto: string) => {
-    const resposta = await continuarLoja(texto, b, async () => 5);
+    const resposta = await continuarLoja(texto, b, async () => 5, {
+      listarCategorias: async () => [{ nome: "Fones de Ouvido", quantidade: 12 }],
+      contarProdutos: async () => 12,
+    });
     assert(resposta);
     respostas.push(resposta);
     return resposta;
@@ -52,9 +55,10 @@ Deno.test("roteiro de loja inteiro mantém no máximo três frases por resposta"
   atual = await passo(atual.briefing!, "Ousada");
   atual = await passo(atual.briefing!, "Pular");
   atual = await passo(atual.briefing!, "Os dois");
+  atual = await passo(atual.briefing!, "Fones de Ouvido");
   await passo(atual.briefing!, "Legging\nTop");
 
-  assertEquals(respostas.length, 11);
+  assertEquals(respostas.length, 12);
   for (const resposta of respostas) assertFalaCurta(resposta.message);
 });
 

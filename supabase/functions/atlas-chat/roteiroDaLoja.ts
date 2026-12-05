@@ -7,7 +7,7 @@
 
 export type TipoDeLoja = "fisico" | "infoproduto" | "curso" | "jogo" | "servico";
 export type OrigemDosProdutos = "proprios" | "catalogo" | "ambos";
-export type EtapaDoBriefing = "marca" | "nome" | "logo" | "publico" | "estilo" | "cores" | "fonte" | "diferencial" | "produtos" | "oferta" | "resumo" | "mudar";
+export type EtapaDoBriefing = "marca" | "nome" | "logo" | "publico" | "estilo" | "cores" | "fonte" | "diferencial" | "produtos" | "categorias" | "oferta" | "resumo" | "mudar";
 export type BriefingDaLoja = {
   tipo: TipoDeLoja;
   ideia: string;
@@ -22,6 +22,7 @@ export type BriefingDaLoja = {
   diferencial?: string | null;
   cores?: string;
   produtos?: OrigemDosProdutos;
+  categorias?: string[];
   noCatalogo?: number | null;
   etapa: EtapaDoBriefing;
   revisando?: boolean;
@@ -32,13 +33,18 @@ type Acao =
 export type RespostaDaLoja = { message: string; actions: Acao[]; briefing: BriefingDaLoja | null };
 /** Conta produtos do nicho no catálogo (ativos, sem bloqueio, com estoque). -1 = erro. */
 export type ContarNoCatalogo = (b: BriefingDaLoja) => Promise<number>;
+export type CategoriaDoCatalogo = { nome: string; quantidade: number };
+export type ConsultaCatalogo = {
+  listarCategorias: () => Promise<CategoriaDoCatalogo[]>;
+  contarProdutos: (categorias: string[]) => Promise<number>;
+};
 
 const ROTULO_DO_TIPO: Record<TipoDeLoja, string> = {
   fisico: "produtos físicos", infoproduto: "infoprodutos", curso: "cursos", jogo: "itens de jogos online", servico: "serviços",
 };
 const tipoUsaCatalogo = (t: TipoDeLoja) => t === "fisico";
 const TIPOS = Object.keys(ROTULO_DO_TIPO);
-const ETAPAS = ["marca", "nome", "logo", "publico", "estilo", "cores", "fonte", "diferencial", "produtos", "oferta", "resumo", "mudar"];
+const ETAPAS = ["marca", "nome", "logo", "publico", "estilo", "cores", "fonte", "diferencial", "produtos", "categorias", "oferta", "resumo", "mudar"];
 
 const PALAVRAS_DO_TIPO: [TipoDeLoja, RegExp][] = [
   ["jogo", /\b(jogos?|games?|gamer|free ?fire|roblox|robux|minecraft|valorant|fortnite|lol|league of legends|cs ?2|csgo|gta|skins?|diamantes|gold|moedas? do jogo|itens? (de|do|em) jogos?|contas? de jogo|gift ?card)\b/i],
@@ -53,6 +59,7 @@ const SEM_SENTIDO = new Set([
   "lojas", "site", "online", "uma", "um", "para", "pra", "meu", "minha", "meus", "minhas", "com", "sem",
   "produtos", "produto", "coisas", "tipo", "como", "começar", "comecar", "catalogo", "catálogo", "itens",
   "item", "todo", "toda", "todos", "mais", "muito", "bem", "isso", "esse", "essa", "sobre", "pelo", "pela",
+  "me", "ajude", "ajuda", "ajudar", "pode", "poderia", "preciso", "vendendo", "negócio", "negocio", "internet",
 ]);
 export const NICHO_GERAL = "produtos variados";
 /** Exemplos da pergunta do diferencial, por tipo de loja. */
@@ -70,6 +77,10 @@ export const FRASE_CORES_POR_MIM = "Escolhi preto e dourado pra você: combina c
 
 const limparNicho = (t: string) =>
   t.replace(/[.!?;].*$/, "").trim().replace(/^(?:vender|vendo|ofere[çc]er|ofere[çc]o)\s+/i, "").replace(/^(?:meus|minhas|meu|minha|os|as|o|a)\s+/i, "").replace(/^(?:produtos?|itens?|coisas?|artigos?)\s+(?:de|do|da|dos|das|para|pra)\s+/i, "").trim().slice(0, 60);
+const nichoComProduto = (texto: string): string => {
+  const limpo = limparNicho(texto);
+  return limpo && termosDoNicho(limpo).length > 0 ? limpo : NICHO_GERAL;
+};
 export function extrairNicho(ideia: string): string {
   const linha = ideia.split("\n")[0].trim();
   for (const p of [
@@ -77,10 +88,10 @@ export function extrairNicho(ideia: string): string {
     /\b(?:vender|vendo|ofere[çc]o|oferecer)\s+(?:meus?\s+|minhas?\s+)?(.+)/i,
   ]) {
     const a = linha.match(p)?.[1];
-    if (a) return limparNicho(a) || NICHO_GERAL;
+    if (a) return nichoComProduto(a);
   }
-  const resto = limparNicho(linha.replace(/^(?:eu\s+)?(?:quero|queria|gostaria\s+de|preciso\s+de|vou)?\s*(?:criar|montar|abrir|fazer|ter)?\s*(?:uma|um|a|o|minha|meu)?\s*(?:loja|site|neg[óo]cio|e-?commerce)?\s*(?:online|virtual|na\s+internet)?\s*/i, ""));
-  return resto || NICHO_GERAL;
+  const resto = linha.replace(/^(?:eu\s+)?(?:(?:pode|poderia)\s+)?(?:me\s+)?(?:ajude|ajuda|ajudar|quero|queria|gostaria\s+de|preciso\s+de\s+ajuda\s+para|preciso\s+de|vou)?\s*(?:a\s+)?(?:criar|montar|abrir|fazer|ter|come[çc]ar)?\s*(?:a\s+)?(?:uma|um|a|o|minha|meu)?\s*(?:loja|site|neg[óo]cio|e-?commerce)?\s*(?:online|virtual|na\s+internet)?\s*/i, "");
+  return nichoComProduto(resto);
 }
 export function termosDoNicho(nicho: string): string[] {
   const p = nicho.toLowerCase().replace(/[^a-z0-9à-ÿ\s]/g, " ").split(/\s+/)
@@ -141,10 +152,11 @@ const ESTILO_PADRAO: Record<TipoDeLoja, { estilo: string; cores: string }> = {
   servico: { estilo: "Elegante", cores: "Preto e dourado" },
 };
 function descreverProdutos(b: BriefingDaLoja) {
-  if (!tipoUsaCatalogo(b.tipo)) return "Seus próprios (o catálogo da Velo só tem produtos físicos)";
-  if (b.produtos === "catalogo") return "Do catálogo da Velo, sem estoque";
-  if (b.produtos === "ambos") return "Seus produtos e também do catálogo da Velo";
-  return "Seus próprios produtos";
+  if (!tipoUsaCatalogo(b.tipo)) return "seus próprios (o catálogo da Velo só tem produtos físicos)";
+  const categorias = b.categorias?.length ? ` (${b.categorias.join(", ")})` : "";
+  if (b.produtos === "catalogo") return `do catálogo da Velo${categorias}`;
+  if (b.produtos === "ambos") return `seus produtos e também do catálogo da Velo${categorias}`;
+  return "seus próprios produtos";
 }
 
 const AVISO_DO_TIPO: Partial<Record<TipoDeLoja, string>> = {
@@ -215,6 +227,7 @@ export function lerBriefing(v: unknown): BriefingDaLoja | null {
     nomeDaLoja: typeof b.nomeDaLoja === "string" ? b.nomeDaLoja.slice(0, 60) : undefined,
     temLogo: typeof b.temLogo === "boolean" ? b.temLogo : undefined,
     oferta: Array.isArray(b.oferta) ? b.oferta.filter((t): t is string => typeof t === "string").slice(0, 30) : undefined,
+    categorias: Array.isArray(b.categorias) ? b.categorias.filter((t): t is string => typeof t === "string").slice(0, 8) : undefined,
   };
 }
 
@@ -263,7 +276,9 @@ const perguntarOferta = (b: BriefingDaLoja, a = ""): RespostaDaLoja => {
     ? "Quais serviços você oferece? Um por linha."
     : b.tipo === "curso"
     ? "Quais cursos você vai vender? Um por linha."
-    : "Quais produtos você vai vender? Escreve um por linha, com o preço se já souber.";
+    : b.produtos === "ambos"
+    ? "Quais produtos próprios você vai vender além dos do catálogo? Escreva um por linha, com o preço se já souber."
+    : "Quais produtos você vai vender? Escreva um por linha, com o preço se já souber.";
   return { message: `${a}${pergunta}\n\n${exemploDeProdutos(b)}`, actions: respostas(["Pular"]), briefing: { ...b, etapa: "oferta" } };
 };
 const perguntarPublico = (b: BriefingDaLoja, a = ""): RespostaDaLoja => ({
@@ -306,6 +321,88 @@ const perguntarProdutos = (b: BriefingDaLoja, a = ""): RespostaDaLoja => ({
   briefing: { ...b, etapa: "produtos" },
 });
 
+const CATEGORIAS_QUE_NAO_SAO_TIPOS = new Set([
+  "Produtos diversos", "Fora de Estoque", "Mais vendidos", "Promoções do Mês", "Produto de Natal", "Copa do Mundo",
+].map((nome) => nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()));
+const normalizarCategoria = (texto: string) =>
+  texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+const singular = (palavra: string) => palavra.length > 4 && palavra.endsWith("s") && !palavra.endsWith("ss") ? palavra.slice(0, -1) : palavra;
+const CONECTORES_DE_CATEGORIA = new Set(["de", "da", "do", "das", "dos", "e", "para", "com"]);
+export function categoriasQueBatem(texto: string, categorias: CategoriaDoCatalogo[]): string[] {
+  const resposta = normalizarCategoria(texto);
+  const palavras = new Set(resposta.split(" ").filter(Boolean).map(singular));
+  return categorias.filter(({ nome }) => {
+    const categoria = normalizarCategoria(nome);
+    if (resposta === categoria || resposta.includes(categoria)) return true;
+    return categoria.split(" ").some((palavra) =>
+      palavra.length >= 3 && !CONECTORES_DE_CATEGORIA.has(palavra) && palavras.has(singular(palavra))
+    );
+  }).map(({ nome }) => nome);
+}
+
+const perguntarCategorias = (b: BriefingDaLoja, categorias: CategoriaDoCatalogo[], a = ""): RespostaDaLoja => {
+  const sugeridas = categoriasQueBatem(b.termos.join(" "), categorias);
+  const terceiraFrase = sugeridas.length
+    ? `Pode marcar mais de um; ${sugeridas.join(" e ")} pode combinar com o que você pediu.`
+    : "Pode marcar mais de um.";
+  return {
+    message: `${a}📦 **Que tipos de produto do catálogo você quer na loja?** Os produtos, as fotos e os preços já estão prontos no catálogo da Velo, você só escolhe. ${terceiraFrase}`,
+    actions: respostas([...categorias.map((c) => c.nome), "De tudo um pouco"]),
+    briefing: { ...b, etapa: "categorias" },
+  };
+};
+
+/** Consulta interna ao catálogo, sem expor credenciais nem dados além de categorias e totais. */
+async function consultarCatalogoRest(params: URLSearchParams, method: "GET" | "HEAD" = "GET") {
+  const base = Deno.env.get("SUPABASE_URL");
+  const chave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!base || !chave) throw new Error("Catálogo indisponível");
+  const resposta = await fetch(`${base.replace(/\/$/, "")}/rest/v1/catalog_products?${params}`, {
+    method,
+    headers: { apikey: chave, Authorization: `Bearer ${chave}`, Prefer: "count=exact" },
+  });
+  if (!resposta.ok) throw new Error("Consulta ao catálogo falhou");
+  return resposta;
+}
+const filtrosDoCatalogo = () => new URLSearchParams({
+  is_active: "eq.true", is_blocked: "eq.false", stock_quantity: "gt.0",
+});
+async function listarCategoriasNoBanco(): Promise<CategoriaDoCatalogo[]> {
+  const totais = new Map<string, number>();
+  for (let offset = 0; ; offset += 1000) {
+    const params = filtrosDoCatalogo();
+    params.set("select", "category");
+    params.set("category", "not.is.null");
+    params.set("order", "category");
+    params.set("limit", "1000");
+    params.set("offset", String(offset));
+    const resposta = await consultarCatalogoRest(params);
+    const linhas = await resposta.json() as { category?: string | null }[];
+    for (const linha of linhas) {
+      const nome = typeof linha.category === "string" ? linha.category.trim() : "";
+      if (!nome || CATEGORIAS_QUE_NAO_SAO_TIPOS.has(normalizarCategoria(nome))) continue;
+      totais.set(nome, (totais.get(nome) ?? 0) + 1);
+    }
+    if (linhas.length < 1000) break;
+  }
+  return Array.from(totais, ([nome, quantidade]) => ({ nome, quantidade }))
+    .sort((a, b) => b.quantidade - a.quantidade || a.nome.localeCompare(b.nome, "pt-BR"))
+    .slice(0, 8);
+}
+async function contarProdutosNoBanco(categorias: string[]): Promise<number> {
+  const params = filtrosDoCatalogo();
+  params.set("select", "id");
+  if (categorias.length) {
+    const valores = categorias.map((c) => `"${c.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",");
+    params.set("category", `in.(${valores})`);
+  }
+  const resposta = await consultarCatalogoRest(params, "HEAD");
+  const total = resposta.headers.get("content-range")?.match(/\/(\d+)$/)?.[1];
+  if (total === undefined) throw new Error("Total do catálogo indisponível");
+  return Number(total);
+}
+const catalogoDireto: ConsultaCatalogo = { listarCategorias: listarCategoriasNoBanco, contarProdutos: contarProdutosNoBanco };
+
 export function resumo(b: BriefingDaLoja, abertura = "Fechado!"): RespostaDaLoja {
   const final: BriefingDaLoja = { ...b, etapa: "resumo", revisando: false };
   const aviso = AVISO_DO_TIPO[b.tipo];
@@ -318,7 +415,7 @@ export function resumo(b: BriefingDaLoja, abertura = "Fechado!"): RespostaDaLoja
     b.temLogo ? "a logo enviada" : b.temLogo === false ? "sem logo por enquanto" : "",
     n > 0 ? `${n} ${n === 1 ? nomeDaOferta(b.tipo).replace(/s$/, "") : nomeDaOferta(b.tipo)} ${n === 1 ? "listado" : "listados"}` : "",
   ].filter(Boolean);
-  const resumoDaLoja = `${comeco}${publico}${b.nomeDaLoja ? ", com" : verbo} estilo ${String(b.estilo).toLowerCase()}, cores ${String(b.cores).toLowerCase()} e ${descreverProdutos(b).toLowerCase()}${extras.length ? `; ${extras.join(" e ")}` : ""}.`;
+  const resumoDaLoja = `${comeco}${publico}${b.nomeDaLoja ? ", com" : verbo} estilo ${String(b.estilo).toLowerCase()}, cores ${String(b.cores).toLowerCase()} e ${descreverProdutos(b)}${extras.length ? `; ${extras.join(" e ")}` : ""}.`;
   const fechamento = "Toque em Criar meu site e eu monto tudo aqui na sua frente.";
   return {
     message: aviso
@@ -376,7 +473,7 @@ export function comecarLoja(texto: string): RespostaDaLoja {
  * Próxima resposta com briefing em andamento. Retorna null quando o briefing
  * já está no resumo e a pessoa falou de outra coisa (vai para o modelo).
  */
-export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: ContarNoCatalogo): Promise<RespostaDaLoja | null> {
+export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: ContarNoCatalogo, catalogo: ConsultaCatalogo = catalogoDireto): Promise<RespostaDaLoja | null> {
   const texto = texto0.trim();
   if (/come[çc]ar outra loja|trocar o tipo de loja|outra loja/i.test(texto)) return lojaNova();
 
@@ -391,6 +488,7 @@ export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: C
     if (/diferencial/i.test(texto)) return perguntarDiferencial({ ...b, revisando: true }, tudoBem);
     if (/fonte/i.test(texto) && b.marca?.tem) return perguntarFonte({ ...b, revisando: true }, tudoBem);
     if (/cor/i.test(texto)) return perguntarCores({ ...b, revisando: true }, tudoBem);
+    if (/produto/i.test(texto) && tipoUsaCatalogo(b.tipo) && b.produtos === "catalogo") return perguntarProdutos({ ...b, revisando: true });
     if (/lista|servi[çc]o|curso|oferta/i.test(texto) || (/produto/i.test(texto) && !tipoUsaCatalogo(b.tipo)))
       return perguntarOferta({ ...b, revisando: true }, tudoBem);
     if (/produto/i.test(texto) && tipoUsaCatalogo(b.tipo)) return perguntarProdutos({ ...b, revisando: true });
@@ -460,18 +558,51 @@ export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: C
     return depoisDe({ ...b, cores }, `Anotado, ${cores}.\n\n`);
   }
   if (b.etapa === "produtos") {
-    if (!/cat[áa]logo|velo|os dois|ambos|tamb[ée]m/i.test(texto)) return depoisDe({ ...b, produtos: "proprios", noCatalogo: null });
-    let achados = -1;
-    try { achados = await contar(b); } catch { achados = -1; }
+    if (!/cat[áa]logo|velo|os dois|ambos|tamb[ée]m/i.test(texto)) return depoisDe({ ...b, produtos: "proprios", categorias: undefined, noCatalogo: null });
     const origem: OrigemDosProdutos = /os dois|ambos|tamb[ée]m/i.test(texto) ? "ambos" : "catalogo";
-    if (achados === 0)
-      return depoisDe({ ...b, produtos: "proprios", noCatalogo: 0 }, "Sem produtos desse tipo hoje, você cadastra os seus.\n\n");
-    const abertura = achados > 0
-      ? b.nicho === NICHO_GERAL
-        ? "Fechado!"
-        : `Achei produtos de ${b.nicho} para a sua loja.`
-      : "Fechado!";
-    return depoisDe({ ...b, produtos: origem, noCatalogo: achados > 0 ? achados : null }, abertura === "Fechado!" ? "" : `${abertura}\n\n`);
+    const base: BriefingDaLoja = { ...b, produtos: origem, categorias: undefined, oferta: undefined, noCatalogo: null };
+    let achados = -1;
+    if (b.nicho !== NICHO_GERAL) {
+      try { achados = await contar(base); } catch { achados = -1; }
+    }
+    let categorias: CategoriaDoCatalogo[];
+    try {
+      categorias = await catalogo.listarCategorias();
+      if (!categorias.length) throw new Error("Sem categorias");
+    } catch {
+      return depoisDe({ ...base, categorias: [] }, "Separo os produtos do catálogo na hora de criar a loja.\n\n");
+    }
+    const abertura = achados === 0 ? `Ainda não temos ${b.nicho} no catálogo, mas tem estas opções prontas pra vender:\n\n` : "";
+    return perguntarCategorias({ ...base, noCatalogo: achados >= 0 ? achados : null }, categorias, abertura);
+  }
+  if (b.etapa === "categorias") {
+    const deTudo = /^de tudo um pouco[.!]?$/i.test(texto);
+    let selecionadas: string[] = [];
+    let disponiveis: CategoriaDoCatalogo[] = [];
+    if (!deTudo) {
+      try {
+        disponiveis = await catalogo.listarCategorias();
+        selecionadas = categoriasQueBatem(texto, disponiveis);
+      } catch {
+        return depoisDe({ ...b, categorias: [], noCatalogo: null }, "Separo os produtos do catálogo na hora de criar a loja.\n\n");
+      }
+      if (!selecionadas.length) return perguntarCategorias(b, disponiveis, "Não encontrei essa opção hoje, escolha uma das categorias:\n\n");
+    }
+    const nicho = deTudo ? NICHO_GERAL : b.nicho === NICHO_GERAL && selecionadas.length ? selecionadas[0].toLowerCase() : b.nicho;
+    const base: BriefingDaLoja = {
+      ...b,
+      nicho,
+      termos: nicho === NICHO_GERAL ? [] : nicho !== b.nicho ? termosDoNicho(nicho) : b.termos,
+      categorias: selecionadas,
+    };
+    let total: number;
+    try { total = await catalogo.contarProdutos(selecionadas); }
+    catch {
+      return depoisDe({ ...base, noCatalogo: null }, "Separo os produtos do catálogo na hora de criar a loja.\n\n");
+    }
+    if (total === 0 && !deTudo) return perguntarCategorias(b, disponiveis, "Essas opções ficaram sem produtos agora, escolha outras:\n\n");
+    const onde = selecionadas.length ? `de ${selecionadas.join(" e ")} ` : "do catálogo ";
+    return depoisDe({ ...base, noCatalogo: total }, `Fechado: separei ${total} produtos ${onde}para a sua loja.\n\n`);
   }
   // Resumo já mostrado e a pessoa falou de outra coisa: deixa o Tilo responder normalmente.
   return null;

@@ -22,7 +22,7 @@ import { PERSONALIDADES } from "@/lib/personalidadeDaMarca";
 export type TipoDeLoja = "fisico" | "infoproduto" | "curso" | "jogo" | "servico";
 export type OrigemDosProdutos = "proprios" | "catalogo" | "ambos";
 export type EtapaDoBriefing =
-  | "marca" | "nome" | "logo" | "publico" | "estilo" | "cores" | "fonte" | "diferencial" | "produtos" | "oferta" | "resumo" | "mudar";
+  | "marca" | "nome" | "logo" | "publico" | "estilo" | "cores" | "fonte" | "diferencial" | "produtos" | "categorias" | "oferta" | "resumo" | "mudar";
 
 /** Marca que a pessoa já tem. `fonte` null = não sabe (a loja escolhe pelo estilo). */
 export type MarcaDaPessoa = { tem: boolean; fonte?: string | null };
@@ -48,6 +48,8 @@ export type BriefingDaLoja = {
   diferencial?: string | null;
   cores?: string;
   produtos?: OrigemDosProdutos;
+  /** Categorias reais escolhidas no catálogo; [] = de tudo um pouco. */
+  categorias?: string[];
   /** Quantos produtos do nicho o catálogo tem (null = não consultado). */
   noCatalogo?: number | null;
   etapa: EtapaDoBriefing;
@@ -83,10 +85,17 @@ const SEM_SENTIDO = new Set([
   "lojas", "site", "online", "uma", "um", "para", "pra", "meu", "minha", "meus", "minhas", "com", "sem",
   "produtos", "produto", "coisas", "tipo", "como", "começar", "comecar", "catalogo", "catálogo", "itens",
   "item", "todo", "toda", "todos", "mais", "muito", "bem", "isso", "esse", "essa", "sobre", "pelo", "pela",
+  "me", "ajude", "ajuda", "ajudar", "pode", "poderia", "preciso", "vendendo", "negócio", "negocio", "internet",
 ]);
 
 /** Quando a pessoa não diz do quê ("quero uma loja online"). */
 export const NICHO_GERAL = "produtos variados";
+
+/** Só palavras que podem identificar um produto; pedidos de ajuda viram nicho geral. */
+const nichoComProduto = (texto: string): string => {
+  const limpo = limparNicho(texto);
+  return limpo && termosDoNicho(limpo).length > 0 ? limpo : NICHO_GERAL;
+};
 
 /** "Quero criar uma loja de roupas fitness" → "roupas fitness". */
 export function extrairNicho(ideia: string): string {
@@ -97,13 +106,11 @@ export function extrairNicho(ideia: string): string {
   ];
   for (const padrao of padroes) {
     const achado = linha.match(padrao)?.[1];
-    if (achado) return limparNicho(achado) || NICHO_GERAL;
+    if (achado) return nichoComProduto(achado);
   }
-  // Sem "de/para ...": tira o pedido em volta ("quero criar uma loja online") e vê se sobra algo.
-  const resto = limparNicho(
-    linha.replace(/^(?:eu\s+)?(?:quero|queria|gostaria\s+de|preciso\s+de|vou)?\s*(?:criar|montar|abrir|fazer|ter)?\s*(?:uma|um|a|o|minha|meu)?\s*(?:loja|site|neg[óo]cio|e-?commerce)?\s*(?:online|virtual|na\s+internet)?\s*/i, ""),
-  );
-  return resto || NICHO_GERAL;
+  // Sem "de/para ...": tira o pedido em volta e exige que sobre uma palavra de produto.
+  const resto = linha.replace(/^(?:eu\s+)?(?:(?:pode|poderia)\s+)?(?:me\s+)?(?:ajude|ajuda|ajudar|quero|queria|gostaria\s+de|preciso\s+de\s+ajuda\s+para|preciso\s+de|vou)?\s*(?:a\s+)?(?:criar|montar|abrir|fazer|ter|come[çc]ar)?\s*(?:a\s+)?(?:uma|um|a|o|minha|meu)?\s*(?:loja|site|neg[óo]cio|e-?commerce)?\s*(?:online|virtual|na\s+internet)?\s*/i, "");
+  return nichoComProduto(resto);
 }
 
 /** "produtos do agro." → "agro" (evita "loja de produtos de produtos do agro"). */
@@ -247,8 +254,9 @@ export function modeloDaLoja(briefing: BriefingDaLoja): { id: string; nome: stri
 
 export function descreverProdutos(briefing: BriefingDaLoja): string {
   if (!tipoUsaCatalogo(briefing.tipo)) return "Seus próprios (o catálogo da Velo só tem produtos físicos)";
-  if (briefing.produtos === "catalogo") return "Do catálogo da Velo, sem estoque";
-  if (briefing.produtos === "ambos") return "Seus produtos e também do catálogo da Velo";
+  const categorias = briefing.categorias?.length ? ` (${briefing.categorias.join(", ")})` : "";
+  if (briefing.produtos === "catalogo") return `Do catálogo da Velo${categorias}`;
+  if (briefing.produtos === "ambos") return `Seus produtos e também do catálogo da Velo${categorias}`;
   return "Seus próprios produtos";
 }
 
@@ -319,9 +327,87 @@ export async function buscarMaisVendidos(limite = 8): Promise<ProdutoDoCatalogo[
   }));
 }
 
-/** Produtos para a loja: do nicho, ou os mais vendidos quando a pessoa não disse do quê. */
-export const produtosParaALoja = (b: Pick<BriefingDaLoja, "nicho" | "termos">, limite = 8) =>
-  b.nicho === NICHO_GERAL ? buscarMaisVendidos(limite) : buscarNoCatalogo(b.termos, limite);
+export type CategoriaDoCatalogo = { nome: string; quantidade: number };
+
+const CATEGORIAS_QUE_NAO_SAO_TIPOS = new Set([
+  "Produtos diversos", "Fora de Estoque", "Mais vendidos", "Promoções do Mês", "Produto de Natal", "Copa do Mundo",
+].map((nome) => nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()));
+
+const normalizarCategoria = (texto: string) =>
+  texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+const singular = (palavra: string) => palavra.length > 4 && palavra.endsWith("s") && !palavra.endsWith("ss") ? palavra.slice(0, -1) : palavra;
+const CONECTORES_DE_CATEGORIA = new Set(["de", "da", "do", "das", "dos", "e", "para", "com"]);
+
+/** Botão exato ou texto livre ("fones e caixas") encontram os nomes reais das categorias. */
+export function categoriasQueBatem(texto: string, categorias: CategoriaDoCatalogo[]): string[] {
+  const resposta = normalizarCategoria(texto);
+  const palavras = new Set(resposta.split(" ").filter(Boolean).map(singular));
+  return categorias.filter(({ nome }) => {
+    const categoria = normalizarCategoria(nome);
+    if (resposta === categoria || resposta.includes(categoria)) return true;
+    return categoria.split(" ").some((palavra) =>
+      palavra.length >= 3 && !CONECTORES_DE_CATEGORIA.has(palavra) && palavras.has(singular(palavra))
+    );
+  }).map(({ nome }) => nome);
+}
+
+/** Categorias de produto com disponibilidade real, das mais numerosas às menores. */
+export async function listarCategoriasDoCatalogo(): Promise<CategoriaDoCatalogo[]> {
+  const totais = new Map<string, number>();
+  const tamanhoDaPagina = 1000;
+  for (let offset = 0; ; offset += tamanhoDaPagina) {
+    const { data, error } = await withFreshSupabaseSession(() =>
+      supabase.from("catalog_products").select("category")
+        .eq("is_active", true).eq("is_blocked", false).gt("stock_quantity", 0)
+        .not("category", "is", null).order("category").range(offset, offset + tamanhoDaPagina - 1),
+    );
+    if (error) throw error;
+    for (const produto of data ?? []) {
+      const nome = typeof produto.category === "string" ? produto.category.trim() : "";
+      if (!nome || CATEGORIAS_QUE_NAO_SAO_TIPOS.has(normalizarCategoria(nome))) continue;
+      totais.set(nome, (totais.get(nome) ?? 0) + 1);
+    }
+    if ((data ?? []).length < tamanhoDaPagina) break;
+  }
+  return Array.from(totais, ([nome, quantidade]) => ({ nome, quantidade }))
+    .sort((a, b) => b.quantidade - a.quantidade || a.nome.localeCompare(b.nome, "pt-BR"))
+    .slice(0, 8);
+}
+
+/** Total real, sem o limite de oito produtos usado para montar a vitrine. */
+export async function contarProdutosDoCatalogo(categorias: string[] = []): Promise<number> {
+  const { count, error } = await withFreshSupabaseSession(() => {
+    let consulta = supabase.from("catalog_products").select("id", { count: "exact", head: true })
+      .eq("is_active", true).eq("is_blocked", false).gt("stock_quantity", 0);
+    if (categorias.length) consulta = consulta.in("category", categorias);
+    return consulta;
+  });
+  if (error) throw error;
+  return count ?? 0;
+}
+
+/** Produtos das categorias escolhidas, sempre com estoque e sem bloqueio. */
+export async function buscarCategoriasNoCatalogo(categorias: string[], limite = 8): Promise<ProdutoDoCatalogo[]> {
+  const { data, error } = await withFreshSupabaseSession(() =>
+    supabase.from("catalog_products").select("id,title,images,suggested_price,category")
+      .eq("is_active", true).eq("is_blocked", false).gt("stock_quantity", 0)
+      .in("category", categorias).order("orders_count", { ascending: false, nullsFirst: false }).limit(limite),
+  );
+  if (error) throw error;
+  return (data ?? []).map((p) => ({
+    id: p.id,
+    title: p.title,
+    imagem: primeiraImagem(p.images),
+    preco: typeof p.suggested_price === "number" && p.suggested_price > 0 ? p.suggested_price : null,
+    categoria: typeof p.category === "string" && p.category.trim() ? p.category.trim() : null,
+  }));
+}
+
+/** Categorias escolhidas têm prioridade; sem elas, vale o nicho ou os mais vendidos. */
+export const produtosParaALoja = (b: Pick<BriefingDaLoja, "nicho" | "termos" | "categorias">, limite = 8) =>
+  b.categorias?.length
+    ? buscarCategoriasNoCatalogo(b.categorias, limite)
+    : b.nicho === NICHO_GERAL ? buscarMaisVendidos(limite) : buscarNoCatalogo(b.termos, limite);
 
 /* ----- Pedido do "Criar meu site" (montado do briefing da conversa) ----- */
 

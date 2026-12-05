@@ -3,7 +3,22 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {}, withFreshSupabaseSession: vi.fn() }));
 vi.mock("@/lib/briefingDaLoja", async (importar) => {
   const real = await importar<typeof import("@/lib/briefingDaLoja")>();
-  return { ...real, buscarNoCatalogo: vi.fn(async () => []), produtosParaALoja: vi.fn(async () => []) };
+  const categorias = [
+    { nome: "Casa e Utensílios Domésticos", quantidade: 30 },
+    { nome: "Fones de Ouvido", quantidade: 12 },
+    { nome: "Caixas de Som", quantidade: 7 },
+  ];
+  return {
+    ...real,
+    buscarNoCatalogo: vi.fn(async () => []),
+    produtosParaALoja: vi.fn(async () => []),
+    listarCategoriasDoCatalogo: vi.fn(async () => categorias),
+    contarProdutosDoCatalogo: vi.fn(async (escolhidas: string[]) =>
+      escolhidas.length
+        ? escolhidas.reduce((total, nome) => total + (categorias.find((c) => c.nome === nome)?.quantidade ?? 0), 0)
+        : categorias.reduce((total, c) => total + c.quantidade, 0)
+    ),
+  };
 });
 
 import { respostaDemoDoAtlas } from "./atlasDemo";
@@ -34,6 +49,8 @@ describe("briefing da loja", () => {
   it("tira o nicho e os termos de busca da frase", () => {
     expect(extrairNicho("Quero criar uma loja de roupas fitness")).toBe("roupas fitness");
     expect(extrairNicho("Quero criar uma loja de produtos do agro")).toBe("agro");
+    expect(extrairNicho("me ajude a criar uma loja e comecar a vender")).toBe("produtos variados");
+    expect(extrairNicho("quero vender fones de ouvido")).toBe("fones de ouvido");
     expect(termosDoNicho("roupas fitness")).toEqual(["roupa", "fitness"]);
     // Só letras e números: os termos entram num filtro do PostgREST.
     for (const termo of termosDoNicho("roupa,b),(category.eq.x%")) expect(termo).toMatch(/^[a-z0-9à-ÿ]+$/);
@@ -47,7 +64,7 @@ describe("briefing da loja", () => {
 });
 
 describe("conversa de criar loja (demonstração)", () => {
-  it("sem marca: pergunta estilo, cores e produtos, e termina com o botão de criar", async () => {
+  it("sem marca: nicho ausente no catálogo leva às categorias, não ao cadastro de produtos", async () => {
     const r = await conversar([
       "Quero uma loja de produtos do agro",
       "Ainda não tenho",
@@ -58,12 +75,36 @@ describe("conversa de criar loja (demonstração)", () => {
       "Pular",
       "Usar o catálogo da Velo",
     ]);
-    // O catálogo (simulado vazio) não tem o nicho: o Tilo avisa e pergunta os produtos próprios.
-    expect(r.message).toContain("não tem produtos de");
-    expect(r.briefing?.produtos).toBe("proprios");
-    expect(r.briefing?.etapa).toBe("oferta");
-    const fim = await respostaDemoDoAtlas("Pular", [{ role: "assistant", content: r.message, product_data: { briefing: r.briefing } }]);
+    expect(r.message).toContain("Ainda não temos agro no catálogo, mas tem estas opções prontas pra vender:");
+    expect(r.message).toContain("Que tipos de produto do catálogo você quer na loja?");
+    expect(r.message).not.toContain("não tem produtos de");
+    expect(r.briefing?.produtos).toBe("catalogo");
+    expect(r.briefing?.etapa).toBe("categorias");
+    expect(r.actions.map((a) => "label" in a ? a.label : "")).toEqual(["Casa e Utensílios Domésticos", "Fones de Ouvido", "Caixas de Som", "De tudo um pouco"]);
+    const fim = await respostaDemoDoAtlas("De tudo um pouco", [{ role: "assistant", content: r.message, product_data: { briefing: r.briefing } }]);
+    expect(fim.briefing?.categorias).toEqual([]);
+    expect(fim.briefing?.nicho).toBe("produtos variados");
     expect(fim.actions.some((a) => a.type === "create_store")).toBe(true);
+  });
+
+  it("escolher Fones de Ouvido guarda a categoria e não pergunta preço", async () => {
+    const r = await conversar([
+      "me ajude a criar uma loja e comecar a vender",
+      "Ainda não tenho",
+      "Som na Caixa",
+      "Pessoas que gostam de música",
+      "Minimalista",
+      "Azul e branco",
+      "Pular",
+      "Usar o catálogo da Velo",
+      "Fones de Ouvido",
+    ]);
+    expect(r.briefing?.categorias).toEqual(["Fones de Ouvido"]);
+    expect(r.briefing?.nicho).toBe("fones de ouvido");
+    expect(r.briefing?.etapa).toBe("resumo");
+    expect(r.message).toContain("Fechado: separei 12 produtos de Fones de Ouvido para a sua loja.");
+    expect(r.message).toContain("**Produtos:** Do catálogo da Velo (Fones de Ouvido)");
+    expect(r.message).not.toContain("com o preço");
   });
   it("produtos próprios: lista pulada e botão de criar", async () => {
     const r = await conversar(["Quero uma loja de produtos do agro", "Ainda não tenho", "Raiz do Campo", "Ok", "Natural", "Verde e bege", "Pular", "Meus próprios produtos", "Pular"]);
@@ -231,6 +272,27 @@ describe("tom das perguntas", () => {
       expect(foraDaLista.match(/\p{Extended_Pictographic}/gu)?.length ?? 0).toBeLessThanOrEqual(2);
       expect(message).not.toMatch(/[\u{1F600}-\u{1F64F}\u{1F910}-\u{1F92F}]/u);
     }
+  });
+});
+
+describe("filtro de produtos da loja", () => {
+  it("categorias escolhidas usam category IN e vencem o nicho geral", async () => {
+    const cliente = await import("@/integrations/supabase/client");
+    const consulta = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      gt: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      or: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+    };
+    Object.assign(cliente.supabase, { from: vi.fn(() => consulta) });
+    vi.mocked(cliente.withFreshSupabaseSession).mockImplementation(async (operacao) => operacao());
+    const real = await vi.importActual<typeof import("@/lib/briefingDaLoja")>("@/lib/briefingDaLoja");
+    await real.produtosParaALoja({ nicho: real.NICHO_GERAL, termos: [], categorias: ["Fones de Ouvido"] });
+    expect(consulta.in).toHaveBeenCalledWith("category", ["Fones de Ouvido"]);
+    expect(consulta.or).not.toHaveBeenCalled();
   });
 });
 

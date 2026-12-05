@@ -1946,10 +1946,10 @@ serve(async (req) => {
 
     if (!messages?.length) return jsonResponse({ error: "messages obrigatório" }, 400);
 
-    const normalizedMessages = messages.map((message: ChatMessage) => ({
+    const normalizedMessages: ChatMessage[] = messages.map((message) => ({
       role: message.role === "assistant" ? "assistant" : "user",
       content: String(message.content ?? ""),
-      product_data: message.product_data ?? null,
+      product_data: (message.product_data ?? null) as ChatMessage["product_data"],
     }));
     const lastUserMessage = getLastUserMessage(normalizedMessages);
 
@@ -1981,12 +1981,16 @@ serve(async (req) => {
       );
     };
 
-    // Sem respostas prontas (02/12/2026, pedido do dono): nenhum "quick_reply" sai
-    // daqui, venha do roteiro, do FAQ ou do modelo. A pessoa conversa escrevendo.
-    const semRespostasProntas = <T extends Record<string, unknown>>(body: T): T =>
-      Array.isArray(body.actions)
+    // Respostas prontas continuam fora do chat, exceto as categorias reais do
+    // catálogo: essa etapa pede escolhas curtas e precisa preservar os botões.
+    const semRespostasProntas = <T extends Record<string, unknown>>(body: T): T => {
+      const briefing = body.briefing;
+      const escolhendoCategorias = !!briefing && typeof briefing === "object" &&
+        (briefing as { etapa?: unknown }).etapa === "categorias";
+      return Array.isArray(body.actions) && !escolhendoCategorias
         ? { ...body, actions: (body.actions as Array<{ type?: string }>).filter((a) => a?.type !== "quick_reply") }
         : body;
+    };
 
     // Toda resposta leva o saldo do dia junto: é o que a UI mostra em
     // "restam X mensagens hoje" sem precisar de uma segunda chamada.
@@ -2001,8 +2005,35 @@ serve(async (req) => {
       return responder(refusalResponse(), 200, false);
     }
 
-    // Tilo agente (flag TILO_AGENTE): toda mensagem vai ao modelo com ferramentas,
-    // sem os roteiros por regex. Recusa de segurança e cota continuam antes.
+    // Criar loja continua no roteiro determinístico mesmo com o agente ligado.
+    // Assim categorias, totais e produtos vêm do catálogo, não de uma resposta inventada.
+    const ultimaDoAtlas = getLastAssistantMessage(normalizedMessages);
+    const briefingAtual = lerBriefing(ultimaDoAtlas?.product_data?.briefing);
+    const contarNoCatalogo = async (b: BriefingDaLoja) => {
+      if (!serviceClient) return -1;
+      const termos = b.termos.map((t) => t.replace(/[^a-z0-9à-ÿ]/gi, "")).filter((t) => t.length >= 3);
+      if (b.nicho !== NICHO_GERAL && termos.length === 0) return 0;
+      let consulta = serviceClient.from("catalog_products").select("id").eq("is_active", true).eq("is_blocked", false).gt("stock_quantity", 0);
+      if (b.nicho !== NICHO_GERAL) consulta = consulta.or(termos.map((t) => `category.ilike.%${t}%,title.ilike.${t}%`).join(","));
+      const { data, error } = await consulta.limit(8);
+      if (error) return -1;
+      return data?.length ?? 0;
+    };
+    let respostaDaLoja = null;
+    if (briefingAtual) respostaDaLoja = await continuarLoja(lastUserMessage, briefingAtual, contarNoCatalogo);
+    else if ((ultimaDoAtlas?.content ?? "").includes(PERGUNTA_LOJA_NOVA)) respostaDaLoja = comecarLoja(lastUserMessage);
+    else if (pedeLoja(lastUserMessage)) respostaDaLoja = comecarLoja(lastUserMessage);
+    if (respostaDaLoja && !(await ehAdmin(serviceClient, authenticatedUserId, usuario.email))) {
+      registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: "loja_so_admin" });
+      return responder(LOJA_EM_BREVE);
+    }
+    if (respostaDaLoja) {
+      registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: `loja_${respostaDaLoja.briefing?.etapa ?? "inicio"}` });
+      return responder({ message: respostaDaLoja.message, actions: respostaDaLoja.actions, briefing: respostaDaLoja.briefing });
+    }
+
+    // Tilo agente (flag TILO_AGENTE): as demais mensagens vão ao modelo com
+    // ferramentas. Recusa de segurança, cota e o roteiro de loja continuam antes.
     if (agenteLigado) {
       if (!quota.permitido) {
         registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: "quota_esgotada" });
@@ -2097,33 +2128,6 @@ serve(async (req) => {
       return new Response(corpo, {
         headers: { ...corsHeaders, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
       });
-    }
-
-    // Roteiro de criar loja: resolvido em código, uma pergunta por vez (espelha src/lib/atlasDemo.ts).
-    const ultimaDoAtlas = getLastAssistantMessage(normalizedMessages);
-    const briefingAtual = lerBriefing(ultimaDoAtlas?.product_data?.briefing);
-    const contarNoCatalogo = async (b: BriefingDaLoja) => {
-      if (!serviceClient) return -1;
-      const termos = b.termos.map((t) => t.replace(/[^a-z0-9à-ÿ]/gi, "")).filter((t) => t.length >= 3);
-      if (b.nicho !== NICHO_GERAL && termos.length === 0) return 0;
-      let consulta = serviceClient.from("catalog_products").select("id").eq("is_active", true).eq("is_blocked", false).gt("stock_quantity", 0);
-      if (b.nicho !== NICHO_GERAL) consulta = consulta.or(termos.map((t) => `category.ilike.%${t}%,title.ilike.${t}%`).join(","));
-      const { data, error } = await consulta.limit(8);
-      if (error) return -1;
-      return data?.length ?? 0;
-    };
-    let respostaDaLoja = null;
-    if (briefingAtual) respostaDaLoja = await continuarLoja(lastUserMessage, briefingAtual, contarNoCatalogo);
-    else if ((ultimaDoAtlas?.content ?? "").includes(PERGUNTA_LOJA_NOVA)) respostaDaLoja = comecarLoja(lastUserMessage);
-    else if (pedeLoja(lastUserMessage))
-      respostaDaLoja = /\b(?:de|da|do|das|dos|para|pra)\s+\S{3,}/i.test(lastUserMessage) ? comecarLoja(lastUserMessage) : lojaNova();
-    if (respostaDaLoja && !(await ehAdmin(serviceClient, authenticatedUserId, usuario.email))) {
-      registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: "loja_so_admin" });
-      return responder(LOJA_EM_BREVE);
-    }
-    if (respostaDaLoja) {
-      registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: `loja_${respostaDaLoja.briefing?.etapa ?? "inicio"}` });
-      return responder({ message: respostaDaLoja.message, actions: respostaDaLoja.actions, briefing: respostaDaLoja.briefing });
     }
 
     // Sequência "vender no Mercado Livre" (vendaNoMl.ts): vem antes do FAQ, que
