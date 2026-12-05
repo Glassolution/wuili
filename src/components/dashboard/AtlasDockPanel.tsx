@@ -464,6 +464,7 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
           <TiloProdutosCarrossel
             compacto={lateral}
             onAbrir={(rota) => navigate(rota)}
+            onEscolher={(p) => void enviar(`Quero publicar este produto: ${p.titulo} (código ${p.id})`)}
             produtos={produtosSugeridos.map((a) => ({
               id: a.product_id,
               titulo: a.product?.title ?? "Produto do catálogo Velo",

@@ -14,12 +14,16 @@ export type TiloProdutoDoCarrossel = {
 const TiloProdutosCarrossel = ({
   produtos,
   onAbrir,
+  onEscolher,
   compacto = false,
 }: {
   produtos: TiloProdutoDoCarrossel[];
   onAbrir: (rota: string) => void;
+  /** Tocar no produto o escolhe e manda para o Tilo na conversa. */
+  onEscolher?: (produto: TiloProdutoDoCarrossel) => void;
   compacto?: boolean;
 }) => {
+  const [escolhido, setEscolhido] = useState<string | null>(null);
   const trilho = useRef<HTMLDivElement>(null);
   const [podeVoltar, setPodeVoltar] = useState(false);
   const [podeAvancar, setPodeAvancar] = useState(false);
@@ -56,8 +60,19 @@ const TiloProdutosCarrossel = ({
       >
         {produtos.map((p, i) => (
           <div key={`${p.id}-${i}`} className={`group ${largura} shrink-0 snap-start text-left`}>
-            <button type="button" onClick={() => onAbrir(p.rota)} className="block w-full text-left">
-            <div className="grid aspect-square w-full place-items-center overflow-hidden rounded-2xl bg-[#F3F3F3]">
+            <button
+              type="button"
+              aria-pressed={escolhido === p.id}
+              disabled={!!escolhido && !onEscolher}
+              onClick={() => {
+                if (!onEscolher) return onAbrir(p.rota);
+                if (escolhido) return;
+                setEscolhido(p.id);
+                onEscolher(p);
+              }}
+              className="block w-full text-left"
+            >
+            <div className={`relative grid aspect-square w-full place-items-center overflow-hidden rounded-2xl bg-[#F3F3F3] ring-2 transition ${escolhido === p.id ? "ring-[#2563EB]" : escolhido ? "ring-transparent opacity-50" : "ring-transparent group-hover:ring-[#2563EB]/30"}`}>
               {p.imagem ? (
                 <img
                   src={p.imagem}
@@ -68,6 +83,11 @@ const TiloProdutosCarrossel = ({
                 />
               ) : (
                 <PackageSearch className="h-7 w-7 text-black/25" />
+              )}
+              {escolhido === p.id && (
+                <span className="absolute left-2 top-2 rounded-full bg-[#2563EB] px-2 py-0.5 text-[11px] font-semibold text-white">
+                  Escolhido
+                </span>
               )}
             </div>
             <p className="mt-2 line-clamp-2 px-1 text-[13px] font-medium leading-[1.35] text-[#111111]">

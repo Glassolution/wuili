@@ -509,6 +509,7 @@ const AtlasChatPage = () => {
           <TiloProdutosCarrossel
             compacto={isMobile}
             onAbrir={(rota) => navigate(rota)}
+            onEscolher={(p) => sendMutation.mutate(`Quero publicar este produto: ${p.titulo} (código ${p.id})`)}
             produtos={produtosEmGrade.map((action) => ({
               id: action.product_id,
               titulo: action.product?.title ?? "Produto do catálogo Velo",
