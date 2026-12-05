@@ -10,6 +10,19 @@ export type ConfigDaImagem = { aspectRatio: string; imageSize?: "1K" | "2K" | "4
 export const MODELOS_PRO = ["gemini-3-pro-image", "gemini-3-pro-image-preview"];
 export const MODELO_RAPIDO = "gemini-2.5-flash-image";
 
+/**
+ * Ordem dos modelos por tipo de imagem (05/12/2026, custo): só a capa em tela
+ * cheia usa o Pro (~US$ 0,134). As imagens pequenas da loja (cards de
+ * categoria e atalhos, `detalhe`) saem no Flash (~US$ 0,039); o Pro fica só
+ * de reserva, se o Flash falhar, para o card não ficar sem foto.
+ */
+export function tentativasDoGemini(tipo: "detalhe" | "telaCheia" | "padrao"): [string, ConfigDaImagem | null][] {
+  const pro = (config: ConfigDaImagem): [string, ConfigDaImagem | null][] => MODELOS_PRO.map((m) => [m, config]);
+  if (tipo === "detalhe") return [[MODELO_RAPIDO, { aspectRatio: "4:3" }], ...pro({ aspectRatio: "4:3", imageSize: "1K" })];
+  if (tipo === "telaCheia") return [...pro({ aspectRatio: "16:9", imageSize: "2K" }), [MODELO_RAPIDO, { aspectRatio: "16:9" }]];
+  return [[MODELO_RAPIDO, null]];
+}
+
 export function pedidoDoGemini(prompt: string, config: ConfigDaImagem | null) {
   return {
     contents: [{ role: "user", parts: [{ text: prompt }] }],

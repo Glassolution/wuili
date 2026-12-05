@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { gerarNoGemini, imagemDaResposta, pedidoDoGemini } from "./gemini-imagem.ts";
+import { gerarNoGemini, imagemDaResposta, MODELO_RAPIDO, MODELOS_PRO, pedidoDoGemini, tentativasDoGemini } from "./gemini-imagem.ts";
 
 Deno.test("pede só imagem e manda proporção/tamanho quando houver", () => {
   const corpo = pedidoDoGemini("cena", { aspectRatio: "16:9", imageSize: "2K" });
@@ -34,4 +34,12 @@ Deno.test("recusa e resposta sem imagem viram falha", async () => {
 Deno.test("falha de rede vira resultado, não exceção", async () => {
   const quebrado = (() => Promise.reject(new TypeError("network"))) as unknown as typeof fetch;
   assertEquals(await gerarNoGemini("k", "m", "p", null, quebrado), { ok: false, status: 0, motivo: "rede" });
+});
+
+Deno.test("custo: só a capa em tela cheia começa no Pro; cards e atalhos começam no Flash", () => {
+  const detalhe = tentativasDoGemini("detalhe");
+  assertEquals(detalhe[0], [MODELO_RAPIDO, { aspectRatio: "4:3" }]);
+  assertEquals(detalhe.slice(1).map(([m]) => m), MODELOS_PRO);
+  assertEquals(tentativasDoGemini("telaCheia")[0], [MODELOS_PRO[0], { aspectRatio: "16:9", imageSize: "2K" }]);
+  assertEquals(tentativasDoGemini("padrao"), [[MODELO_RAPIDO, null]]);
 });

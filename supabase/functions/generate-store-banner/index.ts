@@ -4,7 +4,7 @@ import { GatewayError, generateChatCompletion } from "npm:@lovable.dev/ai-gatewa
 import type {} from "../_shared/gateway-models.d.ts";
 import { z } from "npm:zod@3";
 import { bannerDimensions, bearerToken, decodeBanner } from "./banner-image.ts";
-import { type ConfigDaImagem, gerarNoGemini, MODELO_RAPIDO, MODELOS_PRO } from "./gemini-imagem.ts";
+import { gerarNoGemini, tentativasDoGemini } from "./gemini-imagem.ts";
 
 const BodySchema = z.object({
   brandName: z.string().max(255).optional(),
@@ -106,12 +106,8 @@ Strict constraints: NO text, letters, logos, brand marks, watermarks or UI anywh
     // falhar (cota, cobrança desligada, modelo fora do ar), para a loja não ficar sem imagem.
     const chaveGemini = Deno.env.get("GEMINI_API_KEY");
     if (chaveGemini) {
-      const pro = (config: ConfigDaImagem): [string, ConfigDaImagem | null][] => MODELOS_PRO.map((m) => [m, config]);
-      const tentativasGemini: [string, ConfigDaImagem | null][] = detalhe
-        ? [...pro({ aspectRatio: "4:3", imageSize: "1K" }), [MODELO_RAPIDO, { aspectRatio: "4:3" }]]
-        : telaCheia
-        ? [...pro({ aspectRatio: "16:9", imageSize: "2K" }), [MODELO_RAPIDO, { aspectRatio: "16:9" }]]
-        : [[MODELO_RAPIDO, null]];
+      // Só a capa em tela cheia usa o Pro; cards e atalhos saem no Flash (custo, 05/12/2026).
+      const tentativasGemini = tentativasDoGemini(detalhe ? "detalhe" : telaCheia ? "telaCheia" : "padrao");
       for (const [model, config] of tentativasGemini) {
         const resultado = await gerarNoGemini(chaveGemini, model, prompt, config);
         usedModel = model;
@@ -148,7 +144,7 @@ Strict constraints: NO text, letters, logos, brand marks, watermarks or UI anywh
     };
     const tentativas: [string, Record<string, string> | null][] = detalhe
       ? [
-          ["google/gemini-3-pro-image", { aspect_ratio: "4:3", image_size: "1K" }],
+          // Reserva da Lovable também no Flash para os cards (custo, 05/12/2026).
           ["google/gemini-2.5-flash-image", { aspect_ratio: "4:3" }],
           ["google/gemini-2.5-flash-image", null],
         ]
