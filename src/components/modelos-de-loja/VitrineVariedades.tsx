@@ -110,6 +110,35 @@ const Recorte = ({ canto, raio = 18, children, className = "" }: { canto: "topo-
   );
 };
 
+/**
+ * Fundo da capa quando ainda não há foto da IA: uma onda de seda translúcida na
+ * cor da marca, desfocada, subindo do meio para a direita (no clima da
+ * referência), com a parte de baixo mais forte para o nome branco aparecer.
+ */
+const OndaDaCapa = ({ cor }: { cor: string }) => {
+  const id = `onda-${cor.replace(/[^a-z0-9]/gi, "")}`;
+  return (
+    <svg aria-hidden className="absolute inset-0 h-full w-full" viewBox="0 0 1200 700" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id={`${id}-a`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={cor} stopOpacity="0.95" />
+          <stop offset="1" stopColor={cor} stopOpacity="0.35" />
+        </linearGradient>
+        <linearGradient id={`${id}-b`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor={cor} stopOpacity="0.15" />
+          <stop offset="0.55" stopColor={cor} stopOpacity="0.55" />
+          <stop offset="1" stopColor={cor} stopOpacity="0.2" />
+        </linearGradient>
+        <filter id={`${id}-f`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="22" /></filter>
+        <filter id={`${id}-g`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6" /></filter>
+      </defs>
+      <path d="M-40 520 C 180 470 300 330 470 300 C 600 280 650 120 760 90 C 860 60 920 210 1010 260 C 1090 300 1160 280 1240 300 L 1240 760 L -40 760 Z" fill={`url(#${id}-b)`} filter={`url(#${id}-f)`} />
+      <path d="M-40 600 C 220 560 360 420 520 390 C 660 360 700 200 800 170 C 890 145 930 300 1030 340 C 1110 370 1170 350 1240 370 L 1240 760 L -40 760 Z" fill={`url(#${id}-a)`} filter={`url(#${id}-g)`} opacity="0.55" />
+      <path d="M520 390 C 660 360 700 200 800 170" stroke="#FFFFFF" strokeOpacity="0.5" strokeWidth="3" fill="none" filter={`url(#${id}-g)`} />
+    </svg>
+  );
+};
+
 const VitrineVariedades = ({
   dados,
   montagem,
@@ -153,13 +182,12 @@ const VitrineVariedades = ({
   const alturaDaCapa = Math.round(Math.min(Math.max(L * 0.5, 560), 760));
 
   const itens = dados.itens.slice(0, 7);
-  const principal = itens[0] ?? null;
   const mini = itens[1] ?? itens[0] ?? null;
   const capa = p("capa.imagem");
   const temFotoDeCapa = !!dados.capa;
   // Nome enorme na capa: branco sobre o degradê; escuro quando a cor da marca é clara.
-  const corDoNome = capa > 0.5 && temFotoDeCapa ? "#FFFFFF" : luz(cor) > 0.55 ? "#141414" : "#FFFFFF";
-  const tamanhoDoNome = Math.round(Math.min(L * 0.16, (L * 0.62) / Math.max(4, dados.nome.length * 0.56)));
+  const corDoNome = capa > 0.5 && temFotoDeCapa ? "#FFFFFF" : luz(cor) > 0.62 ? "#141414" : "#FFFFFF";
+  const tamanhoDoNome = Math.round(Math.min(L * 0.15, (L * 0.56) / Math.max(4, dados.nome.length * 0.5)));
 
   // Categorias: as reais dos produtos; sem categoria, os próprios produtos viram os cartões.
   const nomesDasCategorias = textos.categorias.length >= 2 ? textos.categorias : itens.slice(0, 4).map((i) => i.titulo);
@@ -183,120 +211,109 @@ const VitrineVariedades = ({
   if (!posicoes.includes("colecao")) posicoes.push("colecao");
 
   const d = (i: number) => p(`destaque.${i}`) > 0.5;
-  const fotoDoBanner = dados.capa ?? itens[2]?.imagem ?? itens[0]?.imagem ?? null;
-  const bannerComProduto = !dados.capa && !!fotoDoBanner;
+  // Banner: um produto (a foto da capa já está no topo); só sem produto usa a capa.
+  const fotoDoBanner = itens[2]?.imagem ?? itens[0]?.imagem ?? dados.capa ?? null;
+  const bannerComProduto = !!fotoDoBanner && fotoDoBanner !== dados.capa;
 
   return (
     <div className="bg-white text-[#141414]" style={{ width: L, fontFamily: SANS }}>
-      {/* Topo */}
-      <header data-secao="topo" className="flex h-[78px] items-center" style={{ opacity: apareceu("topo"), paddingLeft: borda + 18, paddingRight: borda + 18 }}>
-        <div data-alvo="marca" className="flex items-center gap-2">
-          {logo && p("marca.logo") > 0 && (
-            <img
-              src={logo.src}
-              alt={ehLetreiro(logo.proporcao) ? dados.nome : ""}
-              className={`block w-auto object-contain ${ehLetreiro(logo.proporcao) ? "h-[30px] max-w-[170px]" : "h-[30px] max-w-[80px]"}`}
-              style={{ opacity: p("marca.logo"), transform: `scale(${0.6 + 0.4 * p("marca.logo")})` }}
-            />
-          )}
-          {!(logo && p("marca.logo") > 0 && ehLetreiro(logo.proporcao)) && (
-            <span className="whitespace-nowrap text-[21px] font-extrabold tracking-[-0.03em]" style={{ fontFamily: fonteDosTitulos }}>
-              {txt("marca.nome", "Sua marca", dados.nome)}
-            </span>
-          )}
-        </div>
-        <nav className="ml-11 flex items-center gap-7 text-[13.5px] font-medium text-[#2A2A2A]">
-          {dados.menu.map((item, i) => (
-            <span key={i} data-alvo={`menu-${i}`} className="inline-flex items-center gap-1">
-              {txt(`menu.${i}`, ["Loja", "Categorias", "Sobre", "Contato"][i] ?? "Página", item)}
-              {i < 2 && <ChevronDown className="h-3 w-3 opacity-70" strokeWidth={2.2} />}
-            </span>
-          ))}
-        </nav>
-        <div className="ml-auto flex items-center gap-5">
-          <Search className="h-[19px] w-[19px]" strokeWidth={1.7} />
-          <User className="h-[19px] w-[19px]" strokeWidth={1.7} />
-          <span className="relative">
-            <ShoppingBag className="h-[19px] w-[19px]" strokeWidth={1.7} />
-            <span className="absolute -right-2 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-[#141414] text-[9px] font-semibold text-white">0</span>
-          </span>
-          <span
-            data-alvo="topo-botao"
-            className="inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-[13px] font-semibold transition-colors duration-500"
-            style={{ background: cor, color: corSobreACor }}
-          >
-            <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
-            {txt("topo.botao", "Botão", textos.botaoDoTopo)}
-          </span>
-        </div>
-      </header>
-
-      {/* Capa: cartão arredondado, nome enorme, produto em destaque e mini cartão no recorte */}
-      <section data-secao="capa" style={{ opacity: apareceu("capa"), paddingLeft: borda, paddingRight: borda }}>
-        <div className="relative overflow-hidden rounded-[30px]" style={{ height: alturaDaCapa, background: clarear(cor, 0.9) }}>
-          {/* Degradê na cor da marca (CSS, sem imagem de IA). */}
-          <div
-            aria-hidden
-            className="absolute inset-0 transition-opacity duration-700"
-            style={{
-              background: `radial-gradient(60% 75% at 62% 68%, ${comAlfa(cor, 0.85)} 0%, ${comAlfa(cor, 0.35)} 45%, transparent 75%), radial-gradient(45% 55% at 88% 18%, ${comAlfa(cor, 0.4)} 0%, transparent 70%), linear-gradient(180deg, ${clarear(cor, 0.94)} 0%, ${clarear(cor, 0.78)} 100%)`,
-            }}
-          />
+      {/* Capa: cartão arredondado de ponta a ponta, com o topo num recorte branco do canto */}
+      <section data-secao="capa" style={{ opacity: apareceu("capa"), padding: borda }}>
+        <div className="relative overflow-hidden rounded-[30px]" style={{ height: alturaDaCapa, background: `linear-gradient(180deg, #F5F4F8 0%, ${clarear(cor, 0.9)} 100%)` }}>
+          {/* Sem foto da IA: uma onda de seda em SVG na cor da marca (ver OndaDaCapa). */}
+          <OndaDaCapa cor={cor} />
           {temFotoDeCapa && capa > 0 && (
-            <img src={dados.capa ?? ""} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ opacity: capa }} />
+            <img src={dados.capa ?? ""} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ opacity: capa, objectPosition: "50% 35%" }} />
           )}
-          <div data-alvo="capa-foto" className="absolute" style={{ left: "38%", top: "6%", width: "36%", height: "70%" }}>
-            {!temFotoDeCapa && (principal?.imagem || capa < 0.5) && (
-              <Produto
-                src={principal?.imagem ?? null}
-                mostrar={principal?.imagem ? capa : 0}
-                className="inset-0 h-full w-full"
-                style={{ filter: "drop-shadow(0 30px 40px rgba(0,0,0,0.18))" }}
-              />
-            )}
+          <div data-alvo="capa-foto" className="absolute" style={{ left: "30%", top: "10%", width: "40%", height: "60%" }} />
+
+          {/* Topo: marca e menu num recorte branco; ícones e botão por cima da capa */}
+          <div data-secao="topo" className="absolute inset-x-0 top-0" style={{ opacity: apareceu("topo") }}>
+            <div className="absolute left-0 top-0 flex h-[66px] items-center bg-white pl-6 pr-8" style={{ borderBottomRightRadius: 26 }}>
+              <span aria-hidden className="absolute -right-[22px] top-0 h-[22px] w-[22px]" style={{ background: "radial-gradient(circle at 100% 100%, transparent 21.5px, #FFFFFF 22px)" }} />
+              <span aria-hidden className="absolute -bottom-[22px] left-0 h-[22px] w-[22px]" style={{ background: "radial-gradient(circle at 100% 100%, transparent 21.5px, #FFFFFF 22px)" }} />
+              <div data-alvo="marca" className="flex items-center gap-2">
+                {logo && p("marca.logo") > 0 && (
+                  <img
+                    src={logo.src}
+                    alt={ehLetreiro(logo.proporcao) ? dados.nome : ""}
+                    className={`block w-auto object-contain ${ehLetreiro(logo.proporcao) ? "h-[26px] max-w-[150px]" : "h-[26px] max-w-[70px]"}`}
+                    style={{ opacity: p("marca.logo"), transform: `scale(${0.6 + 0.4 * p("marca.logo")})` }}
+                  />
+                )}
+                {!(logo && p("marca.logo") > 0 && ehLetreiro(logo.proporcao)) && (
+                  <span className="whitespace-nowrap text-[19px] font-bold tracking-[-0.035em]" style={{ fontFamily: fonteDosTitulos }}>
+                    {txt("marca.nome", "Sua marca", dados.nome)}
+                  </span>
+                )}
+              </div>
+              <nav className="ml-9 flex items-center gap-6 text-[13px] font-medium text-[#2A2A2A]">
+                {dados.menu.map((item, i) => (
+                  <span key={i} data-alvo={`menu-${i}`} className="inline-flex items-center gap-1">
+                    {txt(`menu.${i}`, ["Loja", "Categorias", "Sobre", "Contato"][i] ?? "Página", item)}
+                    {i < 2 && <ChevronDown className="h-3 w-3 opacity-70" strokeWidth={2.2} />}
+                  </span>
+                ))}
+              </nav>
+            </div>
+            <div className="absolute right-6 top-[14px] flex items-center gap-5 text-[#141414]">
+              <User className="h-[19px] w-[19px]" strokeWidth={1.7} />
+              <span className="relative">
+                <ShoppingBag className="h-[19px] w-[19px]" strokeWidth={1.7} />
+                <span className="absolute -right-2 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-[#141414] text-[9px] font-semibold text-white">0</span>
+              </span>
+              <span
+                data-alvo="topo-botao"
+                className="inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-[13px] font-semibold transition-colors duration-500"
+                style={{ background: cor, color: corSobreACor }}
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
+                {txt("topo.botao", "Botão", textos.botaoDoTopo)}
+              </span>
+            </div>
           </div>
 
           {/* Quantos produtos a loja tem (número real, dos itens; só a partir de 4) */}
           {itens.length >= 4 && capa > 0.5 && (
-            <div className="absolute right-9 top-8 text-right" style={{ opacity: capa, color: luz(cor) > 0.55 || !temFotoDeCapa ? "#141414" : "#FFFFFF" }}>
-              <p className="text-[46px] font-extrabold leading-none tracking-[-0.04em]" style={{ fontFamily: fonteDosTitulos }}>{itens.length}</p>
-              <p className="mt-1 text-[12px] font-medium">{itens.length === 1 ? "produto selecionado" : "produtos selecionados"}</p>
+            <div className="absolute right-[42px] text-right text-[#141414]" style={{ bottom: 250, opacity: capa }}>
+              <p className="text-[46px] font-semibold leading-none tracking-[-0.04em]" style={{ fontFamily: fonteDosTitulos }}>{itens.length}</p>
+              <p className="mt-1.5 text-[12.5px] font-medium">{itens.length === 1 ? "produto na loja" : "produtos na loja"}</p>
             </div>
           )}
 
-          {/* Nome enorme */}
-          <div className="absolute flex items-end gap-3" style={{ left: 44, bottom: 30, color: corDoNome }}>
+          {/* Nome enorme, fino e justo, com o selo pequeno ao lado */}
+          <div className="absolute flex items-end gap-4" style={{ left: 52, bottom: 34, color: corDoNome }}>
             <h1
               data-alvo="capa-titulo"
-              className="whitespace-nowrap font-extrabold leading-[0.8] tracking-[-0.055em] transition-colors duration-500"
-              style={{ fontFamily: fonteDosTitulos, fontSize: tamanhoDoNome }}
+              className="whitespace-nowrap font-medium tracking-[-0.055em] transition-colors duration-500"
+              style={{ fontFamily: fonteDosTitulos, fontSize: tamanhoDoNome, lineHeight: 0.9, textShadow: "0 2px 40px rgba(0,0,0,0.06)" }}
             >
               {txt("capa.titulo", "Sua marca", dados.nome)}
             </h1>
-            <p data-alvo="capa-etiqueta" className="mb-[0.4em] text-[26px] font-semibold tracking-[-0.02em]">
-              {txt("capa.etiqueta", "Loja", dados.etiqueta)}
+            <p data-alvo="capa-etiqueta" className="text-[30px] font-medium tracking-[-0.02em]" style={{ marginBottom: tamanhoDoNome * 0.1 }}>
+              {txt("capa.etiqueta", "Loja", textos.selo)}
             </p>
           </div>
 
           {/* Mini cartão de produto no recorte do canto (some se a loja ainda não tem produto) */}
           {(mini || capa < 0.5) && (
-          <Recorte canto="baixo-direita" raio={22} className="pl-4 pt-4">
-            <div className="relative flex h-[178px] w-[158px] flex-col items-center overflow-hidden rounded-[20px] p-3" style={{ background: clarear(cor, 0.82) }}>
-              <div className="relative h-[86px] w-full">
-                <Produto src={mini?.imagem ?? null} mostrar={mini?.imagem ? capa : 0} className="inset-0 h-full w-full" />
-              </div>
-              <p className="mt-1.5 line-clamp-2 text-center text-[10.5px] font-semibold leading-[1.25] text-[#141414]">
-                {mini && capa > 0.5 ? mini.titulo : "Nome do produto"}
-              </p>
-              <span
-                data-alvo="capa-botao"
-                className="mt-auto inline-flex h-7 items-center gap-1 rounded-full bg-white px-3 text-[10.5px] font-semibold text-[#141414]"
+            <Recorte canto="baixo-direita" raio={22} className="pl-3 pt-3">
+              <div
+                className="relative flex h-[200px] w-[172px] flex-col items-center overflow-hidden rounded-[20px] px-3 pb-3 pt-2"
+                style={{ background: `linear-gradient(180deg, ${clarear(cor, 0.86)} 0%, ${clarear(cor, 0.45)} 58%, ${cor} 100%)` }}
               >
-                <Plus className="h-3 w-3" strokeWidth={2.4} />
-                {mini?.preco != null && capa > 0.5 ? preco.format(mini.preco) : txt("capa.botao", "Ver agora", dados.botao)}
-              </span>
-            </div>
-          </Recorte>
+                <div className="relative h-[96px] w-full">
+                  <Produto src={mini?.imagem ?? null} mostrar={mini?.imagem ? capa : 0} className="inset-0 h-full w-full" />
+                </div>
+                <p className="mt-2 line-clamp-2 text-center text-[11px] font-medium leading-[1.3]" style={{ color: corSobreACor }}>
+                  {mini && capa > 0.5 ? mini.titulo : "Nome do produto"}
+                </p>
+                <span data-alvo="capa-botao" className="mt-auto inline-flex h-7 w-full items-center justify-center gap-1 rounded-full bg-white text-[11px] font-semibold text-[#141414]">
+                  <Plus className="h-3 w-3" strokeWidth={2.4} />
+                  {mini?.preco != null && capa > 0.5 ? preco.format(mini.preco) : txt("capa.botao", "Ver agora", dados.botao)}
+                </span>
+              </div>
+            </Recorte>
           )}
         </div>
       </section>

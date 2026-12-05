@@ -217,7 +217,7 @@ export function iniciarConstrucao(id: string, pedido: PedidoDeLoja) {
       novo(
         "imagens",
         briefing.tipo === "fisico" && !ehModa(briefing.nicho, pedido.descricao)
-          ? "Montando a capa com os seus produtos"
+          ? "Criando a foto de capa"
           : `Criando imagens no clima de ${briefing.nicho}`,
       ),
       novo("produtos", ehServico ? "Organizando os serviços" : "Organizando os produtos"),
@@ -331,7 +331,9 @@ async function construir(id: string, pedido: PedidoDeLoja) {
     async () => {
       await abrir(id, "imagens", { tipo: "documento", nome: `cena_${arquivo(briefing.nicho)}_${arquivo(briefing.estilo ?? "")}.txt` });
       if (lojaDeVariedades) {
-        await abrir(id, "imagens", { tipo: "modelo", nome: "capa_com_os_produtos" });
+        // Vitrine variedades: uma foto de produto na mão sobre uma onda de seda na cor da loja
+        // (formato "produto", Pro 16:9). Sem a foto, a capa usa a onda em SVG (VitrineVariedades).
+        r.capa = await gerarImagem({ scene: cenaDaCapaDeProduto(briefing.nicho, briefing.cores), formato: "produto" });
       } else if (!cena) {
         r.capa = await gerarImagem({});
       } else {
@@ -367,7 +369,12 @@ async function construir(id: string, pedido: PedidoDeLoja) {
     id,
     "imagens",
     lojaDeVariedades
-      ? { status: "feito", detalhe: "A capa vai usar as fotos dos seus produtos sobre um degradê nas cores da marca." }
+      ? {
+          status: "feito",
+          detalhe: r.capa
+            ? "Fiz uma foto de capa com um produto da loja nas cores da marca."
+            : "A capa vai usar uma onda nas cores da marca; você troca a foto depois no editor.",
+        }
       : r.capa
       ? {
           status: "feito",
@@ -481,6 +488,21 @@ export function paletaDaCapa(cores: string | null | undefined): string {
 
 /** Linha pequena da capa: o nicho com maiúscula ("Roupas masculinas"), ou "Novidades" sem nicho. */
 export const etiquetaDaLoja = (nicho: string) => (nicho === NICHO_GERAL ? "Novidades" : nicho.charAt(0).toUpperCase() + nicho.slice(1));
+
+/**
+ * Cena da capa da Vitrine variedades (formato "produto"): mãos levantando UM produto
+ * típico da loja, onda de seda translúcida na cor da marca, canto de baixo à esquerda
+ * calmo para o nome enorme. Cabe nos 600 caracteres do campo `scene`.
+ */
+export function cenaDaCapaDeProduto(nicho: string, cores: string | null | undefined): string {
+  const loja = nicho === NICHO_GERAL ? "a lifestyle store" : `a store that sells "${nicho.slice(0, 50)}"`;
+  const tom = (cores ?? "").replace(/^minhas cores:\s*/i, "").replace(/#[0-9a-f]{6}/gi, "").replace(/[()]/g, "").trim().slice(0, 60) || "soft violet";
+  return (
+    `Close-up of two hands gently raising one iconic product from ${loja} toward the light, upper center of the frame, cropped at the wrists. ` +
+    `Behind it, a large soft translucent silk wave in ${tom} tones flows across the frame and down to the lower right. ` +
+    "Misty pale background, soft diffused light, shallow depth of field. Lower-left third calm and uncluttered."
+  ).slice(0, 600);
+}
 
 /** Loja de roupa, calçado ou acessório de moda: usa o modelo exatamente como ele é. */
 export const ehModa = (...textos: (string | null | undefined)[]) =>

@@ -14,7 +14,7 @@ const BodySchema = z.object({
   layout: z.string().max(80).optional(),
   scene: z.string().max(600).optional(),
   people: z.string().max(80).optional(),
-  formato: z.enum(["capa", "detalhe"]).optional(),
+  formato: z.enum(["capa", "detalhe", "produto"]).optional(),
 });
 
 const corsHeaders = {
@@ -49,7 +49,9 @@ serve(async (req) => {
 
     // Capa da Vitrine editorial (montagem do Tilo): foto de ponta a ponta, sem
     // painel/moldura, pessoa à direita e as cores escolhidas pela pessoa, suaves.
-    const telaCheia = layout === "tela-cheia";
+    // "produto" (05/12/2026): capa da Vitrine variedades, foto de produto em tela cheia (16:9 2K, Pro).
+    const produto = formato === "produto";
+    const telaCheia = layout === "tela-cheia" || produto;
     const paleta = typeof palette === "string" && palette.trim() ? palette.trim().slice(0, 200) : "";
     // Cena e modelos escolhidos pela variação da capa da loja (Vitrine moda).
     const cena = typeof scene === "string" && scene.trim() ? scene.trim().slice(0, 600) : "";
@@ -96,7 +98,21 @@ Composition: ${cena}
 Color: same light and color grade as the composition; palette (${paleta}) only as an accent, never an all-over filter or neon.
 
 Strict constraints: NO text, letters, logos, brand marks, watermarks or UI anywhere (including on clothes, shoes and bags). NO borders, frames, margins, split screen, panels or collage. No empty area reserved for a headline. Ultra sharp, magazine quality.`;
-    const prompt = detalhe ? promptDetalhe : telaCheia ? promptTelaCheia : promptPadrao;
+    // Capa da Vitrine variedades (eletrônicos, casa, utilidades): produto na mão, sem modelo de moda.
+    const promptProduto = `Full-bleed horizontal 16:9 premium product campaign photograph for an online store hero (consumer electronics, home and lifestyle). The photo fills the ENTIRE frame edge to edge.
+
+Composition: ${cena || "Close-up of two hands gently raising one product toward the light in the upper center of the frame, cropped at the wrists, in front of a large soft translucent silk wave flowing across the frame."}
+
+Store: ${salesAngle || "lifestyle products"}.
+Color: soft, airy studio light on a misty pale background; the store palette (${paleta || "soft violet and white"}) lives in the flowing silk and the light, never as an all-over filter, never neon.
+The lower-left third stays calm and soft (more of the same background and silk), where a very large headline will be placed later.
+
+Strict constraints:
+- Only hands, never a face or a full person.
+- ONE product only, real and plausible, no brand marks.
+- NO text, letters, numbers, logos, watermarks, UI, packaging text, borders, frames, panels or collage.
+- Ultra sharp, high-end tech brand campaign, never a stock or catalogue photo.`;
+    const prompt = detalhe ? promptDetalhe : produto ? promptProduto : telaCheia ? promptTelaCheia : promptPadrao;
 
     let imageUrl: string | undefined;
     let usedModel = "";

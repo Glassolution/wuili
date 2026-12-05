@@ -147,6 +147,8 @@ export function textosDaVitrineVariedades(dados: DadosDoPalco) {
   const categorias = categoriasDosItens(dados.itens, 4);
   return {
     botaoDoTopo: "Comprar agora",
+    /** Selo pequeno ao lado do nome enorme da capa. */
+    selo: "Store",
     categoriasTitulo: "Categorias em destaque",
     categoriasSub: "Encontre o que você procura em poucos cliques.",
     escolhidosTitulo: "Escolhidos para você",
@@ -187,9 +189,9 @@ function montarVariedades(dados: DadosDoPalco): Montagem {
   etapa("Aplicando as suas cores", "capa", () => troca("cores", 1200));
   etapa("Escrevendo o nome na capa", "capa", () => {
     digitar("capa.titulo", dados.nome, 110, 1400);
-    digitar("capa.etiqueta", dados.etiqueta, 60, 800);
+    digitar("capa.etiqueta", textos.selo, 60, 800);
   });
-  etapa(itens[0]?.imagem ? "Colocando o produto da capa" : "Preparando a capa", "capa", () => {
+  etapa(dados.capa ? "Colocando a foto da capa" : "Preparando a capa", "capa", () => {
     troca("capa.imagem", 1300);
     digitar("capa.botao", dados.botao, 70, 800);
   });
