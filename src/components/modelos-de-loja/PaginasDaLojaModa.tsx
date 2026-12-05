@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type CSSProperties, type InputHTMLAttribu
 import { ArrowRight, Heart, Minus, Package, Plus, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
 
 import VitrineModa from "./VitrineModa";
+import VitrineVariedades from "./VitrineVariedades";
+import VitrineLeve from "./VitrineLeve";
 import {
   CINZA,
   CINZA_DA_FOTO,
@@ -51,7 +53,7 @@ import {
   type OrdemDoCatalogo,
   type PaginaDaLoja,
 } from "@/lib/lojaModa";
-import { textosDaVitrineModa, type Montagem } from "@/lib/montagemDaVitrine";
+import { textosDaVitrineLeve, textosDaVitrineModa, textosDaVitrineVariedades, type Montagem } from "@/lib/montagemDaVitrine";
 import type { DadosDoPalco, ItemDoPalco } from "@/lib/palcoDoSite";
 import { categoriasDosItens, variacoesDaVitrine } from "@/lib/variacoesDaVitrine";
 
@@ -70,7 +72,46 @@ const PRONTA = Number.MAX_SAFE_INTEGER;
 
 type Estilo = ReturnType<typeof estiloDaLoja>;
 
+/**
+ * Lojas de variedades (05/12/2026): as mesmas páginas da loja de moda, com as letras, os botões em
+ * pílula e as palavras delas ("produto" no lugar de "peça", nada de tamanho).
+ */
+const SANS_DAS_VARIEDADES = '"Plus Jakarta Sans", Inter, "Helvetica Neue", Arial, sans-serif';
+const SANS_DA_LEVE = 'Manrope, "Helvetica Neue", Arial, sans-serif';
+
+function estiloDasVariedades(dados: DadosDoPalco) {
+  const leve = dados.linha === "leve";
+  const sans = dados.fonteDaMarca ? pilhaDaFonte(dados.fonteDaMarca, leve ? SANS_DA_LEVE : SANS_DAS_VARIEDADES) : leve ? SANS_DA_LEVE : SANS_DAS_VARIEDADES;
+  const cor = corLegivel(dados.destaque, false);
+  const semCaixaAlta: CSSProperties = { textTransform: "none", letterSpacing: "-0.005em" };
+  return {
+    pagina: { id: "variedades", produtos: "grade", chamada: "", escura: false } as unknown as ReturnType<typeof variacoesDaVitrine>["pagina"],
+    modelo: leve ? "leve" : "variedades",
+    reto: false,
+    marca: sans,
+    impacto: sans,
+    escura: false,
+    editorial: false,
+    tinta: "#141414",
+    corDoTitulo: "#141414",
+    suave: "#6B6F76",
+    fundo: "#FFFFFF",
+    cinza: leve ? "#F3F3F1" : "#F4F5F7",
+    linha: "rgba(0,0,0,0.10)",
+    escuro: escuroComCor(dados.destaque),
+    fundoDaPeca: leve ? "#F3F3F1" : "#F4F5F7",
+    cor: dados.destaque,
+    botao: { ...(leve ? { background: "#141414", color: "#FFFFFF" } : { background: cor, color: textoSobre(cor) }), ...semCaixaAlta },
+    semCaixaAlta,
+    destaque: cor,
+    titulo: { fontFamily: sans, fontWeight: leve ? 500 : 700, letterSpacing: "-0.025em", textTransform: leve ? "uppercase" : "none" } as CSSProperties,
+    sans,
+    variedades: true,
+  };
+}
+
 function estiloDaLoja(dados: DadosDoPalco) {
+  if (dados.variedades && !dados.moda) return estiloDasVariedades(dados);
   const { pagina, letra, modelo } = variacoesDaVitrine(dados);
   const naFonte = (doModelo: string) => (dados.fonteDaMarca ? pilhaDaFonte(dados.fonteDaMarca, doModelo) : doModelo);
   const escura = pagina.escura;
@@ -139,6 +180,8 @@ function estiloDaLoja(dados: DadosDoPalco) {
         : modelo !== "classico" ? { background: modelo === "premium" ? "#000000" : "#1F1F1F", color: "#FFFFFF" } : { background: escuro, color: "#FFFFFF" },
     destaque: corLegivel(dados.destaque, escura),
     titulo,
+    semCaixaAlta: undefined as CSSProperties | undefined,
+    variedades: false,
     sans: naFonte(modelo === "esporte" ? LETRA_DO_ESPORTE : modelo === "premium" ? LETRA_DO_PREMIUM : modelo === "elegante" ? LETRA_DO_ELEGANTE : modelo === "estudio" ? LETRA_DO_ESTUDIO : modelo === "suave" ? LETRA_DO_SUAVE : modelo === "solar" ? LETRA_DO_SOLAR : modelo === "cuidado" ? LETRA_DO_CUIDADO : modelo === "vibrante" ? LETRA_DO_VIBRANTE : modelo === "terra" ? LETRA_DO_TERRA : modelo === "grafite" ? LETRA_DO_GRAFITE : SANS),
   };
 }
@@ -161,6 +204,32 @@ const FotoDaPeca = ({ item, className = "" }: { item: ItemDoPalco; className?: s
 const CartaoDaPeca = ({ item, indice, estilo, favorito }: { item: ItemDoPalco; indice: number; estilo: Estilo; favorito: boolean }) => {
   const { pagina, editorial, tinta, modelo } = estilo;
   const alto = editorial || pagina.produtos === "carrossel";
+  if (modelo === "variedades" || modelo === "leve")
+    // Variedades (05/12/2026): o cartão da página inicial. Variedades: fundo na cor clara da marca,
+    // cantos grandes e o preço no canto; leve: cartão branco com sombra e a caixa cinza da foto.
+    return (
+      <div data-ir={`produto:${indice}`} className={modelo === "leve" ? "rounded-[18px] bg-white p-3 shadow-[0_6px_26px_rgba(16,24,40,0.07)]" : ""} style={{ fontFamily: estilo.sans, color: tinta }}>
+        <div className={`relative aspect-square overflow-hidden ${modelo === "leve" ? "rounded-[14px]" : "rounded-[22px]"}`} style={{ background: modelo === "leve" ? estilo.cinza : `color-mix(in srgb, ${estilo.cor} 8%, #FFFFFF)` }}>
+          {item.imagem ? (
+            <img src={item.imagem} alt={item.titulo} className="absolute inset-[12%] h-[76%] w-[76%] object-contain mix-blend-multiply" />
+          ) : (
+            <span className="absolute inset-0 grid place-items-center text-black/25">
+              <ShoppingBag className="h-10 w-10" strokeWidth={1.2} />
+            </span>
+          )}
+          <button type="button" data-favoritar={indice} aria-label={favorito ? "Tirar dos favoritos" : "Favoritar"} className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white text-[#141414] shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
+            <Heart className="pointer-events-none h-[17px] w-[17px]" strokeWidth={1.7} fill={favorito ? "currentColor" : "none"} />
+          </button>
+        </div>
+        <p className={`mt-3 line-clamp-2 text-[14px] font-semibold leading-snug ${modelo === "leve" ? "px-1" : ""}`}>{item.titulo}</p>
+        <div className={`mt-1.5 flex items-center justify-between ${modelo === "leve" ? "px-1" : ""}`}>
+          {item.preco != null ? <span className="text-[15px] font-bold">{preco.format(item.preco)}</span> : <span />}
+          <span className="grid h-7 w-7 place-items-center rounded-full bg-[#141414] text-white">
+            <ArrowRight className="h-3.5 w-3.5 -rotate-45" strokeWidth={2.2} />
+          </span>
+        </div>
+      </div>
+    );
   if (modelo === "esporte")
     // Esporte: foto alta no cinza, sem canto, coração solto; nome leve e preço forte.
     return (
@@ -391,7 +460,7 @@ const Botao = ({ children, estilo, ir, onClick, contorno = false, className = ""
     data-ir={ir}
     onClick={onClick}
     className={`inline-flex h-[52px] items-center justify-center gap-2.5 px-8 text-[14px] font-semibold uppercase tracking-[0.08em] ${estilo.reto ? (estilo.modelo === "premium" ? "rounded-[3px]" : "") : "rounded-full"} ${contorno ? "border" : ""} ${className}`}
-    style={contorno ? { borderColor: estilo.tinta, color: estilo.tinta } : estilo.botao}
+    style={contorno ? { borderColor: estilo.tinta, color: estilo.tinta, ...estilo.semCaixaAlta } : estilo.botao}
   >
     {children}
   </button>
@@ -466,7 +535,7 @@ function CatalogoPorCategoria({ c, categoria, ordem, setOrdem }: { c: Contexto; 
   const blocos: [string, typeof todas][] = categoria
     ? [[categoria, daCategoria(categoria)]]
     : categorias.length > 0
-      ? [...categorias.map((cat) => [cat, daCategoria(cat)] as [string, typeof todas]), ...(semCategoria.length > 0 ? [["Outras peças", semCategoria] as [string, typeof todas]] : [])].filter(([, l]) => l.length > 0)
+      ? [...categorias.map((cat) => [cat, daCategoria(cat)] as [string, typeof todas]), ...(semCategoria.length > 0 ? [[estilo.variedades ? "Outros produtos" : "Outras peças", semCategoria] as [string, typeof todas]] : [])].filter(([, l]) => l.length > 0)
       : [["Todos os produtos", todas]];
   const total = todas.length;
   const mono = { fontFamily: TITULO_DO_CUIDADO };
@@ -491,7 +560,7 @@ function CatalogoPorCategoria({ c, categoria, ordem, setOrdem }: { c: Contexto; 
           Todos os produtos
         </h1>
         <span className="text-[13px] uppercase tracking-[0.12em]" style={{ ...mono, color: estilo.suave }}>
-          {total} {total === 1 ? "peça" : "peças"}
+          {total} {estilo.variedades ? (total === 1 ? "produto" : "produtos") : total === 1 ? "peça" : "peças"}
         </span>
       </div>
       {categorias.length > 0 && (
@@ -583,7 +652,7 @@ function Catalogo({ c, categoria, busca }: { c: Contexto; categoria: string | nu
       )}
       <div className="mt-10 flex items-center justify-between border-b pb-4" style={{ borderColor: estilo.linha, color: estilo.tinta }}>
         <p className="text-[14px]">
-          {lista.length} {lista.length === 1 ? "peça" : "peças"}
+          {lista.length} {estilo.variedades ? (lista.length === 1 ? "produto" : "produtos") : lista.length === 1 ? "peça" : "peças"}
         </p>
         <label className="flex items-center gap-3 text-[14px]">
           <span style={{ color: estilo.suave }}>Ordenar por</span>
@@ -605,7 +674,7 @@ function Catalogo({ c, categoria, busca }: { c: Contexto; categoria: string | nu
         {dados.itens.length === 0 ? (
           <Vaga texto="Adicione os produtos da loja no editor" />
         ) : lista.length === 0 ? (
-          <Vazio estilo={estilo} icone={<Search className="h-7 w-7" strokeWidth={1.4} />} titulo="Nenhuma peça encontrada" texto="Tente outra palavra ou veja todas as peças da loja." botao="Ver todos os produtos" />
+          <Vazio estilo={estilo} icone={<Search className="h-7 w-7" strokeWidth={1.4} />} titulo={estilo.variedades ? "Nenhum produto encontrado" : "Nenhuma peça encontrada"} texto={estilo.variedades ? "Tente outra palavra ou veja todos os produtos da loja." : "Tente outra palavra ou veja todas as peças da loja."} botao="Ver todos os produtos" />
         ) : (
           <Grade estilo={estilo}>
             {lista.map(({ item, indice }) => (
@@ -626,7 +695,7 @@ function Produto({ c, indice }: { c: Contexto; indice: number }) {
   if (!item)
     return (
       <Moldura margem={margem}>
-        <Vazio estilo={estilo} icone={<ShoppingBag className="h-7 w-7" strokeWidth={1.4} />} titulo="Peça não encontrada" texto="Ela pode ter saído da loja." />
+        <Vazio estilo={estilo} icone={<ShoppingBag className="h-7 w-7" strokeWidth={1.4} />} titulo={estilo.variedades ? "Produto não encontrado" : "Peça não encontrada"} texto={estilo.variedades ? "Ele pode ter saído da loja." : "Ela pode ter saído da loja."} />
       </Moldura>
     );
   const categoria = categoriaDoItem(item);
@@ -636,7 +705,7 @@ function Produto({ c, indice }: { c: Contexto; indice: number }) {
     <Moldura margem={margem} topo={32}>
       <Trilha estilo={estilo} passos={[["Início", "inicio"], ...(categoria ? [[categoria, `catalogo:${categoria}`] as [string, string]] : [["Produtos", "catalogo"] as [string, string]]), [item.titulo, null]]} />
       <div className="mt-8 grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-16">
-        <FotoDaPeca item={item} className={`aspect-[4/5] ${estilo.editorial ? "" : "rounded-[8px]"}`} />
+        <FotoDaPeca item={item} className={`aspect-[4/5] ${estilo.editorial ? "" : estilo.variedades ? "rounded-[24px]" : "rounded-[8px]"}`} />
         <div className="pt-4" style={{ color: estilo.tinta }}>
           {categoria && (
             <p className="text-[13px] font-semibold uppercase tracking-[0.14em]" style={{ color: estilo.suave }}>
@@ -684,7 +753,7 @@ function Produto({ c, indice }: { c: Contexto; indice: number }) {
           </Botao>
           {colocou && (
             <div className="mt-5 flex items-center justify-between rounded-[10px] px-5 py-4 text-[14.5px]" style={{ background: estilo.cinza }}>
-              <span>Peça adicionada à sacola.</span>
+              <span>{estilo.variedades ? "Produto adicionado à sacola." : "Peça adicionada à sacola."}</span>
               <span data-ir="sacola" className="flex items-center gap-1.5 font-semibold underline underline-offset-4">
                 Ver sacola <ArrowRight className="h-4 w-4" />
               </span>
@@ -833,7 +902,7 @@ function Sacola({ c }: { c: Contexto }) {
     <Moldura margem={margem}>
       <Titulo estilo={estilo}>Sua sacola</Titulo>
       {linhas.length === 0 ? (
-        <Vazio estilo={estilo} icone={<ShoppingBag className="h-7 w-7" strokeWidth={1.4} />} titulo="Sua sacola está vazia" texto="As peças que você adicionar aparecem aqui." />
+        <Vazio estilo={estilo} icone={<ShoppingBag className="h-7 w-7" strokeWidth={1.4} />} titulo="Sua sacola está vazia" texto={estilo.variedades ? "Os produtos que você adicionar aparecem aqui." : "As peças que você adicionar aparecem aqui."} />
       ) : (
         <div className="mt-12 grid grid-cols-[minmax(0,1fr)_400px] gap-14" style={{ color: estilo.tinta }}>
           <div className="border-t" style={{ borderColor: estilo.linha }}>
@@ -880,13 +949,13 @@ function Sacola({ c }: { c: Contexto }) {
             <p className="text-[18px] font-semibold">Resumo</p>
             <div className="mt-6 flex items-center justify-between text-[15px]">
               <span>
-                Subtotal ({pecas} {pecas === 1 ? "peça" : "peças"})
+                Subtotal ({pecas} {estilo.variedades ? (pecas === 1 ? "produto" : "produtos") : pecas === 1 ? "peça" : "peças"})
               </span>
               <span className="font-bold">{preco.format(total)}</span>
             </div>
             {semPreco && (
               <p className="mt-3 text-[13px]" style={{ color: estilo.suave }}>
-                Alguma peça ainda está sem preço.
+                {estilo.variedades ? "Algum produto ainda está sem preço." : "Alguma peça ainda está sem preço."}
               </p>
             )}
             <button
@@ -919,7 +988,7 @@ function Favoritos({ c }: { c: Contexto }) {
     <Moldura margem={margem}>
       <Titulo estilo={estilo}>Favoritos</Titulo>
       {lista.length === 0 ? (
-        <Vazio estilo={estilo} icone={<Heart className="h-7 w-7" strokeWidth={1.4} />} titulo="Nenhum favorito ainda" texto="Toque no coração das peças para guardar aqui." />
+        <Vazio estilo={estilo} icone={<Heart className="h-7 w-7" strokeWidth={1.4} />} titulo="Nenhum favorito ainda" texto={estilo.variedades ? "Toque no coração dos produtos para guardar aqui." : "Toque no coração das peças para guardar aqui."} />
       ) : (
         <div className="mt-12">
           <Grade estilo={estilo}>
@@ -935,12 +1004,20 @@ function Favoritos({ c }: { c: Contexto }) {
 
 function Sobre({ c }: { c: Contexto }) {
   const { dados, estilo, margem, categorias } = c;
-  const textos = textosDaVitrineModa(dados);
+  const frase = estilo.variedades ? dados.diferencial || dados.subtitulo : textosDaVitrineModa(dados).frase;
   return (
     <>
-      <section className="relative grid h-[460px] place-items-center overflow-hidden" style={{ background: estilo.escuro }}>
+      <section
+        className={`relative grid h-[460px] place-items-center overflow-hidden ${estilo.variedades ? "mx-[1.8%] mt-3 rounded-[26px]" : ""}`}
+        style={{
+          // Variedades sem foto: o céu na cor da marca, como na capa (nada de bloco preto).
+          background: estilo.variedades && !dados.capa
+            ? `linear-gradient(180deg, color-mix(in srgb, ${estilo.cor} 78%, #FFFFFF) 0%, color-mix(in srgb, ${estilo.cor} 40%, #FFFFFF) 100%)`
+            : estilo.escuro,
+        }}
+      >
         {dados.capa && <img src={dados.capa} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: "50% 25%" }} />}
-        <div className="absolute inset-0 bg-black/45" />
+        <div className={`absolute inset-0 ${estilo.variedades && !dados.capa ? "bg-black/[0.12]" : "bg-black/45"}`} />
         <div className="relative text-center text-white">
           <p className="text-[13px] font-semibold uppercase tracking-[0.2em] text-white/80">{dados.etiqueta}</p>
           <h1 className="mt-4 text-[64px] font-semibold uppercase leading-none" style={{ ...estilo.titulo }}>
@@ -950,9 +1027,9 @@ function Sobre({ c }: { c: Contexto }) {
       </section>
       <Moldura margem={margem} topo={88}>
         <p className="mx-auto max-w-[760px] text-center text-[28px] leading-[1.4]" style={{ color: estilo.tinta, textWrap: "balance" }}>
-          {textos.frase}
+          {frase}
         </p>
-        {dados.subtitulo && (
+        {dados.subtitulo && dados.subtitulo !== frase && (
           <p className="mx-auto mt-6 max-w-[620px] text-center text-[17px] leading-[1.6]" style={{ color: estilo.suave }}>
             {dados.subtitulo}
           </p>
@@ -989,7 +1066,7 @@ function Contato({ c }: { c: Contexto }) {
         Fale com a gente
       </Titulo>
       <p className="mx-auto mt-5 max-w-[520px] text-center text-[16px]" style={{ color: estilo.suave }}>
-        Dúvidas sobre peças, tamanhos ou pedidos? Fale com a {dados.nome}.
+        {estilo.variedades ? "Dúvidas sobre produtos ou pedidos?" : "Dúvidas sobre peças, tamanhos ou pedidos?"} Fale com a {dados.nome}.
       </p>
       <div className="mx-auto mt-12 max-w-[760px]">
         <Vaga texto="Os canais de atendimento da loja (e-mail, WhatsApp, Instagram) aparecem aqui quando você cadastrar no editor" />
@@ -1047,7 +1124,7 @@ function Busca({ c, fechar, termoFixo }: { c: Contexto; fechar: () => void; /** 
           <div className="mt-10">
             {achadas.length === 0 ? (
               <p className="text-[16px]" style={{ color: estilo.suave }}>
-                Nenhuma peça com “{termo.trim()}”.
+                {c.estilo.variedades ? "Nenhum produto" : "Nenhuma peça"} com “{termo.trim()}”.
               </p>
             ) : (
               <>
@@ -1122,7 +1199,13 @@ const LojaModa = ({
   const buscando = mostrar ? mostrar.tipo === "busca" : buscandoNavegado;
   const [estado, setEstado] = useEstadoDaLoja(chave);
   const estilo = useMemo(() => estiloDaLoja(dados), [dados]);
-  const textos = useMemo(() => textosDaVitrineModa(dados), [dados]);
+  const variedades = !!dados.variedades && !dados.moda;
+  const textos = useMemo(() => (variedades ? null : textosDaVitrineModa(dados)), [dados, variedades]);
+  // Categorias dos cartões da página inicial (as mesmas que o modelo desenhou).
+  const categoriasDaVitrine = useMemo(
+    () => (variedades ? (dados.linha === "leve" ? textosDaVitrineLeve(dados) : textosDaVitrineVariedades(dados)).categorias : (textos?.categorias ?? [])),
+    [dados, variedades, textos],
+  );
   const categorias = useMemo(() => categoriasDosItens(dados.itens, 7), [dados.itens]);
   const margem = Math.round(largura * 0.045);
 
@@ -1143,10 +1226,11 @@ const LojaModa = ({
     const [nome, n] = [alvo.replace(/-\d+$/, ""), Number(alvo.match(/-(\d+)$/)?.[1])];
     if (alvo === "marca") return "inicio";
     if (nome === "menu") return destinoDoMenu(dados.menu[n] ?? "", categorias);
-    if (["capa-botao", "capa-botao2", "chamada-botao", "frase-botao", "capa-titulo"].includes(alvo)) return "catalogo";
-    if (nome === "categoria") return textos.categorias[n] ? `catalogo:${textos.categorias[n]}` : "catalogo";
+    if (["capa-botao", "capa-botao2", "chamada-botao", "frase-botao", "capa-titulo", "topo-botao"].includes(alvo)) return "catalogo";
+    if (nome === "categoria") return categoriasDaVitrine[n] ? `catalogo:${categoriasDaVitrine[n]}` : "catalogo";
     if (nome === "produto" || nome === "preco") return dados.itens[n] ? `produto:${n}` : null;
     if (nome === "destaque") {
+      if (!textos) return "catalogo";
       const titulo = textos.atalhos[n]?.titulo;
       if (titulo === "Contato") return "contato";
       return titulo && categorias.includes(titulo) ? `catalogo:${titulo}` : "catalogo";
@@ -1206,14 +1290,19 @@ const LojaModa = ({
     <div className="loja-moda relative" onClick={clique}>
       {/* Tudo que leva a algum lugar mostra a mãozinha. */}
       <style>{`.loja-moda [data-ir], .loja-moda [data-favoritar], .loja-moda [data-alvo^="menu-"], .loja-moda [data-alvo="marca"], .loja-moda [data-alvo^="capa-botao"], .loja-moda [data-alvo^="categoria-"], .loja-moda [data-alvo^="destaque-"], .loja-moda [data-alvo$="-botao"], .loja-moda button { cursor: pointer; }`}</style>
-      <VitrineModa
-        dados={dados}
-        montagem={montagem}
-        t={PRONTA}
-        largura={largura}
-        conteudo={conteudo}
-        contagem={{ sacola: totalDaSacola(estado.sacola, dados.itens).pecas, favoritos: estado.favoritos.filter((i) => !!dados.itens[i]).length }}
-      />
+      {(() => {
+        const props = {
+          dados,
+          montagem,
+          t: PRONTA,
+          largura,
+          conteudo,
+          contagem: { sacola: totalDaSacola(estado.sacola, dados.itens).pecas, favoritos: estado.favoritos.filter((i) => !!dados.itens[i]).length },
+        };
+        if (montagem.modelo === "vitrine-leve") return <VitrineLeve {...props} />;
+        if (montagem.modelo === "vitrine-variedades") return <VitrineVariedades {...props} />;
+        return <VitrineModa {...props} />;
+      })()}
       {buscando && <Busca c={c} fechar={() => setBuscando(false)} termoFixo={mostrar ? (termoDaBusca ?? "") : undefined} />}
     </div>
   );

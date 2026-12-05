@@ -1,5 +1,5 @@
 import { useEffect, type CSSProperties, type ReactNode } from "react";
-import { ArrowRight, ArrowUpRight, ChevronDown, ImageIcon, Plus, Search, ShoppingBag, User } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronDown, Heart, ImageIcon, Plus, Search, ShoppingBag, User } from "lucide-react";
 
 import { progressoDaTroca, textoDaTroca, textosDaVitrineVariedades, type Montagem, type SecaoDaVitrine } from "@/lib/montagemDaVitrine";
 import type { DadosDoPalco } from "@/lib/palcoDoSite";
@@ -7,6 +7,7 @@ import { fotoDaCategoria } from "@/lib/variacoesDaVitrine";
 import { carregarFonteDoGoogle, pilhaDaFonte } from "@/lib/fonteDoGoogle";
 import { ehLetreiro } from "@/lib/recorteDaLogo";
 import { useLogoRecortada } from "@/hooks/useLogoRecortada";
+import { destinoDoMenu } from "@/lib/lojaModa";
 
 /**
  * Modelo "Vitrine variedades" (05/12/2026; catálogo em src/lib/modelosDeLoja.ts).
@@ -144,11 +145,17 @@ const VitrineVariedades = ({
   montagem,
   t,
   largura = LARGURA_DA_VITRINE,
+  conteudo,
+  contagem,
 }: {
   dados: DadosDoPalco;
   montagem: Montagem;
   t: number;
   largura?: number;
+  /** Outra página da loja (catálogo, produto, sacola…) no lugar da capa e das seções, com topo e rodapé (PaginasDaLojaModa). */
+  conteudo?: ReactNode;
+  /** Produtos na sacola e nos favoritos. */
+  contagem?: { sacola: number; favoritos: number };
 }) => {
   useFontesDoModelo();
   const logo = useLogoRecortada(dados.logo);
@@ -215,6 +222,78 @@ const VitrineVariedades = ({
   const fotoDoBanner = itens[2]?.imagem ?? itens[0]?.imagem ?? dados.capa ?? null;
   const bannerComProduto = !!fotoDoBanner && fotoDoBanner !== dados.capa;
 
+  const marcaEMenu = (
+    <>
+  <div data-alvo="marca" data-ir="inicio" className="flex items-center gap-2">
+    {logo && p("marca.logo") > 0 && (
+      <img
+        src={logo.src}
+        alt={ehLetreiro(logo.proporcao) ? dados.nome : ""}
+        className={`block w-auto object-contain ${ehLetreiro(logo.proporcao) ? "h-[26px] max-w-[150px]" : "h-[26px] max-w-[70px]"}`}
+        style={{ opacity: p("marca.logo"), transform: `scale(${0.6 + 0.4 * p("marca.logo")})` }}
+      />
+    )}
+    {!(logo && p("marca.logo") > 0 && ehLetreiro(logo.proporcao)) && (
+      <span className="whitespace-nowrap text-[19px] font-bold tracking-[-0.035em]" style={{ fontFamily: fonteDosTitulos }}>
+        {txt("marca.nome", "Sua marca", dados.nome)}
+      </span>
+    )}
+  </div>
+  <nav className="ml-9 flex items-center gap-6 text-[13px] font-medium text-[#2A2A2A]">
+    {dados.menu.map((item, i) => (
+      <span key={i} data-alvo={`menu-${i}`} data-ir={destinoDoMenu(item, textos.categorias)} className="inline-flex items-center gap-1">
+        {txt(`menu.${i}`, ["Loja", "Categorias", "Sobre", "Contato"][i] ?? "Página", item)}
+        {i < 2 && <ChevronDown className="h-3 w-3 opacity-70" strokeWidth={2.2} />}
+      </span>
+    ))}
+  </nav>
+    </>
+  );
+  const acoesDoTopo = (
+    <div className="flex items-center gap-5 text-[#141414]">
+      <Search data-ir="busca" className="h-[19px] w-[19px]" strokeWidth={1.7} />
+      <User data-ir="entrar" className="h-[19px] w-[19px]" strokeWidth={1.7} />
+      {contagem && <Heart data-ir="favoritos" className="h-[19px] w-[19px]" strokeWidth={1.7} />}
+      <span data-ir="sacola" className="relative">
+        <ShoppingBag className="pointer-events-none h-[19px] w-[19px]" strokeWidth={1.7} />
+        <span className="pointer-events-none absolute -right-2 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-[#141414] text-[9px] font-semibold text-white">{contagem?.sacola ?? 0}</span>
+      </span>
+      <span
+        data-alvo="topo-botao"
+        data-ir="catalogo"
+        className="inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-[13px] font-semibold transition-colors duration-500"
+        style={{ background: cor, color: corSobreACor }}
+      >
+        <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
+        {txt("topo.botao", "Botão", textos.botaoDoTopo)}
+      </span>
+    </div>
+  );
+  const rodape = (
+    <footer data-secao="rodape" className="border-t border-black/[0.08] py-10" style={{ opacity: apareceu("rodape"), paddingLeft: margem, paddingRight: margem }}>
+      <div className="flex items-center justify-between">
+        <p data-ir="inicio" className="text-[19px] font-extrabold tracking-[-0.03em]" style={{ fontFamily: fonteDosTitulos }}>{dados.nome}</p>
+        <div className="flex gap-7 text-[13px] text-[#3A3A3A]">
+          {dados.menu.map((item, i) => <span key={i} data-ir={destinoDoMenu(item, textos.categorias)}>{item}</span>)}
+        </div>
+      </div>
+      <p className="mt-6 text-[12px] text-[#8A8F98]">© {new Date().getFullYear()} {dados.nome}. Todos os direitos reservados.</p>
+    </footer>
+  );
+
+  // Outras páginas da loja: topo branco com a marca, o menu e as ações; o conteúdo; o rodapé.
+  if (conteudo)
+    return (
+      <div className="bg-white text-[#141414]" style={{ width: L, fontFamily: SANS }}>
+        <header className="flex h-[76px] items-center justify-between border-b border-black/[0.07]" style={{ paddingLeft: borda + 24, paddingRight: borda + 24 }}>
+          <div className="flex items-center">{marcaEMenu}</div>
+          {acoesDoTopo}
+        </header>
+        {conteudo}
+        {rodape}
+      </div>
+    );
+
   return (
     <div className="bg-white text-[#141414]" style={{ width: L, fontFamily: SANS }}>
       {/* Capa: cartão arredondado de ponta a ponta, com o topo num recorte branco do canto */}
@@ -232,50 +311,14 @@ const VitrineVariedades = ({
             <div className="absolute left-0 top-0 flex h-[66px] items-center bg-white pl-6 pr-8" style={{ borderBottomRightRadius: 26 }}>
               <span aria-hidden className="absolute -right-[22px] top-0 h-[22px] w-[22px]" style={{ background: "radial-gradient(circle at 100% 100%, transparent 21.5px, #FFFFFF 22px)" }} />
               <span aria-hidden className="absolute -bottom-[22px] left-0 h-[22px] w-[22px]" style={{ background: "radial-gradient(circle at 100% 100%, transparent 21.5px, #FFFFFF 22px)" }} />
-              <div data-alvo="marca" className="flex items-center gap-2">
-                {logo && p("marca.logo") > 0 && (
-                  <img
-                    src={logo.src}
-                    alt={ehLetreiro(logo.proporcao) ? dados.nome : ""}
-                    className={`block w-auto object-contain ${ehLetreiro(logo.proporcao) ? "h-[26px] max-w-[150px]" : "h-[26px] max-w-[70px]"}`}
-                    style={{ opacity: p("marca.logo"), transform: `scale(${0.6 + 0.4 * p("marca.logo")})` }}
-                  />
-                )}
-                {!(logo && p("marca.logo") > 0 && ehLetreiro(logo.proporcao)) && (
-                  <span className="whitespace-nowrap text-[19px] font-bold tracking-[-0.035em]" style={{ fontFamily: fonteDosTitulos }}>
-                    {txt("marca.nome", "Sua marca", dados.nome)}
-                  </span>
-                )}
-              </div>
-              <nav className="ml-9 flex items-center gap-6 text-[13px] font-medium text-[#2A2A2A]">
-                {dados.menu.map((item, i) => (
-                  <span key={i} data-alvo={`menu-${i}`} className="inline-flex items-center gap-1">
-                    {txt(`menu.${i}`, ["Loja", "Categorias", "Sobre", "Contato"][i] ?? "Página", item)}
-                    {i < 2 && <ChevronDown className="h-3 w-3 opacity-70" strokeWidth={2.2} />}
-                  </span>
-                ))}
-              </nav>
+              {marcaEMenu}
             </div>
-            <div className="absolute right-6 top-[14px] flex items-center gap-5 text-[#141414]">
-              <User className="h-[19px] w-[19px]" strokeWidth={1.7} />
-              <span className="relative">
-                <ShoppingBag className="h-[19px] w-[19px]" strokeWidth={1.7} />
-                <span className="absolute -right-2 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-[#141414] text-[9px] font-semibold text-white">0</span>
-              </span>
-              <span
-                data-alvo="topo-botao"
-                className="inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-[13px] font-semibold transition-colors duration-500"
-                style={{ background: cor, color: corSobreACor }}
-              >
-                <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
-                {txt("topo.botao", "Botão", textos.botaoDoTopo)}
-              </span>
-            </div>
+            <div className="absolute right-6 top-[14px]">{acoesDoTopo}</div>
           </div>
 
           {/* Quantos produtos a loja tem (número real, dos itens; só a partir de 4) */}
           {itens.length >= 4 && capa > 0.5 && (
-            <div className="absolute right-[42px] text-right text-[#141414]" style={{ bottom: 250, opacity: capa }}>
+            <div className="absolute right-[42px] text-right" style={{ bottom: 250, opacity: capa, color: corDoNome, textShadow: corDoNome === "#FFFFFF" ? "0 1px 18px rgba(0,0,0,0.25)" : undefined }}>
               <p className="text-[46px] font-semibold leading-none tracking-[-0.04em]" style={{ fontFamily: fonteDosTitulos }}>{itens.length}</p>
               <p className="mt-1.5 text-[12.5px] font-medium">{itens.length === 1 ? "produto na loja" : "produtos na loja"}</p>
             </div>
@@ -308,7 +351,7 @@ const VitrineVariedades = ({
                 <p className="mt-2 line-clamp-2 text-center text-[11px] font-medium leading-[1.3]" style={{ color: corSobreACor }}>
                   {mini && capa > 0.5 ? mini.titulo : "Nome do produto"}
                 </p>
-                <span data-alvo="capa-botao" className="mt-auto inline-flex h-7 w-full items-center justify-center gap-1 rounded-full bg-white text-[11px] font-semibold text-[#141414]">
+                <span data-alvo="capa-botao" data-ir={mini ? `produto:${dados.itens.indexOf(mini)}` : "catalogo"} className="mt-auto inline-flex h-7 w-full items-center justify-center gap-1 rounded-full bg-white text-[11px] font-semibold text-[#141414]">
                   <Plus className="h-3 w-3" strokeWidth={2.4} />
                   {mini?.preco != null && capa > 0.5 ? preco.format(mini.preco) : txt("capa.botao", "Ver agora", dados.botao)}
                 </span>
@@ -377,6 +420,7 @@ const VitrineVariedades = ({
             {abas.map((aba, i) => (
               <span
                 key={`${aba}-${i}`}
+                data-ir={i === 0 || !textos.categorias.includes(aba) ? "catalogo" : `catalogo:${aba}`}
                 className="border-b-2 pb-4 transition-colors duration-500"
                 style={i === 0 ? { borderColor: cor, color: luz(cor) > 0.62 ? "#141414" : cor } : { borderColor: "transparent", color: "#3A3A3A" }}
               >
@@ -391,7 +435,7 @@ const VitrineVariedades = ({
               const foto = dados.capa ?? itens[3]?.imagem ?? itens[0]?.imagem ?? null;
               const pronto = gradeFeita;
               return (
-                <div key="colecao" className="relative aspect-[0.82] overflow-hidden rounded-[22px] transition-colors duration-500" style={{ background: pronto ? cor : clarear(COR_DO_MODELO, 0.6) }}>
+                <div key="colecao" data-ir={textos.categorias[0] ? `catalogo:${textos.categorias[0]}` : "catalogo"} className="relative aspect-[0.82] overflow-hidden rounded-[22px] transition-colors duration-500" style={{ background: pronto ? cor : clarear(COR_DO_MODELO, 0.6) }}>
                   {foto && pronto && (
                     dados.capa
                       ? <img src={foto} alt="" className="absolute inset-0 h-full w-full object-cover" />
@@ -403,7 +447,7 @@ const VitrineVariedades = ({
                       {pronto ? `Veja tudo de ${(textos.categorias[0] ?? dados.etiqueta).toLowerCase()}` : "Título do cartão"}
                     </p>
                     <span className="mt-3 flex h-8 items-center justify-center gap-1 rounded-full bg-white text-[11.5px] font-semibold text-[#141414]">
-                      <Plus className="h-3 w-3" strokeWidth={2.4} /> Ver coleção
+                      <Plus className="pointer-events-none h-3 w-3" strokeWidth={2.4} /> Ver coleção
                     </span>
                   </div>
                 </div>
@@ -477,7 +521,7 @@ const VitrineVariedades = ({
             <p className="mt-2 line-clamp-4 text-[27px] font-bold leading-[1.15] tracking-[-0.025em]" style={{ fontFamily: fonteDosTitulos }}>
               {d(1) ? textos.bannerTitulo : "Título do banner"}
             </p>
-            <span className="mt-6 inline-flex h-10 w-fit items-center gap-1.5 rounded-full bg-[#141414] px-5 text-[12.5px] font-semibold text-white">
+            <span data-ir="catalogo" className="mt-6 inline-flex h-10 w-fit items-center gap-1.5 rounded-full bg-[#141414] px-5 text-[12.5px] font-semibold text-white">
               {d(1) ? dados.botao : "Ver agora"} <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
             </span>
           </div>
@@ -485,15 +529,7 @@ const VitrineVariedades = ({
       </section>
 
       {/* Rodapé */}
-      <footer data-secao="rodape" className="border-t border-black/[0.08] py-10" style={{ opacity: apareceu("rodape"), paddingLeft: margem, paddingRight: margem }}>
-        <div className="flex items-center justify-between">
-          <p className="text-[19px] font-extrabold tracking-[-0.03em]" style={{ fontFamily: fonteDosTitulos }}>{dados.nome}</p>
-          <div className="flex gap-7 text-[13px] text-[#3A3A3A]">
-            {dados.menu.map((item, i) => <span key={i}>{item}</span>)}
-          </div>
-        </div>
-        <p className="mt-6 text-[12px] text-[#8A8F98]">© {new Date().getFullYear()} {dados.nome}. Todos os direitos reservados.</p>
-      </footer>
+      {rodape}
     </div>
   );
 };

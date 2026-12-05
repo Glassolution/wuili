@@ -143,7 +143,7 @@ const PaginaEmMontagem = ({ dados, montagem, t, reduzir }: { dados: DadosDoPalco
     .sort((a, b) => b[1] - a[1])[0]?.[0];
   const secao = etapa?.fase === "personalizacao" ? etapa.secao : etapa?.fase === "modelo" ? secaoDoModelo ?? null : null;
   // Fase "Páginas": a página da vez (catálogo, produto…) no lugar da página inicial.
-  const naPagina = montagem.modelo === "vitrine-moda" ? paginaDaMontagem(montagem, t) : null;
+  const naPagina = paginaDaMontagem(montagem, t);
 
   useEffect(() => {
     const f = folha.current;

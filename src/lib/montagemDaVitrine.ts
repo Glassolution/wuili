@@ -51,6 +51,20 @@ export type Montagem = {
   fimDoModelo: number;
 };
 
+/**
+ * As outras páginas da loja (catálogo, produto, busca, login, sacola, contato), criadas na tela
+ * depois da página inicial. Valem na Vitrine moda (27/11/2026) e nas de variedades (05/12/2026).
+ * A página de produto só entra quando há produto.
+ */
+function criarPaginasDaLoja(criarPagina: (rotulo: string, qual: PaginaDaMontagem, dur: number) => void, dados: DadosDoPalco) {
+  criarPagina("Criando o catálogo", "catalogo", 2800);
+  if (dados.itens.length > 0) criarPagina("Criando a página de produto", "produto", 2800);
+  criarPagina("Criando a busca", "busca", 2400);
+  criarPagina("Criando o login dos clientes", "entrar", 2200);
+  criarPagina("Criando a sacola", "sacola", 2000);
+  criarPagina("Criando a página de contato", "contato", 2000);
+}
+
 /** Monta a linha do tempo: o modelo seção por seção e as ferramentas da personalização. */
 function linhaDoTempo(modelo: IdDoModelo, nomeDoModelo: string, secoes: [SecaoDaVitrine, string][], intervalo: number, respiroPadrao: number) {
   const m: Montagem = { modelo, duracao: 0, secoes: {}, nomesDasSecoes: {}, etapas: [], trocas: {}, fimDoModelo: 0 };
@@ -165,7 +179,7 @@ export function textosDaVitrineLeve(dados: DadosDoPalco) {
 }
 
 function montarLeve(dados: DadosDoPalco): Montagem {
-  const { etapa, troca, digitar, fechar } = linhaDoTempo(
+  const { etapa, troca, digitar, pagina: criarPagina, fechar } = linhaDoTempo(
     "vitrine-leve",
     "Vitrine leve",
     [
@@ -217,6 +231,7 @@ function montarLeve(dados: DadosDoPalco): Montagem {
     etapa("Preparando os produtos", "produtos", () => digitar("secao.titulo", textos.produtosTitulo, 70, 700));
   }
   etapa("Montando o produto em destaque", "destaque", () => troca("destaque.0", 1200));
+  criarPaginasDaLoja(criarPagina, dados);
   return fechar();
 }
 
@@ -240,7 +255,7 @@ export function textosDaVitrineVariedades(dados: DadosDoPalco) {
 }
 
 function montarVariedades(dados: DadosDoPalco): Montagem {
-  const { etapa, troca, digitar, fechar } = linhaDoTempo(
+  const { etapa, troca, digitar, pagina: criarPagina, fechar } = linhaDoTempo(
     "vitrine-variedades",
     "Vitrine variedades",
     [
@@ -293,6 +308,7 @@ function montarVariedades(dados: DadosDoPalco): Montagem {
     etapa("Preparando os produtos", "escolhidos", () => digitar("secao.titulo", textos.escolhidosTitulo, 60, 1000));
   }
   etapa("Montando o banner", "banner", () => [0, 1].forEach((i) => troca(`destaque.${i}`, 1000, 700)));
+  criarPaginasDaLoja(criarPagina, dados);
   return fechar();
 }
 
@@ -504,12 +520,7 @@ function montarModa(dados: DadosDoPalco): Montagem {
   // 27/11/2026, pedido do dono: a loja não é só a página inicial. Depois dela, o Tilo mostra
   // cada página que a loja ganhou (as de src/components/modelos-de-loja/PaginasDaLojaModa.tsx)
   // sendo criada na tela, bloco a bloco. A página de produto só entra quando há produto.
-  criarPagina("Criando o catálogo", "catalogo", 2800);
-  if (dados.itens.length > 0) criarPagina("Criando a página de produto", "produto", 2800);
-  criarPagina("Criando a busca", "busca", 2400);
-  criarPagina("Criando o login dos clientes", "entrar", 2200);
-  criarPagina("Criando a sacola", "sacola", 2000);
-  criarPagina("Criando a página de contato", "contato", 2000);
+  criarPaginasDaLoja(criarPagina, dados);
   return fechar();
 }
 

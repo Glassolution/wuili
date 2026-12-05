@@ -3,8 +3,6 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import GeneratedStoreEditorPage from "@/pages/GeneratedStoreEditorPage";
 import VitrineEditorial, { LARGURA_DA_VITRINE } from "@/components/modelos-de-loja/VitrineEditorial";
-import VitrineVariedades from "@/components/modelos-de-loja/VitrineVariedades";
-import VitrineLeve from "@/components/modelos-de-loja/VitrineLeve";
 import LojaModa from "@/components/modelos-de-loja/PaginasDaLojaModa";
 import { montarMontagem } from "@/lib/montagemDaVitrine";
 import { fetchUserProject } from "@/lib/userProjects";
@@ -56,12 +54,9 @@ const VitrineSalva = ({ id, nome, vitrine }: { id: string; nome: string; vitrine
       <div ref={folha} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-white [scrollbar-width:thin]">
         <div style={{ height: medidas.altura * escala, opacity: escala > 0 ? 1 : 0 }} className="relative">
           <div ref={loja} style={{ width: largura, transform: `scale(${escala})`, transformOrigin: "top left" }} className="absolute left-0 top-0">
-            {montagem.modelo === "vitrine-moda" ? (
+            {/* Moda e variedades (05/12/2026): a loja inteira, com catálogo, produto, login, sacola, sobre e contato. */}
+            {montagem.modelo === "vitrine-moda" || montagem.modelo === "vitrine-leve" || montagem.modelo === "vitrine-variedades" ? (
               <LojaModa dados={vitrine.dados} montagem={montagem} largura={largura} chave={id} previa aoTrocarDePagina={() => folha.current?.scrollTo({ top: 0 })} />
-            ) : montagem.modelo === "vitrine-leve" ? (
-              <VitrineLeve dados={vitrine.dados} montagem={montagem} t={PRONTA} largura={largura} />
-            ) : montagem.modelo === "vitrine-variedades" ? (
-              <VitrineVariedades dados={vitrine.dados} montagem={montagem} t={PRONTA} largura={largura} />
             ) : (
               <VitrineEditorial dados={vitrine.dados} montagem={montagem} t={PRONTA} largura={largura} />
             )}

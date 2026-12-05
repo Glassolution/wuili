@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ehLinhaLeve } from "@/lib/construcaoDaLoja";
-import { montarMontagem, textosDaVitrineLeve } from "@/lib/montagemDaVitrine";
+import { montarMontagem, paginasDaMontagem, textosDaVitrineLeve } from "@/lib/montagemDaVitrine";
 import type { DadosDoPalco } from "@/lib/palcoDoSite";
 
 const base: DadosDoPalco = {
@@ -32,5 +32,13 @@ describe("Vitrine leve", () => {
   it("textos sem promessa de desconto, frete ou número inventado", () => {
     const textos = Object.values(textosDaVitrineLeve({ ...base, linha: "leve" })).flat().join(" ");
     expect(textos).not.toMatch(/desconto|frete|gr[áa]tis|%|\boff\b|parcel/i);
+  });
+
+  it("as duas lojas de variedades ganham as outras páginas, como a de moda", () => {
+    for (const linha of ["leve", "tech"] as const) {
+      const paginas = paginasDaMontagem(montarMontagem({ ...base, linha })).map((p) => p.pagina);
+      expect(paginas).toEqual(["catalogo", "produto", "busca", "entrar", "sacola", "contato"]);
+    }
+    expect(paginasDaMontagem(montarMontagem({ ...base, linha: "leve", itens: [] })).map((p) => p.pagina)).not.toContain("produto");
   });
 });
