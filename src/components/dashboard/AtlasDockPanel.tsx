@@ -30,6 +30,7 @@ import VideoTutorialModal from "@/components/dashboard/VideoTutorialModal";
 import { TUTORIAL_CONTA_VENDEDOR } from "@/lib/tutorialMercadoLivre";
 import { TILO_CREATE_ACTIONS } from "@/lib/tiloCreateActions";
 import { textoDaBolha } from "@/lib/ideiaDaLanding";
+import { deveMostrarRespostasDeCategoria } from "@/lib/tiloRespostasRapidas";
 import { useContaNoPainel } from "@/lib/contaNoPainel";
 import { useContaSandbox } from "@/lib/contaSandbox";
 import { usePlan } from "@/hooks/usePlan";
@@ -436,8 +437,14 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
     const atalhos = acoes.filter(
       (a): a is AtlasNavigationAction => a.type === "navigation" && a.variant === "primary",
     );
-    // Respostas rápidas ("quick_reply") não aparecem mais (02/12/2026, pedido do dono):
-    // a pessoa conversa e decide escrevendo, como no ChatGPT, sem botões que respondem por ela.
+    // A conversa continua sem respostas prontas, exceto na escolha de categorias.
+    // Só a mensagem mais recente tem botões clicáveis; nas outras etapas, nada muda.
+    const respostasDeCategoria = deveMostrarRespostasDeCategoria(
+      mensagem.product_data?.briefing?.etapa,
+      mensagens[mensagens.length - 1]?.id === mensagem.id,
+    )
+      ? acoes.filter((a): a is AtlasQuickReplyAction => a.type === "quick_reply")
+      : [];
     const pedidoDeLoja = acoes.find((a): a is AtlasCreateStoreAction => a.type === "create_store");
     const demais = acoes.filter(
       (a): a is Exclude<AtlasAction, AtlasQuickReplyAction | AtlasCreateStoreAction> =>
@@ -612,6 +619,22 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
           </div>
         )}
 
+
+        {respostasDeCategoria.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pb-0.5" aria-label="Categorias da loja">
+            {respostasDeCategoria.map((acao, i) => (
+              <button
+                key={`categoria-${acao.label}-${i}`}
+                type="button"
+                disabled={enviando}
+                onClick={() => void enviar(acao.message)}
+                className="inline-flex h-8 max-w-full items-center rounded-lg border border-input bg-background px-3 text-[12.5px] font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-wait disabled:opacity-60"
+              >
+                <span className="truncate">{acao.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {pedeLogo && (
           <AtlasEnviarLogo

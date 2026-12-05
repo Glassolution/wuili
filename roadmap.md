@@ -1,3 +1,7 @@
+## Botões de categoria do Tilo — 05/12/2026
+- [x] Respostas rápidas aparecem somente na etapa `categorias`, na mensagem mais recente, no painel e na tela cheia; todas as outras continuam ocultas.
+- [x] Briefing preservado na tela cheia; 9 testes Vitest passaram. Navegador: dois botões visíveis nas duas telas, etapa anterior oculta, clique enviou Fones de Ouvido, resposta seguinte em `marca` sem botões, zero erros; dados e papel temporários removidos.
+
 ## Restaurar preços e retirar descontos — 03/12/2026
 - [x] Base R$39,90 e Pro R$79,90; desativar cupons, boas-vindas e indicação para novas compras.
 - [x] Conferir preços ValidaPay, publicar funções afetadas e validar duas páginas de pagamento sem pagar; conta existente recusou recompra (409).

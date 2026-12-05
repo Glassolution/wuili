@@ -48,6 +48,8 @@ import { startMercadoLivreOAuth } from "@/lib/mercadoLivreOAuth";
 import { salvarRetornoMl } from "@/lib/mlOauthRetorno";
 import { veloToast } from "@/components/ui/velo-toast";
 import { textoDaBolha } from "@/lib/ideiaDaLanding";
+import type { BriefingDaLoja } from "@/lib/briefingDaLoja";
+import { deveMostrarRespostasDeCategoria } from "@/lib/tiloRespostasRapidas";
 
 type ThreadRow = { id: string; title: string; updated_at: string };
 type MessageRow = {
@@ -123,6 +125,7 @@ type AtlasAction =
 
 type AtlasMessageData = {
   actions?: AtlasAction[];
+  briefing?: BriefingDaLoja | null;
   memoria_atualizada?: boolean;
 };
 
@@ -130,6 +133,7 @@ type AtlasFunctionResponse = {
   message?: string;
   error?: string;
   actions?: AtlasAction[];
+  briefing?: BriefingDaLoja | null;
   memoriaAtualizada?: boolean;
 };
 
@@ -359,8 +363,12 @@ const AtlasChatPage = () => {
           role: "assistant",
           content: reply,
           product_data:
-            actions.length > 0 || atlasResponse?.memoriaAtualizada
-              ? { actions, ...(atlasResponse?.memoriaAtualizada ? { memoria_atualizada: true } : {}) }
+            actions.length > 0 || atlasResponse?.briefing || atlasResponse?.memoriaAtualizada
+              ? {
+                  actions,
+                  briefing: atlasResponse?.briefing ?? null,
+                  ...(atlasResponse?.memoriaAtualizada ? { memoria_atualizada: true } : {}),
+                }
               : null,
         })
         .select("id, role, content, created_at, product_data")
@@ -467,8 +475,14 @@ const AtlasChatPage = () => {
     const actions = normalizeAtlasActions(message.product_data?.actions);
     if (actions.length === 0) return null;
 
-    // Respostas rápidas ("quick_reply") não aparecem mais (02/12/2026, pedido do dono):
-    // a pessoa conversa e decide escrevendo, como no ChatGPT, sem botões que respondem por ela.
+    // A conversa continua sem respostas prontas, exceto na escolha de categorias.
+    // Só a mensagem mais recente tem botões clicáveis; nas outras etapas, nada muda.
+    const respostasDeCategoria = deveMostrarRespostasDeCategoria(
+      message.product_data?.briefing?.etapa,
+      messages[messages.length - 1]?.id === message.id,
+    )
+      ? actions.filter((action): action is AtlasQuickReplyAction => action.type === "quick_reply")
+      : [];
     // Atalhos de categoria (variant "primary") também saem da coluna: seis botões
     // escuros empilhados pesam tanto quanto os chips soltos que corrigimos antes.
     const atalhos = actions.filter(
@@ -658,6 +672,22 @@ const AtlasChatPage = () => {
                 className="inline-flex max-w-full items-center gap-1.5 rounded-full border !border-[#D8E4FB] bg-[#F0F5FF] px-2.5 py-[6px] text-[12px] font-medium tracking-[-0.01em] text-[#1D4ED8] transition-[background-color,border-color,transform] duration-200 hover:-translate-y-px hover:!border-[#B9CFF8] hover:bg-[#E4EDFF]"
               >
                 <ArrowUpRight className="h-3 w-3 shrink-0 text-[#2563EB]/70" strokeWidth={2.2} aria-hidden />
+                <span className="truncate">{action.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {respostasDeCategoria.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pb-0.5" aria-label="Categorias da loja">
+            {respostasDeCategoria.map((action, index) => (
+              <button
+                key={`categoria-${action.label}-${index}`}
+                type="button"
+                disabled={sendMutation.isPending}
+                onClick={() => sendMutation.mutate(action.message)}
+                className="inline-flex h-8 max-w-full items-center rounded-full border border-input bg-background px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-wait disabled:opacity-60"
+              >
                 <span className="truncate">{action.label}</span>
               </button>
             ))}
