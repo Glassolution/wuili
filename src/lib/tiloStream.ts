@@ -22,14 +22,17 @@ export class ErroDoTilo extends Error {
   }
 }
 
-const urlDoTilo = () => `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/atlas-chat`;
+// Fallback: a prévia às vezes carrega sem as variáveis VITE_ e a chamada ia para "undefined/...".
+const URL_DO_BACKEND = import.meta.env.VITE_SUPABASE_URL || "https://nqzpoioxvbqavrtphtoa.supabase.co";
+const CHAVE_PUBLICA = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_drsol-j8rfaLdu1q9tFhPQ_XLVy_tTi";
+const urlDoTilo = () => `${URL_DO_BACKEND}/functions/v1/atlas-chat`;
 
 const cabecalhos = async () => {
   const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const token = data.session?.access_token ?? CHAVE_PUBLICA;
   return {
     Authorization: `Bearer ${token}`,
-    apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+    apikey: CHAVE_PUBLICA,
     "Content-Type": "application/json",
   };
 };
