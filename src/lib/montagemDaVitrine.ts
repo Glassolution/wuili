@@ -20,7 +20,7 @@ export const ESPERA_DA_TRANSICAO = 900;
 /** Pausa depois de cada troca, para o cursor ir com calma até o próximo ponto. */
 const PAUSA = 320;
 
-export type IdDoModelo = "vitrine-editorial" | "vitrine-moda" | "vitrine-variedades" | "vitrine-leve";
+export type IdDoModelo = "vitrine-editorial" | "vitrine-moda" | "vitrine-variedades" | "vitrine-leve" | "vitrine-minimal";
 /** Id da seção (`data-secao` no componente do modelo). */
 export type SecaoDaVitrine = string;
 
@@ -176,6 +176,68 @@ export function textosDaVitrineLeve(dados: DadosDoPalco) {
     destaqueFinalEtiqueta: "[em destaque]",
     categorias,
   };
+}
+
+/**
+ * Textos da Vitrine minimalista (05/12/2026). A capa mostra um produto de cada vez (nome, frase da
+ * marca e "Comprar R$ X"); nada de desconto, frete, avaliação ou número inventado.
+ */
+export function textosDaVitrineMinimal(dados: DadosDoPalco) {
+  const categorias = categoriasDosItens(dados.itens, 4);
+  return {
+    frase: dados.diferencial?.trim() || dados.subtitulo,
+    botaoDaCapa: "Comprar",
+    detalhes: "Detalhes do produto",
+    sacola: "Sacola",
+    categorias,
+    rodape: ["Catálogo", "Sobre", "Contato"],
+  };
+}
+
+/** Produtos que passam na capa da Vitrine minimalista: até 4, os que têm foto primeiro. */
+export const produtosDaCapaMinimal = (itens: DadosDoPalco["itens"]) =>
+  [...itens.map((item, indice) => ({ item, indice }))].sort((a, b) => Number(!!b.item.imagem) - Number(!!a.item.imagem)).slice(0, 4);
+
+function montarMinimal(dados: DadosDoPalco): Montagem {
+  const { etapa, troca, digitar, pagina: criarPagina, fechar } = linhaDoTempo(
+    "vitrine-minimal",
+    "Vitrine minimalista",
+    [
+      ["topo", "Topo"],
+      ["capa", "Capa"],
+      ["categorias", "Categorias"],
+      ["produtos", "Produtos"],
+      ["rodape", "Rodapé"],
+    ],
+    900,
+    480,
+  );
+  const textos = textosDaVitrineMinimal(dados);
+  const itens = dados.itens.slice(0, 9);
+  const daCapa = produtosDaCapaMinimal(dados.itens)[0]?.item ?? null;
+
+  etapa(dados.logo ? "Colocando a sua logo e o nome" : "Colocando o nome da loja", "topo", () => {
+    if (dados.logo) troca("marca.logo", 900);
+    digitar("marca.nome", dados.nome, 110, 1200);
+  });
+  etapa(`Trocando a fonte para ${dados.fonte}`, "capa", () => troca("fonte", 1000));
+  etapa("Aplicando as suas cores", "capa", () => troca("cores", 1100));
+  etapa(daCapa ? "Colocando o produto da capa" : "Preparando a capa", "capa", () => troca("capa.imagem", 1300));
+  etapa("Escrevendo a capa", "capa", () => {
+    digitar("capa.titulo", daCapa?.titulo ?? dados.nome, 45, 1300);
+    digitar("capa.texto", textos.frase, 25, 1500);
+    troca("capa.botao", 700);
+  });
+  if (textos.categorias.length > 0)
+    etapa("Criando as categorias", "categorias", () => textos.categorias.forEach((_, i) => troca(`categoria.${i}`, 500, 320)));
+  if (itens.length > 0) {
+    etapa(`Adicionando ${itens.length} ${itens.length === 1 ? "produto" : "produtos"}`, "produtos", () => itens.forEach((_, i) => troca(`produto.${i}`, 650, 440)));
+    if (itens.some((i) => i.preco !== null))
+      etapa("Colocando os preços", "produtos", () => itens.forEach((_, i) => troca(`preco.${i}`, 320, 190)));
+  }
+  etapa("Fechando a página", "rodape", () => troca("rodape", 700));
+  criarPaginasDaLoja(criarPagina, dados);
+  return fechar();
 }
 
 function montarLeve(dados: DadosDoPalco): Montagem {
@@ -526,7 +588,7 @@ function montarModa(dados: DadosDoPalco): Montagem {
 
 export function montarMontagem(dados: DadosDoPalco): Montagem {
   if (dados.moda) return montarModa(dados);
-  if (dados.variedades) return dados.linha === "leve" ? montarLeve(dados) : montarVariedades(dados);
+  if (dados.variedades) return dados.linha === "minimal" ? montarMinimal(dados) : dados.linha === "leve" ? montarLeve(dados) : montarVariedades(dados);
   return montarEditorial(dados);
 }
 

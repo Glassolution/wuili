@@ -176,4 +176,30 @@ export const VITRINE_LEVE: ModeloDeLoja = {
   produtosNaGrade: 8,
 };
 
-export const MODELOS_DE_LOJA: ModeloDeLoja[] = [VITRINE_EDITORIAL, VITRINE_MODA, VITRINE_VARIEDADES, VITRINE_LEVE];
+export const VITRINE_MINIMAL: ModeloDeLoja = {
+  id: "vitrine-minimal",
+  nome: "Vitrine minimalista",
+  descricao: "Fundo claro, um produto grande na capa com o contador para trocar, categorias que filtram e grade de cartões cinza. Para lojas de produtos com marca minimalista ou elegante.",
+  paraTipos: ["fisico"],
+  secoes: [
+    { id: "topo", nome: "Topo" },
+    { id: "capa", nome: "Capa" },
+    { id: "categorias", nome: "Categorias" },
+    { id: "produtos", nome: "Produtos" },
+    { id: "rodape", nome: "Rodapé" },
+  ],
+  personalizaveis: [
+    { ponto: "logo", onde: "Topo, no centro" },
+    { ponto: "nome", onde: "Topo e rodapé" },
+    { ponto: "menu", onde: "Ícone de menu à esquerda" },
+    { ponto: "fonte", onde: "Nome da loja e título da capa" },
+    { ponto: "cores", onde: "Barra do título, botão de contorno, sacola e links do rodapé" },
+    { ponto: "capa", onde: "Foto do próprio produto no fundo claro (sem IA), até 4 produtos" },
+    { ponto: "categorias", onde: "Filtros em caixa alta com \"×\"" },
+    { ponto: "produtos", onde: "Grade de 3 colunas (até 9)" },
+    { ponto: "precos", onde: "Ao lado do nome, em cada cartão" },
+  ],
+  produtosNaGrade: 9,
+};
+
+export const MODELOS_DE_LOJA: ModeloDeLoja[] = [VITRINE_EDITORIAL, VITRINE_MODA, VITRINE_VARIEDADES, VITRINE_LEVE, VITRINE_MINIMAL];

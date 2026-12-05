@@ -55,7 +55,7 @@ const VitrineSalva = ({ id, nome, vitrine }: { id: string; nome: string; vitrine
         <div style={{ height: medidas.altura * escala, opacity: escala > 0 ? 1 : 0 }} className="relative">
           <div ref={loja} style={{ width: largura, transform: `scale(${escala})`, transformOrigin: "top left" }} className="absolute left-0 top-0">
             {/* Moda e variedades (05/12/2026): a loja inteira, com catálogo, produto, login, sacola, sobre e contato. */}
-            {montagem.modelo === "vitrine-moda" || montagem.modelo === "vitrine-leve" || montagem.modelo === "vitrine-variedades" ? (
+            {montagem.modelo === "vitrine-moda" || montagem.modelo === "vitrine-leve" || montagem.modelo === "vitrine-variedades" || montagem.modelo === "vitrine-minimal" ? (
               <LojaModa dados={vitrine.dados} montagem={montagem} largura={largura} chave={id} previa aoTrocarDePagina={() => folha.current?.scrollTo({ top: 0 })} />
             ) : (
               <VitrineEditorial dados={vitrine.dados} montagem={montagem} t={PRONTA} largura={largura} />

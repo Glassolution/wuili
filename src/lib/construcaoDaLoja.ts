@@ -257,8 +257,10 @@ async function construir(id: string, pedido: PedidoDeLoja) {
   const modelo = modeloDaLoja(briefing);
   // Loja de variedades: o passo mostra o modelo que a pessoa vai ver (o `modelo.id` antigo segue no projeto).
   const variedadesNoVisual = briefing.tipo === "fisico" && !ehModa(briefing.nicho, pedido.descricao);
-  const linhaLeve = variedadesNoVisual && ehLinhaLeve(briefing.nicho, pedido.descricao);
-  const nomeDoModelo = variedadesNoVisual ? (linhaLeve ? "Vitrine leve" : "Vitrine variedades") : modelo.nome;
+  const linhaDaLoja = variedadesNoVisual ? linhaDasVariedades(briefing, pedido.descricao) : null;
+  const linhaLeve = linhaDaLoja === "leve";
+  const linhaMinimal = linhaDaLoja === "minimal";
+  const nomeDoModelo = variedadesNoVisual ? (linhaMinimal ? "Vitrine minimalista" : linhaLeve ? "Vitrine leve" : "Vitrine variedades") : modelo.nome;
   const cor = corPrincipal(briefing.cores);
   // Quem já tem marca: a fonte dela; senão, a que combina com o estilo.
   const fonte = fonteDaLoja(briefing);
@@ -268,7 +270,7 @@ async function construir(id: string, pedido: PedidoDeLoja) {
   const fonteDaMarca = briefing.marca?.tem ? (briefing.marca.fonte ?? null) : null;
   await passo(id, "visual", "Comparando os modelos da Velo", async () => {
     if (variedadesNoVisual) {
-      await abrir(id, "visual", { tipo: "modelo", nome: linhaLeve ? "modelo_vitrine_leve" : "modelo_vitrine_variedades" });
+      await abrir(id, "visual", { tipo: "modelo", nome: linhaMinimal ? "modelo_vitrine_minimalista" : linhaLeve ? "modelo_vitrine_leve" : "modelo_vitrine_variedades" });
     } else {
       await abrir(id, "visual", { tipo: "modelo", nome: "modelo_vitrine_classica" });
       await abrir(id, "visual", { tipo: "modelo", nome: "modelo_marketly" });
@@ -335,7 +337,9 @@ async function construir(id: string, pedido: PedidoDeLoja) {
         // Vitrine variedades: uma foto de produto na mão sobre uma onda de seda na cor da loja
         // (formato "produto", Pro 16:9). Sem a foto, a capa usa a onda em SVG (VitrineVariedades).
         // Vitrine leve: pessoa sorrindo com o produto perto do rosto, céu claro (formato "estilo-de-vida").
-        r.capa = linhaLeve
+        // Vitrine minimalista: a capa é a foto do próprio produto no fundo claro; nenhuma imagem de IA.
+        if (linhaMinimal) r.capa = null;
+        else r.capa = linhaLeve
           ? await gerarImagem({ scene: cenaDaCapaLeve(briefing.nicho, briefing.cores, briefing.publico), formato: "estilo-de-vida" })
           : await gerarImagem({ scene: cenaDaCapaDeProduto(briefing.nicho, briefing.cores), formato: "produto" });
       } else if (!cena) {
@@ -375,7 +379,9 @@ async function construir(id: string, pedido: PedidoDeLoja) {
     lojaDeVariedades
       ? {
           status: "feito",
-          detalhe: r.capa
+          detalhe: linhaMinimal
+            ? "A capa usa as fotos dos próprios produtos, num fundo claro e limpo."
+            : r.capa
             ? "Fiz uma foto de capa com um produto da loja nas cores da marca."
             : "A capa vai usar uma onda nas cores da marca; você troca a foto depois no editor.",
         }
@@ -543,6 +549,26 @@ export const ehModa = (...textos: (string | null | undefined)[]) =>
     textos.filter(Boolean).join(" "),
   );
 
+/**
+ * Qual modelo de variedades (05/12/2026). Primeiro o que a pessoa escolheu no chat
+ * (`briefing.modeloDaLoja`: "variedades", "leve" ou "minimalista"). Sem escolha: personalidade Minimalista ou Elegante → Vitrine minimalista
+ * (fundo claro, produto grande, grade cinza; sem foto de IA); beleza, cuidado, casa, pet… → Vitrine leve;
+ * o resto → Vitrine variedades ("tech").
+ */
+export function linhaDasVariedades(
+  briefing: { nicho: string; estilo?: string | null; modeloDaLoja?: string | null },
+  descricao?: string | null,
+): "tech" | "leve" | "minimal" {
+  // O estilo que a pessoa escolheu no chat (pergunta do Tilo) manda; sem resposta, a regra abaixo.
+  const escolhido = (briefing.modeloDaLoja ?? "").toLowerCase();
+  if (escolhido.startsWith("minimal")) return "minimal";
+  if (escolhido === "leve") return "leve";
+  if (escolhido === "variedades") return "tech";
+  const personalidade = personalidadeDe(briefing.estilo ?? "");
+  if (personalidade === "minimalista" || personalidade === "elegante") return "minimal";
+  return ehLinhaLeve(briefing.nicho, descricao) ? "leve" : "tech";
+}
+
 export function dadosDoPalco(
   pedido: PedidoDeLoja,
   achado: { capa: string | null; produtos: ProdutoDoCatalogo[]; destaque: string; fonte: string },
@@ -551,7 +577,7 @@ export function dadosDoPalco(
   const geral = briefing.nicho === NICHO_GERAL;
   const moda = briefing.tipo === "fisico" && ehModa(briefing.nicho, pedido.descricao);
   const variedades = briefing.tipo === "fisico" && !moda;
-  const linha = variedades && ehLinhaLeve(briefing.nicho, pedido.descricao) ? "leve" : "tech";
+  const linha = linhaDasVariedades(briefing, pedido.descricao);
   // Itens de verdade: os do catálogo (com foto e preço) ou os que a pessoa listou. Nada inventado.
   const itens =
     achado.produtos.length > 0
@@ -573,7 +599,7 @@ export function dadosDoPalco(
     fonte: achado.fonte,
     etiqueta: etiquetaDaLoja(briefing.nicho),
     subtitulo: pedido.descricao.trim() || (geral ? `Bem-vindo à ${pedido.nome}.` : `Tudo de ${briefing.nicho} em um só lugar.`),
-    menu: moda ? menuDaLojaDeModa(categorias, MENU[briefing.tipo]) : variedades ? (linha === "leve" ? MENU_DA_LINHA_LEVE : MENU_DE_VARIEDADES) : MENU[briefing.tipo],
+    menu: moda ? menuDaLojaDeModa(categorias, MENU[briefing.tipo]) : variedades ? (linha === "tech" ? MENU_DE_VARIEDADES : MENU_DA_LINHA_LEVE) : MENU[briefing.tipo],
     botao: BOTAO[briefing.tipo],
     tituloDaSecao: MENU[briefing.tipo][1],
     itens,

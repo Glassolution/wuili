@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehLinhaLeve } from "@/lib/construcaoDaLoja";
+import { ehLinhaLeve, linhaDasVariedades } from "@/lib/construcaoDaLoja";
 import { montarMontagem, paginasDaMontagem, textosDaVitrineLeve } from "@/lib/montagemDaVitrine";
 import type { DadosDoPalco } from "@/lib/palcoDoSite";
 
@@ -40,5 +40,16 @@ describe("Vitrine leve", () => {
       expect(paginas).toEqual(["catalogo", "produto", "busca", "entrar", "sacola", "contato"]);
     }
     expect(paginasDaMontagem(montarMontagem({ ...base, linha: "leve", itens: [] })).map((p) => p.pagina)).not.toContain("produto");
+  });
+
+  it("Vitrine minimalista: escolha da pessoa primeiro, senão a personalidade", () => {
+    expect(linhaDasVariedades({ nicho: "fones", modeloDaLoja: "minimalista" })).toBe("minimal");
+    expect(linhaDasVariedades({ nicho: "fones", estilo: "Ousada", modeloDaLoja: "leve" })).toBe("leve");
+    expect(linhaDasVariedades({ nicho: "cuidado com a pele", estilo: "Minimalista" })).toBe("minimal");
+    expect(linhaDasVariedades({ nicho: "cuidado com a pele", estilo: "Acolhedora" })).toBe("leve");
+    expect(linhaDasVariedades({ nicho: "fones", estilo: "Ousada" })).toBe("tech");
+    const m = montarMontagem({ ...base, linha: "minimal" });
+    expect(m.modelo).toBe("vitrine-minimal");
+    expect(paginasDaMontagem(m).map((p) => p.pagina)).toContain("produto");
   });
 });

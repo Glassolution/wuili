@@ -4,6 +4,7 @@ import { ArrowRight, Heart, Minus, Package, Plus, Search, ShoppingBag, Trash2, U
 import VitrineModa from "./VitrineModa";
 import VitrineVariedades from "./VitrineVariedades";
 import VitrineLeve from "./VitrineLeve";
+import VitrineMinimal, { tintaDaMarca } from "./VitrineMinimal";
 import {
   CINZA,
   CINZA_DA_FOTO,
@@ -53,7 +54,7 @@ import {
   type OrdemDoCatalogo,
   type PaginaDaLoja,
 } from "@/lib/lojaModa";
-import { textosDaVitrineLeve, textosDaVitrineModa, textosDaVitrineVariedades, type Montagem } from "@/lib/montagemDaVitrine";
+import { textosDaVitrineLeve, textosDaVitrineMinimal, textosDaVitrineModa, textosDaVitrineVariedades, type Montagem } from "@/lib/montagemDaVitrine";
 import type { DadosDoPalco, ItemDoPalco } from "@/lib/palcoDoSite";
 import { categoriasDosItens, variacoesDaVitrine } from "@/lib/variacoesDaVitrine";
 
@@ -78,8 +79,11 @@ type Estilo = ReturnType<typeof estiloDaLoja>;
  */
 const SANS_DAS_VARIEDADES = '"Plus Jakarta Sans", Inter, "Helvetica Neue", Arial, sans-serif';
 const SANS_DA_LEVE = 'Manrope, "Helvetica Neue", Arial, sans-serif';
+const SANS_DO_MINIMAL = 'Montserrat, "Helvetica Neue", Arial, sans-serif';
+export const SERIFA_DO_MINIMAL = '"Playfair Display", Georgia, serif';
 
 function estiloDasVariedades(dados: DadosDoPalco) {
+  if (dados.linha === "minimal") return estiloDoMinimal(dados);
   const leve = dados.linha === "leve";
   const sans = dados.fonteDaMarca ? pilhaDaFonte(dados.fonteDaMarca, leve ? SANS_DA_LEVE : SANS_DAS_VARIEDADES) : leve ? SANS_DA_LEVE : SANS_DAS_VARIEDADES;
   const cor = corLegivel(dados.destaque, false);
@@ -105,6 +109,36 @@ function estiloDasVariedades(dados: DadosDoPalco) {
     semCaixaAlta,
     destaque: cor,
     titulo: { fontFamily: sans, fontWeight: leve ? 500 : 700, letterSpacing: "-0.025em", textTransform: leve ? "uppercase" : "none" } as CSSProperties,
+    sans,
+    variedades: true,
+  };
+}
+
+/** Vitrine minimalista: Montserrat, botões retos em caixa alta, cinza claro e a cor da marca nos detalhes. */
+function estiloDoMinimal(dados: DadosDoPalco) {
+  const sans = dados.fonteDaMarca ? pilhaDaFonte(dados.fonteDaMarca, SANS_DO_MINIMAL) : SANS_DO_MINIMAL;
+  const cor = tintaDaMarca(dados.destaque);
+  return {
+    pagina: { id: "variedades", produtos: "grade", chamada: "", escura: false } as unknown as ReturnType<typeof variacoesDaVitrine>["pagina"],
+    modelo: "minimal",
+    reto: true,
+    marca: sans,
+    impacto: sans,
+    escura: false,
+    editorial: false,
+    tinta: "#141414",
+    corDoTitulo: "#141414",
+    suave: "#7A7A7A",
+    fundo: "#FFFFFF",
+    cinza: "#EDEDED",
+    linha: "rgba(0,0,0,0.10)",
+    escuro: "#1F1F1F",
+    fundoDaPeca: "#EDEDED",
+    cor,
+    botao: { background: "#1F1F1F", color: "#FFFFFF", fontSize: 12, letterSpacing: "0.16em" } as CSSProperties,
+    semCaixaAlta: undefined as CSSProperties | undefined,
+    destaque: cor,
+    titulo: { fontFamily: sans, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase" } as CSSProperties,
     sans,
     variedades: true,
   };
@@ -204,6 +238,31 @@ const FotoDaPeca = ({ item, className = "" }: { item: ItemDoPalco; className?: s
 const CartaoDaPeca = ({ item, indice, estilo, favorito }: { item: ItemDoPalco; indice: number; estilo: Estilo; favorito: boolean }) => {
   const { pagina, editorial, tinta, modelo } = estilo;
   const alto = editorial || pagina.produtos === "carrossel";
+  if (modelo === "minimal")
+    // Minimalista: cartão cinza alto, foto no meio, nome e preço embaixo, categoria em cinza.
+    return (
+      <div data-ir={`produto:${indice}`} className="relative flex aspect-[0.7] flex-col" style={{ background: estilo.cinza, fontFamily: estilo.sans, color: tinta }}>
+        <div className="relative mx-[16%] mt-[14%] h-[52%]">
+          {item.imagem ? (
+            <img src={item.imagem} alt={item.titulo} className="absolute inset-0 h-full w-full object-contain mix-blend-multiply" />
+          ) : (
+            <span className="absolute inset-0 grid place-items-center text-black/25">
+              <ShoppingBag className="h-9 w-9" strokeWidth={1.2} />
+            </span>
+          )}
+        </div>
+        <button type="button" data-favoritar={indice} aria-label={favorito ? "Tirar dos favoritos" : "Favoritar"} className="absolute right-3 top-3 grid h-8 w-8 place-items-center text-[#3A3A3A]">
+          <Heart className="pointer-events-none h-[17px] w-[17px]" strokeWidth={1.5} fill={favorito ? "currentColor" : "none"} />
+        </button>
+        <div className="mt-auto px-[14%] pb-[12%]">
+          <div className="flex items-start justify-between gap-3 text-[13px] font-medium">
+            <span className="line-clamp-2">{item.titulo}</span>
+            {item.preco != null && <span className="shrink-0">{preco.format(item.preco)}</span>}
+          </div>
+          <p className="mt-1 text-[11px] text-[#9A9A9A]">{categoriaDoItem(item)}</p>
+        </div>
+      </div>
+    );
   if (modelo === "variedades" || modelo === "leve")
     // Variedades (05/12/2026): o cartão da página inicial. Variedades: fundo na cor clara da marca,
     // cantos grandes e o preço no canto; leve: cartão branco com sombra e a caixa cinza da foto.
@@ -410,7 +469,9 @@ const CartaoDaPeca = ({ item, indice, estilo, favorito }: { item: ItemDoPalco; i
   );
 };
 
-const Grade = ({ children, estilo, colunas = 4 }: { children: ReactNode; estilo: Estilo; colunas?: number }) => (
+const Grade = ({ children, estilo, colunas: pedidas }: { children: ReactNode; estilo: Estilo; colunas?: number }) => {
+  const colunas = pedidas ?? (estilo.modelo === "minimal" ? 3 : 4);
+  return (
   <div
     className={`grid ${estilo.modelo === "esporte" ? "gap-x-[4px] gap-y-6" : estilo.modelo === "elegante" ? "gap-x-[10px] gap-y-10" : estilo.modelo === "estudio" ? "gap-x-7 gap-y-12" : estilo.modelo === "suave" ? "gap-x-[14px] gap-y-12" : estilo.modelo === "solar" ? "gap-x-[8px] gap-y-12" : estilo.modelo === "cuidado" || estilo.modelo === "vibrante" ? "gap-x-[18px] gap-y-12" : estilo.modelo === "terra" || estilo.modelo === "grafite" ? "gap-x-4 gap-y-12" : estilo.editorial ? "gap-x-3 gap-y-8" : estilo.modelo === "premium" ? "gap-x-5 gap-y-10" : "gap-x-6 gap-y-10"}`}
     // Esporte: grade de ponta a ponta, como nas lojas de esporte grandes.
@@ -418,7 +479,8 @@ const Grade = ({ children, estilo, colunas = 4 }: { children: ReactNode; estilo:
   >
     {children}
   </div>
-);
+  );
+};
 
 /* ----- Pedaços comuns ----- */
 
@@ -687,7 +749,146 @@ function Catalogo({ c, categoria, busca }: { c: Contexto; categoria: string | nu
   );
 }
 
+/**
+ * Produto da Vitrine minimalista (05/12/2026), na estrutura da segunda referência do dono:
+ * foto grande num quadro cinza à esquerda (categoria na vertical, "02 / 08" com setas que
+ * passam para o produto vizinho) e, à direita, tudo centralizado: nome em serifa, "Da loja",
+ * preço, um traço, quantidade numa pílula, "Adicionar à sacola" e as abas embaixo.
+ * Sem descrição, cor ou tamanho inventados: só o que o produto tem.
+ */
+function ProdutoMinimal({ c, indice }: { c: Contexto; indice: number }) {
+  const { dados, estilo, estado, margem, mudar, previa } = c;
+  const item = dados.itens[indice];
+  const [quantidade, setQuantidade] = useState(1);
+  const [colocou, setColocou] = useState(false);
+  const [aba, setAba] = useState<"detalhes" | "pagamento" | "loja">("detalhes");
+  if (!item) return null;
+  const total = dados.itens.length;
+  const categoria = categoriaDoItem(item);
+  const favorito = estado.favoritos.includes(indice);
+  const parecidas = pecasParecidas(dados.itens, indice);
+  const frase = dados.diferencial || dados.subtitulo;
+  const abas: [typeof aba, string][] = [["detalhes", "Detalhes"], ["pagamento", "Pagamento"], ["loja", `Sobre a ${dados.nome}`]];
+  return (
+    <Moldura margem={Math.round(margem * 0.45)} topo={20}>
+      <div className="grid grid-cols-2 border border-black/[0.06]" style={{ color: estilo.tinta, fontFamily: estilo.sans }}>
+        <div className="relative aspect-[1/1.02]" style={{ background: "#F2F2F2" }}>
+          {categoria && (
+            <span className="absolute left-5 top-6 origin-top-left translate-y-[110px] -rotate-90 whitespace-nowrap text-[11px] text-[#8A8A8A]">{categoria}</span>
+          )}
+          {item.imagem ? (
+            <>
+              <span aria-hidden className="absolute bottom-[14%] left-[30%] h-[5%] w-[40%] rounded-[50%] bg-black/[0.12] blur-xl" />
+              <img src={item.imagem} alt={item.titulo} className="absolute inset-[13%] h-[74%] w-[74%] object-contain mix-blend-multiply" />
+            </>
+          ) : (
+            <span className="absolute inset-0 grid place-items-center text-black/25">
+              <ShoppingBag className="h-12 w-12" strokeWidth={1.1} />
+            </span>
+          )}
+          {total > 1 && (
+            <div className="absolute bottom-6 right-7 flex items-center gap-5">
+              <span data-ir={`produto:${(indice + total - 1) % total}`} className="grid h-8 w-8 place-items-center">
+                <ArrowRight className="pointer-events-none h-4 w-4 rotate-180" strokeWidth={1.5} />
+              </span>
+              <span className="text-[26px] italic leading-none" style={{ fontFamily: SERIFA_DO_MINIMAL }}>
+                {String(indice + 1).padStart(2, "0")} <span className="text-[16px]">/ {String(total).padStart(2, "0")}</span>
+              </span>
+              <span data-ir={`produto:${(indice + 1) % total}`} className="grid h-8 w-8 place-items-center">
+                <ArrowRight className="pointer-events-none h-4 w-4" strokeWidth={1.5} />
+              </span>
+            </div>
+          )}
+        </div>
+        <div className="flex flex-col items-center px-14 pt-16 text-center">
+          <h1 className="max-w-[420px] text-[38px] font-semibold leading-[1.15]" style={{ fontFamily: SERIFA_DO_MINIMAL, textWrap: "balance" }}>
+            {item.titulo}
+          </h1>
+          <p className="mt-4 text-[12px] text-[#5A5A5A]" style={{ fontFamily: SERIFA_DO_MINIMAL }}>
+            Da <span data-ir="sobre" style={{ color: estilo.cor }}>{dados.nome}</span>
+          </p>
+          {item.preco != null ? (
+            <p className="mt-8 text-[24px] font-semibold" style={{ fontFamily: SERIFA_DO_MINIMAL }}>{preco.format(item.preco)}</p>
+          ) : (
+            <p className="mt-8 text-[13px] text-[#8A8A8A]">Preço ainda não definido.</p>
+          )}
+          <span className="mt-5 h-[2px] w-10 bg-[#141414]" />
+          {categoria && <p className="mt-7 text-[12px] text-[#9A9A9A]">{categoria}</p>}
+          <p className="mt-8 text-[10.5px] font-semibold uppercase tracking-[0.18em]">Quantidade</p>
+          <div className="mt-3 inline-flex h-9 items-center rounded-full bg-[#F2F2F2] px-2 text-[13px]">
+            <button type="button" aria-label="Menos" onClick={() => setQuantidade((q) => Math.max(1, q - 1))} className="grid h-8 w-8 place-items-center text-[#8A8A8A]">
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <span className="w-6 text-center font-semibold">{quantidade}</span>
+            <button type="button" aria-label="Mais" onClick={() => setQuantidade((q) => Math.min(99, q + 1))} className="grid h-8 w-8 place-items-center text-[#8A8A8A]">
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              mudar((e) => ({ ...e, sacola: colocarNaSacola(e.sacola, indice, quantidade) }));
+              setColocou(true);
+            }}
+            className="mt-9 inline-flex h-11 w-[230px] items-center justify-center rounded-full bg-[#2B2B2B] text-[11px] font-semibold uppercase tracking-[0.18em] text-white"
+          >
+            Adicionar à sacola
+          </button>
+          <button type="button" onClick={() => mudar((e) => ({ ...e, favoritos: alternarFavorito(e.favoritos, indice) }))} className="mt-4 inline-flex items-center gap-1.5 text-[11.5px] text-[#5A5A5A]">
+            <Heart className="h-3.5 w-3.5" strokeWidth={1.7} fill={favorito ? "currentColor" : "none"} />
+            {favorito ? "Nos favoritos" : "Favoritar"}
+          </button>
+          {colocou && (
+            <p className="mt-4 text-[12px]">
+              Produto adicionado.{" "}
+              <span data-ir="sacola" className="font-semibold underline underline-offset-4">
+                Ver sacola
+              </span>
+            </p>
+          )}
+          <div className="mb-8 mt-auto w-full pt-12">
+            <div className="flex justify-center gap-12 text-[10.5px] font-semibold uppercase tracking-[0.16em]">
+              {abas.map(([id, nome]) => (
+                <button key={id} type="button" onClick={() => setAba(id)} className="border-b-2 pb-2 uppercase tracking-[0.16em]" style={{ borderColor: aba === id ? "#141414" : "transparent", color: aba === id ? "#141414" : "#A8A8A8" }}>
+                  {nome}
+                </button>
+              ))}
+            </div>
+            <p className="mx-auto mt-5 max-w-[420px] text-[12.5px] leading-[1.7] text-[#6A6A6A]">
+              {aba === "detalhes"
+                ? `${item.titulo}${categoria ? `, da categoria ${categoria}` : ""}.`
+                : aba === "pagamento"
+                  ? previa
+                    ? "O pagamento é ligado quando a loja for publicada."
+                    : "Pagamento na finalização da compra."
+                  : frase}
+            </p>
+          </div>
+        </div>
+      </div>
+      {parecidas.length > 0 && (
+        <section className="mt-24" style={{ paddingLeft: margem * 0.55, paddingRight: margem * 0.55 }}>
+          <Titulo estilo={estilo} centro tamanho={20}>
+            Você também pode gostar
+          </Titulo>
+          <div className="mt-10">
+            <Grade estilo={estilo} colunas={3}>
+              {parecidas.slice(0, 3).map(({ item: p, indice: i }) => (
+                <CartaoDaPeca key={i} item={p} indice={i} estilo={estilo} favorito={estado.favoritos.includes(i)} />
+              ))}
+            </Grade>
+          </div>
+        </section>
+      )}
+    </Moldura>
+  );
+}
+
 function Produto({ c, indice }: { c: Contexto; indice: number }) {
+  return c.estilo.modelo === "minimal" && c.dados.itens[indice] ? <ProdutoMinimal c={c} indice={indice} /> : <ProdutoPadrao c={c} indice={indice} />;
+}
+
+function ProdutoPadrao({ c, indice }: { c: Contexto; indice: number }) {
   const { dados, estilo, estado, margem, mudar } = c;
   const item = dados.itens[indice];
   const [quantidade, setQuantidade] = useState(1);
@@ -1008,18 +1209,20 @@ function Sobre({ c }: { c: Contexto }) {
   return (
     <>
       <section
-        className={`relative grid h-[460px] place-items-center overflow-hidden ${estilo.variedades ? "mx-[1.8%] mt-3 rounded-[26px]" : ""}`}
+        className={`relative grid h-[460px] place-items-center overflow-hidden ${estilo.variedades && estilo.modelo !== "minimal" ? "mx-[1.8%] mt-3 rounded-[26px]" : ""}`}
         style={{
           // Variedades sem foto: o céu na cor da marca, como na capa (nada de bloco preto).
-          background: estilo.variedades && !dados.capa
+          background: estilo.modelo === "minimal" && !dados.capa
+            ? "linear-gradient(180deg, #F6F6F6 0%, #ECECEC 100%)"
+            : estilo.variedades && !dados.capa
             ? `linear-gradient(180deg, color-mix(in srgb, ${estilo.cor} 78%, #FFFFFF) 0%, color-mix(in srgb, ${estilo.cor} 40%, #FFFFFF) 100%)`
             : estilo.escuro,
         }}
       >
         {dados.capa && <img src={dados.capa} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: "50% 25%" }} />}
-        <div className={`absolute inset-0 ${estilo.variedades && !dados.capa ? "bg-black/[0.12]" : "bg-black/45"}`} />
-        <div className="relative text-center text-white">
-          <p className="text-[13px] font-semibold uppercase tracking-[0.2em] text-white/80">{dados.etiqueta}</p>
+        {estilo.modelo !== "minimal" && <div className={`absolute inset-0 ${estilo.variedades && !dados.capa ? "bg-black/[0.12]" : "bg-black/45"}`} />}
+        <div className={`relative text-center ${estilo.modelo === "minimal" ? "text-[#141414]" : "text-white"}`}>
+          <p className={`text-[13px] font-semibold uppercase tracking-[0.2em] ${estilo.modelo === "minimal" ? "text-[#8A8A8A]" : "text-white/80"}`}>{dados.etiqueta}</p>
           <h1 className="mt-4 text-[64px] font-semibold uppercase leading-none" style={{ ...estilo.titulo }}>
             Sobre a {dados.nome}
           </h1>
@@ -1203,7 +1406,10 @@ const LojaModa = ({
   const textos = useMemo(() => (variedades ? null : textosDaVitrineModa(dados)), [dados, variedades]);
   // Categorias dos cartões da página inicial (as mesmas que o modelo desenhou).
   const categoriasDaVitrine = useMemo(
-    () => (variedades ? (dados.linha === "leve" ? textosDaVitrineLeve(dados) : textosDaVitrineVariedades(dados)).categorias : (textos?.categorias ?? [])),
+    () =>
+      variedades
+        ? (dados.linha === "minimal" ? textosDaVitrineMinimal(dados) : dados.linha === "leve" ? textosDaVitrineLeve(dados) : textosDaVitrineVariedades(dados)).categorias
+        : (textos?.categorias ?? []),
     [dados, variedades, textos],
   );
   const categorias = useMemo(() => categoriasDosItens(dados.itens, 7), [dados.itens]);
@@ -1299,6 +1505,7 @@ const LojaModa = ({
           conteudo,
           contagem: { sacola: totalDaSacola(estado.sacola, dados.itens).pecas, favoritos: estado.favoritos.filter((i) => !!dados.itens[i]).length },
         };
+        if (montagem.modelo === "vitrine-minimal") return <VitrineMinimal {...props} />;
         if (montagem.modelo === "vitrine-leve") return <VitrineLeve {...props} />;
         if (montagem.modelo === "vitrine-variedades") return <VitrineVariedades {...props} />;
         return <VitrineModa {...props} />;

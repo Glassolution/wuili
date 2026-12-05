@@ -53,9 +53,10 @@ export type DadosDoPalco = {
   /**
    * Qual modelo de variedades (05/12/2026, separado pelo tipo de produto): "tech" =
    * Vitrine variedades (eletrônicos, gadgets, ferramentas…); "leve" = Vitrine leve
-   * (beleza, cuidado pessoal, casa, bem-estar, pet, bebê). Sem o campo: "tech".
+   * (beleza, cuidado pessoal, casa, bem-estar, pet, bebê); "minimal" = Vitrine minimalista
+   * (personalidade minimalista ou elegante). Sem o campo: "tech".
    */
-  linha?: "tech" | "leve";
+  linha?: "tech" | "leve" | "minimal";
   /**
    * Fotos geradas no estilo criativo da loja (Vitrine moda), além da capa:
    * cards de categoria (pelo nome da categoria) e atalhos (posição 1 e 2; a 0 é a capa).
