@@ -236,6 +236,8 @@ async function construir(id: string, pedido: PedidoDeLoja) {
     fotos: { categorias: {} as Record<string, string>, atalhos: [null, null, null] as (string | null)[] },
     estiloCriativo: null as string | null,
     produtos: [] as ProdutoDoCatalogo[],
+    /** Vitrine minimalista: fotos de estúdio feitas pela IA, no mesmo índice de `produtos`. */
+    estudios: [] as (string | null)[],
     avisoCatalogo: false,
     projetoId: null as string | null,
     erro: null as string | null,
@@ -418,9 +420,31 @@ async function construir(id: string, pedido: PedidoDeLoja) {
     partes.push(`Você cadastra ${briefing.tipo === "servico" ? "os seus serviços" : "os seus produtos"} no editor.`);
   mudarPasso(id, "produtos", { status: r.avisoCatalogo ? "aviso" : "feito", detalhe: partes.join(" ") });
 
+  // 4b. Vitrine minimalista (05/12/2026): a IA trata a foto dos produtos da capa (até 4) e
+  // devolve o mesmo produto como foto de estúdio, fundo branco e sombra suave. Falhou: fica a do catálogo.
+  const daCapa = linhaMinimal ? indicesDaCapaMinimal(r.produtos) : [];
+  if (daCapa.length > 0) {
+    await passo(id, "imagens", "Tratando as fotos dos produtos", async () => {
+      for (const i of daCapa.slice(0, 2)) await abrir(id, "imagens", { tipo: "catalogo", nome: `estudio_${arquivo(r.produtos[i].title)}.png` }, 320);
+      const fotos = await emParalelo(
+        daCapa.map((i) => () => gerarImagem({ formato: "estudio", productImage: r.produtos[i].imagem as string }, LARGURA_DOS_DETALHES)),
+        4,
+      );
+      daCapa.forEach((i, n) => (r.estudios[i] = fotos[n]));
+    });
+    const tratadas = r.estudios.filter(Boolean).length;
+    mudarPasso(id, "imagens", {
+      status: "feito",
+      detalhe:
+        tratadas > 0
+          ? `Tratei ${tratadas === 1 ? "a foto de 1 produto" : `as fotos de ${tratadas} produtos`} como foto de estúdio, num fundo claro e limpo.`
+          : "A capa usa as fotos dos próprios produtos, num fundo claro e limpo.",
+    });
+  }
+
   // 5. Monta a loja na tela do editor (AtlasEditorAoVivo + montagemDaVitrine) enquanto grava o rascunho.
   const dados = {
-    ...dadosDoPalco(pedido, { capa: r.capa, produtos: r.produtos, destaque: cor.hex, fonte }),
+    ...dadosDoPalco(pedido, { capa: r.capa, produtos: r.produtos, estudios: r.estudios, destaque: cor.hex, fonte }),
     ...(fonteDaMarca ? { fonteDaMarca } : {}),
     ...(personalidade ? { personalidade } : {}),
     ...(lojaDeModa ? { variante } : {}),
@@ -569,9 +593,18 @@ export function linhaDasVariedades(
   return ehLinhaLeve(briefing.nicho, descricao) ? "leve" : "tech";
 }
 
+/** Produtos (entre os 8 da loja) que vão para a capa minimalista: os com foto, na ordem, até 4. */
+export function indicesDaCapaMinimal(produtos: { imagem: string | null }[]): number[] {
+  return produtos
+    .slice(0, 8)
+    .map((p, i) => (p.imagem && /^https:\/\//.test(p.imagem) ? i : -1))
+    .filter((i) => i >= 0)
+    .slice(0, 4);
+}
+
 export function dadosDoPalco(
   pedido: PedidoDeLoja,
-  achado: { capa: string | null; produtos: ProdutoDoCatalogo[]; destaque: string; fonte: string },
+  achado: { capa: string | null; produtos: ProdutoDoCatalogo[]; estudios?: (string | null)[]; destaque: string; fonte: string },
 ): DadosDoPalco {
   const { briefing } = pedido;
   const geral = briefing.nicho === NICHO_GERAL;
@@ -581,7 +614,13 @@ export function dadosDoPalco(
   // Itens de verdade: os do catálogo (com foto e preço) ou os que a pessoa listou. Nada inventado.
   const itens =
     achado.produtos.length > 0
-      ? achado.produtos.slice(0, 8).map((p) => ({ titulo: p.title, imagem: p.imagem, preco: p.preco, categoria: p.categoria }))
+      ? achado.produtos.slice(0, 8).map((p, i) => ({
+          titulo: p.title,
+          imagem: p.imagem,
+          preco: p.preco,
+          categoria: p.categoria,
+          ...(achado.estudios?.[i] ? { estudio: achado.estudios[i] } : {}),
+        }))
       : pedido.produtosPlanejados.slice(0, 8).map((titulo) => ({
           titulo,
           imagem: null,

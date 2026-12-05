@@ -55,7 +55,7 @@ import {
   type PaginaDaLoja,
 } from "@/lib/lojaModa";
 import { textosDaVitrineLeve, textosDaVitrineMinimal, textosDaVitrineModa, textosDaVitrineVariedades, type Montagem } from "@/lib/montagemDaVitrine";
-import type { DadosDoPalco, ItemDoPalco } from "@/lib/palcoDoSite";
+import { fotoDoItem, type DadosDoPalco, type ItemDoPalco } from "@/lib/palcoDoSite";
 import { categoriasDosItens, variacoesDaVitrine } from "@/lib/variacoesDaVitrine";
 
 /**
@@ -243,8 +243,8 @@ const CartaoDaPeca = ({ item, indice, estilo, favorito }: { item: ItemDoPalco; i
     return (
       <div data-ir={`produto:${indice}`} className="relative flex aspect-[0.7] flex-col" style={{ background: estilo.cinza, fontFamily: estilo.sans, color: tinta }}>
         <div className="relative mx-[16%] mt-[14%] h-[52%]">
-          {item.imagem ? (
-            <img src={item.imagem} alt={item.titulo} className="absolute inset-0 h-full w-full object-contain mix-blend-multiply" />
+          {fotoDoItem(item) ? (
+            <img src={fotoDoItem(item) ?? undefined} alt={item.titulo} className="absolute inset-0 h-full w-full object-contain mix-blend-multiply" />
           ) : (
             <span className="absolute inset-0 grid place-items-center text-black/25">
               <ShoppingBag className="h-9 w-9" strokeWidth={1.2} />
@@ -776,7 +776,9 @@ function ProdutoMinimal({ c, indice }: { c: Contexto; indice: number }) {
           {categoria && (
             <span className="absolute left-5 top-6 origin-top-left translate-y-[110px] -rotate-90 whitespace-nowrap text-[11px] text-[#8A8A8A]">{categoria}</span>
           )}
-          {item.imagem ? (
+          {item.estudio ? (
+            <img src={item.estudio} alt={item.titulo} className="absolute inset-[6%] h-[88%] w-[88%] object-contain mix-blend-multiply" />
+          ) : item.imagem ? (
             <>
               <span aria-hidden className="absolute bottom-[14%] left-[30%] h-[5%] w-[40%] rounded-[50%] bg-black/[0.12] blur-xl" />
               <img src={item.imagem} alt={item.titulo} className="absolute inset-[13%] h-[74%] w-[74%] object-contain mix-blend-multiply" />

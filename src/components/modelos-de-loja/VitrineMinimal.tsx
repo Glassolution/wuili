@@ -2,7 +2,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ImageIcon, X } from "lucide-react";
 
 import { produtosDaCapaMinimal, progressoDaTroca, textoDaTroca, textosDaVitrineMinimal, type Montagem, type SecaoDaVitrine } from "@/lib/montagemDaVitrine";
-import type { DadosDoPalco } from "@/lib/palcoDoSite";
+import { fotoDoItem, type DadosDoPalco } from "@/lib/palcoDoSite";
 import { carregarFonteDoGoogle, pilhaDaFonte } from "@/lib/fonteDoGoogle";
 import { ehLetreiro } from "@/lib/recorteDaLogo";
 import { useLogoRecortada } from "@/hooks/useLogoRecortada";
@@ -234,11 +234,16 @@ const VitrineMinimal = ({
 
         {/* O produto grande, à direita, com uma sombra no chão */}
         <div data-alvo="capa-foto" data-ir={atual ? `produto:${atual.indice}` : undefined} className="absolute" style={{ left: "42%", top: "16%", width: "50%", height: "62%" }}>
-          {atual?.item.imagem ? (
-            <>
-              <span aria-hidden className="absolute bottom-[2%] left-[18%] h-[8%] w-[64%] rounded-[50%] bg-black/[0.10] blur-xl" style={{ opacity: capa }} />
-              <img key={atual.indice} src={atual.item.imagem} alt={atual.item.titulo} className="absolute inset-0 h-full w-full object-contain mix-blend-multiply" style={{ opacity: capa }} />
-            </>
+          {atual && fotoDoItem(atual.item) ? (
+            atual.item.estudio ? (
+              // Foto de estúdio (fundo branco, sombra própria): o branco some no degradê e fica como um PNG.
+              <img key={atual.indice} src={atual.item.estudio} alt={atual.item.titulo} className="absolute inset-0 h-full w-full scale-[1.22] object-contain mix-blend-multiply" style={{ opacity: capa }} />
+            ) : (
+              <>
+                <span aria-hidden className="absolute bottom-[2%] left-[18%] h-[8%] w-[64%] rounded-[50%] bg-black/[0.10] blur-xl" style={{ opacity: capa }} />
+                <img key={atual.indice} src={atual.item.imagem ?? undefined} alt={atual.item.titulo} className="absolute inset-0 h-full w-full object-contain mix-blend-multiply" style={{ opacity: capa }} />
+              </>
+            )
           ) : (
             <span className="absolute inset-0 grid place-items-center text-black/[0.13]" style={{ opacity: 1 - capa * 0.6 }}>
               <ImageIcon className="h-12 w-12" strokeWidth={1.1} />
@@ -347,8 +352,8 @@ const VitrineMinimal = ({
               style={{ background: CINZA_DO_CARTAO }}
             >
               <div className="relative mx-[16%] mt-[14%] h-[52%]">
-                {daVez?.item.imagem ? (
-                  <img src={daVez.item.imagem} alt={daVez.item.titulo} className="absolute inset-0 h-full w-full object-contain mix-blend-multiply" style={{ opacity: foto }} />
+                {daVez && fotoDoItem(daVez.item) ? (
+                  <img src={fotoDoItem(daVez.item) ?? undefined} alt={daVez.item.titulo} className="absolute inset-0 h-full w-full object-contain mix-blend-multiply" style={{ opacity: foto }} />
                 ) : (
                   <span className="absolute inset-0 grid place-items-center text-black/[0.13]">
                     <ImageIcon className="h-9 w-9" strokeWidth={1.1} />

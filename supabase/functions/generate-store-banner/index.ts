@@ -4,7 +4,7 @@ import { GatewayError, generateChatCompletion } from "npm:@lovable.dev/ai-gatewa
 import type {} from "../_shared/gateway-models.d.ts";
 import { z } from "npm:zod@3";
 import { bannerDimensions, bearerToken, decodeBanner } from "./banner-image.ts";
-import { gerarNoGemini, tentativasDoGemini } from "./gemini-imagem.ts";
+import { baixarFotoDoProduto, gerarNoGemini, tentativasDoGemini, type ImagemDeEntrada } from "./gemini-imagem.ts";
 
 const BodySchema = z.object({
   brandName: z.string().max(255).optional(),
@@ -14,7 +14,9 @@ const BodySchema = z.object({
   layout: z.string().max(80).optional(),
   scene: z.string().max(600).optional(),
   people: z.string().max(80).optional(),
-  formato: z.enum(["capa", "detalhe", "produto", "estilo-de-vida"]).optional(),
+  formato: z.enum(["capa", "detalhe", "produto", "estilo-de-vida", "estudio"]).optional(),
+  /** Formato "estudio": a foto do produto do catálogo que vira foto de estúdio. */
+  productImage: z.string().url().max(2000).optional(),
 });
 
 const corsHeaders = {
@@ -44,8 +46,18 @@ serve(async (req) => {
     if (!parsed.success) return new Response(JSON.stringify({ error: "Dados da capa inválidos." }), {
       status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-    const { brandName, persona, salesAngle, palette, layout, scene, people, formato } = parsed.data;
+    const { brandName, persona, salesAngle, palette, layout, scene, people, formato, productImage } = parsed.data;
     const detalhe = formato === "detalhe";
+    // "estudio" (05/12/2026): Vitrine minimalista. A foto do catálogo vira um packshot de estúdio
+    // (o MESMO produto, isolado, fundo branco, sombra suave). Só no Gemini direto (precisa da foto).
+    const estudio = formato === "estudio";
+    let fotoDoProduto: ImagemDeEntrada | null = null;
+    if (estudio) {
+      fotoDoProduto = productImage ? await baixarFotoDoProduto(productImage) : null;
+      if (!fotoDoProduto) return new Response(JSON.stringify({ error: "Não consegui abrir a foto do produto." }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     // Capa da Vitrine editorial (montagem do Tilo): foto de ponta a ponta, sem
     // painel/moldura, pessoa à direita e as cores escolhidas pela pessoa, suaves.
@@ -127,7 +139,20 @@ Strict constraints:
 - ONE person only, ONE product only, real and plausible, label turned away.
 - NO text, letters, numbers, logos, brand marks, watermarks, UI, borders, frames, panels or collage.
 - Ultra sharp, high-end skincare or wellness brand campaign, never a stock or catalogue photo.`;
-    const prompt = detalhe ? promptDetalhe : estiloDeVida ? promptEstiloDeVida : produto ? promptProduto : telaCheia ? promptTelaCheia : promptPadrao;
+    const promptEstudio = `Use the product in the attached photo. Recreate it as ONE professional e-commerce studio packshot of that SAME product.
+
+Keep the product exactly as it is: same shape, proportions, colors, materials, finish, buttons, lights and details. Do not redesign it, do not add or remove parts.
+
+Studio treatment:
+- Only the single main product, centered, filling about 65% of a square 1:1 frame, in a clean three-quarter view (or the angle of the source if it is already good).
+- Seamless pure white background (#FFFFFF) edge to edge, like a cut-out PNG placed on white.
+- Soft diffused studio lighting from above and the left, gentle highlights, true-to-life color, crisp focus.
+- One soft, natural contact shadow directly under the product on the white floor. Nothing else.
+
+Remove everything that is not the product: other objects, props, pedestals, plants, hands, people, packaging, boxes, cables and accessories lying around, extra views, collage panels, insets, borders, frames, scenery, reflections of rooms, and any text, price tags, badges, stickers, watermarks or logos added by the seller.
+
+Strict: NO text, letters, numbers, logos or watermarks anywhere. Photorealistic, high-end catalogue quality, never an illustration or 3D render look.`;
+    const prompt = estudio ? promptEstudio : detalhe ? promptDetalhe : estiloDeVida ? promptEstiloDeVida : produto ? promptProduto : telaCheia ? promptTelaCheia : promptPadrao;
 
     let imageUrl: string | undefined;
     let usedModel = "";
@@ -138,9 +163,9 @@ Strict constraints:
     const chaveGemini = Deno.env.get("GEMINI_API_KEY");
     if (chaveGemini) {
       // Só a capa em tela cheia usa o Pro; cards e atalhos saem no Flash (custo, 05/12/2026).
-      const tentativasGemini = tentativasDoGemini(detalhe ? "detalhe" : telaCheia ? "telaCheia" : "padrao");
+      const tentativasGemini = tentativasDoGemini(estudio ? "estudio" : detalhe ? "detalhe" : telaCheia ? "telaCheia" : "padrao");
       for (const [model, config] of tentativasGemini) {
-        const resultado = await gerarNoGemini(chaveGemini, model, prompt, config);
+        const resultado = await gerarNoGemini(chaveGemini, model, prompt, config, fetch, fotoDoProduto);
         usedModel = model;
         usedConfig = Boolean(config);
         if (resultado.ok) { imageUrl = resultado.imageUrl; break; }
@@ -150,6 +175,10 @@ Strict constraints:
       }
       if (!imageUrl) console.warn("generate-store-banner: gemini_falhou_usando_lovable");
     }
+    // A reserva da Lovable não recebe a foto do produto: sem o Gemini, a loja fica com a foto do catálogo.
+    if (estudio && !imageUrl) return new Response(JSON.stringify({ error: "Não consegui tratar a foto agora." }), {
+      status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
 
     // Capa em tela cheia: tenta o modelo de imagem mais forte (mais resolução,
     // segue melhor as cores e a proporção) e cai para o atual se o gateway não

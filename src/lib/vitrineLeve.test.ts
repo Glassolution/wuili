@@ -53,3 +53,16 @@ describe("Vitrine leve", () => {
     expect(paginasDaMontagem(m).map((p) => p.pagina)).toContain("produto");
   });
 });
+
+describe("fotos de estúdio da vitrine minimalista", () => {
+  it("escolhe até 4 produtos com foto https, na ordem", async () => {
+    const { indicesDaCapaMinimal } = await import("@/lib/construcaoDaLoja");
+    const p = (imagem: string | null) => ({ imagem });
+    expect(indicesDaCapaMinimal([p(null), p("https://a/1.jpg"), p("http://a/2.jpg"), p("https://a/3.jpg"), p("https://a/4.jpg"), p("https://a/5.jpg"), p("https://a/6.jpg")])).toEqual([1, 3, 4, 5]);
+  });
+  it("a foto de estúdio vale mais que a do catálogo, sem apagar a original", async () => {
+    const { fotoDoItem } = await import("@/lib/palcoDoSite");
+    expect(fotoDoItem({ imagem: "https://a/1.jpg", estudio: "https://b/1.webp" })).toBe("https://b/1.webp");
+    expect(fotoDoItem({ imagem: "https://a/1.jpg" })).toBe("https://a/1.jpg");
+  });
+});

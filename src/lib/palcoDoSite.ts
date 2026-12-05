@@ -24,7 +24,17 @@ export const AGENTES: Record<AgenteDoPalco, { nome: string; cor: string }> = {
   imagens: { nome: "Imagens", cor: "#E8590C" },
 };
 
-export type ItemDoPalco = { titulo: string; imagem: string | null; preco: number | null; categoria?: string | null };
+export type ItemDoPalco = {
+  titulo: string;
+  imagem: string | null;
+  preco: number | null;
+  categoria?: string | null;
+  /** Vitrine minimalista: a foto do catálogo tratada pela IA como foto de estúdio (fundo branco). */
+  estudio?: string | null;
+};
+
+/** A melhor foto do item: a de estúdio, quando existe; senão a do catálogo. */
+export const fotoDoItem = (item: Pick<ItemDoPalco, "imagem" | "estudio">) => item.estudio ?? item.imagem;
 
 export type DadosDoPalco = {
   nome: string;

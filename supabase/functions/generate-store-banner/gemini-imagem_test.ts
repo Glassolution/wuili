@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { gerarNoGemini, imagemDaResposta, MODELO_RAPIDO, MODELOS_PRO, pedidoDoGemini, tentativasDoGemini } from "./gemini-imagem.ts";
+import { baixarFotoDoProduto, fotoDeProdutoPermitida, gerarNoGemini, imagemDaResposta, MODELO_RAPIDO, MODELOS_PRO, pedidoDoGemini, tentativasDoGemini } from "./gemini-imagem.ts";
 
 Deno.test("pede só imagem e manda proporção/tamanho quando houver", () => {
   const corpo = pedidoDoGemini("cena", { aspectRatio: "16:9", imageSize: "2K" });
@@ -42,4 +42,20 @@ Deno.test("custo: só a capa em tela cheia começa no Pro; cards e atalhos come�
   assertEquals(detalhe.slice(1).map(([m]) => m), MODELOS_PRO);
   assertEquals(tentativasDoGemini("telaCheia")[0], [MODELOS_PRO[0], { aspectRatio: "16:9", imageSize: "2K" }]);
   assertEquals(tentativasDoGemini("padrao"), [[MODELO_RAPIDO, null]]);
+});
+
+Deno.test("estúdio: manda a foto antes do texto e usa o Flash quadrado primeiro", () => {
+  const corpo = pedidoDoGemini("trate", { aspectRatio: "1:1" }, { mimeType: "image/png", data: "QQ==" });
+  assertEquals(corpo.contents[0].parts, [{ inlineData: { mimeType: "image/png", data: "QQ==" } }, { text: "trate" }]);
+  assertEquals(tentativasDoGemini("estudio")[0], [MODELO_RAPIDO, { aspectRatio: "1:1" }]);
+});
+
+Deno.test("estúdio: só baixa foto de endereço https público", async () => {
+  assertEquals(fotoDeProdutoPermitida("https://cdn.loja.com/a.jpg"), true);
+  for (const ruim of ["http://cdn.loja.com/a.jpg", "https://localhost/a.png", "https://127.0.0.1/a.png", "https://[::1]/a.png", "https://interno/a.png", "https://x.internal/a.png", "https://u:s@cdn.com/a.png", "nada"])
+    assertEquals(fotoDeProdutoPermitida(ruim), false, ruim);
+  const texto = (() => Promise.resolve(new Response("oi", { headers: { "content-type": "text/html" } }))) as typeof fetch;
+  assertEquals(await baixarFotoDoProduto("https://cdn.loja.com/a.jpg", texto), null);
+  const png = (() => Promise.resolve(new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } }))) as typeof fetch;
+  assertEquals(await baixarFotoDoProduto("https://cdn.loja.com/a.png", png), { mimeType: "image/png", data: "AQID" });
 });
