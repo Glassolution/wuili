@@ -1,5 +1,6 @@
 import { Component, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import AvisoDeRespostaDoSuporte from "@/components/dashboard/AvisoDeRespostaDoSuporte";
+import WhatsAppSupportBubble from "@/components/dashboard/WhatsAppSupportBubble";
 import NovidadesDaV2 from "@/components/dashboard/NovidadesDaV2";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -974,6 +975,7 @@ const DashboardLayoutInner = () => {
           <PageOutlet settingsReturnTo={settingsReturnTo.current} />
         </PageErrorBoundary>
         <NotificationBannerStack />
+        <WhatsAppSupportBubble />
       </div>
     );
   }
@@ -1007,6 +1009,7 @@ const DashboardLayoutInner = () => {
         </div>
         <NotificationBannerStack />
         <AvisoDeRespostaDoSuporte />
+        <WhatsAppSupportBubble />
         {/* Nota da v2 para quem já tinha conta (src/lib/novidadesDaV2.ts). */}
         <NovidadesDaV2 bloqueado={showOnboarding} />
         <AnimatePresence>
@@ -1118,6 +1121,7 @@ const DashboardLayoutInner = () => {
       {!isMobile && <AtlasTour open={tourAberto} onClose={fecharTour} onAsk={perguntarAoAtlas} />}
       <NotificationBannerStack />
       <AvisoDeRespostaDoSuporte />
+      <WhatsAppSupportBubble />
         {/* Nota da v2 para quem já tinha conta (src/lib/novidadesDaV2.ts). */}
         <NovidadesDaV2 bloqueado={showOnboarding} />
     </div>
