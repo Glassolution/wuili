@@ -37,6 +37,7 @@ import {
   produtosParaALoja,
   listarCategoriasDoCatalogo,
   contarProdutosDoCatalogo,
+  MAXIMO_DE_PRODUTOS_ESCOLHIDOS,
   categoriasQueBatem,
   descreverProdutos,
   exemploDeProdutos,
@@ -62,6 +63,7 @@ import {
   perguntarNicho,
   querSurpresa,
   querVenderNoMl,
+  querCriarLoja,
 } from "@/lib/vendaNoMl";
 
 export { detectarTipoDeLoja } from "@/lib/briefingDaLoja";
@@ -70,7 +72,7 @@ export const atlasEmModoDemo = () =>
   import.meta.env.DEV && String(import.meta.env.VITE_ATLAS_DEMO ?? "").trim() === "1";
 
 export type RespostaDemo = { message: string; actions: AtlasAction[]; briefing: BriefingDaLoja | null };
-type Historico = { role: string; content: string; product_data?: { briefing?: BriefingDaLoja | null } | null }[];
+type Historico = { role: string; content: string; product_data?: { actions?: AtlasAction[]; briefing?: BriefingDaLoja | null } | null }[];
 
 /** O que a loja de cada tipo já traz pronto (aparece na 1ª resposta). */
 const PRONTO_NO_TIPO: Record<TipoDeLoja, string[]> = {
@@ -254,6 +256,37 @@ const perguntarCategorias = (
   };
 };
 
+const finalizarEscolhaDeProdutos = (b: BriefingDaLoja, ids: string[]): RespostaDemo => {
+  const comEscolha = { ...b, produtosEscolhidos: ids };
+  const abertura = ids.length ? `Anotei os ${ids.length} produtos que você escolheu.` : "Eu escolho os produtos do catálogo para você.";
+  if (!b.revisando && b.produtos === "ambos") return perguntarOferta(comEscolha, `${abertura}\n\n`);
+  return resumo({ ...comEscolha, oferta: b.produtos === "catalogo" ? [] : b.oferta }, abertura);
+};
+
+const mostrarEscolhaDeProdutos = async (b: BriefingDaLoja, abertura = ""): Promise<RespostaDemo> => {
+  const produtos = await produtosParaALoja({ ...b, produtosEscolhidos: undefined }, MAXIMO_DE_PRODUTOS_ESCOLHIDOS);
+  if (!produtos.length) return depoisDe({ ...b, produtosEscolhidos: [] }, "Não consegui mostrar os produtos agora. Vou separá-los na hora de criar a loja.\n\n");
+  return {
+    message: `${abertura}Toque nos produtos para marcar ou desmarcar, até ${MAXIMO_DE_PRODUTOS_ESCOLHIDOS}. Depois confirme a seleção ou peça para eu escolher.`,
+    actions: [{
+      type: "store_products",
+      label: "Escolher produtos da loja",
+      products: produtos.map((p) => ({
+        product_id: p.id,
+        product: {
+          id: p.id,
+          title: p.title,
+          image_url: p.imagem,
+          suggested_price: p.preco,
+          margin_percent: null,
+          route: `/dashboard/catalogo/${p.id}`,
+        },
+      })),
+    }],
+    briefing: { ...b, etapa: "categorias" },
+  };
+};
+
 const resumo = (b: BriefingDaLoja, abertura = "✅ Prontinho!"): RespostaDemo => {
   const final: BriefingDaLoja = { ...b, etapa: "resumo", revisando: false };
   const aviso = AVISO_DO_TIPO[b.tipo];
@@ -274,7 +307,7 @@ const resumo = (b: BriefingDaLoja, abertura = "✅ Prontinho!"): RespostaDemo =>
         perguntaModeloDaLoja(b) ? `- **Estilo da loja:** ${linhaDoModelo(b)}` : "",
         `- **Cores:** ${b.cores}`,
         b.diferencial ? `- **Diferencial:** ${b.diferencial}` : "",
-        `- **Produtos:** ${descreverProdutos(b)}`,
+        `- **Produtos:** ${b.produtosEscolhidos?.length ? `os ${b.produtosEscolhidos.length} que você escolheu` : descreverProdutos(b)}`,
         b.temLogo === true ? "- **Logo:** enviada" : b.temLogo === false ? "- **Logo:** sem logo por enquanto" : "",
         b.oferta?.length ? `- **${nomeDaOferta(b.tipo)[0].toUpperCase() + nomeDaOferta(b.tipo).slice(1)} listados:** ${b.oferta.length}` : "",
       ]
@@ -344,8 +377,9 @@ export async function respostaDemoDoAtlas(
   mensagem: string,
   historico: Historico,
   produto?: { id: string; nome: string } | null,
+  produtosDaLoja?: string[],
 ): Promise<RespostaDemo> {
-  const r = (await responderVenda(mensagem, historico, produto)) ?? (await responder(mensagem, historico));
+  const r = (await responderVenda(mensagem, historico, produto)) ?? (await responder(mensagem, historico, produtosDaLoja));
   return { ...r, message: r.message + RODAPE };
 }
 
@@ -380,6 +414,7 @@ async function responderVenda(
   historico: Historico,
   produto?: { id: string; nome: string } | null,
 ): Promise<RespostaDemo | null> {
+  if (querCriarLoja(mensagem)) return null;
   if (produto?.id) return { ...montarAnuncio(produto), briefing: null };
   if (ultimoBriefing(historico)) return null;
 
@@ -399,11 +434,20 @@ async function responderVenda(
   return nicho ? vitrineDoNicho(nicho) : { ...perguntarNicho(destaques), briefing: null };
 }
 
-async function responder(mensagem: string, historico: Historico): Promise<RespostaDemo> {
+async function responder(mensagem: string, historico: Historico, produtosDaLoja?: string[]): Promise<RespostaDemo> {
   const texto = mensagem.trim();
   const b = ultimoBriefing(historico);
 
   if (/come[çc]ar outra loja|trocar o tipo de loja|outra loja/i.test(texto)) return lojaNova();
+
+  const ultima = [...historico].reverse().find((m) => m.role === "assistant");
+  const escolhendoProdutos = ultima?.product_data?.actions?.some((a) => a.type === "store_products") ?? false;
+  if (b && escolhendoProdutos && (b.produtos === "catalogo" || b.produtos === "ambos")) {
+    if (escolheuPorMim(texto)) return finalizarEscolhaDeProdutos(b, []);
+    const ids = [...new Set(produtosDaLoja ?? [])].slice(0, MAXIMO_DE_PRODUTOS_ESCOLHIDOS);
+    if (!ids.length) return mostrarEscolhaDeProdutos(b);
+    return finalizarEscolhaDeProdutos(b, ids);
+  }
 
   // Sem briefing: esta mensagem diz que loja a pessoa quer.
   if (!b) {
@@ -426,7 +470,8 @@ async function responder(mensagem: string, historico: Historico): Promise<Respos
     if (/diferencial/i.test(texto)) return perguntarDiferencial({ ...b, revisando: true }, "Tranquilo! ");
     if (/fonte/i.test(texto) && b.marca?.tem) return perguntarFonte({ ...b, revisando: true }, "Tranquilo! ");
     if (/cor/i.test(texto)) return perguntarCores({ ...b, revisando: true }, "Tranquilo! ");
-    if (/produto/i.test(texto) && tipoUsaCatalogo(b.tipo) && b.produtos === "catalogo") return perguntarProdutos({ ...b, revisando: true });
+    if (/produto/i.test(texto) && tipoUsaCatalogo(b.tipo) && (b.produtos === "catalogo" || b.produtos === "ambos"))
+      return mostrarEscolhaDeProdutos({ ...b, revisando: true }, "Tranquilo! ");
     if (/lista|servi[çc]o|curso|oferta/i.test(texto) || (/produto/i.test(texto) && !tipoUsaCatalogo(b.tipo)))
       return perguntarOferta({ ...b, revisando: true }, "Tranquilo! ");
     if (/produto/i.test(texto) && tipoUsaCatalogo(b.tipo)) return perguntarProdutos({ ...b, revisando: true });
@@ -585,8 +630,11 @@ async function responder(mensagem: string, historico: Historico): Promise<Respos
     if (total === 0 && !deTudo) {
       return perguntarCategorias(b, disponiveis, "Essas opções ficaram sem produtos agora, escolha outras:\n\n");
     }
-    const onde = selecionadas.length ? `de ${selecionadas.join(" e ")} ` : "do catálogo ";
-    return depoisDe({ ...base, noCatalogo: total }, `Fechado: separei ${total} produtos ${onde}para a sua loja.\n\n`);
+    try {
+      return await mostrarEscolhaDeProdutos({ ...base, noCatalogo: total }, `Separei produtos ${selecionadas.length ? `de ${selecionadas.join(" e ")}` : "do catálogo"} para a sua loja. `);
+    } catch {
+      return depoisDe({ ...base, noCatalogo: total, produtosEscolhidos: [] }, "Não consegui mostrar os produtos agora. Vou separá-los na hora de criar a loja.\n\n");
+    }
   }
 
   // Resumo já mostrado e a pessoa escreveu outra coisa.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acharNicho, querVenderNoMl } from "@/lib/vendaNoMl";
+import { acharNicho, querCriarLoja, querVenderNoMl } from "@/lib/vendaNoMl";
 
 describe("querVenderNoMl", () => {
   it.each([
@@ -18,6 +18,14 @@ describe("querVenderNoMl", () => {
     "oi, tudo bem?",
     "onde vejo meus pedidos",
   ])("ignora: %s", (frase) => expect(querVenderNoMl(frase)).toBe(false));
+});
+
+describe("pedido de loja depois da pergunta de venda", () => {
+  it("não entra no fluxo de anúncio", () => {
+    const frase = "quero criar uma loja de produtos eletronicos";
+    expect(querCriarLoja(frase)).toBe(true);
+    expect(querVenderNoMl(frase)).toBe(false);
+  });
 });
 
 describe("acharNicho", () => {

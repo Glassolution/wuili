@@ -1,3 +1,8 @@
+## Dois ajustes no Tilo — 06/12/2026
+- [x] Impedir que pedido de loja, site ou e-commerce sem Mercado Livre caia na vitrine ou vire anúncio, inclusive depois de "O que você quer vender?".
+- [x] Depois das categorias, oferecer seleção múltipla no carrossel, "Escolhe por mim", IDs ordenados no briefing, resumo e reabertura por "Mudar os produtos".
+- [x] Testar a frase de eletrônicos e o fluxo com três produtos até a criação da loja; preservar os arquivos e o visual proibidos. 48 Vitest e 26 testes diretos Deno passaram; suíte completa 92 aprovados e uma falha antiga de preços. Conversa real e loja temporária com três IDs exatos verificadas; dados e papel admin removidos. Somente atlas-chat publicada.
+
 ## Botões de categoria do Tilo — 05/12/2026
 - [x] Respostas rápidas aparecem somente na etapa `categorias`, na mensagem mais recente, no painel e na tela cheia; todas as outras continuam ocultas.
 - [x] Briefing preservado na tela cheia; 9 testes Vitest passaram. Navegador: dois botões visíveis nas duas telas, etapa anterior oculta, clique enviou Fones de Ouvido, resposta seguinte em `marca` sem botões, zero erros; dados e papel temporários removidos.

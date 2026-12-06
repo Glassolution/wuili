@@ -1,5 +1,6 @@
-import { assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 import { acharNicho, PERGUNTA_DO_NICHO, querVenderNoMl, responderVendaNoMl } from "./vendaNoMl.ts";
+import { PROMPT_DO_AGENTE } from "./agente/prompt.ts";
 
 const contagem = () => Promise.resolve(new Map([["pets", 7], ["beleza-cosmeticos", 27], ["decoracao", 139]]));
 
@@ -32,4 +33,20 @@ Deno.test("sem nicho pergunta; com nicho abre a vitrine; produto vira anúncio",
   assertEquals(anuncio?.actions[0].type, "ml_listing");
 
   assertEquals(await responderVendaNoMl({ ...base, mensagem: "oi, tudo bem?" }), null);
+});
+
+Deno.test("prompt separa criação de loja de produtos para anúncio", () => {
+  assert(PROMPT_DO_AGENTE.includes("nunca use preparar_anuncio nesse caminho"));
+  assert(PROMPT_DO_AGENTE.includes("Não mostre produtos para publicar"));
+});
+
+Deno.test("pedido de loja depois da pergunta de venda não abre vitrine nem anúncio", async () => {
+  const resposta = await responderVendaNoMl({
+    mensagem: "quero criar uma loja de produtos eletronicos",
+    ultimaDoAtlas: `Bora vender!\n\n${PERGUNTA_DO_NICHO}`,
+    produto: null,
+    nome: null,
+    contarNichos: async () => { throw new Error("não deve consultar a vitrine"); },
+  });
+  assertEquals(resposta, null);
 });

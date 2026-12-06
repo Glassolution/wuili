@@ -11,7 +11,12 @@ vi.mock("@/lib/briefingDaLoja", async (importar) => {
   return {
     ...real,
     buscarNoCatalogo: vi.fn(async () => []),
-    produtosParaALoja: vi.fn(async () => []),
+    produtosParaALoja: vi.fn(async (b: { nicho?: string }) => b.nicho === "agro" ? [] : [
+      { id: "prod-1", title: "Fone A", imagem: null, preco: 50, categoria: "Fones de Ouvido" },
+      { id: "prod-2", title: "Fone B", imagem: null, preco: 60, categoria: "Fones de Ouvido" },
+      { id: "prod-3", title: "Caixa C", imagem: null, preco: 70, categoria: "Caixas de Som" },
+      { id: "prod-4", title: "Fone D", imagem: null, preco: 80, categoria: "Fones de Ouvido" },
+    ]),
     listarCategoriasDoCatalogo: vi.fn(async () => categorias),
     contarProdutosDoCatalogo: vi.fn(async (escolhidas: string[]) =>
       escolhidas.length
@@ -33,7 +38,7 @@ async function conversar(falas: string[]) {
   for (const fala of falas) {
     ultima = await respostaDemoDoAtlas(fala, historico);
     historico.push({ role: "user", content: fala });
-    historico.push({ role: "assistant", content: ultima.message, product_data: { briefing: ultima.briefing } });
+    historico.push({ role: "assistant", content: ultima.message, product_data: { actions: ultima.actions, briefing: ultima.briefing } });
   }
   return ultima!;
 }
@@ -82,9 +87,12 @@ describe("conversa de criar loja (demonstração)", () => {
     expect(r.briefing?.produtos).toBe("catalogo");
     expect(r.briefing?.etapa).toBe("categorias");
     expect(r.actions.map((a) => "label" in a ? a.label : "")).toEqual(["Casa e Utensílios Domésticos", "Fones de Ouvido", "Caixas de Som", "De tudo um pouco"]);
-    const fim = await respostaDemoDoAtlas("De tudo um pouco", [{ role: "assistant", content: r.message, product_data: { briefing: r.briefing } }]);
-    expect(fim.briefing?.categorias).toEqual([]);
-    expect(fim.briefing?.nicho).toBe("produtos variados");
+    const selecao = await respostaDemoDoAtlas("De tudo um pouco", [{ role: "assistant", content: r.message, product_data: { actions: r.actions, briefing: r.briefing } }]);
+    expect(selecao.briefing?.categorias).toEqual([]);
+    expect(selecao.briefing?.nicho).toBe("produtos variados");
+    expect(selecao.actions[0]?.type).toBe("store_products");
+    const fim = await respostaDemoDoAtlas("Escolhe por mim", [{ role: "assistant", content: selecao.message, product_data: { actions: selecao.actions, briefing: selecao.briefing } }]);
+    expect(fim.briefing?.produtosEscolhidos).toEqual([]);
     expect(fim.actions.some((a) => a.type === "create_store")).toBe(true);
   });
 
@@ -103,10 +111,12 @@ describe("conversa de criar loja (demonstração)", () => {
     ]);
     expect(r.briefing?.categorias).toEqual(["Fones de Ouvido"]);
     expect(r.briefing?.nicho).toBe("fones de ouvido");
-    expect(r.briefing?.etapa).toBe("resumo");
-    expect(r.message).toContain("Fechado: separei 12 produtos de Fones de Ouvido para a sua loja.");
-    expect(r.message).toContain("**Produtos:** Do catálogo da Velo (Fones de Ouvido)");
+    expect(r.actions[0]?.type).toBe("store_products");
+    expect(r.message).toContain("Separei produtos de Fones de Ouvido para a sua loja.");
     expect(r.message).not.toContain("com o preço");
+    const fim = await respostaDemoDoAtlas("Escolhe por mim", [{ role: "assistant", content: r.message, product_data: { actions: r.actions, briefing: r.briefing } }]);
+    expect(fim.briefing?.etapa).toBe("resumo");
+    expect(fim.message).toContain("**Produtos:** Do catálogo da Velo (Fones de Ouvido)");
   });
   it("produtos próprios: lista pulada e botão de criar", async () => {
     const r = await conversar(["Quero uma loja de produtos do agro", "Ainda não tenho", "Raiz do Campo", "Ok", "Natural", "Escolhe por mim", "Verde e bege", "Pular", "Meus próprios produtos", "Pular"]);
@@ -136,6 +146,43 @@ describe("conversa de criar loja (demonstração)", () => {
     ]);
     expect(r.briefing?.cores).toBe("Azul e branco");
     expect(r.briefing?.etapa).toBe("resumo");
+  });
+});
+
+describe("separação entre loja e anúncio", () => {
+  it("pedido de eletrônicos depois de O que você quer vender entra no roteiro da loja", async () => {
+    const r = await respostaDemoDoAtlas("quero criar uma loja de produtos eletronicos", [
+      { role: "assistant", content: "Bora vender no Mercado Livre!\n\nO que você quer vender?" },
+    ]);
+    expect(r.briefing?.nicho).toBe("produtos eletronicos");
+    expect(r.briefing?.etapa).toBe("marca");
+    expect(r.actions.some((a) => a.type === "open_showcase" || a.type === "ml_listing")).toBe(false);
+  });
+
+  it("marcar três produtos confirma os IDs na ordem e mostra o resumo antes de criar", async () => {
+    const selecao = await conversar([
+      "quero criar uma loja de produtos eletronicos",
+      "Ainda não tenho",
+      "Tech da Casa",
+      "Pessoas que gostam de tecnologia",
+      "Minimalista",
+      "Escolhe por mim",
+      "Azul e branco",
+      "Pular",
+      "Usar o catálogo da Velo",
+      "Fones de Ouvido",
+    ]);
+    expect(selecao.actions[0]?.type).toBe("store_products");
+    const r = await respostaDemoDoAtlas(
+      "Escolhi estes produtos para a loja: Fone B, Fone D, Fone A",
+      [{ role: "assistant", content: selecao.message, product_data: { actions: selecao.actions, briefing: selecao.briefing } }],
+      null,
+      ["prod-2", "prod-4", "prod-1"],
+    );
+    expect(r.briefing?.produtosEscolhidos).toEqual(["prod-2", "prod-4", "prod-1"]);
+    expect(r.message).toContain("**Produtos:** os 3 que você escolheu");
+    const criar = r.actions.find((a) => a.type === "create_store");
+    expect(criar).toMatchObject({ briefing: { produtosEscolhidos: ["prod-2", "prod-4", "prod-1"] } });
   });
 });
 

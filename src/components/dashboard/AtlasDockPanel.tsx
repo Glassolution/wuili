@@ -26,7 +26,7 @@ import AtlasEnviarLogo from "@/components/dashboard/AtlasEnviarLogo";
 import AtlasBotaoCriarSite from "@/components/dashboard/AtlasBotaoCriarSite";
 import AtlasEscolherCores from "@/components/dashboard/AtlasEscolherCores";
 import AtlasConstrucaoDaLoja from "@/components/dashboard/AtlasConstrucaoDaLoja";
-import { pedidoDoBriefing } from "@/lib/briefingDaLoja";
+import { MAXIMO_DE_PRODUTOS_ESCOLHIDOS, pedidoDoBriefing } from "@/lib/briefingDaLoja";
 import VideoTutorialModal from "@/components/dashboard/VideoTutorialModal";
 import { TUTORIAL_CONTA_VENDEDOR } from "@/lib/tutorialMercadoLivre";
 import { TILO_CREATE_ACTIONS } from "@/lib/tiloCreateActions";
@@ -447,10 +447,12 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
       ? acoes.filter((a): a is AtlasQuickReplyAction => a.type === "quick_reply")
       : [];
     const pedidoDeLoja = acoes.find((a): a is AtlasCreateStoreAction => a.type === "create_store");
+    const produtosDaLoja = acoes.find((a): a is Extract<AtlasAction, { type: "store_products" }> => a.type === "store_products");
     const demais = acoes.filter(
-      (a): a is Exclude<AtlasAction, AtlasQuickReplyAction | AtlasCreateStoreAction> =>
+      (a): a is Exclude<AtlasAction, AtlasQuickReplyAction | AtlasCreateStoreAction | Extract<AtlasAction, { type: "store_products" }>> =>
         a.type !== "quick_reply" &&
         a.type !== "create_store" &&
+        a.type !== "store_products" &&
         a.type !== "product_card" &&
         !(a.type === "navigation" && a.variant === "primary"),
     );
@@ -460,6 +462,39 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
 
     return (
       <div className="mt-4 flex flex-col gap-2">
+        {produtosDaLoja && (
+          <>
+            <TiloProdutosCarrossel
+              compacto={lateral}
+              onAbrir={(rota) => navigate(rota)}
+              varios={{
+                maximo: MAXIMO_DE_PRODUTOS_ESCOLHIDOS,
+                onConfirmar: (selecionados) => void enviar(
+                  `Escolhi estes produtos para a loja: ${selecionados.map((p) => p.titulo).join(", ")}`,
+                  undefined,
+                  undefined,
+                  selecionados.map((p) => p.id),
+                ),
+              }}
+              produtos={produtosDaLoja.products.map((a) => ({
+                id: a.product_id,
+                titulo: a.product?.title ?? "Produto do catálogo Velo",
+                imagem: a.product?.image_url,
+                preco: formatPrice(a.product?.suggested_price),
+                margem: typeof a.product?.margin_percent === "number" ? formatMargin(a.product.margin_percent) : null,
+                rota: a.product?.route ?? `/dashboard/catalogo/${a.product_id}`,
+              }))}
+            />
+            <button
+              type="button"
+              disabled={enviando}
+              onClick={() => void enviar("Escolhe por mim")}
+              className="inline-flex w-fit items-center rounded-lg border border-input bg-background px-3 py-1.5 text-[12.5px] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-60"
+            >
+              Escolhe por mim
+            </button>
+          </>
+        )}
         {produtosSugeridos.length > 0 && (
           <TiloProdutosCarrossel
             compacto={lateral}

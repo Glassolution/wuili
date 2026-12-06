@@ -26,13 +26,27 @@ export type BriefingDaLoja = {
   cores?: string;
   produtos?: OrigemDosProdutos;
   categorias?: string[];
+  /** IDs marcados no carrossel da loja, na ordem em que a pessoa tocou. */
+  produtosEscolhidos?: string[];
   noCatalogo?: number | null;
   etapa: EtapaDoBriefing;
   revisando?: boolean;
 };
+export type ProdutoParaEscolherNaLoja = {
+  product_id: string;
+  product: {
+    id: string;
+    title: string;
+    image_url: string | null;
+    margin_percent: number | null;
+    suggested_price: number | null;
+    route: string;
+  };
+};
 type Acao =
   | { type: "quick_reply"; label: string; message: string }
-  | { type: "create_store"; label: string; briefing: BriefingDaLoja };
+  | { type: "create_store"; label: string; briefing: BriefingDaLoja }
+  | { type: "store_products"; label: string; products: ProdutoParaEscolherNaLoja[] };
 export type RespostaDaLoja = { message: string; actions: Acao[]; briefing: BriefingDaLoja | null };
 /** Conta produtos do nicho no catálogo (ativos, sem bloqueio, com estoque). -1 = erro. */
 export type ContarNoCatalogo = (b: BriefingDaLoja) => Promise<number>;
@@ -40,7 +54,10 @@ export type CategoriaDoCatalogo = { nome: string; quantidade: number };
 export type ConsultaCatalogo = {
   listarCategorias: () => Promise<CategoriaDoCatalogo[]>;
   contarProdutos: (categorias: string[]) => Promise<number>;
+  buscarProdutos: (categorias: string[]) => Promise<ProdutoParaEscolherNaLoja[]>;
 };
+export type EscolhaDeProdutosDaLoja = { ativa: boolean; ids?: string[] };
+const MAXIMO_DE_PRODUTOS_ESCOLHIDOS = 8;
 
 const ROTULO_DO_TIPO: Record<TipoDeLoja, string> = {
   fisico: "produtos físicos", infoproduto: "infoprodutos", curso: "cursos", jogo: "itens de jogos online", servico: "serviços",
@@ -156,6 +173,8 @@ const ESTILO_PADRAO: Record<TipoDeLoja, { estilo: string; cores: string }> = {
 };
 function descreverProdutos(b: BriefingDaLoja) {
   if (!tipoUsaCatalogo(b.tipo)) return "seus próprios (o catálogo da Velo só tem produtos físicos)";
+  const escolhidos = b.produtosEscolhidos?.length ?? 0;
+  if (escolhidos > 0) return `os ${escolhidos} que você escolheu`;
   const categorias = b.categorias?.length ? ` (${b.categorias.join(", ")})` : "";
   if (b.produtos === "catalogo") return `do catálogo da Velo${categorias}`;
   if (b.produtos === "ambos") return `seus produtos e também do catálogo da Velo${categorias}`;
@@ -258,6 +277,9 @@ export function lerBriefing(v: unknown): BriefingDaLoja | null {
     oferta: Array.isArray(b.oferta) ? b.oferta.filter((t): t is string => typeof t === "string").slice(0, 30) : undefined,
     modeloDaLoja: typeof b.modeloDaLoja === "string" && b.modeloDaLoja in ROTULO_DO_MODELO ? b.modeloDaLoja as ModeloDaLoja : undefined,
     categorias: Array.isArray(b.categorias) ? b.categorias.filter((t): t is string => typeof t === "string").slice(0, 8) : undefined,
+    produtosEscolhidos: Array.isArray(b.produtosEscolhidos)
+      ? [...new Set(b.produtosEscolhidos.filter((t): t is string => typeof t === "string"))].slice(0, MAXIMO_DE_PRODUTOS_ESCOLHIDOS)
+      : undefined,
   };
 }
 
@@ -375,6 +397,23 @@ export function categoriasQueBatem(texto: string, categorias: CategoriaDoCatalog
   }).map(({ nome }) => nome);
 }
 
+const finalizarEscolhaDeProdutos = (b: BriefingDaLoja, ids: string[]): RespostaDaLoja => {
+  const comEscolha = { ...b, produtosEscolhidos: ids };
+  const abertura = ids.length ? `Anotei os ${ids.length} produtos que você escolheu.` : "Eu escolho os produtos do catálogo para você.";
+  if (!b.revisando && b.produtos === "ambos") return perguntarOferta(comEscolha, `${abertura}\n\n`);
+  return resumo({ ...comEscolha, oferta: b.produtos === "catalogo" ? [] : b.oferta }, abertura);
+};
+
+const mostrarEscolhaDeProdutos = async (b: BriefingDaLoja, catalogo: ConsultaCatalogo, a = ""): Promise<RespostaDaLoja> => {
+  const products = await catalogo.buscarProdutos(b.categorias ?? []);
+  if (!products.length) return depoisDe({ ...b, produtosEscolhidos: [] }, "Não consegui mostrar os produtos agora. Vou separá-los na hora de criar a loja.\n\n");
+  return {
+    message: `${a}Toque nos produtos para marcar ou desmarcar, até ${MAXIMO_DE_PRODUTOS_ESCOLHIDOS}. Depois confirme a seleção ou peça para eu escolher.`,
+    actions: [{ type: "store_products", label: "Escolher produtos da loja", products }],
+    briefing: { ...b, etapa: "categorias" },
+  };
+};
+
 const perguntarCategorias = (b: BriefingDaLoja, categorias: CategoriaDoCatalogo[], a = ""): RespostaDaLoja => {
   const sugeridas = categoriasQueBatem(b.termos.join(" "), categorias);
   const terceiraFrase = sugeridas.length
@@ -424,6 +463,37 @@ async function listarCategoriasNoBanco(): Promise<CategoriaDoCatalogo[]> {
     .sort((a, b) => b.quantidade - a.quantidade || a.nome.localeCompare(b.nome, "pt-BR"))
     .slice(0, 8);
 }
+const primeiraImagem = (images: unknown): string | null => {
+  let lista = images;
+  if (typeof images === "string") {
+    try { lista = JSON.parse(images); } catch { lista = [images]; }
+  }
+  const url = Array.isArray(lista) ? lista.find((item): item is string => typeof item === "string" && !!item.trim()) : null;
+  return url ?? null;
+};
+async function buscarProdutosNoBanco(categorias: string[]): Promise<ProdutoParaEscolherNaLoja[]> {
+  const params = filtrosDoCatalogo();
+  params.set("select", "id,title,images,suggested_price,margin_percent,category,orders_count");
+  params.set("order", "orders_count.desc.nullslast");
+  params.set("limit", String(MAXIMO_DE_PRODUTOS_ESCOLHIDOS));
+  if (categorias.length) {
+    const valores = categorias.map((c) => `"${c.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",");
+    params.set("category", `in.(${valores})`);
+  }
+  const resposta = await consultarCatalogoRest(params);
+  const linhas = await resposta.json() as { id: string; title: string; images: unknown; suggested_price: number | null; margin_percent: number | null }[];
+  return linhas.map((produto) => ({
+    product_id: produto.id,
+    product: {
+      id: produto.id,
+      title: produto.title,
+      image_url: primeiraImagem(produto.images),
+      margin_percent: typeof produto.margin_percent === "number" ? produto.margin_percent : null,
+      suggested_price: typeof produto.suggested_price === "number" ? produto.suggested_price : null,
+      route: `/dashboard/catalogo/${produto.id}`,
+    },
+  }));
+}
 async function contarProdutosNoBanco(categorias: string[]): Promise<number> {
   const params = filtrosDoCatalogo();
   params.set("select", "id");
@@ -436,7 +506,7 @@ async function contarProdutosNoBanco(categorias: string[]): Promise<number> {
   if (total === undefined) throw new Error("Total do catálogo indisponível");
   return Number(total);
 }
-const catalogoDireto: ConsultaCatalogo = { listarCategorias: listarCategoriasNoBanco, contarProdutos: contarProdutosNoBanco };
+export const catalogoDireto: ConsultaCatalogo = { listarCategorias: listarCategoriasNoBanco, contarProdutos: contarProdutosNoBanco, buscarProdutos: buscarProdutosNoBanco };
 
 export function resumo(b: BriefingDaLoja, abertura = "Fechado!"): RespostaDaLoja {
   const final: BriefingDaLoja = { ...b, etapa: "resumo", revisando: false };
@@ -510,9 +580,15 @@ export function comecarLoja(texto: string): RespostaDaLoja {
  * Próxima resposta com briefing em andamento. Retorna null quando o briefing
  * já está no resumo e a pessoa falou de outra coisa (vai para o modelo).
  */
-export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: ContarNoCatalogo, catalogo: ConsultaCatalogo = catalogoDireto): Promise<RespostaDaLoja | null> {
+export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: ContarNoCatalogo, catalogo: ConsultaCatalogo = catalogoDireto, escolha: EscolhaDeProdutosDaLoja = { ativa: false }): Promise<RespostaDaLoja | null> {
   const texto = texto0.trim();
   if (/come[çc]ar outra loja|trocar o tipo de loja|outra loja/i.test(texto)) return lojaNova();
+  if (escolha.ativa && (b.produtos === "catalogo" || b.produtos === "ambos")) {
+    if (escolheuPorMim(texto)) return finalizarEscolhaDeProdutos(b, []);
+    const ids = [...new Set(escolha.ids ?? [])].slice(0, MAXIMO_DE_PRODUTOS_ESCOLHIDOS);
+    if (!ids.length) return mostrarEscolhaDeProdutos(b, catalogo);
+    return finalizarEscolhaDeProdutos(b, ids);
+  }
 
   // Sem o botão "Quero mudar algo" (02/12/2026): no resumo, "muda as cores", "quero trocar o público"… também entra aqui.
   if (/^quero mudar algo/i.test(texto) || b.etapa === "mudar" || (b.etapa === "resumo" && /\b(mud(ar|a|e)|troc(ar|a|e)|alter(ar|a|e))\b/i.test(texto))) {
@@ -526,7 +602,8 @@ export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: C
     if (/diferencial/i.test(texto)) return perguntarDiferencial({ ...b, revisando: true }, tudoBem);
     if (/fonte/i.test(texto) && b.marca?.tem) return perguntarFonte({ ...b, revisando: true }, tudoBem);
     if (/cor/i.test(texto)) return perguntarCores({ ...b, revisando: true }, tudoBem);
-    if (/produto/i.test(texto) && tipoUsaCatalogo(b.tipo) && b.produtos === "catalogo") return perguntarProdutos({ ...b, revisando: true });
+    if (/produto/i.test(texto) && tipoUsaCatalogo(b.tipo) && (b.produtos === "catalogo" || b.produtos === "ambos"))
+      return mostrarEscolhaDeProdutos({ ...b, revisando: true }, catalogo, tudoBem);
     if (/lista|servi[çc]o|curso|oferta/i.test(texto) || (/produto/i.test(texto) && !tipoUsaCatalogo(b.tipo)))
       return perguntarOferta({ ...b, revisando: true }, tudoBem);
     if (/produto/i.test(texto) && tipoUsaCatalogo(b.tipo)) return perguntarProdutos({ ...b, revisando: true });
@@ -645,8 +722,11 @@ export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: C
       return depoisDe({ ...base, noCatalogo: null }, "Separo os produtos do catálogo na hora de criar a loja.\n\n");
     }
     if (total === 0 && !deTudo) return perguntarCategorias(b, disponiveis, "Essas opções ficaram sem produtos agora, escolha outras:\n\n");
-    const onde = selecionadas.length ? `de ${selecionadas.join(" e ")} ` : "do catálogo ";
-    return depoisDe({ ...base, noCatalogo: total }, `Fechado: separei ${total} produtos ${onde}para a sua loja.\n\n`);
+    try {
+      return await mostrarEscolhaDeProdutos({ ...base, noCatalogo: total }, catalogo, `Separei produtos ${selecionadas.length ? `de ${selecionadas.join(" e ")}` : "do catálogo"} para a sua loja. `);
+    } catch {
+      return depoisDe({ ...base, noCatalogo: total, produtosEscolhidos: [] }, "Não consegui mostrar os produtos agora. Vou separá-los na hora de criar a loja.\n\n");
+    }
   }
   // Resumo já mostrado e a pessoa falou de outra coisa: deixa o Tilo responder normalmente.
   return null;

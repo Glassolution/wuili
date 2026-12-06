@@ -100,6 +100,16 @@ export type AtlasPublishMlAction = {
 /** "Criar meu site": começa a construção da loja com o briefing que a conversa montou. */
 export type AtlasCreateStoreAction = { type: "create_store"; label: string; briefing: BriefingDaLoja };
 
+/** Produtos oferecidos para marcar vários e usar na loja, nunca para montar anúncio. */
+export type AtlasStoreProductsAction = {
+  type: "store_products";
+  label: string;
+  products: Array<{
+    product_id: string;
+    product?: AtlasProductCardAction["product"];
+  }>;
+};
+
 /**
  * Anúncio montado pela IA na própria conversa (AtlasAnuncioPronto, 28/11/2026):
  * mostra o Tilo escrevendo título, preço e descrição e termina no "Publicar",
@@ -136,6 +146,7 @@ export type AtlasAction =
   | AtlasPublishMlAction
   | AtlasOpenShowcaseAction
   | AtlasCreateStoreAction
+  | AtlasStoreProductsAction
   | AtlasMlListingAction
   | AtlasConfirmAction;
 
@@ -177,6 +188,11 @@ const isAtlasAction = (action: unknown): action is AtlasAction => {
   if (c.type === "connect_ml") return typeof c.label === "string";
   if (c.type === "watch_tutorial") return typeof c.label === "string";
   if (c.type === "open_showcase") return typeof c.label === "string";
+  if (c.type === "store_products") {
+    return typeof c.label === "string" && Array.isArray(c.products) && c.products.length > 0 && c.products.every((p) =>
+      !!p && typeof p === "object" && typeof (p as Record<string, unknown>).product_id === "string"
+    );
+  }
   // Sem este caso, a ação de publicar era descartada aqui e o passo 5 chegava
   // ao usuário só com o atalho para o catálogo — nunca com o botão que publica.
   if (c.type === "publish_ml") return typeof c.label === "string" && typeof c.product_id === "string";
@@ -312,6 +328,7 @@ type AtlasChatContextValue = {
     texto: string,
     produtoDoCatalogo?: ProdutoDoGuia,
     contextoDaPagina?: { rota: string; nome: string; proximoPasso?: string | null },
+    produtosDaLoja?: string[],
   ) => Promise<void>;
   abrirConversa: (threadId: string) => Promise<void>;
   /** Navegação por link interno (#catalogo etc.) preservando a conversa. */
@@ -617,6 +634,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       texto: string,
       produtoDoCatalogo?: ProdutoDoGuia,
       contextoDaPagina?: { rota: string; nome: string; proximoPasso?: string | null },
+      produtosDaLoja?: string[],
     ) => {
       const mensagem = texto.trim();
       if (!mensagem || enviando) return;
@@ -675,7 +693,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
           demo =
             intencao === "pedido"
               ? { message: RESPOSTA_PEDIDO_DE_SUPORTE, actions: [], briefing: null }
-              : await respostaDemoDoAtlas(mensagem, anteriores, produtoDoCatalogo);
+              : await respostaDemoDoAtlas(mensagem, anteriores, produtoDoCatalogo, produtosDaLoja);
           demo = { ...demo, actions: comCartaoDoSuporte(demo.actions) };
         } catch {
           demo = { message: "Não consegui responder agora. Tente de novo.", actions: [], briefing: null };
@@ -736,6 +754,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
                 // Vai como dado, não como texto para o modelo interpretar: o guia
                 // precisa do id/preço exatos para montar os passos seguintes.
                 ...(produtoDoCatalogo ? { produtoSelecionado: produtoDoCatalogo } : {}),
+                ...(produtosDaLoja ? { produtosDaLoja } : {}),
               },
               aoAtualizar: (estado) => {
                 if (sessaoRef.current !== sessionId) return;

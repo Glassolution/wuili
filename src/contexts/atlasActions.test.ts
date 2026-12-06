@@ -19,6 +19,16 @@ describe("normalizeAtlasActions", () => {
     expect(acoes[0]).toMatchObject({ type: "publish_ml", product_id: "prod-1" });
   });
 
+  it("mantém o cartão de seleção múltipla para a loja", () => {
+    const acoes = normalizeAtlasActions([{
+      type: "store_products",
+      label: "Escolher produtos da loja",
+      products: [{ product_id: "prod-loja", product: { title: "Fone", route: "/dashboard/catalogo/prod-loja" } }],
+    }]);
+    expect(acoes).toHaveLength(1);
+    expect(acoes[0]).toMatchObject({ type: "store_products", products: [{ product_id: "prod-loja" }] });
+  });
+
   it("mantém a vitrine de produtos do guia", () => {
     const acoes = normalizeAtlasActions([
       { type: "open_showcase", label: "Escolher meu produto", niche: { id: "tech", label: "Tech", catalogTerms: ["fone"] } },

@@ -49,7 +49,7 @@ import { startMercadoLivreOAuth } from "@/lib/mercadoLivreOAuth";
 import { salvarRetornoMl } from "@/lib/mlOauthRetorno";
 import { veloToast } from "@/components/ui/velo-toast";
 import { textoDaBolha } from "@/lib/ideiaDaLanding";
-import type { BriefingDaLoja } from "@/lib/briefingDaLoja";
+import { MAXIMO_DE_PRODUTOS_ESCOLHIDOS, type BriefingDaLoja } from "@/lib/briefingDaLoja";
 import { deveMostrarRespostasDeCategoria } from "@/lib/tiloRespostasRapidas";
 
 type ThreadRow = { id: string; title: string; updated_at: string };
@@ -113,6 +113,12 @@ type AtlasOpenShowcaseAction = {
   niche?: NichoDaVitrine;
 };
 
+type AtlasStoreProductsAction = {
+  type: "store_products";
+  label: string;
+  products: Array<Pick<AtlasProductCardAction, "product_id" | "product">>;
+};
+
 type AtlasAction =
   | AtlasOpenSupportAction
   | AtlasNavigationAction
@@ -122,6 +128,7 @@ type AtlasAction =
   | AtlasConnectMlAction
   | AtlasWatchTutorialAction
   | AtlasOpenShowcaseAction
+  | AtlasStoreProductsAction
   | ({ type: "confirm_action" } & AcaoParaConfirmar);
 
 type AtlasMessageData = {
@@ -158,6 +165,11 @@ const isAtlasAction = (action: unknown): action is AtlasAction => {
   }
   if (candidate.type === "open_showcase") {
     return typeof candidate.label === "string";
+  }
+  if (candidate.type === "store_products") {
+    return typeof candidate.label === "string" && Array.isArray(candidate.products) && candidate.products.length > 0 && candidate.products.every((p) =>
+      !!p && typeof p === "object" && typeof (p as Record<string, unknown>).product_id === "string"
+    );
   }
   // Sem este caso, a ação de publicar era descartada aqui e o passo 5 chegava
   // ao usuário só com o atalho para o catálogo — nunca com o botão que publica.
@@ -315,7 +327,9 @@ const AtlasChatPage = () => {
   });
 
   const sendMutation = useMutation({
-    mutationFn: async (text: string) => {
+    mutationFn: async (entrada: string | { texto: string; produtosDaLoja?: string[] }) => {
+      const text = typeof entrada === "string" ? entrada : entrada.texto;
+      const produtosDaLoja = typeof entrada === "string" ? undefined : entrada.produtosDaLoja;
       if (!user?.id || !threadId) throw new Error("Sem sessão ou thread");
       // 1) insere mensagem do usuário
       const { data: userMsg, error: insertErr } = await supabase
@@ -342,7 +356,7 @@ const AtlasChatPage = () => {
         atlasResponse = { message: RESPOSTA_PEDIDO_DE_SUPORTE, actions: [] };
       } else {
         // Tilo agente: o texto aparece enquanto chega (streaming).
-        atlasResponse = await chamarTilo<AtlasFunctionResponse>({ body: { messages: prior, pageContext: { rota: window.location.pathname, nome: "Chat do Tilo" } }, aoAtualizar: setAoVivo });
+        atlasResponse = await chamarTilo<AtlasFunctionResponse>({ body: { messages: prior, ...(produtosDaLoja ? { produtosDaLoja } : {}), pageContext: { rota: window.location.pathname, nome: "Chat do Tilo" } }, aoAtualizar: setAoVivo });
       }
       const reply = atlasResponse?.message;
       let actions = normalizeAtlasActions(atlasResponse?.actions);
@@ -496,15 +510,48 @@ const AtlasChatPage = () => {
     const produtosEmGrade = actions.filter(
       (action): action is AtlasProductCardAction => action.type === "product_card",
     );
+    const produtosDaLoja = actions.find((action): action is AtlasStoreProductsAction => action.type === "store_products");
     const demais = actions.filter(
-      (action): action is Exclude<AtlasAction, AtlasQuickReplyAction> =>
+      (action): action is Exclude<AtlasAction, AtlasQuickReplyAction | AtlasStoreProductsAction> =>
         action.type !== "quick_reply" &&
         !(action.type === "navigation" && action.variant === "primary") &&
-        action.type !== "product_card",
+        action.type !== "product_card" &&
+        action.type !== "store_products",
     );
 
     return (
       <div className="mt-3 flex flex-col gap-2">
+        {produtosDaLoja && (
+          <>
+            <TiloProdutosCarrossel
+              compacto={isMobile}
+              onAbrir={(rota) => navigate(rota)}
+              varios={{
+                maximo: MAXIMO_DE_PRODUTOS_ESCOLHIDOS,
+                onConfirmar: (selecionados) => sendMutation.mutate({
+                  texto: `Escolhi estes produtos para a loja: ${selecionados.map((p) => p.titulo).join(", ")}`,
+                  produtosDaLoja: selecionados.map((p) => p.id),
+                }),
+              }}
+              produtos={produtosDaLoja.products.map((action) => ({
+                id: action.product_id,
+                titulo: action.product?.title ?? "Produto do catálogo Velo",
+                imagem: action.product?.image_url,
+                preco: formatPrice(action.product?.suggested_price),
+                margem: typeof action.product?.margin_percent === "number" ? formatMargin(action.product.margin_percent) : null,
+                rota: action.product?.route ?? `/dashboard/catalogo/${action.product_id}`,
+              }))}
+            />
+            <button
+              type="button"
+              disabled={sendMutation.isPending}
+              onClick={() => sendMutation.mutate("Escolhe por mim")}
+              className="inline-flex w-fit items-center rounded-lg border border-input bg-background px-3 py-1.5 text-[12.5px] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-60"
+            >
+              Escolhe por mim
+            </button>
+          </>
+        )}
         {produtosEmGrade.length > 0 && (
           <TiloProdutosCarrossel
             compacto={isMobile}

@@ -28,7 +28,7 @@ import {
   MODELO_MEMORIA,
 } from "../_shared/atlas-memoria.ts";
 import { PERGUNTA_DO_NICHO, querVenderNoMl, responderVendaNoMl } from "./vendaNoMl.ts";
-import { comecarLoja, continuarLoja, lerBriefing, lojaNova, pedeLoja, PERGUNTA_LOJA_NOVA, NICHO_GERAL, type BriefingDaLoja } from "./roteiroDaLoja.ts";
+import { comecarLoja, continuarLoja, lerBriefing, lojaNova, pedeLoja, PERGUNTA_LOJA_NOVA, NICHO_GERAL, catalogoDireto, type BriefingDaLoja } from "./roteiroDaLoja.ts";
 import { polirFalaDoTilo, polirRespostaDoTilo } from "../_shared/atlas-writing.ts";
 import { agenteLigadoPara, MODELO_DO_AGENTE, rodarAgente, type EventoDoAgente } from "./agente/agente.ts";
 import { montarContextoDoLojista } from "./agente/contexto.ts";
@@ -121,13 +121,20 @@ type PublishMlAction = {
   variant?: "primary";
 };
 
+type StoreProductsAction = {
+  type: "store_products";
+  label: string;
+  products: ProductCardAction[];
+};
+
 type AtlasAction =
   | NavigationAction
   | PublishMlAction
   | ProductCardAction
   | QuickReplyAction
   | ConnectMlAction
-  | OpenShowcaseAction;
+  | OpenShowcaseAction
+  | StoreProductsAction;
 
 
 type AtlasResponse = {
@@ -1916,12 +1923,13 @@ serve(async (req) => {
     const input = z.object({
       messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(12000), product_data: z.unknown().optional() })).max(500).optional(),
       produtoSelecionado: z.object({ id: z.string().max(100), nome: z.string().max(200).optional() }).passthrough().optional(),
+      produtosDaLoja: z.array(z.string().max(100)).max(8).optional(),
       pageContext: z.object({ rota: z.string().max(255).optional(), nome: z.string().max(150).optional(), proximoPasso: z.string().max(1000).nullable().optional() }).optional(),
       stream: z.boolean().optional(),
       confirmar: z.object({ proposta_id: z.string().uuid() }).strict().optional(),
     }).safeParse(await req.json().catch(() => null));
     if (!input.success) return jsonResponse({ error: "Pedido inválido", campos: input.error.flatten().fieldErrors }, 400);
-    const { messages, produtoSelecionado, pageContext, stream: querStream, confirmar } = input.data;
+    const { messages, produtoSelecionado, produtosDaLoja, pageContext, stream: querStream, confirmar } = input.data;
     const agenteLigado = agenteLigadoPara(usuario.email);
 
     if (confirmar) {
@@ -2019,8 +2027,14 @@ serve(async (req) => {
       if (error) return -1;
       return data?.length ?? 0;
     };
+    const cartaoDeProdutosDaLoja = (ultimaDoAtlas?.product_data?.actions ?? []).find((acao): acao is StoreProductsAction => acao.type === "store_products");
+    const idsOferecidos = new Set(cartaoDeProdutosDaLoja?.products.map((p) => p.product_id) ?? []);
+    const escolhaDaLoja = {
+      ativa: !!cartaoDeProdutosDaLoja,
+      ids: (produtosDaLoja ?? []).filter((id) => idsOferecidos.has(id)),
+    };
     let respostaDaLoja = null;
-    if (briefingAtual) respostaDaLoja = await continuarLoja(lastUserMessage, briefingAtual, contarNoCatalogo);
+    if (briefingAtual) respostaDaLoja = await continuarLoja(lastUserMessage, briefingAtual, contarNoCatalogo, catalogoDireto, escolhaDaLoja);
     else if ((ultimaDoAtlas?.content ?? "").includes(PERGUNTA_LOJA_NOVA)) respostaDaLoja = comecarLoja(lastUserMessage);
     else if (pedeLoja(lastUserMessage)) respostaDaLoja = comecarLoja(lastUserMessage);
     if (respostaDaLoja && !(await ehAdmin(serviceClient, authenticatedUserId, usuario.email))) {

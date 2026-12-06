@@ -38,10 +38,15 @@ export const acharNicho = (texto: string): ValidatedNiche | null => {
   return melhor?.nicho ?? null;
 };
 
+export const querCriarLoja = (texto: string) => {
+  const t = normalizar(texto);
+  return /\b(loja|site|e-?commerce)\b/.test(t) && !/mercado ?livre|\bml\b/.test(t);
+};
+
 export const querVenderNoMl = (texto: string) => {
   const t = normalizar(texto);
   if (/\b(conectar|conecto|desconectar|integrar|vincular)\b/.test(t)) return false;
-  if (/\b(loja|site|e-?commerce)\b/.test(t) && !/mercado ?livre|\bml\b/.test(t)) return false;
+  if (querCriarLoja(texto)) return false;
   return (
     /\b(vender|anunciar|publicar|comecar)\b[^.?!]{0,40}\b(mercado ?livre|ml)\b/.test(t) ||
     /\b(achar|encontrar|buscar|procurar|escolher)\b[^.?!]{0,30}\bprodutos?\b/.test(t) ||
@@ -97,6 +102,7 @@ export const responderVendaNoMl = async (dados: {
   contarNichos: () => Promise<Map<string, number>>;
 }) => {
   const { mensagem, ultimaDoAtlas, produto, nome } = dados;
+  if (querCriarLoja(mensagem)) return null;
   if (produto?.id) return montarAnuncio(produto, nome);
 
   const respondeuAPergunta = ultimaDoAtlas.includes(PERGUNTA_DO_NICHO);

@@ -39,6 +39,7 @@ Deno.test("roteiro de loja inteiro mantém no máximo três frases por resposta"
     const resposta = await continuarLoja(texto, b, async () => 5, {
       listarCategorias: async () => [{ nome: "Fones de Ouvido", quantidade: 12 }],
       contarProdutos: async () => 12,
+      buscarProdutos: async () => [{ product_id: "prod-1", product: { id: "prod-1", title: "Fone", image_url: null, margin_percent: null, suggested_price: 50, route: "/dashboard/catalogo/prod-1" } }],
     });
     assert(resposta);
     respostas.push(resposta);
@@ -56,9 +57,15 @@ Deno.test("roteiro de loja inteiro mantém no máximo três frases por resposta"
   atual = await passo(atual.briefing!, "Pular");
   atual = await passo(atual.briefing!, "Os dois");
   atual = await passo(atual.briefing!, "Fones de Ouvido");
+  atual = (await continuarLoja("Escolhe por mim", atual.briefing!, async () => 5, {
+    listarCategorias: async () => [{ nome: "Fones de Ouvido", quantidade: 12 }],
+    contarProdutos: async () => 12,
+    buscarProdutos: async () => [],
+  }, { ativa: true }))!;
+  respostas.push(atual);
   await passo(atual.briefing!, "Legging\nTop");
 
-  assertEquals(respostas.length, 12);
+  assertEquals(respostas.length, 13);
   for (const resposta of respostas) assertFalaCurta(resposta.message);
 });
 

@@ -2,6 +2,10 @@ import { assertEquals, assert } from "https://deno.land/std@0.224.0/assert/mod.t
 import { comecarLoja, continuarLoja, pedeLoja, type BriefingDaLoja, type ConsultaCatalogo } from "./roteiroDaLoja.ts";
 
 const contar = async () => 5;
+const produtosParaEscolher = ["Fone A", "Fone B", "Caixa C", "Fone D"].map((title, indice) => {
+  const id = `prod-${indice + 1}`;
+  return { product_id: id, product: { id, title, image_url: null, margin_percent: null, suggested_price: 50 + indice, route: `/dashboard/catalogo/${id}` } };
+});
 const catalogo: ConsultaCatalogo = {
   listarCategorias: async () => [
     { nome: "Casa e Utensílios Domésticos", quantidade: 30 },
@@ -12,6 +16,7 @@ const catalogo: ConsultaCatalogo = {
     const totais: Record<string, number> = { "Casa e Utensílios Domésticos": 30, "Fones de Ouvido": 12, "Caixas de Som": 7 };
     return categorias.length ? categorias.reduce((total, nome) => total + (totais[nome] ?? 0), 0) : 49;
   },
+  buscarProdutos: async () => produtosParaEscolher,
 };
 const passo = async (b: BriefingDaLoja, t: string) => (await continuarLoja(t, b, contar, catalogo))!;
 
@@ -50,6 +55,9 @@ Deno.test("loja com marca: marca → cores → fonte → público → estilo →
   assert(r.message.includes("Que tipos de produto do catálogo você quer na loja?"));
   r = await passo(r.briefing!, "Fones de Ouvido");
   assertEquals(r.briefing!.categorias, ["Fones de Ouvido"]);
+  assertEquals(r.actions[0].type, "store_products");
+  r = (await continuarLoja("Escolhe por mim", r.briefing!, contar, catalogo, { ativa: true }))!;
+  assertEquals(r.briefing!.produtosEscolhidos, []);
   assertEquals(r.briefing!.etapa, "oferta");
   assert(r.message.includes("Quais produtos próprios você vai vender além dos do catálogo?"));
   assert(r.message.includes("Vestido midi canelado"));
@@ -139,9 +147,11 @@ Deno.test("pedido sem produto vira nicho geral e texto livre escolhe duas catego
   assertEquals(r.briefing!.categorias, ["Fones de Ouvido", "Caixas de Som"]);
   assertEquals(r.briefing!.nicho, "fones de ouvido");
   assertEquals(r.briefing!.noCatalogo, 19);
+  assertEquals(r.actions[0].type, "store_products");
+  r = (await continuarLoja("Escolhi estes produtos para a loja: Fone A, Fone B", r.briefing!, contar, catalogo, { ativa: true, ids: ["prod-1", "prod-2"] }))!;
   assertEquals(r.briefing!.etapa, "resumo");
   assert(!r.message.includes("preço"));
-  assert(r.message.includes("do catálogo da Velo (Fones de Ouvido, Caixas de Som)"));
+  assert(r.message.includes("os 2 que você escolheu"));
 });
 
 Deno.test("De tudo um pouco mantém nicho geral e falha de busca não pede produtos próprios", async () => {
@@ -154,6 +164,7 @@ Deno.test("De tudo um pouco mantém nicho geral e falha de busca não pede produ
   const falha = await continuarLoja("Usar o catálogo da Velo", b, async () => 0, {
     listarCategorias: async () => { throw new Error("falha"); },
     contarProdutos: async () => 0,
+    buscarProdutos: async () => [],
   });
   assert(falha);
   assert(falha.message.includes("Separo os produtos do catálogo na hora de criar a loja"));
@@ -183,19 +194,33 @@ Deno.test("só catálogo escolhe categoria, não pergunta preço nem oferta; mud
   r = await passo(r.briefing!, "Fones de Ouvido");
   assertEquals(r.briefing!.categorias, ["Fones de Ouvido"]);
   assertEquals(r.briefing!.noCatalogo, 12);
-  assert(r.message.includes("Fechado: separei 12 produtos de Fones de Ouvido para a sua loja."));
+  assert(r.message.includes("Separei produtos de Fones de Ouvido para a sua loja."));
   assert(!r.message.includes("preço"));
+  assertEquals(r.actions[0].type, "store_products");
+  r = (await continuarLoja("Escolhe por mim", r.briefing!, contar, catalogo, { ativa: true }))!;
   assertEquals(r.briefing!.etapa, "resumo");
   assertEquals(r.briefing!.oferta, []);
   const m = await passo(r.briefing!, "Quero mudar algo");
   for (const l of ["Mudar o nome", "Mudar a logo", "Mudar a lista de produtos"]) assert(m.actions.some((a) => a.label === l), l);
-  const lista = await passo(m.briefing!, "Mudar a lista de produtos");
-  assertEquals(lista.briefing!.etapa, "produtos");
+  const lista = await passo(m.briefing!, "Mudar os produtos");
+  assertEquals(lista.actions[0].type, "store_products");
   const n = await passo(m.briefing!, "Mudar o nome");
   assertEquals(n.briefing!.etapa, "nome");
   const fim = await passo(n.briefing!, "Brilho");
   assertEquals(fim.briefing!.nomeDaLoja, "Brilho");
   assertEquals(fim.briefing!.etapa, "resumo");
+});
+
+Deno.test("três produtos marcados ficam na ordem e seguem no botão de criar", async () => {
+  const b: BriefingDaLoja = { ...comecarLoja("quero criar uma loja de produtos eletronicos").briefing!, marca: { tem: false }, nomeDaLoja: "Tech", temLogo: false, publico: null, estilo: "Minimalista", modeloRespondido: true, cores: "Azul", diferencial: null, etapa: "produtos" };
+  let r = await passo(b, "Usar o catálogo da Velo");
+  r = await passo(r.briefing!, "Fones de Ouvido");
+  r = (await continuarLoja("Escolhi estes produtos para a loja: Fone B, Fone D, Fone A", r.briefing!, contar, catalogo, { ativa: true, ids: ["prod-2", "prod-4", "prod-1", "prod-2"] }))!;
+  assertEquals(r.briefing!.produtosEscolhidos, ["prod-2", "prod-4", "prod-1"]);
+  assert(r.message.includes("os 3 que você escolheu"));
+  const criar = r.actions.find((a) => a.type === "create_store");
+  assert(criar && criar.type === "create_store");
+  assertEquals(criar.briefing.produtosEscolhidos, ["prod-2", "prod-4", "prod-1"]);
 });
 
 Deno.test("logo: texto livre repete o pedido; conversa antiga sem nome não quebra", async () => {
