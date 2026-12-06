@@ -385,3 +385,20 @@ describe("estilo da loja (demo)", () => {
     expect(r.briefing?.etapa).toBe("cores");
   });
 });
+
+describe("eletrônicos e diferencial (demonstração)", () => {
+  it("eletrônicos mostra as categorias parecidas sem dizer que não tem", async () => {
+    const r = await conversar(["Quero uma loja de produtos eletronicos", "Ainda não tenho", "Volt Shop", "Jovens", "Moderno", "Escolhe por mim", "Azul", "Pular", "Usar o catálogo da Velo"]);
+    expect(r.message).toContain("Separei as categorias de eletrônicos do catálogo");
+    expect(r.message).not.toContain("Ainda não temos");
+  });
+  it("exemplo do diferencial segue o tipo de loja", async () => {
+    const { exemploDoDiferencial } = await import("@/lib/atlasDemo");
+    expect(exemploDoDiferencial({ tipo: "fisico", nicho: "eletrônicos" })).toBe("a garantia, a curadoria, o atendimento");
+    expect(exemploDoDiferencial({ tipo: "fisico", nicho: "moda feminina" })).toContain("o tecido, o caimento");
+    for (const n of ["eletrônicos", "maquiagem", "casa"]) {
+      expect(exemploDoDiferencial({ tipo: "fisico", nicho: n })).not.toMatch(/tecido|frete|prazo|desconto|entrega/);
+    }
+  });
+});
+

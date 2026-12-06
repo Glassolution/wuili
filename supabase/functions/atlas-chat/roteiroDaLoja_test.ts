@@ -271,3 +271,22 @@ Deno.test("estilo da loja: resumo mostra a linha e muda o estilo da loja volta p
   const m = await passo(fim.briefing!, "muda o estilo da loja");
   assertEquals(m.briefing!.etapa, "modelo");
 });
+
+Deno.test("eletrônicos acha categorias parecidas e diferencial segue o tipo de loja", async () => {
+  const { novoBriefing, exemploDoDiferencial } = await import("./roteiroDaLoja.ts");
+  for (const frase of ["Quero uma loja de produtos eletronicos", "quero vender eletrônicos", "loja de eletronica"]) {
+    const b = { ...novoBriefing(frase), etapa: "produtos" as const };
+    const r = await continuarLoja("Usar o catálogo da Velo", b, async () => 0, catalogo);
+    assert(r!.message.startsWith("Separei as categorias de eletrônicos do catálogo"), r!.message);
+    assert(!r!.message.includes("Ainda não temos"));
+    assertEquals(r!.actions.map((a) => "label" in a ? a.label : "").slice(0, 2), ["Fones de Ouvido", "Caixas de Som"]);
+  }
+  const ex = (nicho: string) => exemploDoDiferencial({ tipo: "fisico", nicho });
+  assertEquals(ex("eletrônicos"), "a garantia, a curadoria, o atendimento");
+  assert(ex("roupas femininas").includes("o tecido, o caimento"));
+  for (const n of ["eletrônicos", "maquiagem", "decoração para casa", "agro"]) {
+    assert(!ex(n).includes("tecido"), n);
+    assert(!/frete|prazo|desconto|entrega|pre[çc]o/i.test(ex(n)), n);
+  }
+  assert(ex("maquiagem") !== ex("decoração para casa"));
+});

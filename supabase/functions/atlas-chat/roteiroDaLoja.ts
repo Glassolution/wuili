@@ -84,12 +84,35 @@ const SEM_SENTIDO = new Set([
 export const NICHO_GERAL = "produtos variados";
 /** Exemplos da pergunta do diferencial, por tipo de loja. */
 export const EXEMPLOS_DO_DIFERENCIAL: Record<TipoDeLoja, string> = {
-  fisico: "o tecido, o caimento, a entrega",
+  fisico: "a curadoria, a qualidade, o atendimento",
   infoproduto: "quem criou, o resultado, os bônus",
   curso: "o método, o suporte, o certificado",
   servico: "a hora marcada, a experiência, a localização",
   jogo: "a entrega rápida, o suporte, o preço",
 };
+
+
+/** Grupos de loja física: casam o nicho com categorias parecidas do catálogo e o exemplo do diferencial. */
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const GRUPOS_DE_LOJA = [
+  { nome: "eletrônicos", nicho: /eletr[oô]nic|eletronica|tecnologia|gadget|informatica|celular/, categoria: /eletr|informatica|fone|caixa.*som|som\b|ilumina|led|celular|carregador|gamer|camera|smart|tecnologia/, exemplo: "a garantia, a curadoria, o atendimento" },
+  { nome: "beleza", nicho: /beleza|maquiagem|cosmetic|skin ?care|cabelo|perfum|unha/, categoria: /beleza|maquiagem|cosmetic|cabelo|perfum|cuidado pessoal|unha/, exemplo: "os produtos testados, a curadoria, o atendimento" },
+  { nome: "casa", nicho: /\bcasa\b|decora|cozinha|utensilio|lar\b|organiza/, categoria: /casa|decora|cozinha|utensilio|organiza|banheiro/, exemplo: "a qualidade dos materiais, a curadoria, o atendimento" },
+  { nome: "moda", nicho: /roupa|moda|vestido|camis|cal[cç]a|bolsa|sapato|tenis|lingerie|fitness/, categoria: /roupa|moda|vestu|cal[cç]ado|bolsa|acessorios de moda/, exemplo: "o tecido, o caimento, o atendimento" },
+];
+const grupoDaLoja = (nicho: string) => { const n = semAcento(nicho); return GRUPOS_DE_LOJA.find((g) => g.nicho.test(n)); };
+/** Exemplo da pergunta do diferencial conforme o tipo e o nicho da loja (sem promessa de frete, prazo ou desconto). */
+export function exemploDoDiferencial(b: Pick<BriefingDaLoja, "tipo" | "nicho">): string {
+  if (b.tipo !== "fisico") return EXEMPLOS_DO_DIFERENCIAL[b.tipo];
+  return grupoDaLoja(b.nicho)?.exemplo ?? EXEMPLOS_DO_DIFERENCIAL.fisico;
+}
+/** Categorias do catálogo parecidas com o nicho (ex.: "eletrônicos" → Informática, Fones de Ouvido…). */
+export function categoriasParecidas<C extends { nome: string }>(nicho: string, categorias: C[]): { grupo: string; categorias: C[] } | null {
+  const g = grupoDaLoja(nicho);
+  if (!g) return null;
+  const achadas = categorias.filter((c) => g.categoria.test(semAcento(c.nome)));
+  return achadas.length ? { grupo: g.nome, categorias: achadas } : null;
+}
 
 /** Cores quando a pessoa pede "escolhe por mim". */
 export const CORES_ESCOLHIDAS_POR_MIM = "Preto e dourado";
@@ -351,7 +374,7 @@ const perguntarModelo = (b: BriefingDaLoja, a = ""): RespostaDaLoja => ({
   briefing: { ...b, etapa: "modelo" },
 });
 const perguntarDiferencial = (b: BriefingDaLoja, a = ""): RespostaDaLoja => ({
-  message: `${a}Por que alguém compraria de você? Pode ser ${EXEMPLOS_DO_DIFERENCIAL[b.tipo]}, e você pode pular.`,
+  message: `${a}Por que alguém compraria de você? Pode ser ${exemploDoDiferencial(b)}, e você pode pular.`,
   actions: respostas(["Pular"]),
   briefing: { ...b, etapa: "diferencial" },
 });
@@ -693,7 +716,11 @@ export async function continuarLoja(texto0: string, b: BriefingDaLoja, contar: C
     } catch {
       return depoisDe({ ...base, categorias: [] }, "Separo os produtos do catálogo na hora de criar a loja.\n\n");
     }
-    const abertura = achados === 0 ? `Ainda não temos ${b.nicho} no catálogo, mas tem estas opções prontas pra vender:\n\n` : "";
+    const parecidas = categoriasParecidas(b.nicho, categorias);
+    if (parecidas) categorias = [...parecidas.categorias, ...categorias.filter((c) => !parecidas.categorias.includes(c))];
+    const abertura = parecidas
+      ? `Separei as categorias de ${parecidas.grupo} do catálogo:\n\n`
+      : achados === 0 ? `Ainda não temos ${b.nicho} no catálogo, mas tem estas opções prontas pra vender:\n\n` : "";
     return perguntarCategorias({ ...base, noCatalogo: achados >= 0 ? achados : null }, categorias, abertura);
   }
   if (b.etapa === "categorias") {
