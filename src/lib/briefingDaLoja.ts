@@ -54,6 +54,11 @@ export type BriefingDaLoja = {
   produtos?: OrigemDosProdutos;
   /** Categorias reais escolhidas no catálogo; [] = de tudo um pouco. */
   categorias?: string[];
+  /**
+   * Produtos do catálogo que a pessoa marcou no chat para a loja (ids de `catalog_products`,
+   * na ordem em que marcou, até MAXIMO_DE_PRODUTOS_ESCOLHIDOS). Com eles, a loja usa só esses.
+   */
+  produtosEscolhidos?: string[];
   /** Quantos produtos do nicho o catálogo tem (null = não consultado). */
   noCatalogo?: number | null;
   etapa: EtapaDoBriefing;
@@ -433,11 +438,45 @@ export async function buscarCategoriasNoCatalogo(categorias: string[], limite = 
   }));
 }
 
-/** Categorias escolhidas têm prioridade; sem elas, vale o nicho ou os mais vendidos. */
-export const produtosParaALoja = (b: Pick<BriefingDaLoja, "nicho" | "termos" | "categorias">, limite = 8) =>
-  b.categorias?.length
+/** A loja mostra até 8 produtos: é o máximo que a pessoa marca no chat. */
+export const MAXIMO_DE_PRODUTOS_ESCOLHIDOS = 8;
+
+/** Os produtos que a pessoa marcou, na ordem dela; some o que ficou sem estoque ou foi bloqueado. */
+export async function buscarProdutosEscolhidos(ids: string[]): Promise<ProdutoDoCatalogo[]> {
+  const unicos = [...new Set(ids)].slice(0, MAXIMO_DE_PRODUTOS_ESCOLHIDOS);
+  if (unicos.length === 0) return [];
+  const { data, error } = await withFreshSupabaseSession(() =>
+    supabase.from("catalog_products").select("id,title,images,suggested_price,category")
+      .eq("is_active", true).eq("is_blocked", false).gt("stock_quantity", 0)
+      .in("id", unicos),
+  );
+  if (error) throw error;
+  const achados: ProdutoDoCatalogo[] = (data ?? []).map((p) => ({
+    id: p.id,
+    title: p.title,
+    imagem: primeiraImagem(p.images),
+    preco: typeof p.suggested_price === "number" && p.suggested_price > 0 ? p.suggested_price : null,
+    categoria: typeof p.category === "string" && p.category.trim() ? p.category.trim() : null,
+  }));
+  return unicos.flatMap((id) => achados.filter((p) => p.id === id));
+}
+
+/**
+ * Produtos que a pessoa marcou vêm primeiro (só eles). Sem marcação, as categorias escolhidas;
+ * sem elas, o nicho ou os mais vendidos.
+ */
+export const produtosParaALoja = async (
+  b: Pick<BriefingDaLoja, "nicho" | "termos" | "categorias" | "produtosEscolhidos">,
+  limite = 8,
+): Promise<ProdutoDoCatalogo[]> => {
+  if (b.produtosEscolhidos?.length) {
+    const escolhidos = await buscarProdutosEscolhidos(b.produtosEscolhidos);
+    if (escolhidos.length > 0) return escolhidos.slice(0, limite);
+  }
+  return b.categorias?.length
     ? buscarCategoriasNoCatalogo(b.categorias, limite)
     : b.nicho === NICHO_GERAL ? buscarMaisVendidos(limite) : buscarNoCatalogo(b.termos, limite);
+};
 
 /* ----- Pedido do "Criar meu site" (montado do briefing da conversa) ----- */
 

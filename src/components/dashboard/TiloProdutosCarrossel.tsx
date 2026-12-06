@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, PackageSearch } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, PackageSearch } from "lucide-react";
 
 export type TiloProdutoDoCarrossel = {
   id: string;
@@ -15,15 +15,27 @@ const TiloProdutosCarrossel = ({
   produtos,
   onAbrir,
   onEscolher,
+  varios,
   compacto = false,
 }: {
   produtos: TiloProdutoDoCarrossel[];
   onAbrir: (rota: string) => void;
   /** Tocar no produto o escolhe e manda para o Tilo na conversa. */
   onEscolher?: (produto: TiloProdutoDoCarrossel) => void;
+  /**
+   * Marcar vários (criação de loja): cada toque marca ou desmarca, até `maximo`; o botão
+   * embaixo confirma a seleção uma vez só. Tem prioridade sobre `onEscolher`.
+   */
+  varios?: { maximo: number; onConfirmar: (produtos: TiloProdutoDoCarrossel[]) => void };
   compacto?: boolean;
 }) => {
   const [escolhido, setEscolhido] = useState<string | null>(null);
+  const [marcados, setMarcados] = useState<string[]>([]);
+  const [confirmado, setConfirmado] = useState(false);
+  const alternar = (id: string) =>
+    setMarcados((atual) =>
+      atual.includes(id) ? atual.filter((x) => x !== id) : varios && atual.length >= varios.maximo ? atual : [...atual, id],
+    );
   const trilho = useRef<HTMLDivElement>(null);
   const [podeVoltar, setPodeVoltar] = useState(false);
   const [podeAvancar, setPodeAvancar] = useState(false);
@@ -58,13 +70,17 @@ const TiloProdutosCarrossel = ({
         onScroll={atualizar}
         className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {produtos.map((p, i) => (
+        {produtos.map((p, i) => {
+          const marcado = marcados.includes(p.id);
+          const cheio = !!varios && !marcado && marcados.length >= varios.maximo;
+          return (
           <div key={`${p.id}-${i}`} className={`group ${largura} shrink-0 snap-start text-left`}>
             <button
               type="button"
-              aria-pressed={escolhido === p.id}
-              disabled={!!escolhido && !onEscolher}
+              aria-pressed={varios ? marcado : escolhido === p.id}
+              disabled={varios ? confirmado || cheio : !!escolhido && !onEscolher}
               onClick={() => {
+                if (varios) return alternar(p.id);
                 if (!onEscolher) return onAbrir(p.rota);
                 if (escolhido) return;
                 setEscolhido(p.id);
@@ -72,7 +88,11 @@ const TiloProdutosCarrossel = ({
               }}
               className="block w-full text-left"
             >
-            <div className={`relative grid aspect-square w-full place-items-center overflow-hidden rounded-2xl bg-[#F3F3F3] ring-2 transition ${escolhido === p.id ? "ring-[#2563EB]" : escolhido ? "ring-transparent opacity-50" : "ring-transparent group-hover:ring-[#2563EB]/30"}`}>
+            <div className={`relative grid aspect-square w-full place-items-center overflow-hidden rounded-2xl bg-[#F3F3F3] ring-2 transition ${
+              varios
+                ? marcado ? "ring-[#2563EB]" : confirmado || cheio ? "ring-transparent opacity-50" : "ring-transparent group-hover:ring-[#2563EB]/30"
+                : escolhido === p.id ? "ring-[#2563EB]" : escolhido ? "ring-transparent opacity-50" : "ring-transparent group-hover:ring-[#2563EB]/30"
+            }`}>
               {p.imagem ? (
                 <img
                   src={p.imagem}
@@ -84,7 +104,17 @@ const TiloProdutosCarrossel = ({
               ) : (
                 <PackageSearch className="h-7 w-7 text-black/25" />
               )}
-              {escolhido === p.id && (
+              {varios && (
+                <span
+                  aria-hidden
+                  className={`absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full border-2 transition ${
+                    marcado ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-black/20 bg-white/90 text-transparent"
+                  }`}
+                >
+                  <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                </span>
+              )}
+              {!varios && escolhido === p.id && (
                 <span className="absolute left-2 top-2 rounded-full bg-[#2563EB] px-2 py-0.5 text-[11px] font-semibold text-white">
                   Escolhido
                 </span>
@@ -108,8 +138,33 @@ const TiloProdutosCarrossel = ({
               </button>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
+      {varios && (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={confirmado || marcados.length === 0}
+            onClick={() => {
+              setConfirmado(true);
+              varios.onConfirmar(marcados.map((id) => produtos.find((p) => p.id === id)).filter((p): p is TiloProdutoDoCarrossel => !!p));
+            }}
+            className="rounded-full bg-[#2563EB] px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:cursor-default disabled:bg-[#2563EB]/35"
+          >
+            {confirmado
+              ? "Produtos escolhidos"
+              : marcados.length === 0
+              ? "Marque os produtos da loja"
+              : `Usar ${marcados.length === 1 ? "1 produto" : `${marcados.length} produtos`} na loja`}
+          </button>
+          {!confirmado && (
+            <span className="text-[12px] text-[#6B6B6B]">
+              {marcados.length >= varios.maximo ? `Máximo de ${varios.maximo} produtos.` : `Toque para marcar, até ${varios.maximo}.`}
+            </span>
+          )}
+        </div>
+      )}
       {podeVoltar && (
         <button
           type="button"

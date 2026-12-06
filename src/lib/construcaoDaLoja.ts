@@ -412,7 +412,13 @@ async function construir(id: string, pedido: PedidoDeLoja) {
       await abrir(id, "produtos", { tipo: "documento", nome: "produtos_da_loja.txt" });
   });
   const partes: string[] = [];
-  if (r.produtos.length > 0) partes.push(`Separei ${r.produtos.length} produtos de ${briefing.nicho} do catálogo da Velo.`);
+  const escolhidos = briefing.produtosEscolhidos?.length ?? 0;
+  // Sem nenhum escolhido com estoque, a busca cai nas categorias: aí a frase é a de sempre.
+  const saoOsEscolhidos = escolhidos > 0 && r.produtos.every((p) => briefing.produtosEscolhidos?.includes(p.id));
+  if (r.produtos.length > 0 && saoOsEscolhidos) {
+    partes.push(r.produtos.length === 1 ? "Coloquei na loja o produto que você escolheu." : `Coloquei na loja os ${r.produtos.length} produtos que você escolheu.`);
+    if (r.produtos.length < Math.min(escolhidos, 8)) partes.push("Algum dos escolhidos ficou sem estoque e saiu da lista.");
+  } else if (r.produtos.length > 0) partes.push(`Separei ${r.produtos.length} produtos de ${briefing.nicho} do catálogo da Velo.`);
   else if (usaCatalogo)
     partes.push(r.avisoCatalogo ? "Não consegui olhar o catálogo agora." : `O catálogo não tem produtos de ${briefing.nicho} hoje.`);
   if (pedido.produtosPlanejados.length > 0) partes.push(`Deixei espaço para: ${lista(pedido.produtosPlanejados)}.`);
