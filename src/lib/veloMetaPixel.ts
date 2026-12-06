@@ -19,12 +19,22 @@
     com a assinatura do sid "active" (assinaturaPaga.ts).
   - Eventos personalizados do funil da landing (landingFunnel.ts).
 
+  Dois pixels recebem tudo: o do BM 1 (PX Velo 2) e o do BM 2 (PX Velo BM 2).
+  Cada evento vai uma vez para cada um, com o mesmo eventID, por trackSingle.
+  O Purchase pelo servidor (_shared/metaCapi.ts) por enquanto só vai para o
+  do BM 1, porque o token da API de Conversões é de cada pixel.
+
   O ID do pixel é público (aparece no HTML de qualquer site que usa a Meta).
 */
 
 import { initMetaPixel, trackSinglePixel } from "./metaPixel";
 
+/** PX Velo 2, portfólio BM 1. É também o pixel do Purchase pelo servidor. */
 export const VELO_META_PIXEL_ID = "1471185231740534";
+/** PX Velo BM 2, portfólio BM 2 (o BM 1 ainda não pode compartilhar o pixel com outra empresa). */
+export const VELO_META_PIXEL_ID_BM2 = "1055667737560092";
+/** Todos os pixels da Velo que recebem os eventos do site. */
+export const VELO_META_PIXEL_IDS = [VELO_META_PIXEL_ID, VELO_META_PIXEL_ID_BM2] as const;
 
 const ROTAS_COM_PIXEL = ["/", "/vender", "/login", "/cadastro", "/checkout", "/assinatura/confirmada"];
 const CHAVE_COMPRA_PENDENTE = "velo-meta-compra-pendente";
@@ -47,7 +57,7 @@ export function iniciarMetaVelo(forcar = false): boolean {
   if (!forcar && !rotaTemPixelMeta(window.location.pathname)) return false;
   if ((navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return false;
   try {
-    initMetaPixel(VELO_META_PIXEL_ID, { seller: false });
+    for (const id of VELO_META_PIXEL_IDS) initMetaPixel(id, { seller: false });
     /*
       Desliga o PageView automático que o script da Meta conta a cada troca de
       rota. Sem isso, quem saísse da landing para o painel continuaria contando
@@ -68,10 +78,12 @@ export function medirMetaVelo(
   opcoes: Opcoes = {},
 ): void {
   if (!iniciarMetaVelo(opcoes.forcar)) return;
-  try {
-    trackSinglePixel(VELO_META_PIXEL_ID, event, params, custom, opcoes.eventId);
-  } catch {
-    // Medição não pode interromper a navegação, o cadastro nem o pagamento.
+  for (const id of VELO_META_PIXEL_IDS) {
+    try {
+      trackSinglePixel(id, event, params, custom, opcoes.eventId);
+    } catch {
+      // Medição não pode interromper a navegação, o cadastro nem o pagamento.
+    }
   }
 }
 

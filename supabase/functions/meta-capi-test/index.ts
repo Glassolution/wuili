@@ -1,7 +1,8 @@
 // Envia um Purchase de TESTE (test_event_code obrigatório) para a aba "Testar eventos". Só admins.
+// { "pixel": "bm2" } testa o pixel do BM 2 (o código de teste é do pixel escolhido).
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { trackMetaPurchase } from "../_shared/metaCapi.ts";
+import { META_PIXEL_BM1, META_PIXEL_BM2, trackMetaPurchase } from "../_shared/metaCapi.ts";
 
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
@@ -23,6 +24,7 @@ Deno.serve(async (req) => {
   const r = await trackMetaPurchase(admin, {
     subscriptionId: sub.id, userId: sub.user_id, value: Number(sub.amount ?? 0), plan: sub.plan,
     testEventCode: code, eventIdOverride: `purchase_${sub.id}_test_${Date.now()}`,
+    pixel: b.pixel === "bm2" ? META_PIXEL_BM2 : META_PIXEL_BM1,
   });
   return json(r);
 });

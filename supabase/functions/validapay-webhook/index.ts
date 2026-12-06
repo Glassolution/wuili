@@ -22,7 +22,7 @@ import {
   grantInviterDiscountForPaidInvitee,
 } from "../_shared/referral-rewards.ts";
 import { loadTikTokUser, trackTikTokEvent } from "../_shared/tiktokEvents.ts";
-import { trackMetaPurchase } from "../_shared/metaCapi.ts";
+import { trackMetaPurchaseTodosPixels } from "../_shared/metaCapi.ts";
 import { hadEarlierPaidCharge } from "./firstPurchase.ts";
 import { prepareUtmifyOrder, scheduleUtmifyTask, utmifyWebhookInput, type PreparedUtmifyOrder } from "../_shared/utmify.ts";
 import { sendSubscriptionConfirmationEmailOnce } from "../_shared/transactional-email-templates.ts";
@@ -556,7 +556,8 @@ Deno.serve(async (req) => {
               user: u,
             });
           })().catch((e) => console.error("tiktok purchase falhou", String(e)));
-          const metaTask = trackMetaPurchase(admin, {
+          // Pixels do BM 1 e do BM 2 (o do BM 2 só com META_CAPI_ACCESS_TOKEN_BM2).
+          const metaTask = trackMetaPurchaseTodosPixels(admin, {
             subscriptionId: subscription.id, userId: subscription.user_id,
             value: purchaseValue, plan: subscription.plan,
             eventTime: verifiedPaidAt ? Math.floor(Date.parse(String(verifiedPaidAt)) / 1000) || undefined : undefined,

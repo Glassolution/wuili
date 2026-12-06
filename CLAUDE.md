@@ -180,8 +180,15 @@ Purchase sai do `validapay-webhook` com `event_id` = `purchase_<subscription_id>
 `tiktok_ttp`) por `salvarOrigemTikTokNoPerfil`. O script do TikTok é carregado
 com `historyObserver: false`; sem isso ele conta visita sozinho em toda troca de rota.
 
-**Pixel da Meta (anúncios da Velo):** `src/lib/veloMetaPixel.ts`, ID `1471185231740534`
-(substituiu os antigos `2170225700534826` e `1732267104505162`). PageView em `/`, `/vender`, `/login`, `/cadastro`,
+**Pixel da Meta (anúncios da Velo):** `src/lib/veloMetaPixel.ts`, IDs `1471185231740534`
+(PX Velo 2, portfólio BM 1) e `1055667737560092` (PX Velo BM 2, portfólio BM 2; existe porque o
+BM 1 ainda não pode compartilhar pixel com outra empresa). Todo evento do navegador vai para os
+dois (`VELO_META_PIXEL_IDS`), cada um por `trackSingle` com o mesmo `eventID`. O Purchase pelo
+servidor (`_shared/metaCapi.ts`, `trackMetaPurchaseTodosPixels`) também vai para os dois, cada um
+com o seu token (o token da CAPI é de cada pixel): `META_CAPI_ACCESS_TOKEN` (BM 1) e
+`META_CAPI_ACCESS_TOKEN_BM2` (BM 2, opcional; sem ele o BM 2 é pulado). Na tabela
+`meta_capi_events` a linha do BM 2 leva o sufixo `:bm2` no `event_id`; à Meta vai o mesmo `purchase_<sid>`.
+Substituíram os antigos `2170225700534826` e `1732267104505162`. PageView em `/`, `/vender`, `/login`, `/cadastro`,
 `/checkout` e `/assinatura/confirmada`. Eventos: `Lead` nos botões de cadastro da
 landing, `CompleteRegistration` na conta criada (e-mail no `LoginPage`, Google em
 `atribuirCadastroOAuth`, `eventID` = `cadastro_<user_id>`), `InitiateCheckout` dentro

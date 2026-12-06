@@ -8,6 +8,7 @@ import {
   metaVeloInicioCheckout,
   rotaTemPixelMeta,
   VELO_META_PIXEL_ID,
+  VELO_META_PIXEL_ID_BM2,
 } from "./veloMetaPixel";
 
 const w = window as unknown as Record<string, unknown>;
@@ -66,9 +67,13 @@ describe("pixel dos anúncios da Velo", () => {
     medirMetaVelo("PageView");
     window.history.replaceState({}, "", "/cadastro");
     medirMetaVelo("PageView");
-    expect(queue().filter((args) => args[0] === "init")).toEqual([["init", VELO_META_PIXEL_ID]]);
+    expect(queue().filter((args) => args[0] === "init")).toEqual([
+      ["init", VELO_META_PIXEL_ID],
+      ["init", VELO_META_PIXEL_ID_BM2],
+    ]);
     expect((w.fbq as { disablePushState?: boolean }).disablePushState).toBe(true);
-    expect(queue().filter((args) => args[2] === "PageView")).toHaveLength(2);
+    // 2 visitas × 2 pixels
+    expect(queue().filter((args) => args[2] === "PageView")).toHaveLength(4);
     medirMetaVelo("landing_clique_criar_conta", { local: "hero" }, true);
     expect(queue()).toContainEqual(["trackSingleCustom", VELO_META_PIXEL_ID, "landing_clique_criar_conta", { local: "hero" }]);
   });
@@ -132,6 +137,26 @@ describe("pixel dos anúncios da Velo", () => {
     window.history.replaceState({}, "", "/assinatura/confirmada?plan=pro&cycle=monthly&sid=sub-2");
     await Promise.all([metaVeloCompraConcluida(pago), metaVeloCompraConcluida(pago)]);
     expect(eventosVelo().filter((e) => e === "Purchase")).toHaveLength(1);
+  });
+
+  it("o pixel do BM 2 recebe os mesmos eventos, com o mesmo eventID", async () => {
+    expect(VELO_META_PIXEL_ID_BM2).toBe("1055667737560092");
+    const eventosBm2 = () =>
+      queue().filter((a) => String(a[0]).startsWith("trackSingle") && a[1] === VELO_META_PIXEL_ID_BM2);
+    metaVeloCliqueCadastro("cta_hero_signup_click");
+    metaVeloCadastroConcluido("user-3");
+    metaVeloInicioCheckout({ plano: "pro", ciclo: "monthly", valor: 79.8 });
+    window.history.replaceState({}, "", "/assinatura/confirmada?plan=pro&cycle=monthly&sid=sub-7");
+    await metaVeloCompraConcluida(pago);
+    expect(eventosBm2().map((a) => a[2])).toEqual(eventosVelo());
+    expect(eventosBm2().map((a) => a[2])).toEqual(["Lead", "CompleteRegistration", "InitiateCheckout", "Purchase", "Subscribe"]);
+    expect(eventosBm2().find((a) => a[2] === "Purchase")![4]).toEqual({ eventID: "purchase_sub-7" });
+    // Um seller não recebe nada da Velo, nem pelo BM 2.
+    expect(queue().filter((a) => a[1] !== VELO_META_PIXEL_ID && a[1] !== VELO_META_PIXEL_ID_BM2 && a[0] !== "init")).toHaveLength(0);
+  });
+
+  it("roda no funil /vender", () => {
+    expect(rotaTemPixelMeta("/vender")).toBe(true);
   });
 
   it("cadastro pelo Google mede mesmo fora das rotas do pixel", () => {
