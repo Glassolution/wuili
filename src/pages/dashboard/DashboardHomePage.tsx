@@ -1136,32 +1136,15 @@ const DashboardHomePage = () => {
         </div>
       </div>
 
-      {/* Barra de baixo, como "Aplicativos recentes / Modelos / Explorar tudo" da referência. */}
+      {/* Barra de baixo: só o "Explorar tudo" da referência. */}
       <motion.nav
         {...revealProps(INTRO.bandDelays[1], 8)}
-        aria-label="Projetos e modelos"
+        aria-label="Explorar projetos"
         data-dashboard-tour="home-primeiros-passos"
         // pr maior: o balão de suporte (fixo no canto) não cobre o "Explorar tudo".
-        className="flex h-[66px] shrink-0 items-stretch justify-between border-t border-[#EDEDEF] pl-7 pr-[92px]"
+        className="flex h-[66px] shrink-0 items-stretch justify-end border-t border-[#EDEDEF] pl-7 pr-[92px]"
         style={{ background: PAGE_BG }}
       >
-        <div className="flex items-stretch gap-1">
-          <button
-            type="button"
-            onClick={go("/dashboard/minha-loja")}
-            className="velo-home-aba relative px-2.5 text-[14px] font-semibold text-[#18181B]"
-          >
-            Projetos recentes
-            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#2563EB]" />
-          </button>
-          <button
-            type="button"
-            onClick={go("/dashboard/modelos")}
-            className="velo-home-aba px-2.5 text-[14px] font-medium text-[#3F3F46]"
-          >
-            Modelos da Velo
-          </button>
-        </div>
         <button
           type="button"
           onClick={go("/dashboard/projetos")}

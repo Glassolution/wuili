@@ -45,7 +45,7 @@ const STEPS: AtlasTourStep[] = [
   },
   {
     target: "home-primeiros-passos",
-    text: "Aqui embaixo ficam os seus projetos recentes e os modelos da Velo. Em Explorar tudo você vê o que os agentes mudaram em cada projeto.",
+    text: "Aqui embaixo fica o Explorar tudo: é ali que você vê o que os agentes mudaram em cada projeto.",
     radius: 24,
     placement: "below",
     route: INICIO,
