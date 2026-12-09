@@ -436,7 +436,56 @@ export const mensagemDoErroDePublicacao = (erro: unknown): string => {
   return erro instanceof Error ? erro.message : "Erro inesperado ao publicar";
 };
 
-// ── Descrição com IA ────────────────────────────────────────────────────────
+// ── Título e descrição com IA ───────────────────────────────────────────────
+
+/** Remove cercas/aspas da resposta e mantém o teto do ML sem cortar palavra. */
+export const normalizarTituloSugerido = (valor: unknown): string => {
+  if (typeof valor !== "string") return "";
+  const primeiraLinha = valor
+    .replace(/```(?:json|text)?/gi, "")
+    .split("\n")
+    .map((linha) => linha.trim())
+    .find(Boolean) ?? "";
+  const limpo = primeiraLinha
+    .replace(/^(?:título|titulo)\s*:\s*/i, "")
+    .replace(/^["'“”]+|["'“”]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (limpo.length <= MAX_TITULO_ML) return limpo;
+  const corte = limpo.slice(0, MAX_TITULO_ML);
+  const ultimoEspaco = corte.lastIndexOf(" ");
+  return (ultimoEspaco >= 35 ? corte.slice(0, ultimoEspaco) : corte).trim();
+};
+
+/**
+ * Sugere um título diferente sem sair dos fatos do produto. A sugestão aparece
+ * no campo editável; se a IA falhar, o título original continua preenchido.
+ */
+export const gerarTituloVariadoComIa = async (dados: {
+  titulo: string;
+  categoria?: string | null;
+}): Promise<string> => {
+  const prompt = `Reescreva o título de um produto para o Mercado Livre com uma formulação DIFERENTE da original, mantendo exatamente o mesmo produto.
+
+Título original: ${dados.titulo}
+Categoria: ${dados.categoria || "Não informada"}
+
+Regras:
+- Português brasileiro natural, com as palavras que um comprador usaria na busca.
+- Preserve marca, modelo, quantidade, cor, tamanho, voltagem e demais fatos existentes.
+- Não invente atributos, benefícios, público, desconto, frete, prazo ou garantia.
+- Não use preço, promoção, excesso de adjetivos nem palavras em caixa alta.
+- Máximo de ${MAX_TITULO_ML} caracteres.
+- Responda APENAS com o novo título, sem aspas, comentários ou explicação.`;
+
+  const { data, error } = await supabase.functions.invoke("chat", {
+    body: { mode: "product_title", messages: [{ role: "user", content: prompt }] },
+  });
+  if (error) throw new Error("Não foi possível sugerir outro título agora.");
+  const titulo = normalizarTituloSugerido(data?.response || data?.choices?.[0]?.message?.content);
+  if (!titulo) throw new Error("A IA não devolveu um título utilizável.");
+  return titulo;
+};
 
 /**
  * Descrição de anúncio escrita pela IA.

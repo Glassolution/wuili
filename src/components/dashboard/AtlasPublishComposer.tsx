@@ -29,6 +29,7 @@ import {
   MAX_TITULO_ML,
   MULTIPLICADOR_SUGERIDO,
   gerarDescricaoComIa,
+  gerarTituloVariadoComIa,
   inferProductBrand,
   inferStickerAlbumName,
   isStickerAlbumProduct,
@@ -117,6 +118,7 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
   const [mensagemPendente, setMensagemPendente] = useState<string | null>(null);
 
   const publicandoRef = useRef(false);
+  const tituloSugeridoTentado = useRef<Set<string>>(new Set());
 
   // Carrega o produto e o estado da conexão com o Mercado Livre.
   useEffect(() => {
@@ -166,6 +168,21 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
       ativo = false;
     };
   }, [produtoId, user?.id]);
+
+  // O título variado entra no mesmo campo editável do Tilo; quem já começou a
+  // digitar não perde o texto se a resposta da IA chegar depois.
+  useEffect(() => {
+    if (!produto || !user?.id || tituloSugeridoTentado.current.has(produto.id)) return;
+    tituloSugeridoTentado.current.add(produto.id);
+    const original = produto.title.slice(0, MAX_TITULO_ML);
+    let active = true;
+    void gerarTituloVariadoComIa({ titulo: original, categoria: produto.category })
+      .then((sugestao) => {
+        if (active) setTitulo((current) => current === original ? sugestao : current);
+      })
+      .catch((error) => console.warn("[titulo-anuncio] sugestão indisponível:", error));
+    return () => { active = false; };
+  }, [produto, user?.id]);
 
   const custo = produto?.cost_price ?? 0;
   const estoque = produto?.stock_quantity ?? 0;

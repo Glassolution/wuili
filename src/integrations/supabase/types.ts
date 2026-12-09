@@ -3419,6 +3419,70 @@ export type Database = {
           },
         ]
       }
+      publication_image_generations: {
+        Row: {
+          attempt: number
+          completed_at: string | null
+          created_at: string
+          credits_used: number
+          id: string
+          image_url: string | null
+          last_error: string | null
+          lease_expires_at: string | null
+          lease_owner: string | null
+          model: string
+          product_key: string
+          provider: string | null
+          reference_hash: string
+          reference_url: string
+          status: string
+          updated_at: string
+          user_id: string
+          variation: number
+        }
+        ComputedFields: never
+        Insert: {
+          attempt?: number
+          completed_at?: string | null
+          created_at?: string
+          credits_used?: number
+          id?: string
+          image_url?: string | null
+          last_error?: string | null
+          lease_expires_at?: string | null
+          lease_owner?: string | null
+          model: string
+          product_key: string
+          provider?: string | null
+          reference_hash: string
+          reference_url: string
+          status?: string
+          updated_at?: string
+          user_id: string
+          variation?: number
+        }
+        Update: {
+          attempt?: number
+          completed_at?: string | null
+          created_at?: string
+          credits_used?: number
+          id?: string
+          image_url?: string | null
+          last_error?: string | null
+          lease_expires_at?: string | null
+          lease_owner?: string | null
+          model?: string
+          product_key?: string
+          provider?: string | null
+          reference_hash?: string
+          reference_url?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+          variation?: number
+        }
+        Relationships: []
+      }
       publication_recovery_manifests: {
         Row: {
           approved_at: string | null

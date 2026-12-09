@@ -42,8 +42,10 @@ serve(async (req) => {
         typeof m.content === "string" &&
         m.content.includes("Gere uma descrição de produto persuasiva e completa para o Mercado Livre")
       );
+    const isProductTitleMode = mode === "product_title";
+    const isProductWritingMode = isProductDescriptionMode || isProductTitleMode;
 
-    const chatMessages = isProductDescriptionMode
+    const chatMessages = isProductWritingMode
       ? normalizedMessages
       : [{ role: "system", content: SYSTEM_PROMPT }, ...normalizedMessages];
 
@@ -64,8 +66,8 @@ serve(async (req) => {
       body: JSON.stringify({
         model,
         messages: chatMessages,
-        temperature: isProductDescriptionMode ? 0.7 : 0.8,
-        max_tokens: isProductDescriptionMode ? 1800 : 1024,
+        temperature: isProductTitleMode ? 0.9 : isProductDescriptionMode ? 0.7 : 0.8,
+        max_tokens: isProductTitleMode ? 120 : isProductDescriptionMode ? 1800 : 1024,
       }),
     });
 

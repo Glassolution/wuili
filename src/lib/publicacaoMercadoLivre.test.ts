@@ -2,12 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // `vi.hoisted` porque a factory do `vi.mock` sobe para o topo do arquivo e não
 // enxerga uma const declarada normalmente aqui.
-const { getSession } = vi.hoisted(() => ({
+const { getSession, invoke } = vi.hoisted(() => ({
   getSession: vi.fn(async () => ({ data: { session: { access_token: "token-de-teste" } } })),
+  invoke: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { auth: { getSession }, functions: { invoke: vi.fn() } },
+  supabase: { auth: { getSession }, functions: { invoke } },
   supabaseUrl: "https://projeto.supabase.co",
   supabaseAnonKey: "chave-anon",
 }));
@@ -15,10 +16,12 @@ vi.mock("@/integrations/supabase/client", () => ({
 import {
   ErroDePublicacao,
   MAX_TITULO_ML,
+  gerarTituloVariadoComIa,
   inferProductBrand,
   listaDeImagens,
   mensagemDoErroDePublicacao,
   montarAtributosMl,
+  normalizarTituloSugerido,
   primeiraImagemDoProduto,
   publicarNoMercadoLivre,
   type ProdutoDoCatalogo,
@@ -191,6 +194,36 @@ describe("mensagemDoErroDePublicacao", () => {
 
   it("repassa o texto dos demais erros", () => {
     expect(mensagemDoErroDePublicacao(new ErroDePublicacao("Preço inválido", "OUTRO"))).toBe("Preço inválido");
+  });
+});
+
+describe("gerarTituloVariadoComIa", () => {
+  it("usa o modo de título, exige fatos preservados e devolve o campo editável limpo", async () => {
+    invoke.mockResolvedValue({ data: { response: '“Fone TWS-9 Bluetooth com Case”' }, error: null });
+
+    const titulo = await gerarTituloVariadoComIa({ titulo: PRODUTO.title, categoria: PRODUTO.category });
+
+    expect(titulo).toBe("Fone TWS-9 Bluetooth com Case");
+    expect(invoke).toHaveBeenCalledWith("chat", {
+      body: expect.objectContaining({ mode: "product_title" }),
+    });
+    const prompt = invoke.mock.calls[0][1].body.messages[0].content as string;
+    expect(prompt).toContain("Preserve marca, modelo, quantidade");
+    expect(prompt).toContain("Não invente atributos");
+    expect(prompt).toContain(PRODUTO.title);
+  });
+});
+
+describe("normalizarTituloSugerido", () => {
+  it("remove rótulo, aspas e cercas sem aceitar resposta vazia", () => {
+    expect(normalizarTituloSugerido("```text\nTítulo: “Fone Bluetooth TWS com Case”\n```")).toBe("Fone Bluetooth TWS com Case");
+    expect(normalizarTituloSugerido(null)).toBe("");
+  });
+
+  it("limita a 60 caracteres sem deixar meia palavra no fim", () => {
+    const titulo = normalizarTituloSugerido("Fone de ouvido Bluetooth sem fio com case de carregamento portátil");
+    expect(titulo).toBe("Fone de ouvido Bluetooth sem fio com case de carregamento");
+    expect(titulo.length).toBeLessThanOrEqual(MAX_TITULO_ML);
   });
 });
 

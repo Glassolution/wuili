@@ -7,8 +7,9 @@
     "npm:@fontsource-variable/inter@^5.2.8": "5.3.0",
     "npm:@heroicons/react@^2.2.0": "2.2.0_react@18.3.1",
     "npm:@hookform/resolvers@^3.10.0": "3.10.0_react-hook-form@7.90.0__@types+react@18.3.31__react@18.3.1_@types+react@18.3.31_react@18.3.1",
+    "npm:@lovable.dev/ai-gateway@*": "0.2.0",
     "npm:@lovable.dev/ai-gateway@0.1.11": "0.1.11",
-    "npm:@lovable.dev/ai-gateway@~0.1.11": "0.1.11",
+    "npm:@lovable.dev/ai-gateway@0.2": "0.2.0",
     "npm:@lovable.dev/cloud-auth-js@^1.1.2": "1.2.1",
     "npm:@lovable.dev/mcp-js@^3.0.5": "3.1.1_vite@5.4.21__@types+node@22.20.5_zod@3.25.76",
     "npm:@lovable.dev/vite-plugin-dev-server-bridge@^1.0.2": "1.3.3_vite@5.4.21__@types+node@22.20.5_@types+node@22.20.5",
@@ -954,6 +955,15 @@
       "dependencies": [
         "commander@14.0.3",
         "openapi-typescript",
+        "typescript@npm:@typescript/typescript6@6.0.2",
+        "ws"
+      ],
+      "bin": true
+    },
+    "@lovable.dev/ai-gateway@0.2.0": {
+      "integrity": "sha512-qHqoex1p/+zZFCMWPmUCcQTfKtifT08ohDryHR3ZbqC935Gv5ARk+e7amDQf6sJ6joU3t0KVMYTU+MiegyQFVQ==",
+      "dependencies": [
+        "commander@14.0.3",
         "typescript@npm:@typescript/typescript6@6.0.2",
         "ws"
       ],
@@ -2017,8 +2027,8 @@
     "@redocly/config@0.22.0": {
       "integrity": "sha512-gAy93Ddo01Z3bHuVdPWfCwzgfaYgMdaZPcfL7JZ7hWJoK9V0lXDbigTWkhiPFAaLWzbOJ+kbUQG1+XwIm0KRGQ=="
     },
-    "@redocly/openapi-core@1.34.24": {
-      "integrity": "sha512-jDFMu4zirFVOF9nEWCT31s7OzzVhkxZkb4lO3yZhkdPXAOspLo10ED9thVgm6gtI0dJBTLa+mNP0IYeZpVSYGA==",
+    "@redocly/openapi-core@1.34.25": {
+      "integrity": "sha512-f4X045YvM+H2q7C3yyeyNSxBXtAipqA0PVDztV5/TgBTIrvi2HwHxZB4XK19Yuc+q6Vpkx47ejFNODGmSd631g==",
       "dependencies": [
         "@redocly/ajv",
         "@redocly/config",
@@ -3979,7 +3989,8 @@
         "minimatch@10.2.6",
         "minipass",
         "path-scurry"
-      ]
+      ],
+      "deprecated": true
     },
     "globals@14.0.0": {
       "integrity": "sha512-oahGvuMGQlPw/ivIYBjVSrWAfWLBeku5tpPE2fOPLi+WHffIWbuh2tCjhyQhTBPMf5E9jDEH4FOmTYgYwbKwtQ=="
@@ -4225,8 +4236,8 @@
     "js-tokens@9.0.1": {
       "integrity": "sha512-mxa9E9ITFOt0ban3j6L5MpjwegGz6lBQmM1IJkWeBZGcMxto50+eWdjC/52xDbS2vy0k7vIMK0Fe2wfL9OQSpQ=="
     },
-    "js-yaml@4.3.2": {
-      "integrity": "sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==",
+    "js-yaml@4.3.3": {
+      "integrity": "sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==",
       "dependencies": [
         "argparse"
       ],
@@ -6486,7 +6497,7 @@
         "npm:@fontsource-variable/inter@^5.2.8",
         "npm:@heroicons/react@^2.2.0",
         "npm:@hookform/resolvers@^3.10.0",
-        "npm:@lovable.dev/ai-gateway@~0.1.11",
+        "npm:@lovable.dev/ai-gateway@0.2",
         "npm:@lovable.dev/cloud-auth-js@^1.1.2",
         "npm:@lovable.dev/mcp-js@^3.0.5",
         "npm:@lovable.dev/vite-plugin-dev-server-bridge@^1.0.2",

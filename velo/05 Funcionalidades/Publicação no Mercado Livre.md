@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-02
+atualizado: 2026-12-09
 fontes: [roadmap.md, AGENTS.md]
 ---
 # Publicação no Mercado Livre
@@ -17,12 +17,14 @@ Fluxo mobile: **detalhes → conexão → revisão → publicação**; quem já 
 - Inconclusiva/erro: no máximo duas tentativas e depois 24h; falta de crédito não conta tentativa. Sem teto de gasto ou limite diário; admin recebe notificação quando o uso de IA de fotos passa de 5 créditos/dia.
 - Instabilidade de IA: pedido durável na mesma fila e publicação automática quando a IA voltar; fotos reprovadas/sem veredito nunca são enviadas. Produto inteiro com vereditos suficientes publica sem chamar IA.
 - Crédito Lovable esgotado usa Gemini direto pela `GEMINI_API_KEY` do suporte. Em 16/11 a reserva também estava sem saldo pré-pago; nenhuma publicação real foi testada.
+- **Foto principal gerada na publicação (09/12/2026):** quando não existe principal elegível, `ml-publish` chama `_shared/publication-image-generation.ts` e cria uma foto quadrada com fundo branco a partir da foto real, usando `openai/gpt-image-2.5-sunburst` pela AI Gateway. Não gera em `validate_only`, quando a conferência está inconclusiva ou quando já existe principal e faltam apenas secundárias. Cada tentativa fica em `publication_image_generations` (service role, RLS sem acesso direto do cliente) com chave por lojista/produto/referência; `processing` e `uncertain` não geram outra cobrança, e uma foto concluída é reutilizada. O arquivo fica em `product-images/<user_id>/publicacoes/`, entra na mesma conferência visual antes do ML e conta na cota mensal `ai_image_generations` e no uso diário de IA. Uma reprovação explícita permite outra tentativa paga; falha incerta nunca é reenviada automaticamente.
+- **Variedade por lojista:** a principal aprovada continua primeiro; `varyPublicationPhotos` muda deterministicamente a seleção/ordem das demais (3–6, sem duplicar). Nas duas telas de publicação, `gerarTituloVariadoComIa` pede ao `chat` (`mode: product_title`, Gemini já existente) uma formulação diferente sem inventar fatos; a sugestão vai ao campo editável, não sobrescreve rascunho/título editado e, se falhar, mantém o original.
 - Notificação após publicação e ticket de suporte após 24h; rotina gerenciada a cada 5 minutos. Crons de auditoria, geração, conformidade e correção de imagens em lote estão pausados; correções manuais não reanalisam fotos.
 - Completar opções de anúncios antigos: `ml-variation-completion-preview` é admin e somente leitura, limitada a 10 IDs explícitos, sem renovar tokens e sem aceitar `apply`. Compara opções da fornecedora, estoque, preço sugerido custo × 2, variações atuais, vendas e `family_name`. Na amostra de 29/11, 10/10 eram itens simples com `family_name` e zero vendas, com 40 opções ausentes; nenhum era elegível para acréscimo direto por PUT e nenhum foi alterado.
 
 ## Onde está no código
 Tela de Publicações (`/dashboard/publicacoes`, `PublicationsPage.tsx`, refeita em 29/11/2026 no modelo "All Product List" que o dono mandou): um painel branco com a barra (busca, "Ordenar" = Mais recentes/Maior margem/Maior preço/Nome, filtro de status Todas/Ativas/Rascunhos/Arquivadas com o total e "Nova publicação" escuro → Catálogo), a faixa "Resumo das publicações" que recolhe (ativas de total, maior lucro por venda com a foto, margem média com medidor, em revisão, arquivadas) e a lista em linhas: foto, nome + "Mercado Livre · MLB…", margem (rótulo Ótima ≥40%/Boa ≥20%/Baixa/Negativa/Sem custo, % e lucro em R$, medidor de meia-lua com tracinhos cheio em 60%), preço com custo, status com ponto e ações (editar, abrir no ML, ⋯ com Ver no fornecedor e Excluir). 10 por página (Anterior / Página X de Y / Próxima). Tudo vem de `user_publications` (preço e custo reais). Abaixo de 1180px de tela a linha encolhe: preço e status sob o nome e só o medidor com %. Saiu a grade de cards e a troca grade/lista. Foto que não carrega vira ícone de pacote.
 
-Front: `src/lib/publicacaoMercadoLivre.ts`, `publicacaoPendente.ts`, `src/pages/dashboard/PublicationsPage.tsx`. Servidor: `ml-publish` + `_shared/ml-*`, `catalogLink.ts`, `refundCooldown.ts`.
+Front: `src/lib/publicacaoMercadoLivre.ts`, `publicacaoPendente.ts`, `ImportProductModal.tsx`, `AtlasPublishComposer.tsx`, `src/pages/dashboard/PublicationsPage.tsx`. Servidor: `ml-publish` + `_shared/ml-*`, `_shared/publication-image-generation.ts`, `catalogLink.ts`, `refundCooldown.ts`. Controle de fotos geradas: `publication_image_generations` (migration 0083).
 
 Ver também: [[Mercado Livre]], [[Tabelas - Publicações ML]].

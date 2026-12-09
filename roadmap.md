@@ -1,3 +1,10 @@
+## Fotos, variedade de anúncios e suporte — 09/12/2026
+- [x] Gerar com IA uma foto principal de fundo branco quando não houver uma aprovada, com tentativa durável por lojista/produto, cota mensal e nova validação; migration 0083 aplicada, sem acesso direto do cliente.
+- [x] Variar títulos editáveis e seleção/ordem das fotos entre publicações do mesmo produto, sem inventar características nem sobrescrever edição.
+- [x] Balão verde abre ticket na Velo e mantém WhatsApp; continua oculto no catálogo. Computador/celular e formulário conferidos sem criar ticket.
+- [x] 52 testes Deno de imagem/publicação, 19 Vitest e checks passaram; título no navegador verificado com resposta simulada. Nenhuma imagem real ou anúncio criado.
+- [ ] Implantar somente `ml-publish` e `chat`: aguardando autorização explícita exigida pelo projeto; geração real não exercitada.
+
 ## Dois ajustes no Tilo — 06/12/2026
 - [x] Impedir que pedido de loja, site ou e-commerce sem Mercado Livre caia na vitrine ou vire anúncio, inclusive depois de "O que você quer vender?".
 - [x] Depois das categorias, oferecer seleção múltipla no carrossel, "Escolhe por mim", IDs ordenados no briefing, resumo e reabertura por "Mudar os produtos".

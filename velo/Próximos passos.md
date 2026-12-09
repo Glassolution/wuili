@@ -1,9 +1,13 @@
 ---
-atualizado: 2026-12-05
+atualizado: 2026-12-09
 ---
 
 > **01/12/2026: Velo v2 publicada na `main`** (merge `e48529605`, pedido do dono). A v2 ficou como base, então a volta da main para `d3129bb` (Lucas, 29/11) **não** vale mais; por cima entraram tudo o que a main ganhou depois (Utmify, `visitor_origins`/origem entre navegadores, conferência de anúncios, prévia de variações, 1ª compra no webhook) e as escolhas da volta (contato nos reembolsos, opções da fornecedora, guia pós-venda, Ver tutorial). Falta no Supabase: publicar as functions da v2 (`validapay-checkout`, `funil-numeros --no-verify-jwt`, `atlas-search`, `atlas-chat`, `support-chat`, `support-assistant`, `generate-product-image`, `generate-store-banner`, `ml-publish`, `admin-sandbox-subscription`), conferir os preços da ValidaPay (`VALIDAPAY_PRICE_BASE` = R$ 49,90, `VALIDAPAY_PRICE_PRO` = R$ 89,90; o voucher de 44,4939% só dá R$ 49,90 em cima de R$ 89,90) e as URLs de retorno do Auth.
 # Próximos passos
+
+## Fotos principais e títulos variados (09/12)
+- [ ] Publicar somente `ml-publish` e `chat` após autorização explícita; migration 0083 já aplicada e testes locais passaram. Nenhuma geração paga real nem anúncio foi feito.
+- [ ] Na primeira publicação real elegível, conferir no log o modelo, créditos, reutilização em nova tentativa e aprovação visual da foto antes de ampliar; não repetir resultado incerto.
 
 ## Pixel da Meta no BM 2 (05/12)
 - [ ] Salvar o secret `META_CAPI_ACCESS_TOKEN_BM2` (token gerado no PX Velo BM 2) pela Lovable, publicar o código na `main` e reimplantar `validapay-webhook` e `meta-capi-test` pela Lovable. Sem isso o BM 2 recebe o Purchase só pelo navegador. Ver [[Pixels e medição]].

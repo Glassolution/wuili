@@ -23,6 +23,7 @@ import {
   ErroDePublicacao,
   MULTIPLICADOR_SUGERIDO,
   gerarDescricaoComIa,
+  gerarTituloVariadoComIa,
   inferProductBrand,
   inferStickerAlbumName,
   isStickerAlbumProduct,
@@ -107,6 +108,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   const stepOpenedAt = useRef(Date.now());
   const previousStep = useRef(1);
   const autoDescriptionAttempted = useRef(false);
+  const autoTitleAttempted = useRef<Set<string>>(new Set());
   const restoredProductId = useRef<string | null>(null);
   // Estado do modal manual de categoria removido a pedido do usuário.
 
@@ -390,6 +392,25 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
     autoDescriptionAttempted.current = true;
     void handleGenerateDescription();
   }, [description, generatingDesc, open, step]);
+
+  // Sugere um nome diferente já no campo editável. Uma resposta atrasada nunca
+  // sobrescreve uma restauração de rascunho nem algo que a pessoa digitou.
+  useEffect(() => {
+    if (!open || !product || !user?.id || autoTitleAttempted.current.has(product.id)) return;
+    autoTitleAttempted.current.add(product.id);
+    const draft = readProductImportDraft(user.id, product.id);
+    const original = product.title.length > MAX_TITLE_LENGTH
+      ? product.title.substring(0, MAX_TITLE_LENGTH)
+      : product.title;
+    if (draft?.title && draft.title !== original) return;
+    let active = true;
+    void gerarTituloVariadoComIa({ titulo: original, categoria: product.category })
+      .then((sugestao) => {
+        if (active) setTitle((current) => current === original ? sugestao : current);
+      })
+      .catch((error) => console.warn("[titulo-anuncio] sugestão indisponível:", error));
+    return () => { active = false; };
+  }, [open, product, user?.id]);
 
   const trackError = (detail: string) => {
     trackMobileHomeEvent(user?.id, "import_flow_error", { productId: product?.id, detail });

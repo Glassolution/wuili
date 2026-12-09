@@ -13,6 +13,13 @@ import { filterCleanImagesCached } from '../_shared/ml-image-vision.ts'
 import { imageProductDecision } from '../_shared/ml-vision-policy.ts'
 import { queueImagePublication } from '../_shared/publication-image-state.ts'
 import { IMAGE_VALIDATION_REVISION } from '../_shared/ml-vision-request.ts'
+import {
+  ensurePublicationPrimaryImage,
+  markPublicationImageRejected,
+  PublicationImageGenerationError,
+  shouldGeneratePrimary,
+  varyPublicationPhotos,
+} from '../_shared/publication-image-generation.ts'
 import { selectPublishableDimension } from '../_shared/ml-variations.ts'
 import {
   listarOpcoesDaFornecedora,
@@ -1002,7 +1009,7 @@ Deno.serve(async (req) => {
         Deno.env.get('DB_SERVICE_ROLE_KEY') ?? serviceRoleKey ?? '',
         { auth: { persistSession: false } },
       )
-      const filtered = await filterCleanImagesCached(visionClient, allPublicImages, {
+      let filtered = await filterCleanImagesCached(visionClient, allPublicImages, {
         max: 6,
         publication: { productId: product.id, title: product.title, background: isInternalRepair },
         // Admin end-to-end test: validate_only + analyze_images runs the real
@@ -1023,6 +1030,60 @@ Deno.serve(async (req) => {
         console.warn('[ml-publish] fotos recusadas (arte/texto promocional):',
           filtered.rejected.map(r => `${r.url} → ${r.reason}`).slice(0, 8))
       }
+
+      // Sem principal adequada, cria UMA foto por lojista/produto usando a foto
+      // real como referência. O registro durável impede nova cobrança na fila ou
+      // num clique duplo; a URL gerada volta pela mesma validação antes do ML.
+      if (filtered.clean.length < 3 && shouldGeneratePrimary(
+        imageProductDecision(filtered),
+        body.validate_only === true,
+        filtered.secondaryApproved?.length ?? 0,
+        filtered.primaryRejected?.length ?? 0,
+      )) {
+        const referenceUrl = filtered.secondaryApproved?.[0] ?? allPublicImages[0]
+        let generated: Awaited<ReturnType<typeof ensurePublicationPrimaryImage>> | null = null
+        try {
+          generated = await ensurePublicationPrimaryImage(visionClient, {
+            userId: user_id,
+            productKey: cleanText(product.id) || cleanText(product.external_id) || normalizeText(product.title).slice(0, 120),
+            title: cleanText(product.title),
+            referenceUrl,
+            plan: userPlan === 'go' ? 'base' : userPlan,
+            background: isInternalRepair,
+          })
+          filtered = await filterCleanImagesCached(visionClient, [generated.imageUrl, ...allPublicImages], {
+            max: 6,
+            publication: { productId: product.id, title: product.title, background: isInternalRepair },
+            dryRun: false,
+          })
+          const generatedRejected = filtered.rejected.some(row => row.url === generated?.imageUrl) ||
+            (filtered.primaryRejected ?? []).some(row => row.url === generated?.imageUrl)
+          if (generatedRejected) await markPublicationImageRejected(visionClient, generated.generationId)
+          console.log('[ml-publish] foto principal gerada e conferida:', JSON.stringify({
+            product_id: product.id ?? null, reused: generated.reused, rejected: generatedRejected,
+            credits_used: generated.creditsUsed, model: 'openai/gpt-image-2.5-sunburst',
+          }))
+        } catch (generationCause) {
+          if (!(generationCause instanceof PublicationImageGenerationError)) throw generationCause
+          console.warn('[ml-publish] geração da principal não concluída:', JSON.stringify({
+            product_id: product.id ?? null, code: generationCause.code, status: generationCause.httpStatus,
+          }))
+          const { error: generationLogError } = await visionClient.from('ml_publish_errors').insert({
+            user_id, product_title: product.title, http_status: generationCause.httpStatus,
+            mapped_code: generationCause.code, mapped_message: generationCause.message,
+            raw_response: { product_id: product.id ?? null, retry_kind: generationCause.retryKind ?? null },
+          })
+          if (generationLogError) console.warn('[ml-publish] falha ao gravar diagnóstico da geração:', generationLogError.message)
+          if (generationCause.queue && body.validate_only !== true && !isInternalRepair) {
+            return json(await queueImagePublication(supabase, user_id, product, productLimit, monthlyLimit), 202)
+          }
+          return json({
+            error: generationCause.message, code: generationCause.code,
+            retry_kind: generationCause.retryKind,
+          }, generationCause.httpStatus)
+        }
+      }
+
       // This requested publication path requires three approved photos and a primary.
       if (filtered.clean.length < 3) {
         const decision = imageProductDecision(filtered)
@@ -1061,7 +1122,9 @@ Deno.serve(async (req) => {
           rejected_images: filtered.rejected.length,
         }, 409)
       }
-      publicImages = filtered.clean
+      // A principal aprovada fica sempre em primeiro; as demais mudam de
+      // seleção/ordem por lojista para reduzir anúncios visualmente idênticos.
+      publicImages = varyPublicationPhotos(filtered.clean, `${user_id}:${cleanText(product.id) || cleanText(product.external_id)}`)
 
     } catch (err) {
       console.error('[ml-publish] filtro visual de imagens indisponível:', String(err))
