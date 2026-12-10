@@ -33,7 +33,28 @@ const ANGLES = [
   'vista frontal com leve elevação da câmera',
 ] as const;
 
-export function publicationImagePrompt(title: string, variation: number): string {
+const RETRY_FIXES: Record<string, string> = {
+  SOBREPOSICAO_TEXTO: 'A tentativa anterior foi reprovada por texto sobre a foto. Não coloque NENHUM texto, número ou etiqueta fora do produto; mantenha só o que está impresso fisicamente na peça.',
+  MEDIDA_SOBREPOSTA: 'A tentativa anterior foi reprovada por medidas sobrepostas. Remova linhas de dimensão, setas e números fora do produto.',
+  MARCA_DAGUA: "A tentativa anterior foi reprovada por marca d'água. Remova qualquer nome, site ou marca d'água digital sobre a imagem.",
+  LOGO_LOJA: 'A tentativa anterior foi reprovada por logotipo de loja. Remova logotipos que não estejam fisicamente no produto.',
+  BANNER_PROMOCIONAL: 'A tentativa anterior foi reprovada por arte promocional. Remova faixas, selos, frases de venda e qualquer arte acrescentada.',
+  INSERCAO_CIRCULAR: 'A tentativa anterior foi reprovada por detalhe ampliado ou inserção. Mostre uma única vista do produto, sem círculos ou quadros de detalhe.',
+  COLAGEM: 'A tentativa anterior foi reprovada por colagem. Mostre uma única fotografia do produto, sem montagem de quadros.',
+  EMBALAGEM_PRINCIPAL: 'A tentativa anterior foi reprovada por mostrar embalagem. Mostre só o produto, sem caixa ou embalagem.',
+  FUNDO_INADEQUADO: 'A tentativa anterior foi reprovada pelo fundo. Use fundo branco puro (#FFFFFF) sem cenário, gradiente ou textura.',
+  BORDA: 'A tentativa anterior foi reprovada por borda. Não use moldura nem borda; o fundo branco vai até as bordas da imagem.',
+  VARIOS_PRODUTOS: 'A tentativa anterior foi reprovada por mostrar produtos diferentes. Mostre apenas as peças deste produto.',
+  SEM_PRODUTO: 'A tentativa anterior foi reprovada porque o produto não estava claro. Mostre o produto inteiro, grande e nítido.',
+};
+
+/** Instrução extra para a única nova tentativa, ajustada ao motivo real da reprovação. */
+export function publicationRetryInstruction(code?: string | null, reason?: string | null): string {
+  const fix = (code && RETRY_FIXES[code]) || 'A tentativa anterior foi reprovada como foto principal. Corrija o problema apontado mantendo o produto fiel.';
+  return reason ? `${fix} Motivo apontado: ${reason.slice(0, 300)}` : fix;
+}
+
+export function publicationImagePrompt(title: string, variation: number, retry?: { code?: string | null; reason?: string | null }): string {
   const angle = ANGLES[Math.abs(Math.trunc(variation)) % ANGLES.length];
   return `Edite a foto enviada e crie a foto principal de um anúncio de e-commerce do produto "${title}".
 
@@ -42,8 +63,8 @@ A foto enviada é a referência obrigatória. Mostre exatamente o mesmo produto 
 Composição desta variação: ${angle}, produto inteiro e centralizado, ocupando cerca de 70% de uma imagem quadrada 1:1.
 Fundo branco puro e uniforme (#FFFFFF) de ponta a ponta, iluminação suave de estúdio, foco nítido, cores fiéis e uma sombra de contato discreta sob o produto.
 Mostre somente o produto e as peças que já fazem parte da oferta. Remova cenário, pessoas, mãos, móveis, suportes decorativos, embalagem solta, molduras, colagens, inserções e objetos que não façam parte do produto.
-Não acrescente texto, preço, selo, logotipo, marca d'água, borda ou elemento promocional. Textos e marcas físicos que já pertencem ao produto devem permanecer fiéis, sem criar nem alterar palavras.
-Fotografia realista de catálogo, nunca ilustração ou aparência de render 3D.`;
+Não acrescente texto, preço, selo, logotipo, marca d'água, borda ou elemento promocional. Remova somente arte, banner, selo, marca d'água e textos acrescentados digitalmente sobre a foto. Textos impressos fisicamente no produto (por exemplo potência, voltagem ou modelo gravados na peça) fazem parte dele e devem permanecer fiéis, sem criar nem alterar palavras.
+Fotografia realista de catálogo, nunca ilustração ou aparência de render 3D.${retry ? `\n${publicationRetryInstruction(retry.code, retry.reason)}` : ''}`;
 }
 
 export function publicationImageCreditCost(usage?: {
@@ -165,11 +186,45 @@ function base64Bytes(value: string): Uint8Array {
   return Uint8Array.from(atob(value), character => character.charCodeAt(0));
 }
 
+export type GenerationRow = {
+  id: string; status: string; image_url: string | null; credits_used?: number | string | null;
+  primary_review_code: string | null; primary_review_reason?: string | null; retry_of: string | null; created_at: string;
+};
+export type GenerationPlan =
+  | { action: 'reuse'; row: GenerationRow }
+  | { action: 'review'; row: GenerationRow }
+  | { action: 'in_progress' | 'uncertain' | 'exhausted' }
+  | { action: 'generate'; retryOf: GenerationRow | null };
+
+const MAX_FAILED_BEFORE_MODEL = 3;
+
+/**
+ * Decide, por lojista e produto, sem nunca usar o estado como gatilho de
+ * cobrança: só "generate" chama o modelo pago. Uma foto ainda não analisada
+ * como principal é reaproveitada para análise; depois de uma reprovação
+ * explícita como principal existe no máximo UMA nova geração.
+ */
+export function planPrimaryGeneration(rows: GenerationRow[]): GenerationPlan {
+  const latest = [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const completed = latest.find(row => row.status === 'completed' && row.image_url);
+  if (completed) return { action: 'reuse', row: completed };
+  if (latest.some(row => row.status === 'uncertain')) return { action: 'uncertain' };
+  if (latest.some(row => row.status === 'processing')) return { action: 'in_progress' };
+  const unreviewed = latest.find(row => ['primary_ineligible', 'rejected'].includes(row.status) && row.image_url && !row.primary_review_code);
+  if (unreviewed) return { action: 'review', row: unreviewed };
+  const explicit = latest.find(row => ['primary_ineligible', 'rejected'].includes(row.status) && row.primary_review_code);
+  if (explicit) return latest.some(row => row.retry_of) ? { action: 'exhausted' } : { action: 'generate', retryOf: explicit };
+  if (latest.filter(row => row.status === 'failed').length >= MAX_FAILED_BEFORE_MODEL) return { action: 'exhausted' };
+  return { action: 'generate', retryOf: null };
+}
+
 export type GeneratedPrimary = {
   imageUrl: string;
   generationId: string;
   reused: boolean;
   creditsUsed: number;
+  /** true quando nenhuma chamada paga foi feita nesta solicitação. */
+  reviewOnly?: boolean;
 };
 
 /**
@@ -189,27 +244,28 @@ export async function ensurePublicationPrimaryImage(
   deps: { editImageFn?: EditImageFn; fetchFn?: typeof fetch } = {},
 ): Promise<GeneratedPrimary> {
   const hash = await referenceHash(input.referenceUrl);
-  const base = () => db.from('publication_image_generations')
-    .select('id,image_url,status,credits_used')
-    .eq('user_id', input.userId).eq('product_key', input.productKey).eq('reference_hash', hash);
-
-  const { data: completed, error: completedError } = await base()
-    .eq('status', 'completed').not('image_url', 'is', null)
-    .order('created_at', { ascending: false }).limit(1).maybeSingle();
-  if (completedError) throw new Error(completedError.message);
-  if (completed?.image_url) return { imageUrl: completed.image_url, generationId: completed.id, reused: true, creditsUsed: Number(completed.credits_used) || 0 };
-
-  const { data: blocked, error: blockedError } = await base()
-    .in('status', ['processing', 'uncertain']).order('created_at', { ascending: false }).limit(1).maybeSingle();
-  if (blockedError) throw new Error(blockedError.message);
-  if (blocked?.status === 'uncertain') throw new PublicationImageGenerationError(
+  const { data: history, error: historyError } = await db.from('publication_image_generations')
+    .select('id,status,image_url,credits_used,primary_review_code,primary_review_reason,retry_of,created_at')
+    .eq('user_id', input.userId).eq('product_key', input.productKey)
+    .order('created_at', { ascending: false }).limit(200);
+  if (historyError) throw new Error(historyError.message);
+  const plan = planPrimaryGeneration((history ?? []) as GenerationRow[]);
+  if (plan.action === 'reuse' || plan.action === 'review') {
+    return { imageUrl: plan.row.image_url!, generationId: plan.row.id, reused: true, creditsUsed: 0, reviewOnly: true };
+  }
+  if (plan.action === 'uncertain') throw new PublicationImageGenerationError(
     'Não consegui confirmar a criação da foto principal. Nenhum anúncio foi enviado e não vou repetir uma cobrança incerta automaticamente.',
     'IMAGE_GENERATION_UNCERTAIN', 502, false,
   );
-  if (blocked) throw new PublicationImageGenerationError(
+  if (plan.action === 'in_progress') throw new PublicationImageGenerationError(
     'A foto principal já está sendo criada. Seu pedido ficou salvo para continuar quando ela estiver pronta.',
     'IMAGE_GENERATION_IN_PROGRESS', 503, true, 'temporary',
   );
+  if (plan.action === 'exhausted') throw new PublicationImageGenerationError(
+    'Este produto ainda não tem uma foto principal aceita pelas regras do Mercado Livre. Seu pedido ficou guardado aguardando foto, sem novas tentativas pagas.',
+    'PRIMARY_PHOTO_UNAVAILABLE', 409, false,
+  );
+  const retryOf = plan.action === 'generate' ? plan.retryOf : null;
 
   if (!await imageCallAllowed(db, input.background)) {
     throw new PublicationImageGenerationError(
@@ -248,6 +304,7 @@ export async function ensurePublicationPrimaryImage(
     provider: 'lovable_gateway',
     lease_owner: owner,
     lease_expires_at: new Date(Date.now() + GENERATION_LEASE_MS).toISOString(),
+    retry_of: retryOf?.id ?? null,
   }).select('id').single();
   if (insertError || !generation) {
     if ((insertError as { code?: string } | null)?.code === '23505') throw new PublicationImageGenerationError(
@@ -272,7 +329,7 @@ export async function ensurePublicationPrimaryImage(
       n: 1,
     }, { maxRetries: 0, runId: editInput.runId }));
     generationStarted = true;
-    const result = await edit({ image: reference, prompt: publicationImagePrompt(input.title, variation), runId });
+    const result = await edit({ image: reference, prompt: publicationImagePrompt(input.title, variation, retryOf ? { code: retryOf.primary_review_code, reason: retryOf.primary_review_reason } : undefined), runId });
 
     let bytes: Uint8Array | undefined;
     const output = result.data?.[0];
@@ -328,9 +385,42 @@ export async function ensurePublicationPrimaryImage(
   }
 }
 
-export async function markPublicationImageRejected(db: SupabaseClient, generationId: string): Promise<void> {
+/**
+ * Grava o resultado da análise explícita como principal. Aprovada mantém a
+ * foto reutilizável; reprovada vira primary_ineligible com o motivo real.
+ * Sem análise conclusiva nada muda (a foto será analisada de novo, sem gerar).
+ */
+export async function recordGeneratedPrimaryReview(
+  db: SupabaseClient,
+  generationId: string,
+  review: { approved: boolean; code: string; reason: string },
+): Promise<void> {
   const { error } = await db.from('publication_image_generations').update({
-    status: 'rejected', updated_at: new Date().toISOString(),
-  }).eq('id', generationId).eq('status', 'completed');
-  if (error) console.warn('[publication-image] reprovação da foto gerada não registrada:', error.message);
+    status: review.approved ? 'completed' : 'primary_ineligible',
+    primary_review_code: review.code.slice(0, 60),
+    primary_review_reason: review.reason.slice(0, 500),
+    primary_reviewed_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  }).eq('id', generationId).in('status', ['completed', 'primary_ineligible', 'rejected']);
+  if (error) console.warn('[publication-image] análise da foto gerada não registrada:', error.message);
+}
+
+type FilterLike = {
+  clean: string[];
+  rejected: { url: string; reason: string }[];
+  primaryRejected?: { url: string; reason: string; code?: string; explicit?: boolean }[];
+};
+
+/** Resultado da foto gerada vindo só da análise explícita (nunca da localização). */
+export function generatedPrimaryVerdict(filtered: FilterLike, url: string):
+  { approved: boolean; code: string; reason: string } | null {
+  if (filtered.clean[0] === url) return { approved: true, code: 'OK', reason: 'Aprovada como foto principal' };
+  const primary = filtered.primaryRejected?.find(row => row.url === url && row.explicit);
+  if (primary) return { approved: false, code: primary.code ?? 'REPROVADA_PRINCIPAL', reason: primary.reason };
+  const secondary = filtered.rejected.find(row => row.url === url);
+  if (secondary) {
+    const code = /"codigo":"([A-Z_]+)"/.exec(secondary.reason)?.[1] ?? 'REPROVADA';
+    return { approved: false, code, reason: secondary.reason };
+  }
+  return null;
 }

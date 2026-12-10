@@ -15,8 +15,9 @@ import { queueImagePublication } from '../_shared/publication-image-state.ts'
 import { IMAGE_VALIDATION_REVISION } from '../_shared/ml-vision-request.ts'
 import {
   ensurePublicationPrimaryImage,
-  markPublicationImageRejected,
+  generatedPrimaryVerdict,
   PublicationImageGenerationError,
+  recordGeneratedPrimaryReview,
   shouldGeneratePrimary,
   varyPublicationPhotos,
 } from '../_shared/publication-image-generation.ts'
@@ -1031,6 +1032,12 @@ Deno.serve(async (req) => {
           filtered.rejected.map(r => `${r.url} → ${r.reason}`).slice(0, 8))
       }
 
+      let primaryAttemptExhausted = false
+      const notifyPrimaryMissing = async () => {
+        const key = cleanText(product.id) || cleanText(product.external_id) || normalizeText(product.title).slice(0, 120)
+        const { error: notifyError } = await visionClient.rpc('notify_primary_photo_missing', { p_product_key: key, p_title: cleanText(product.title) })
+        if (notifyError) console.warn('[ml-publish] aviso de produto sem principal não enviado:', notifyError.message)
+      }
       // Sem principal adequada, cria UMA foto por lojista/produto usando a foto
       // real como referência. O registro durável impede nova cobrança na fila ou
       // num clique duplo; a URL gerada volta pela mesma validação antes do ML.
@@ -1041,30 +1048,37 @@ Deno.serve(async (req) => {
         filtered.primaryRejected?.length ?? 0,
       )) {
         const referenceUrl = filtered.secondaryApproved?.[0] ?? allPublicImages[0]
-        let generated: Awaited<ReturnType<typeof ensurePublicationPrimaryImage>> | null = null
+        const productKey = cleanText(product.id) || cleanText(product.external_id) || normalizeText(product.title).slice(0, 120)
         try {
-          generated = await ensurePublicationPrimaryImage(visionClient, {
-            userId: user_id,
-            productKey: cleanText(product.id) || cleanText(product.external_id) || normalizeText(product.title).slice(0, 120),
-            title: cleanText(product.title),
-            referenceUrl,
-            plan: userPlan === 'go' ? 'base' : userPlan,
-            background: isInternalRepair,
-          })
-          filtered = await filterCleanImagesCached(visionClient, [generated.imageUrl, ...allPublicImages], {
-            max: 6,
-            publication: { productId: product.id, title: product.title, background: isInternalRepair },
-            dryRun: false,
-          })
-          const generatedRejected = filtered.rejected.some(row => row.url === generated?.imageUrl) ||
-            (filtered.primaryRejected ?? []).some(row => row.url === generated?.imageUrl)
-          if (generatedRejected) await markPublicationImageRejected(visionClient, generated.generationId)
-          console.log('[ml-publish] foto principal gerada e conferida:', JSON.stringify({
-            product_id: product.id ?? null, reused: generated.reused, rejected: generatedRejected,
-            credits_used: generated.creditsUsed, model: 'openai/gpt-image-2.5-sunburst',
-          }))
+          // No máximo duas rodadas: analisar/gerar e, só após reprovação
+          // explícita como principal, a única nova tentativa ajustada.
+          for (let round = 0; round < 2; round++) {
+            const generated = await ensurePublicationPrimaryImage(visionClient, {
+              userId: user_id,
+              productKey,
+              title: cleanText(product.title),
+              referenceUrl,
+              plan: userPlan === 'go' ? 'base' : userPlan,
+              background: isInternalRepair,
+            })
+            filtered = await filterCleanImagesCached(visionClient, [generated.imageUrl, ...allPublicImages], {
+              max: 6,
+              publication: { productId: product.id, title: product.title, background: isInternalRepair },
+              dryRun: false,
+            })
+            const verdict = generatedPrimaryVerdict(filtered, generated.imageUrl)
+            if (verdict) await recordGeneratedPrimaryReview(visionClient, generated.generationId, verdict)
+            console.log('[ml-publish] foto principal gerada e conferida como principal:', JSON.stringify({
+              product_id: product.id ?? null, round, reused: generated.reused, review_only: generated.reviewOnly === true,
+              verdict: verdict ? (verdict.approved ? 'approved' : verdict.code) : 'inconclusive',
+              credits_used: generated.creditsUsed, model: 'openai/gpt-image-2.5-sunburst',
+            }))
+            if (!verdict || verdict.approved || filtered.clean.length >= 3) break
+            primaryAttemptExhausted = round === 1
+          }
         } catch (generationCause) {
           if (!(generationCause instanceof PublicationImageGenerationError)) throw generationCause
+          if (generationCause.code === 'PRIMARY_PHOTO_UNAVAILABLE') await notifyPrimaryMissing()
           console.warn('[ml-publish] geração da principal não concluída:', JSON.stringify({
             product_id: product.id ?? null, code: generationCause.code, status: generationCause.httpStatus,
           }))
@@ -1097,7 +1111,9 @@ Deno.serve(async (req) => {
         }
         // Keep failures attributable to a user/product even before the ML request.
         console.warn('[ml-publish] image-validation-result', JSON.stringify({ user_id, product_id: product.id, ...diagnostic }))
-        const code = decision === 'no_primary' ? 'NO_ELIGIBLE_PRIMARY_IMAGE'
+        if (decision === 'no_primary' && primaryAttemptExhausted) await notifyPrimaryMissing()
+        const code = decision === 'no_primary' && primaryAttemptExhausted ? 'PRIMARY_PHOTO_UNAVAILABLE'
+          : decision === 'no_primary' ? 'NO_ELIGIBLE_PRIMARY_IMAGE'
           : decision === 'inconclusive' ? 'IMAGE_COMPLIANCE_UNAVAILABLE' : 'INSUFFICIENT_COMPLIANT_IMAGES'
         const message = decision === 'no_primary'
           ? 'As fotos não passaram nas regras do Mercado Livre. A foto principal precisa mostrar só o produto, com fundo limpo e sem texto. Nenhum anúncio foi enviado.'

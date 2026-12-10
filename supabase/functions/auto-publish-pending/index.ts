@@ -206,6 +206,17 @@ Deno.serve(async (req) => {
       if(error) return json({error:error.message},500)
     } else {
       // Instabilidade (503/429/5xx) não consome as 25 tentativas.
+      // Sem foto principal elegível e sem nova geração permitida: sai da fila
+      // automática com motivo claro, em vez de repetir a cada rodada.
+      if (corpo?.code === 'PRIMARY_PHOTO_UNAVAILABLE' || corpo?.code === 'NO_ELIGIBLE_PRIMARY_IMAGE') {
+        const { error } = await admin.from('pending_publications').update({
+          status: 'needs_photo',
+          seller_ready_at: new Date().toISOString(),
+          last_error: 'Aguardando foto principal: o produto não tem foto principal aceita e a geração automática já foi usada.',
+        }).eq('id', item.id).eq('status', 'pending')
+        if (error) return json({ error: error.message }, 500)
+        continue
+      }
       const { attempts, unavailable } = attemptsAfterPublishFailure(item.attempts, res.status, corpo?.code)
       const { error } = await admin.from('pending_publications').update({
         attempts: recovery?.preserve_attempts ? item.attempts : attempts,

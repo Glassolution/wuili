@@ -18,7 +18,7 @@ export type VisionFilterResult = {
   clean: string[];
   rejected: { url: string; reason: string }[];
   inconclusive: { url: string; reason: string; code?: string; provider?: string; call_id?: string | null }[];
-  primaryRejected?: { url: string; reason: string }[];
+  primaryRejected?: { url: string; reason: string; code?: string; explicit?: boolean }[];
   secondaryApproved?: string[];
   creditUnavailable?: boolean;
   /** Database/code failures inside the review (not AI, not photo). */
@@ -319,6 +319,46 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
     }
   }
 
+  // Explicit primary-role review (one Gemini call per URL, saved as evidence).
+  // Approval as secondary never proves or disproves primary eligibility.
+  async function analyzePrimary(url: string): Promise<{ clean: boolean | null; reason: string; code?: string }> {
+    if (dryRun) return { clean: null, reason: 'Foto ainda sem análise como principal; validação sem IA' };
+    if (halted || !await imageCallAllowed(db, opts.background === true)) { halted = true; return { clean: null, reason: 'Conferência de fotos temporariamente indisponível' }; }
+    const primaryRun = crypto.randomUUID();
+    try {
+      const input = await imageInput(url);
+      const response = await requestImageVision(input, primaryRun, true, IMAGE_VISION_MODELS[0]);
+      try { await recordImageUsage(db, response.creditCost, response.provider === 'gemini_direct'); }
+      catch (usageError) { console.warn('[ml-image-vision] alerta de consumo não registrado:', String(usageError)); }
+      const parsed = parseImageVerdict(response.raw, true);
+      if (parsed.clean === null) return { clean: null, reason: parsed.reason };
+      const row: SavedImageRow = {
+        image_url: url, image_role: 'primary', verdict: parsed.evidence.veredito, reason_code: parsed.evidence.codigo,
+        evidence_location: parsed.evidence.localizacao, justification: parsed.evidence.justificativa,
+        criterion_version: IMAGE_CRITERION_VERSION, model: IMAGE_VISION_MODELS[0], analyzed_at: new Date().toISOString(), run_id: primaryRun,
+      };
+      if (opts.productId && /^[0-9a-f-]{36}$/i.test(opts.productId)) {
+        const { error: evidenceError } = await db.from('catalog_image_analysis_results').insert({
+          ...row, record_key: `${primaryRun}:${url}:primary`, product_id: opts.productId, product_title: opts.title ?? '',
+          method: 'publication_primary',
+          evidence: { raw: response.raw, pipeline_models: IMAGE_VISION_MODELS, provider: response.provider, call_id: response.id ?? primaryRun },
+        });
+        if (evidenceError) internalErrors.push({ url, error: `Falha ao guardar evidência da principal: ${evidenceError.message}` });
+      }
+      const current = roles.get(url) ?? {};
+      current.primary = row;
+      roles.set(url, current);
+      return { clean: parsed.clean, reason: parsed.evidence.justificativa, code: parsed.evidence.codigo };
+    } catch (cause) {
+      const detail = imageFailureDetails(cause, primaryRun, 'lovable_gateway');
+      console.error('[image-review-primary]', JSON.stringify({ url, product_id: opts.productId, ...detail }));
+      if (isCreditImageFailure(cause)) creditUnavailable = true;
+      if (isTerminalImageFailure(cause)) await recordImageFailure(db, cause);
+      halted = true;
+      return { clean: null, reason: detail.reason };
+    }
+  }
+
   const approved: string[] = [];
   let primaryUrl: string | undefined;
   for (const url of candidates) {
@@ -330,13 +370,24 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
       const current = roles.get(url);
       const primarySaved = current?.primary;
       if (primarySaved?.verdict === 'aprovada') primaryUrl = url;
-      else if (current?.secondary?.reason_code === 'OK') {
+      else if (primarySaved?.verdict === 'reprovada') {
+        primaryRejected.push({ url, reason: primarySaved.justification, code: primarySaved.reason_code, explicit: true });
+      } else if (current?.secondary?.reason_code === 'OK') {
         const size = await checkPrimarySize(url);
         if (size === 'eligible') primaryUrl = url;
         else if (size === 'too_small') primaryRejected.push({ url, reason: 'Foto principal menor que 500x500 pixels' });
         else inconclusive.push({ url, reason: 'Falha técnica ao verificar resolução da principal' });
       } else {
-        primaryRejected.push({ url, reason: primarySaved?.justification ?? 'A foto aprovada como secundária não atende às regras da principal' });
+        // Secondary codes such as SOBREPOSICAO_TEXTO may be physical print on
+        // the product: only an explicit primary-role review decides.
+        const primary = await analyzePrimary(url);
+        if (primary.clean === true) {
+          const size = await checkPrimarySize(url);
+          if (size === 'eligible') primaryUrl = url;
+          else if (size === 'too_small') primaryRejected.push({ url, reason: 'Foto principal menor que 500x500 pixels', code: 'RESOLUCAO_INSUFICIENTE', explicit: true });
+          else inconclusive.push({ url, reason: 'Falha técnica ao verificar resolução da principal' });
+        } else if (primary.clean === false) primaryRejected.push({ url, reason: primary.reason, code: primary.code, explicit: true });
+        else inconclusive.push({ url, reason: primary.reason });
       }
     }
   }

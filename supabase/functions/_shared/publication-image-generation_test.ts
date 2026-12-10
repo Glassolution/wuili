@@ -5,6 +5,9 @@ import {
   PublicationImageGenerationError,
   publicationImageCreditCost,
   publicationImagePrompt,
+  generatedPrimaryVerdict,
+  planPrimaryGeneration,
+  type GenerationRow,
   shouldGeneratePrimary,
   varyPublicationPhotos,
 } from './publication-image-generation.ts';
@@ -59,31 +62,11 @@ Deno.test('créditos da imagem usam as tarifas de entrada e saída do modelo', (
   assertEquals(publicationImageCreditCost(undefined), 0);
 });
 
-type ReadQuery = {
-  eq: () => ReadQuery;
-  not: () => ReadQuery;
-  in: () => ReadQuery;
-  order: () => ReadQuery;
-  limit: () => ReadQuery;
-  maybeSingle: () => Promise<{ data: unknown; error: null }>;
-};
-
-function dbWithReads(rows: unknown[]): SupabaseClient {
-  let index = 0;
-  return {
-    from: () => {
-      const row = rows[index++] ?? null;
-      const query: ReadQuery = {
-        eq: () => query,
-        not: () => query,
-        in: () => query,
-        order: () => query,
-        limit: () => query,
-        maybeSingle: () => Promise.resolve({ data: row, error: null }),
-      };
-      return { select: () => query };
-    },
-  } as unknown as SupabaseClient;
+function dbWithHistory(rows: unknown[]): SupabaseClient {
+  const query: Record<string, unknown> = {};
+  for (const name of ['eq', 'not', 'in', 'order']) query[name] = () => query;
+  query.limit = () => Promise.resolve({ data: rows, error: null });
+  return { from: () => ({ select: () => query }) } as unknown as SupabaseClient;
 }
 
 const generationInput = {
@@ -92,17 +75,17 @@ const generationInput = {
 };
 
 Deno.test('foto já concluída é reutilizada sem outra chamada paga', async () => {
-  const db = dbWithReads([{ id: 'generation-1', image_url: 'https://example.com/gerada.png', status: 'completed', credits_used: 0.1 }]);
+  const db = dbWithHistory([{ id: 'generation-1', image_url: 'https://example.com/gerada.png', status: 'completed', credits_used: 0.1, primary_review_code: null, retry_of: null, created_at: '2026-12-10T10:00:00Z' }]);
   let editCalls = 0;
   const result = await ensurePublicationPrimaryImage(db, generationInput, {
     editImageFn: () => { editCalls++; return Promise.resolve({}); },
   });
-  assertEquals(result, { imageUrl: 'https://example.com/gerada.png', generationId: 'generation-1', reused: true, creditsUsed: 0.1 });
+  assertEquals(result, { imageUrl: 'https://example.com/gerada.png', generationId: 'generation-1', reused: true, creditsUsed: 0, reviewOnly: true });
   assertEquals(editCalls, 0);
 });
 
 Deno.test('resultado incerto não é reenviado nem gera outra cobrança', async () => {
-  const db = dbWithReads([null, { id: 'generation-2', status: 'uncertain' }]);
+  const db = dbWithHistory([{ id: 'generation-2', status: 'uncertain', image_url: null, primary_review_code: null, retry_of: null, created_at: '2026-12-10T10:00:00Z' }]);
   let editCalls = 0;
   const error = await assertRejects(() => ensurePublicationPrimaryImage(db, generationInput, {
     editImageFn: () => { editCalls++; return Promise.resolve({}); },
@@ -110,4 +93,50 @@ Deno.test('resultado incerto não é reenviado nem gera outra cobrança', async 
   assertEquals(error.code, 'IMAGE_GENERATION_UNCERTAIN');
   assertEquals(error.queue, false);
   assertEquals(editCalls, 0);
+});
+
+const row = (over: Partial<GenerationRow>): GenerationRow => ({
+  id: crypto.randomUUID(), status: 'primary_ineligible', image_url: 'https://x/gerada.png',
+  primary_review_code: null, primary_review_reason: null, retry_of: null, created_at: '2026-12-10T10:00:00Z', ...over,
+});
+
+Deno.test('foto gerada sem análise de principal é reaproveitada para análise, sem nova geração paga', () => {
+  const plan = planPrimaryGeneration([row({}), row({ created_at: '2026-12-09T10:00:00Z' })]);
+  assertEquals(plan.action, 'review');
+  // Legado "rejected" sem análise de principal também não libera nova geração.
+  assertEquals(planPrimaryGeneration([row({ status: 'rejected' })]).action, 'review');
+});
+
+Deno.test('após reprovação explícita como principal, no máximo uma nova geração por produto e lojista', () => {
+  const rejected = row({ primary_review_code: 'SOBREPOSICAO_TEXTO', primary_review_reason: 'texto sobre a foto' });
+  const plan = planPrimaryGeneration([rejected]);
+  assertEquals(plan.action, 'generate');
+  if (plan.action === 'generate') assertEquals(plan.retryOf?.id, rejected.id);
+  const retry = row({ primary_review_code: 'FUNDO_INADEQUADO', retry_of: rejected.id, created_at: '2026-12-10T11:00:00Z' });
+  assertEquals(planPrimaryGeneration([rejected, retry]).action, 'exhausted');
+});
+
+Deno.test('sem histórico gera uma vez; processando, incerto e falhas repetidas não geram', () => {
+  assertEquals(planPrimaryGeneration([]).action, 'generate');
+  assertEquals(planPrimaryGeneration([row({ status: 'processing', image_url: null })]).action, 'in_progress');
+  assertEquals(planPrimaryGeneration([row({ status: 'uncertain', image_url: null })]).action, 'uncertain');
+  const failed = () => row({ status: 'failed', image_url: null });
+  assertEquals(planPrimaryGeneration([failed(), failed(), failed()]).action, 'exhausted');
+  assertEquals(planPrimaryGeneration([row({ status: 'completed' })]).action, 'reuse');
+});
+
+Deno.test('nova tentativa leva instrução ajustada ao motivo e preserva texto físico do produto', () => {
+  const base = publicationImagePrompt('Lâmpada 60W', 0);
+  assertMatch(base, /impressos fisicamente no produto/);
+  const retry = publicationImagePrompt('Lâmpada 60W', 0, { code: 'SOBREPOSICAO_TEXTO', reason: 'texto 60W fora do produto' });
+  assertMatch(retry, /reprovada por texto sobre a foto/);
+  assertMatch(retry, /texto 60W fora do produto/);
+});
+
+Deno.test('veredito da foto gerada vem só da análise explícita como principal', () => {
+  const url = 'https://x/gerada.png';
+  assertEquals(generatedPrimaryVerdict({ clean: [url, 'a', 'b'], rejected: [] }, url)?.approved, true);
+  assertEquals(generatedPrimaryVerdict({ clean: [], rejected: [], primaryRejected: [{ url, reason: 'fundo', code: 'FUNDO_INADEQUADO', explicit: true }] }, url)?.code, 'FUNDO_INADEQUADO');
+  // Sem análise explícita (só dedução pela secundária) não grava reprovação.
+  assertEquals(generatedPrimaryVerdict({ clean: [], rejected: [], primaryRejected: [{ url, reason: 'dedução' }] }, url), null);
 });

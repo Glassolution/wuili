@@ -3431,10 +3431,14 @@ export type Database = {
           lease_expires_at: string | null
           lease_owner: string | null
           model: string
+          primary_review_code: string | null
+          primary_review_reason: string | null
+          primary_reviewed_at: string | null
           product_key: string
           provider: string | null
           reference_hash: string
           reference_url: string
+          retry_of: string | null
           status: string
           updated_at: string
           user_id: string
@@ -3452,10 +3456,14 @@ export type Database = {
           lease_expires_at?: string | null
           lease_owner?: string | null
           model: string
+          primary_review_code?: string | null
+          primary_review_reason?: string | null
+          primary_reviewed_at?: string | null
           product_key: string
           provider?: string | null
           reference_hash: string
           reference_url: string
+          retry_of?: string | null
           status?: string
           updated_at?: string
           user_id: string
@@ -3472,16 +3480,28 @@ export type Database = {
           lease_expires_at?: string | null
           lease_owner?: string | null
           model?: string
+          primary_review_code?: string | null
+          primary_review_reason?: string | null
+          primary_reviewed_at?: string | null
           product_key?: string
           provider?: string | null
           reference_hash?: string
           reference_url?: string
+          retry_of?: string | null
           status?: string
           updated_at?: string
           user_id?: string
           variation?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "publication_image_generations_retry_of_fkey"
+            columns: ["retry_of"]
+            isOneToOne: false
+            referencedRelation: "publication_image_generations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       publication_recovery_manifests: {
         Row: {
@@ -6122,6 +6142,10 @@ export type Database = {
       notify_overdue_image_publication: {
         Args: { p_id: string }
         Returns: undefined
+      }
+      notify_primary_photo_missing: {
+        Args: { p_product_key: string; p_title: string }
+        Returns: boolean
       }
       publication_image_gate: {
         Args: { p_background?: boolean }
