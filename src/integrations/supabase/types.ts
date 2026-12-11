@@ -14,6 +14,125 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_work_meetings: {
+        Row: {
+          agenda: string | null
+          created_at: string
+          created_by: string | null
+          duration_min: number
+          id: string
+          link: string | null
+          notes: string | null
+          starts_at: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agenda?: string | null
+          created_at?: string
+          created_by?: string | null
+          duration_min?: number
+          id?: string
+          link?: string | null
+          notes?: string | null
+          starts_at: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          agenda?: string | null
+          created_at?: string
+          created_by?: string | null
+          duration_min?: number
+          id?: string
+          link?: string | null
+          notes?: string | null
+          starts_at?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      admin_work_tasks: {
+        Row: {
+          assignee_id: string | null
+          created_at: string
+          created_by: string | null
+          done_at: string | null
+          due_on: string | null
+          id: string
+          meeting_id: string | null
+          notes: string | null
+          priority: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          assignee_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          due_on?: string | null
+          id?: string
+          meeting_id?: string | null
+          notes?: string | null
+          priority?: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          assignee_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          due_on?: string | null
+          id?: string
+          meeting_id?: string | null
+          notes?: string | null
+          priority?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_work_tasks_meeting_id_fkey"
+            columns: ["meeting_id"]
+            isOneToOne: false
+            referencedRelation: "admin_work_meetings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      admin_work_updates: {
+        Row: {
+          author_id: string | null
+          body: string
+          created_at: string
+          id: string
+          kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id?: string | null
+          body: string
+          created_at?: string
+          id?: string
+          kind?: string
+        }
+        Update: {
+          author_id?: string | null
+          body?: string
+          created_at?: string
+          id?: string
+          kind?: string
+        }
+        Relationships: []
+      }
       affiliate_applications: {
         Row: {
           affiliate_code: string | null
@@ -5745,6 +5864,14 @@ export type Database = {
           p_tab?: string
         }
         Returns: Json
+      }
+      admin_work_members: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          name: string
+          user_id: string
+        }[]
       }
       affiliate_generate_code: { Args: { p_user_id: string }; Returns: string }
       apply_pending_referral_rewards: {
