@@ -1,6 +1,7 @@
 import { useEffect, useId } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TablesUpdate } from "@/integrations/supabase/types";
 
 /**
@@ -97,6 +98,7 @@ export const workKeys = {
   tasks: ["admin-work", "tasks"] as const,
   meetings: ["admin-work", "meetings"] as const,
   updates: ["admin-work", "updates"] as const,
+  notes: ["admin-work", "notes"] as const,
 };
 
 /* ---------------------------------- leitura --------------------------------- */
@@ -150,6 +152,43 @@ export const useWorkRealtime = () => {
       void supabase.removeChannel(channel);
     };
   }, [channelName, queryClient]);
+};
+
+/* ---------------------------------- notas ----------------------------------- */
+
+/** Nota privada do Workspace (cada admin só vê as suas, garantido pela RLS). */
+export type WorkNote = {
+  id: string;
+  owner_id: string;
+  title: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export const NOTE_UNTITLED = "Sem título";
+
+// admin_work_notes (migration 0086) ainda não está no types.ts gerado: até a
+// Lovable regenerar, as notas usam o cliente sem o esquema tipado. As linhas
+// passam pelo unwrap com o tipo WorkNote acima. Trocar por `db` depois.
+const notesDb = supabase as unknown as SupabaseClient;
+
+const fetchNotes = async (): Promise<WorkNote[]> =>
+  unwrap<WorkNote[]>(
+    await notesDb.from("admin_work_notes").select("*").order("created_at", { ascending: true }).limit(300),
+  ) ?? [];
+
+export const useWorkNotes = (enabled = true) =>
+  useQuery({ queryKey: workKeys.notes, queryFn: fetchNotes, ...queryOptions, enabled });
+
+export const createNote = async (title = "") =>
+  unwrap<WorkNote>(await notesDb.from("admin_work_notes").insert({ title: title.trim(), body: "" }).select("*").single());
+
+export const updateNote = async (id: string, patch: Partial<Pick<WorkNote, "title" | "body">>) =>
+  unwrap<WorkNote>(await notesDb.from("admin_work_notes").update(patch).eq("id", id).select("*").single());
+
+export const deleteNote = async (id: string) => {
+  unwrap<null>(await notesDb.from("admin_work_notes").delete().eq("id", id));
 };
 
 /* ---------------------------------- escrita --------------------------------- */
@@ -315,7 +354,11 @@ export const isoToBelemLocal = (iso: string) => {
 
 export const memberName = (members: WorkMember[] | undefined, id: string | null | undefined) => {
   if (!id) return null;
-  return members?.find((member) => member.user_id === id)?.name ?? "Admin";
+  const name = members?.find((member) => member.user_id === id)?.name;
+  if (!name) return "Admin";
+  // conta com apelido (ex.: "Cas" do Lucas) aparece com o nome da pessoa
+  const alias = PERSON_ALIASES[normalizeFirstName(name)];
+  return alias ? capitalize(alias) : name;
 };
 
 /* ------------------------------- modo Work ---------------------------------- */
@@ -345,4 +388,66 @@ export const adminModeTarget = (mode: "painel" | "work") => {
   }
   if (remembered && (mode === "work") === isWorkPath(remembered.split("?")[0])) return remembered;
   return mode === "work" ? WORK_ROOT : "/admin/painel";
+};
+
+/* --------------------------------- pessoas ---------------------------------- */
+
+export type WorkPerson = { key: string; label: string; ids: string[] };
+
+const normalizeFirstName = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)[0]
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/**
+ * Apelidos de contas admin da mesma pessoa, pelo primeiro nome (sem acento,
+ * minúsculo). "Cas" é uma segunda conta do Lucas (confirmado pelo dono,
+ * 11/12/2026). Contas com o mesmo primeiro nome já se juntam sozinhas.
+ */
+const PERSON_ALIASES: Record<string, string> = { cas: "lucas" };
+
+const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+
+/**
+ * Uma entrada por pessoa: contas admin com o mesmo primeiro nome (ou apelido
+ * conhecido) viram uma pessoa só. Você primeiro, os outros em ordem alfabética.
+ */
+export const groupWorkPeople = (members: WorkMember[] | undefined, myId: string | undefined): WorkPerson[] => {
+  const map = new Map<string, WorkPerson & { named: boolean }>();
+  for (const member of members ?? []) {
+    const own = normalizeFirstName(member.name);
+    if (!own) continue;
+    const key = PERSON_ALIASES[own] ?? own;
+    const aliased = key !== own;
+    const label = aliased ? capitalize(key) : capitalize(member.name.trim().split(/\s+/)[0]);
+    const person = map.get(key) ?? { key, label, ids: [], named: !aliased };
+    if (!person.named && !aliased) {
+      person.label = label;
+      person.named = true;
+    }
+    person.ids.push(member.user_id);
+    map.set(key, person);
+  }
+  return [...map.values()]
+    .map(({ named: _named, ...person }) => person)
+    .sort((a, b) => {
+      const mineA = myId ? a.ids.includes(myId) : false;
+      const mineB = myId ? b.ids.includes(myId) : false;
+      if (mineA !== mineB) return mineA ? -1 : 1;
+      return a.label.localeCompare(b.label, "pt-BR");
+    });
+};
+
+/** Conta que recebe a tarefa ao escolher a pessoa: a sua, se for você; senão a primeira. */
+export const personAccount = (person: WorkPerson, myId: string | undefined) =>
+  myId && person.ids.includes(myId) ? myId : person.ids[0];
+
+/** Contas da mesma pessoa que `userId` (ela mesma, se não estiver na lista). */
+export const samePersonIds = (members: WorkMember[] | undefined, userId: string | undefined): string[] => {
+  if (!userId) return [];
+  const person = groupWorkPeople(members, userId).find((item) => item.ids.includes(userId));
+  return person?.ids ?? [userId];
 };

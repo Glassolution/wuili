@@ -34,6 +34,7 @@ import {
   AdminUsersPage,
   AdminWorkHomePage,
   AdminWorkMeetingsPage,
+  AdminWorkNotesPage,
   AdminWorkTasksPage,
   AdminWorkUpdatesPage,
 } from "@/pages/admin/adminPages";
@@ -409,6 +410,7 @@ const App = () => (
                 <Route path="/admin/work/tarefas" element={<AdminWorkTasksPage />} />
                 <Route path="/admin/work/reunioes" element={<AdminWorkMeetingsPage />} />
                 <Route path="/admin/work/atualizacoes" element={<AdminWorkUpdatesPage />} />
+                <Route path="/admin/work/notas" element={<AdminWorkNotesPage />} />
               </Route>
               <Route path="/aliexpress/callback" element={<AliExpressCallbackPage />} />
               <Route path="/mercadopago/callback" element={<MercadoPagoCallbackPage />} />

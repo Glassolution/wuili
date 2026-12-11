@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Database, Loader2, Trash2, X } from "lucide-react";
 import { Tag, type TagColor } from "@/components/admin/work/WorkPage";
 import { veloToast as toast } from "@/components/ui/velo-toast";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   TASK_PRIORITY_LABEL,
   TASK_STATUS_LABEL,
@@ -15,7 +16,9 @@ import {
   deleteMeeting,
   deleteTask,
   formatDueOn,
+  groupWorkPeople,
   isoToBelemLocal,
+  personAccount,
   memberName,
   todayInBelem,
   updateMeeting,
@@ -188,6 +191,9 @@ export const TaskEditor = ({
   onClose: () => void;
 }) => {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  // responsável por pessoa: as várias contas admin de um sócio viram uma opção só
+  const people = groupWorkPeople(members, user?.id);
   const [title, setTitle] = useState(task?.title ?? "");
   const [notes, setNotes] = useState(task?.notes ?? "");
   const [status, setStatus] = useState<WorkTaskStatus>(task?.status ?? defaults?.status ?? "a_fazer");
@@ -297,11 +303,19 @@ export const TaskEditor = ({
         <div className="wk-form-row">
           <label className="wk-field">
             <span>Responsável</span>
-            <select value={assignee} onChange={(event) => setAssignee(event.target.value)}>
+            <select
+              value={people.find((person) => person.ids.includes(assignee))?.key ?? ""}
+              onChange={(event) => {
+                const person = people.find((item) => item.key === event.target.value);
+                // mesma pessoa: mantém a conta que já estava
+                if (person && person.ids.includes(assignee)) return;
+                setAssignee(person ? personAccount(person, user?.id) : "");
+              }}
+            >
               <option value="">Sem responsável</option>
-              {members?.map((member) => (
-                <option key={member.user_id} value={member.user_id}>
-                  {member.name}
+              {people.map((person) => (
+                <option key={person.key} value={person.key}>
+                  {person.label}
                 </option>
               ))}
             </select>

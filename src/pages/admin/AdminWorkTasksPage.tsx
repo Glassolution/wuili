@@ -18,27 +18,18 @@ import {
   workKeys,
   type WorkTask,
   type WorkTaskStatus,
+  groupWorkPeople,
 } from "@/lib/adminWork";
 
 const PRIORITY_WEIGHT = { alta: 0, normal: 1, baixa: 2 } as const;
-type Filter = "todas" | "minhas" | "sem_dono" | "feitas";
+/** "todas", "sem_dono", "feitas" ou "pessoa:<primeiro nome>" (uma aba por sócio). */
+type Filter = string;
 
-const FILTERS: Array<{ value: Filter; label: string }> = [
-  { value: "todas", label: "Quadro" },
-  { value: "minhas", label: "Minhas" },
-  { value: "sem_dono", label: "Sem responsável" },
-  { value: "feitas", label: "Concluídas" },
-];
-
-const TITLES: Record<Filter, string> = {
+const TITLES: Record<string, string> = {
   todas: "Tarefas",
-  minhas: "Minhas tarefas",
   sem_dono: "Tarefas sem responsável",
   feitas: "Tarefas concluídas",
 };
-
-const readFilter = (value: string | null): Filter =>
-  value === "minhas" || value === "sem_dono" || value === "feitas" ? value : "todas";
 
 /** Quadro de tarefas: uma coluna por status, arrastar muda o status. */
 const AdminWorkTasksPage = () => {
@@ -49,31 +40,66 @@ const AdminWorkTasksPage = () => {
   const tasks = useWorkTasks();
   const meetings = useWorkMeetings();
   const [params, setParams] = useSearchParams();
-  const filter = readFilter(params.get("filtro"));
+  const people = useMemo(() => groupWorkPeople(members.data, user?.id), [members.data, user?.id]);
+  const myPerson = people.find((person) => user?.id && person.ids.includes(user.id));
+  // ?pessoa=<nome>; ?filtro=minhas (links antigos e o Início) vale a sua aba
+  const filtro = params.get("filtro");
+  const filter: Filter = params.get("pessoa")
+    ? `pessoa:${params.get("pessoa")}`
+    : filtro === "minhas"
+      ? `pessoa:${myPerson?.key ?? "eu"}`
+      : filtro === "sem_dono" || filtro === "feitas"
+        ? filtro
+        : "todas";
+  const person = filter.startsWith("pessoa:") ? people.find((item) => `pessoa:${item.key}` === filter) : undefined;
+  const personIds = useMemo(
+    () => person?.ids ?? (filtro === "minhas" && user?.id ? [user.id] : []),
+    [person, filtro, user?.id],
+  );
+  const filters: Array<{ value: Filter; label: string }> = [
+    { value: "todas", label: "Quadro" },
+    ...people.map((item) => ({ value: `pessoa:${item.key}`, label: `Tarefas de ${item.label}` })),
+    { value: "sem_dono", label: "Sem responsável" },
+    { value: "feitas", label: "Concluídas" },
+  ];
+  const pageTitle = person ? `Tarefas de ${person.label}` : TITLES[filter] ?? "Tarefas";
   const [editing, setEditing] = useState<WorkTask | { status: WorkTaskStatus; mine?: boolean } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overColumn, setOverColumn] = useState<WorkTaskStatus | null>(null);
   const [adding, setAdding] = useState<WorkTaskStatus | null>(null);
   const [quickTitle, setQuickTitle] = useState("");
 
-  // ?nova=1 (sidebar, "Nova tarefa") e ?nova=minha abrem a janela de criação
+  // ?nova=1 / ?nova=minha (sidebar) e ?tarefa=<id> abrem a janela. O parâmetro
+  // só sai do endereço quando a janela fecha: o admin remonta a aba quando a
+  // busca muda, e limpar antes fecharia a janela na hora.
+  const nova = params.get("nova");
+  const openId = params.get("tarefa");
   useEffect(() => {
-    const nova = params.get("nova");
-    if (!nova) return;
-    setEditing({ status: "a_fazer", mine: nova === "minha" });
+    if (nova) setEditing({ status: "a_fazer", mine: nova === "minha" });
+  }, [nova]);
+  useEffect(() => {
+    if (!openId || !tasks.data) return;
+    const task = tasks.data.find((item) => item.id === openId);
+    if (task) setEditing(task);
+  }, [openId, tasks.data]);
+
+  const closeEditor = () => {
+    setEditing(null);
+    if (!nova && !openId) return;
     const next = new URLSearchParams(params);
     next.delete("nova");
+    next.delete("tarefa");
     setParams(next, { replace: true });
-  }, [params, setParams]);
+  };
 
   const columns: WorkTaskStatus[] = filter === "feitas" ? ["feito"] : ["a_fazer", "fazendo", "feito"];
 
   const visible = useMemo(() => {
     const list = tasks.data ?? [];
-    if (filter === "minhas") return list.filter((task) => task.assignee_id === user?.id);
+    if (filter.startsWith("pessoa:")) return list.filter((task) => !!task.assignee_id && personIds.includes(task.assignee_id));
     if (filter === "sem_dono") return list.filter((task) => !task.assignee_id);
     return list;
-  }, [tasks.data, filter, user?.id]);
+  }, [tasks.data, filter, personIds]);
 
   const byColumn = useMemo(() => {
     const groups: Record<WorkTaskStatus, WorkTask[]> = { a_fazer: [], fazendo: [], feito: [] };
@@ -115,7 +141,9 @@ const AdminWorkTasksPage = () => {
     }
     setQuickTitle("");
     try {
-      await createTask({ title, status, assignee_id: filter === "minhas" ? user?.id ?? null : null });
+      // na aba de uma pessoa, a tarefa nasce com ela (a sua conta, se a aba for sua)
+      const owner = personIds.length ? (user?.id && personIds.includes(user.id) ? user.id : personIds[0]) : null;
+      await createTask({ title, status, assignee_id: owner });
       await queryClient.invalidateQueries({ queryKey: workKeys.tasks });
     } catch (error) {
       console.error("[admin-work]", error);
@@ -134,8 +162,10 @@ const AdminWorkTasksPage = () => {
 
   const setFilter = (value: Filter) => {
     const next = new URLSearchParams(params);
-    if (value === "todas") next.delete("filtro");
-    else next.set("filtro", value);
+    next.delete("filtro");
+    next.delete("pessoa");
+    if (value.startsWith("pessoa:")) next.set("pessoa", value.slice("pessoa:".length));
+    else if (value !== "todas") next.set("filtro", value);
     setParams(next, { replace: true });
   };
 
@@ -143,14 +173,14 @@ const AdminWorkTasksPage = () => {
 
   return (
     <AdminShell active="work" userId={user?.id ?? "admin"} fullBleed>
-      <WorkPage title={TITLES[filter]} width="wide">
+      <WorkPage title={pageTitle} width="wide">
         {notInstalled ? (
           <WorkNotInstalled />
         ) : (
           <>
             <div className="nt-viewbar">
               <div role="tablist" aria-label="Visões das tarefas" className="nt-views">
-                {FILTERS.map((option) => (
+                {filters.map((option) => (
                   <button
                     key={option.value}
                     type="button"
@@ -276,7 +306,7 @@ const AdminWorkTasksPage = () => {
           }
           members={members.data}
           meetings={meetings.data}
-          onClose={() => setEditing(null)}
+          onClose={closeEditor}
         />
       ) : null}
     </AdminShell>

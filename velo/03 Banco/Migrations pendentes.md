@@ -5,7 +5,7 @@ atualizado: 2026-12-11
 
 Migrations que estão no repositório e **ainda não foram aplicadas** no Supabase. Quem aplica é a Lovable, pela pasta `drizzle/migrations/`.
 
-Nenhuma no momento.
+- `drizzle/migrations/0086_admin_work_notes.sql`: tabela `admin_work_notes` (notas privadas do Workspace no modo Work). RLS: admin e só a própria nota (`owner_id = auth.uid()`); GRANT explícitos como na 0085; sem Realtime (só o dono edita). Prompt enviado à Lovable em 11/12/2026. Depois de aplicada: regenerar o `types.ts` e trocar `notesDb` por `db` em `src/lib/adminWork.ts`.
 
 **Já aplicadas (Lovable, 11/12):** modo Work do admin como `drizzle/migrations/0085_admin_work_mode.sql` (o número 0083 já era de `0083_create_publication_image_generations.sql`; a cópia 0083 do Work foi apagada). Inclui GRANT explícitos: `authenticated` com SELECT/INSERT/UPDATE/DELETE em reuniões e tarefas e SELECT/INSERT/DELETE em atualizações; `anon` sem nada. O `authenticated` ainda tem os privilégios padrão do Supabase (TRUNCATE, TRIGGER, REFERENCES, UPDATE em atualizações); o RLS barra o que importa, como nas outras tabelas. Conferido: RLS nas 3, 5 policies, Realtime nas 3, `admin_work_members()` SECURITY DEFINER.
 

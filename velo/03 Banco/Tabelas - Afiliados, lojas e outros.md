@@ -7,6 +7,6 @@ fontes: [src/integrations/supabase/types.ts]
 - Afiliados: `affiliates`, `affiliate_applications`, `affiliate_clicks`, `affiliate_conversions`, `affiliate_settings`, `affiliate_withdrawal_requests`/`_items`, `referrals`, `referral_rewards` → [[Afiliados]]
 - Lojas/projetos: `user_projects`, `project_members`, `store_reviews`, `store_orders`, `generated_sales_pages`, `ai_product_pages` → [[Lojas públicas e páginas de venda]]
 - IA criativa: `ai_characters`, `ai_image_generations`, `sales_reports`
-- Equipe (modo Work do admin, migration 0085, aplicada): `admin_work_meetings`, `admin_work_tasks`, `admin_work_updates`, função `admin_work_members()` → [[Painel admin]]
+- Equipe (modo Work do admin, migration 0085, aplicada): `admin_work_meetings`, `admin_work_tasks`, `admin_work_updates`, função `admin_work_members()` → [[Painel admin]]; `admin_work_notes` (notas privadas do Workspace, migration 0086, **pendente**)
 - Medição: `tiktok_events` (event_id único) → [[Pixels e medição]]
 - Legado: `shopify_*`, `tiktok_shop_*`, `aliexpress_*` → [[Integrações legadas]]

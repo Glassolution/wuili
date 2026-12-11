@@ -1948,3 +1948,159 @@
 .admin-frame .nt-side .nt-side-new .nt-side-icon {
   color: var(--nt-side-faint);
 }
+
+/* Início: números à direita do título, tudo na coluna do centro */
+.admin-frame .nt-page-head[data-beside] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 40px;
+}
+
+.admin-frame .nt-page-head[data-beside] .nt-props {
+  margin-top: 2px;
+  gap: 0;
+}
+
+.admin-frame .nt-page-head[data-beside] .nt-prop {
+  min-height: 30px;
+}
+
+.admin-frame .nt-page-head[data-beside] .nt-prop dt {
+  width: 150px;
+}
+
+.admin-frame .nt-page-head[data-beside] .nt-prop dd {
+  min-width: 32px;
+  justify-content: flex-end;
+  padding-right: 2px;
+}
+
+/* Privado: tarefas suas dentro de "Tarefas de …" e campo para criar ali mesmo */
+.admin-frame .nt-side .nt-side-add-row {
+  color: var(--nt-side-faint);
+}
+
+.admin-frame .nt-side .nt-side-add-row .nt-side-icon {
+  color: var(--nt-side-faint);
+}
+
+.admin-frame .nt-side .nt-side-input {
+  background: var(--nt-bg);
+  box-shadow: 0 0 0 1px var(--nt-line), 0 1px 2px rgba(15, 15, 15, 0.05);
+}
+
+.admin-frame .nt-side .nt-side-input input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--nt-text);
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.admin-frame .nt-side .nt-side-input input::placeholder {
+  color: var(--nt-side-faint);
+}
+
+/* pasta que só abre e fecha (Tarefas de …, no Workspace) */
+.admin-frame .nt-side button.nt-side-tree-link {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+/* ------------------------------ notas (Workspace) ------------------------------ */
+
+/* título editável: mesmo tamanho do h1 das outras páginas */
+.admin-frame .nt-title-input {
+  display: block;
+  width: 100%;
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  outline: none;
+}
+
+.admin-frame .nt-title-input::placeholder {
+  color: var(--nt-text-3);
+  opacity: 0.6;
+}
+
+.admin-frame .nt-note-body {
+  min-height: 50vh;
+  margin-top: 14px;
+  line-height: 1.5;
+}
+
+.admin-frame .nt-note-body:focus {
+  background: transparent;
+  outline: none;
+}
+
+.admin-frame .nt-note-meta {
+  margin-right: auto;
+  color: var(--nt-text-3);
+  font-size: 13px;
+}
+
+.admin-frame .nt-ghost[data-tone="danger"] {
+  color: var(--nt-red);
+}
+
+.admin-frame .nt-ghost[data-tone="danger"]:hover {
+  background: rgba(212, 76, 71, 0.08);
+}
+
+/* "Privada" ao lado do nome da nota na barra de cima */
+.admin-frame .nt-crumbs li[data-chip] .nt-crumb {
+  gap: 4px;
+  margin-left: 2px;
+  color: var(--nt-text-3);
+  font-size: 13px;
+}
+
+.admin-frame .nt-note-list {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-frame .nt-note-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--nt-text);
+  font-size: 15px;
+}
+
+.admin-frame .nt-note-link:hover {
+  background: var(--nt-hover, rgba(55, 53, 47, 0.06));
+}
+
+.admin-frame .nt-note-link > svg {
+  flex-shrink: 0;
+  color: var(--nt-text-3);
+}
+
+.admin-frame .nt-note-link > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

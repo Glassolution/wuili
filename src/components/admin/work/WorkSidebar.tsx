@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -21,7 +22,18 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import type { AdminTheme } from "@/components/admin/AdminShell";
 import { NavHomeFilledIcon, NavMeetingIcon } from "@/components/admin/AdminNavIcons";
-import { WORK_ROOT, adminModeTarget, useWorkMeetings } from "@/lib/adminWork";
+import { veloToast as toast } from "@/components/ui/velo-toast";
+import {
+  NOTE_UNTITLED,
+  WORK_ROOT,
+  adminModeTarget,
+  createNote,
+  isWorkNotInstalled,
+  useWorkMeetings,
+  useWorkNotes,
+  workKeys,
+  type WorkNote,
+} from "@/lib/adminWork";
 
 const ICON: LucideProps = { size: 16, strokeWidth: 1.5, absoluteStrokeWidth: true };
 const TREE_STORAGE_KEY = "velo:admin-work-arvore";
@@ -42,7 +54,8 @@ const TEAM_TREES = ["tarefas", "reunioes"];
 /**
  * Sidebar do modo Work, no desenho de um app de anotações: fundo cinza bem
  * claro, espaço de trabalho no topo (troca para o Painel), atalhos, a árvore
- * "Equipe" que abre como pastas, "Privado" e "Nova tarefa" no rodapé.
+ * "Equipe" que abre como pastas, "Workspace" (suas notas privadas, como as
+ * páginas privadas do Notion) e "Nova tarefa" no rodapé.
  */
 export const WorkSidebar = ({
   onToggleTheme,
@@ -58,7 +71,10 @@ export const WorkSidebar = ({
   const location = useLocation();
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
+  const queryClient = useQueryClient();
   const { data: meetings } = useWorkMeetings();
+  const notes = useWorkNotes();
+  const [creatingNote, setCreatingNote] = useState(false);
   const [open, setOpen] = useState(readOpen);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -100,7 +116,22 @@ export const WorkSidebar = ({
     .slice(0, 5)
     .map((meeting) => ({ label: meeting.title, to: `${WORK_ROOT}/reunioes?id=${meeting.id}` }));
 
-  const firstName = ((user?.user_metadata?.full_name as string | undefined) ?? user?.email ?? "Admin").split(/[\s@]/)[0];
+
+  /** "+" do Workspace: cria uma nota sem título e abre a página dela, como no Notion. */
+  const newNote = async () => {
+    if (creatingNote) return;
+    setCreatingNote(true);
+    try {
+      const created = await createNote();
+      queryClient.setQueryData<WorkNote[]>(workKeys.notes, (current) => [...(current ?? []), created]);
+      navigate(`${WORK_ROOT}/notas?id=${created.id}`);
+    } catch (error) {
+      console.error("[admin-work]", error);
+      toast.error(isWorkNotInstalled(error) ? "As notas ainda não estão no banco" : "Não deu para criar a nota");
+    } finally {
+      setCreatingNote(false);
+    }
+  };
 
   const anyTeamOpen = TEAM_TREES.some((id) => open.has(id));
   const toggleTeam = () =>
@@ -142,11 +173,20 @@ export const WorkSidebar = ({
     );
   };
 
-  const tree = (id: string, Icon: TreeIcon, label: string, to: string, children: TreeChild[]) => {
+  /** `to` nulo: a pasta só abre e fecha, não leva a nenhuma página. */
+  const tree = (id: string, Icon: TreeIcon, label: string, to: string | null, children: TreeChild[], custom?: ReactNode) => {
     const expanded = open.has(id);
+    const inner = (
+      <>
+        <span className="nt-side-icon">
+          <Icon aria-hidden="true" {...ICON} />
+        </span>
+        <span className="nt-side-label">{label}</span>
+      </>
+    );
     return (
       <li key={id}>
-        <div className="nt-side-row nt-side-tree" aria-current={isCurrent(to) ? "page" : undefined}>
+        <div className="nt-side-row nt-side-tree" aria-current={to && isCurrent(to) ? "page" : undefined}>
           <button
             type="button"
             className="nt-side-caret"
@@ -156,16 +196,19 @@ export const WorkSidebar = ({
           >
             <ChevronRight aria-hidden="true" size={12} strokeWidth={2} data-open={expanded || undefined} />
           </button>
-          <Link to={to} className="nt-side-tree-link">
-            <span className="nt-side-icon">
-              <Icon aria-hidden="true" {...ICON} />
-            </span>
-            <span className="nt-side-label">{label}</span>
-          </Link>
+          {to ? (
+            <Link to={to} className="nt-side-tree-link">
+              {inner}
+            </Link>
+          ) : (
+            <button type="button" className="nt-side-tree-link" aria-expanded={expanded} onClick={() => toggle(id)}>
+              {inner}
+            </button>
+          )}
         </div>
         {expanded ? (
           <ul className="nt-side-children">
-            {children.length === 0 ? (
+            {custom ?? (children.length === 0 ? (
               <li className="nt-side-none">Nada aqui</li>
             ) : (
               children.map((child) => (
@@ -178,7 +221,7 @@ export const WorkSidebar = ({
                   </Link>
                 </li>
               ))
-            )}
+            ))}
           </ul>
         ) : null}
       </li>
@@ -288,20 +331,25 @@ export const WorkSidebar = ({
         </ul>
 
         <div className="nt-side-section">
-          <span>Privado</span>
+          <span>Workspace</span>
           <button
             type="button"
             className="nt-side-add"
-            aria-label="Nova tarefa para você"
-            onClick={() => navigate(`${WORK_ROOT}/tarefas?nova=minha`)}
+            aria-label="Nova nota"
+            title="Nova nota"
+            disabled={creatingNote}
+            onClick={() => void newNote()}
           >
             <Plus aria-hidden="true" size={15} strokeWidth={1.75} />
           </button>
         </div>
         <ul className="nt-side-list">
-          {tree("privado", FileText, `Tarefas de ${firstName}`, `${WORK_ROOT}/tarefas?filtro=minhas`, [
-            { label: "Minhas atualizações", to: `${WORK_ROOT}/atualizacoes?autor=eu` },
-          ])}
+          {(notes.data ?? []).map((note) =>
+            row(note.id, <FileText aria-hidden="true" {...ICON} />, note.title || NOTE_UNTITLED, `${WORK_ROOT}/notas?id=${note.id}`),
+          )}
+          {!notes.isLoading && (notes.data?.length ?? 0) === 0
+            ? row("nova-nota", <Plus aria-hidden="true" {...ICON} />, "Nova nota", () => void newNote())
+            : null}
         </ul>
 
         <ul className="nt-side-list nt-side-tail">

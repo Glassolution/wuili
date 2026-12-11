@@ -25,6 +25,7 @@ export const adminPageLoaders = {
   "/admin/work/tarefas": () => import("./AdminWorkTasksPage"),
   "/admin/work/reunioes": () => import("./AdminWorkMeetingsPage"),
   "/admin/work/atualizacoes": () => import("./AdminWorkUpdatesPage"),
+  "/admin/work/notas": () => import("./AdminWorkNotesPage"),
 } as const;
 
 type AdminPath = keyof typeof adminPageLoaders;
@@ -109,3 +110,4 @@ export const AdminWorkHomePage = lazy(adminPageLoaders["/admin/work"]);
 export const AdminWorkTasksPage = lazy(adminPageLoaders["/admin/work/tarefas"]);
 export const AdminWorkMeetingsPage = lazy(adminPageLoaders["/admin/work/reunioes"]);
 export const AdminWorkUpdatesPage = lazy(adminPageLoaders["/admin/work/atualizacoes"]);
+export const AdminWorkNotesPage = lazy(adminPageLoaders["/admin/work/notas"]);

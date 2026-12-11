@@ -14,33 +14,38 @@ export const WorkPage = ({
   width = "doc",
   actions,
   properties,
+  propertiesBeside = false,
   children,
 }: {
   title: ReactNode;
   width?: "doc" | "wide";
   actions?: ReactNode;
   properties?: WorkProperty[];
+  /** propriedades à direita do título, em vez de embaixo dele */
+  propertiesBeside?: boolean;
   children: ReactNode;
 }) => (
   <div className="nt-page" data-width={width} data-admin-native="">
     <div className="nt-page-inner">
       <div className="nt-page-actions">{actions}</div>
-      <h1 className="nt-title">{title}</h1>
-      {properties && properties.length > 0 ? (
-        <dl className="nt-props">
-          {properties.map((property) => (
-            <div key={property.label} className="nt-prop">
-              <dt>
-                <span className="nt-prop-icon" aria-hidden="true">
-                  {property.icon}
-                </span>
-                {property.label}
-              </dt>
-              <dd>{property.value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+      <div className="nt-page-head" data-beside={propertiesBeside || undefined}>
+        <h1 className="nt-title">{title}</h1>
+        {properties && properties.length > 0 ? (
+          <dl className="nt-props">
+            {properties.map((property) => (
+              <div key={property.label} className="nt-prop">
+                <dt>
+                  <span className="nt-prop-icon" aria-hidden="true">
+                    {property.icon}
+                  </span>
+                  {property.label}
+                </dt>
+                <dd>{property.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+      </div>
       {children}
     </div>
   </div>

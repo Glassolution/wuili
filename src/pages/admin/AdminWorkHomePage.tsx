@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CircleAlert, CircleCheck, CircleDot, Loader, Plus, StickyNote } from "lucide-react";
+import { CalendarDays, CircleAlert, CircleCheck, CircleDot, Loader, Plus } from "lucide-react";
+import { NavMeetingIcon } from "@/components/admin/AdminNavIcons";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Empty, TodoBox, WorkHeading, WorkPage, type WorkProperty } from "@/components/admin/work/WorkPage";
 import {
@@ -23,6 +24,7 @@ import {
   isWorkNotInstalled,
   memberName,
   relativeTime,
+  samePersonIds,
   todayInBelem,
   updateTask,
   useWorkMeetings,
@@ -65,17 +67,18 @@ const AdminWorkHomePage = () => {
     };
   }, [tasks.data, today, now]);
 
+  const myIds = useMemo(() => samePersonIds(members.data, user?.id), [members.data, user?.id]);
   const myTasks = useMemo(
     () =>
       (tasks.data ?? [])
-        .filter((task) => task.status !== "feito" && task.assignee_id === user?.id)
+        .filter((task) => task.status !== "feito" && !!task.assignee_id && myIds.includes(task.assignee_id))
         .sort(
           (a, b) =>
             (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999") ||
             PRIORITY_WEIGHT[a.priority] - PRIORITY_WEIGHT[b.priority],
         )
         .slice(0, 8),
-    [tasks.data, user?.id],
+    [tasks.data, myIds],
   );
 
   const upcoming = useMemo(
@@ -121,6 +124,7 @@ const AdminWorkHomePage = () => {
       <WorkPage
         title="Início"
         properties={properties}
+        propertiesBeside
         actions={
           notInstalled ? null : (
             <>
@@ -158,7 +162,7 @@ const AdminWorkHomePage = () => {
                     return (
                       <li key={meeting.id}>
                         <Link to={`/admin/work/reunioes?id=${meeting.id}`} className="nt-page-row">
-                          <StickyNote aria-hidden="true" size={16} strokeWidth={1.5} absoluteStrokeWidth className="nt-row-icon" />
+                          <NavMeetingIcon aria-hidden="true" size={16} className="nt-row-icon" />
                           <span className="nt-page-row-title">{meeting.title}</span>
                           {live ? <span className="nt-live">Agora</span> : null}
                           <span className="nt-row-meta">{formatMeetingWhen(meeting.starts_at)}</span>

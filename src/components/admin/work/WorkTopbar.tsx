@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { ChevronsRight, Clock3, Megaphone, MessageSquareText, Moon, Search, SquareCheck, StickyNote, Sun } from "lucide-react";
+import { ChevronsRight, Clock3, FileText, Lock, Megaphone, MessageSquareText, Moon, Search, SquareCheck, StickyNote, Sun } from "lucide-react";
 import type { AdminTheme } from "@/components/admin/AdminShell";
 import { NavHomeIcon } from "@/components/admin/AdminNavIcons";
-import { WORK_ROOT, relativeTime, useWorkMeetings, useWorkTasks, useWorkUpdates } from "@/lib/adminWork";
+import { NOTE_UNTITLED, WORK_ROOT, relativeTime, useWorkMeetings, useWorkNotes, useWorkTasks, useWorkUpdates } from "@/lib/adminWork";
 
-type Crumb = { label: string; to?: string; icon: ReactNode };
+/** chip: etiqueta ao lado da trilha (ex.: "Privada"), sem a barra antes */
+type Crumb = { label: string; to?: string; icon: ReactNode; chip?: boolean };
 
 const ICON = { size: 15, strokeWidth: 1.5, absoluteStrokeWidth: true } as const;
 
@@ -33,6 +34,7 @@ export const WorkTopbar = ({
   const { data: meetings } = useWorkMeetings();
   const { data: tasks } = useWorkTasks();
   const { data: updates } = useWorkUpdates();
+  const { data: notes } = useWorkNotes();
 
   const home: Crumb = {
     label: "Início",
@@ -58,6 +60,20 @@ export const WorkTopbar = ({
     } else {
       changedAt = [...(meetings ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]?.updated_at;
     }
+  } else if (pathname.startsWith(`${WORK_ROOT}/notas`)) {
+    // nota privada: a trilha é só o nome dela, com o cadeado, como no Notion
+    const note = notes?.find((item) => item.id === params.get("id"));
+    crumbs.length = 0;
+    if (note) {
+      crumbs.push({
+        label: note.title || NOTE_UNTITLED,
+        icon: <FileText aria-hidden="true" {...ICON} />,
+      });
+      crumbs.push({ label: "Privada", icon: <Lock aria-hidden="true" size={12} strokeWidth={1.75} />, chip: true });
+      changedAt = note.updated_at;
+    } else {
+      crumbs.push(home, { label: "Workspace", icon: <FileText aria-hidden="true" {...ICON} /> });
+    }
   } else if (pathname.startsWith(`${WORK_ROOT}/atualizacoes`)) {
     crumbs.push({ label: "Atualizações", to: `${WORK_ROOT}/atualizacoes`, icon: <Megaphone aria-hidden="true" {...ICON} /> });
     changedAt = updates?.[0]?.created_at;
@@ -65,7 +81,7 @@ export const WorkTopbar = ({
     changedAt = [tasks?.[0]?.updated_at, updates?.[0]?.created_at].filter(Boolean).sort().pop();
   }
 
-  const last = crumbs.length - 1;
+  const last = crumbs.map((crumb) => !crumb.chip).lastIndexOf(true);
 
   return (
     <header data-admin-native="" className="nt-top">
@@ -77,8 +93,8 @@ export const WorkTopbar = ({
       <nav aria-label="Você está em" className="nt-crumbs">
         <ol>
           {crumbs.map((crumb, index) => (
-            <li key={`${crumb.label}-${index}`}>
-              {index > 0 ? (
+            <li key={`${crumb.label}-${index}`} data-chip={crumb.chip || undefined}>
+              {index > 0 && !crumb.chip ? (
                 <span className="nt-crumb-sep" aria-hidden="true">
                   /
                 </span>
