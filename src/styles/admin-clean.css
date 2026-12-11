@@ -1,0 +1,1742 @@
+/* ==========================================================================
+   Admin novo — desenho "limpo" (dez/2026)
+   Fundo branco, sidebar branca com borda fina à direita, item ativo em
+   roxo sem pílula, barra de cima com busca e ícones, cartões com borda
+   finíssima e números menores. Carregado depois de admin-atelier.css e
+   vale só dentro de .admin-frame (o admin antigo fica intocado).
+   ========================================================================== */
+
+.velo-admin-root.admin-frame {
+  --at-canvas: #ffffff;
+  --at-side: #ffffff;
+  --at-gutter: #ffffff;
+  --at-side-line: #ebeef1;
+  --at-nav-text: #414552;
+  --at-nav-icon: #687385;
+  --at-line: #ebeef1;
+  --at-tray: #f6f8fa;
+  --at-card: #ffffff;
+  --at-card-line: #ebeef1;
+  --at-card-shadow: 0 0 0 1px #ebeef1;
+  --at-hover: #f6f8fa;
+  --at-input: #f6f8fa;
+  --at-kbd: #ffffff;
+  --at-text: #1a1b25;
+  --at-text-2: #414552;
+  --at-text-3: #687385;
+  --at-text-4: #87909f;
+  --at-icon: #687385;
+  --at-accent: #635bff;
+  --at-accent-soft: #f2f1ff;
+  --at-link: #635bff;
+  --at-good: #228403;
+  --at-bad: #df1b41;
+  --at-line-accent: #635bff;
+  --at-area-top: 0.1;
+  --at-grid: #ebeef1;
+  --at-bar: #d5dbe1;
+  --at-bar-hover: #635bff;
+  --at-tx-head: transparent;
+  --at-chip-bg: #ffffff;
+  --at-tab-on: #f2f1ff;
+  --at-tab-on-text: #635bff;
+  --at-shimmer: #f1f3f6;
+  --at-panel-soft: #f6f8fa;
+  --at-panel-soft-line: transparent;
+
+  --ov-panel: #ffffff;
+  --ov-accent: var(--at-accent);
+  --ov-accent-text: var(--at-accent);
+  font-size: 14px;
+}
+
+.velo-admin-root.admin-frame[data-admin-theme="dark"] {
+  --at-canvas: #0f1115;
+  --at-side: #0f1115;
+  --at-gutter: #0f1115;
+  --at-side-line: #23262e;
+  --at-nav-text: #c9ccd3;
+  --at-nav-icon: #8b919e;
+  --at-line: #23262e;
+  --at-card: #0f1115;
+  --at-card-line: #262a33;
+  --at-card-shadow: 0 0 0 1px #262a33;
+  --at-hover: #181b21;
+  --at-input: #181b21;
+  --at-kbd: #22262e;
+  --at-text: #f2f3f5;
+  --at-text-2: #c9ccd3;
+  --at-text-3: #8b919e;
+  --at-text-4: #6b717d;
+  --at-icon: #8b919e;
+  --at-accent: #8a84ff;
+  --at-accent-soft: rgba(138, 132, 255, 0.14);
+  --at-link: #9b96ff;
+  --at-good: #4cc26f;
+  --at-bad: #ff6b81;
+  --at-line-accent: #8a84ff;
+  --at-area-top: 0.16;
+  --at-grid: #23262e;
+  --at-bar: #2c313b;
+  --at-bar-hover: #8a84ff;
+  --at-chip-bg: #0f1115;
+  --at-tab-on: rgba(138, 132, 255, 0.16);
+  --at-tab-on-text: #a9a4ff;
+  --at-shimmer: #1b1e25;
+  --at-panel-soft: #161920;
+  --at-panel-soft-line: #23262e;
+  --ov-panel: #0f1115;
+}
+
+/* --------------------------------------------------------------------------
+   Moldura
+   -------------------------------------------------------------------------- */
+
+.admin-frame .admin-shell-main {
+  border-left: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Sidebar: colada à esquerda, sem cartão, borda fina à direita
+   -------------------------------------------------------------------------- */
+
+.admin-frame .at-side {
+  width: 236px;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-right: 1px solid var(--at-side-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.admin-frame .at-side[data-rail] {
+  width: 60px;
+}
+
+.admin-frame .at-side-head {
+  height: 60px;
+  padding: 0 10px 0 12px;
+}
+
+.admin-frame .at-workspace {
+  gap: 10px;
+  padding: 6px 6px;
+  border-radius: 6px;
+}
+
+.admin-frame .at-workspace-mark {
+  height: 24px;
+  width: 24px;
+  border-radius: 5px;
+  background: #e3e8ee;
+  box-shadow: none;
+  color: #414552;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-frame[data-admin-theme="dark"] .at-workspace-mark {
+  background: #2a2e37;
+  color: #e6e8ec;
+}
+
+.admin-frame .at-workspace-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0;
+}
+
+.admin-frame .at-workspace-sub {
+  color: var(--at-text-3);
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.admin-frame .at-workspace-caret {
+  flex-shrink: 0;
+  color: var(--at-text-3);
+}
+
+.admin-frame .at-side-toggle {
+  height: 24px;
+  width: 24px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--at-text-4);
+}
+
+.admin-frame .at-nav-group {
+  padding: 4px 12px 12px;
+}
+
+.admin-frame .at-nav-group:first-of-type {
+  padding-top: 12px;
+}
+
+.admin-frame .at-nav-section {
+  padding: 6px 8px 6px;
+  color: var(--at-text-3);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.admin-frame .at-nav-item {
+  min-height: 30px;
+  gap: 10px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--at-nav-text);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.admin-frame li + li > .at-nav-item {
+  margin-top: 0;
+}
+
+.admin-frame .at-nav-item:hover {
+  background: var(--at-hover);
+  color: var(--at-text);
+}
+
+.admin-frame .at-nav-item[data-active],
+.admin-frame .at-nav-item[data-active] > svg {
+  color: var(--at-accent);
+  font-weight: 600;
+}
+
+.admin-frame .at-nav-item[data-active]:hover {
+  background: var(--at-hover);
+}
+
+.admin-frame .at-nav-caret {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--at-text-4);
+  transition: transform 180ms ease;
+}
+
+.admin-frame .at-nav-item[data-active] > .at-nav-caret {
+  color: var(--at-text-4);
+}
+
+.admin-frame .at-nav-caret[data-open] {
+  transform: rotate(180deg);
+}
+
+.admin-frame .at-nav-subitem {
+  margin: 0 0 0 27px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  color: var(--at-text-2);
+  font-size: 14px;
+}
+
+.admin-frame .at-nav-subitem[aria-current="page"] {
+  color: var(--at-accent);
+  font-weight: 600;
+}
+
+.admin-frame .at-nav-hint {
+  font-size: 12px;
+}
+
+.admin-frame .at-nav-count {
+  height: 18px;
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+
+.admin-frame .at-nav-count[data-tone="accent"] {
+  background: var(--at-accent);
+  box-shadow: none;
+}
+
+/* rodapé "Voltar à Velo", como a faixa de baixo da referência */
+.admin-frame .at-side-foot {
+  padding: 8px 12px;
+  border-top: 1px solid var(--at-side-line);
+}
+
+@media (max-height: 880px) {
+  .admin-frame .at-side-foot {
+    display: block;
+  }
+}
+
+.admin-frame .at-side[data-rail] .at-side-foot {
+  padding: 8px 10px;
+}
+
+.admin-frame .at-side[data-rail] .at-nav-item {
+  height: 34px;
+  width: 38px;
+}
+
+/* --------------------------------------------------------------------------
+   Barra de cima
+   -------------------------------------------------------------------------- */
+
+.admin-frame .at-topbar {
+  flex-shrink: 0;
+  height: 60px;
+  background: var(--at-canvas);
+}
+
+.admin-frame .at-topbar-inner {
+  display: flex;
+  height: 100%;
+  max-width: 1328px;
+  align-items: center;
+  gap: 12px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+@media (min-width: 1280px) {
+  .admin-frame .at-topbar-inner {
+    padding: 0 48px;
+  }
+}
+
+.admin-frame .at-top-search {
+  display: flex;
+  height: 34px;
+  width: min(360px, 40vw);
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--at-input);
+  color: var(--at-text-3);
+  font-size: 14px;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.admin-frame .at-top-search:hover {
+  box-shadow: inset 0 0 0 1px var(--at-side-line);
+}
+
+.admin-frame .at-top-kbd {
+  color: var(--at-text-4);
+  font-size: 12px;
+}
+
+.admin-frame .at-top-icon,
+.admin-frame .at-top-bell .admin-topbar-icon {
+  display: grid;
+  height: 32px;
+  width: 32px;
+  place-items: center;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--at-text-2);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.admin-frame .at-top-icon:hover,
+.admin-frame .at-top-bell .admin-topbar-icon:hover {
+  background: var(--at-hover);
+  color: var(--at-text);
+}
+
+.admin-frame .at-top-bell .admin-topbar-icon svg {
+  height: 18px;
+  width: 18px;
+}
+
+.admin-frame .at-top-plus {
+  display: grid;
+  height: 26px;
+  width: 26px;
+  margin-left: 6px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--at-accent);
+  color: #ffffff;
+  transition: filter 150ms ease, transform 120ms ease;
+}
+
+.admin-frame .at-top-plus:hover {
+  filter: brightness(1.08);
+}
+
+.admin-frame .at-top-plus:active {
+  transform: scale(0.95);
+}
+
+.admin-frame .at-menu {
+  border-radius: 8px;
+  box-shadow: 0 15px 35px rgba(48, 49, 61, 0.12), 0 5px 15px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--at-card-line);
+}
+
+.admin-frame .at-menu-item {
+  border-radius: 5px;
+  font-size: 14px;
+}
+
+/* --------------------------------------------------------------------------
+   Guia de configuração flutuante (canto inferior direito)
+   -------------------------------------------------------------------------- */
+
+.admin-frame .at-setup-float {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  z-index: 40;
+  width: 296px;
+}
+
+.admin-frame .at-setup-float:empty {
+  display: none;
+}
+
+.admin-frame .at-setup-float .at-promo {
+  padding: 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--at-card);
+  box-shadow: 0 15px 35px rgba(48, 49, 61, 0.14), 0 5px 15px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--at-card-line);
+}
+
+.admin-frame .at-setup-float .at-promo-title {
+  font-size: 14px;
+}
+
+.admin-frame .at-setup-float .at-promo-cta {
+  border-radius: 6px;
+  background: var(--at-accent);
+  color: #ffffff;
+}
+
+.admin-frame .at-setup-float .at-promo-ghost {
+  border-radius: 6px;
+}
+
+/* --------------------------------------------------------------------------
+   Página: largura contida, títulos grandes com linha embaixo
+   -------------------------------------------------------------------------- */
+
+.admin-frame .at-page-head {
+  max-width: 1328px;
+  height: auto;
+  margin: 0 auto;
+  padding: 20px 24px 14px;
+  border-bottom: 0;
+}
+
+@media (min-width: 1024px) {
+  .admin-frame .at-page-head {
+    padding: 20px 24px 14px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .admin-frame .at-page-head {
+    padding: 20px 48px 14px;
+  }
+}
+
+/* a linha fica embaixo do título e do botão, dentro da largura da página */
+.admin-frame .at-page-head {
+  position: relative;
+  align-items: center;
+  padding-bottom: 28px !important;
+}
+
+.admin-frame .at-page-head::after {
+  content: "";
+  position: absolute;
+  bottom: 14px;
+  left: 24px;
+  right: 24px;
+  height: 1px;
+  background: var(--at-line);
+}
+
+@media (min-width: 1280px) {
+  .admin-frame .at-page-head::after {
+    left: 48px;
+    right: 48px;
+  }
+}
+
+.admin-frame .at-page-head h1 {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 36px;
+  letter-spacing: -0.01em;
+}
+
+.admin-frame .at-page-head-icon {
+  display: none;
+}
+
+.admin-frame .at-page-wrap {
+  max-width: 1328px;
+  margin: 0 auto;
+  padding: 4px 24px 56px;
+}
+
+@media (min-width: 1280px) {
+  .admin-frame .at-page-wrap {
+    padding: 4px 48px 56px;
+  }
+}
+
+.admin-frame .at-h2 {
+  color: var(--at-text);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+}
+
+/* --------------------------------------------------------------------------
+   Cartões
+   -------------------------------------------------------------------------- */
+
+.admin-frame .at-panel,
+.velo-admin-root.admin-frame:not([data-admin-theme="dark"]) .at-panel {
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--at-card);
+  box-shadow: 0 0 0 1px var(--at-card-line);
+}
+
+.admin-frame .at-panel-title {
+  gap: 6px;
+  color: var(--at-text-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.admin-frame .at-big {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.admin-frame .at-change {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  font-size: 12px;
+}
+
+.admin-frame .at-change[data-tone="good"] {
+  color: var(--at-good);
+}
+
+.admin-frame .at-change[data-tone="bad"] {
+  color: var(--at-bad);
+}
+
+.admin-frame .at-earning-line {
+  stroke-width: 2;
+}
+
+.admin-frame .at-grid-line {
+  stroke-dasharray: 0;
+  opacity: 0;
+}
+
+.admin-frame .at-focus-dot {
+  fill: var(--at-line-accent);
+  stroke: var(--at-card);
+  stroke-width: 2;
+}
+
+.admin-frame .at-pill-tip {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--at-card);
+  box-shadow: 0 0 0 1px var(--at-card-line), 0 5px 15px rgba(0, 0, 0, 0.08);
+  font-size: 12px;
+}
+
+.admin-frame .at-info svg {
+  height: 13px;
+  width: 13px;
+}
+
+.admin-frame .at-tab {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.admin-frame .at-tab[aria-selected="true"] {
+  font-weight: 600;
+}
+
+.admin-frame .at-bar {
+  fill: var(--at-bar);
+}
+
+/* seletores (período, agrupamento) como pílulas finas */
+.admin-frame .at-panel .ov-chip-filled,
+.admin-frame .at-select,
+.admin-frame .at-filter .ov-chip-filled {
+  height: 28px;
+  border-radius: 999px;
+  background: var(--at-card);
+  box-shadow: inset 0 0 0 1px var(--at-card-line);
+  color: var(--at-text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.admin-frame .at-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 4px 0 10px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--at-card-line);
+  color: var(--at-text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.admin-frame .at-filter > .at-filter-sep {
+  height: 14px;
+  width: 1px;
+  background: var(--at-card-line);
+}
+
+.admin-frame .at-filter .ov-chip-filled,
+.admin-frame .at-filter select {
+  height: 26px;
+  box-shadow: none;
+  background: transparent;
+  color: var(--at-accent);
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+}
+
+/* cartões pequenos do topo (saldo, reembolsos) */
+.admin-frame .at-stat {
+  padding: 16px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--at-card-line);
+  background: var(--at-card);
+}
+
+.admin-frame .at-stat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--at-text-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.admin-frame .at-link {
+  color: var(--at-link);
+  font-size: 14px;
+  font-weight: 500;
+  transition: color 150ms ease;
+}
+
+.admin-frame .at-link:hover {
+  color: var(--at-text);
+}
+
+.admin-frame .at-stat-value {
+  margin-top: 4px;
+  color: var(--at-text);
+  font-size: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* painel cinza da direita (atalhos e resumo) */
+.admin-frame .at-soft {
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--at-panel-soft);
+  box-shadow: inset 0 0 0 1px var(--at-panel-soft-line);
+}
+
+.admin-frame .at-soft h3 {
+  color: var(--at-text);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.admin-frame .at-soft-text {
+  color: var(--at-text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.admin-frame .at-soft-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid color-mix(in srgb, var(--at-text) 8%, transparent);
+  color: var(--at-text-2);
+  font-size: 14px;
+}
+
+.admin-frame .at-soft-chip {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--at-card);
+  box-shadow: inset 0 0 0 1px var(--at-card-line);
+  color: var(--at-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* métricas com linha (Sua visão geral) */
+.admin-frame .at-metric {
+  padding: 16px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--at-card-line);
+  background: var(--at-card);
+}
+
+.admin-frame .at-metric-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--at-text-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.admin-frame .at-metric-pct {
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-frame .at-metric-pct[data-tone="good"] {
+  color: var(--at-good);
+}
+
+.admin-frame .at-metric-pct[data-tone="bad"] {
+  color: var(--at-bad);
+}
+
+.admin-frame .at-metric-value {
+  margin-top: 2px;
+  color: var(--at-text);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-frame .at-metric-prev {
+  color: var(--at-text-3);
+  font-size: 13px;
+}
+
+.admin-frame .at-metric-base {
+  stroke: var(--at-grid);
+  stroke-width: 1;
+}
+
+.admin-frame .at-metric-line {
+  stroke: var(--at-line-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.admin-frame .at-metric-line-prev {
+  stroke: var(--at-text-4);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+  opacity: 0.7;
+}
+
+.admin-frame .at-metric-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  color: var(--at-text-3);
+  font-size: 12px;
+}
+
+/* tabela de transações: cabeçalho simples com linha embaixo */
+.admin-frame .at-tx th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--at-card-line);
+  background: transparent;
+  color: var(--at-text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-frame .at-tx th:first-child,
+.admin-frame .at-tx th:last-child {
+  border-radius: 0;
+}
+
+.admin-frame .at-tx td {
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
+.admin-frame .at-tx .at-avatar {
+  height: 28px;
+  width: 28px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.admin-frame .at-tx-revenue {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--at-accent-soft);
+  color: var(--at-accent);
+  font-size: 12px;
+}
+
+.admin-frame .at-table-search {
+  border-radius: 6px;
+}
+
+.admin-frame .at-segmented {
+  border-radius: 6px;
+}
+
+.admin-frame .at-segment {
+  border-radius: 5px;
+}
+
+.admin-frame .at-icon-btn {
+  border-radius: 6px;
+}
+
+/* ==========================================================================
+   Bloco "Hoje" idêntico à referência: fonte do sistema, bandeja cinza-azulada,
+   cartões brancos sem borda, gráfico de linha reta, painel cinza à direita.
+   ========================================================================== */
+
+.velo-admin-root.admin-frame,
+.velo-admin-root.admin-frame .at-page {
+  --at-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Ubuntu, sans-serif;
+  --at-mono: Menlo, Consolas, "Liberation Mono", monospace;
+  font-family: var(--at-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.velo-admin-root.admin-frame button,
+.velo-admin-root.admin-frame input,
+.velo-admin-root.admin-frame select {
+  font-family: inherit;
+}
+
+.velo-admin-root.admin-frame {
+  --at-tray-today: #f5f7fa;
+  --at-head-line: #d8dee4;
+  --at-ink: #1a2c44;
+  --at-ink-2: #414552;
+  --at-ink-3: #545969;
+  --at-vol-prev: #c0c8d2;
+}
+
+.velo-admin-root.admin-frame[data-admin-theme="dark"] {
+  --at-tray-today: #161920;
+  --at-head-line: #2a2e37;
+  --at-ink: #f2f3f5;
+  --at-ink-2: #c9ccd3;
+  --at-ink-3: #9aa0ab;
+  --at-vol-prev: #4a505c;
+}
+
+/* título "Hoje" e botão do canto */
+.admin-frame .at-page-head h1 {
+  color: var(--at-ink);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: 0;
+}
+
+.admin-frame .at-page-head::after {
+  background: var(--at-head-line);
+}
+
+.admin-frame .at-page-head .ov-chip-filled {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--at-card);
+  box-shadow: inset 0 0 0 1px var(--at-head-line);
+  color: #6c7688;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.admin-frame[data-admin-theme="dark"] .at-page-head .ov-chip-filled {
+  color: var(--at-ink-3);
+}
+
+.admin-frame .at-page-head .ov-chip-filled svg {
+  height: 14px;
+  width: 14px;
+}
+
+/* bandeja cinza com os cartões brancos */
+.admin-frame .at-tray-today {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--at-tray-today);
+}
+
+.admin-frame .at-today-card,
+.admin-frame .at-vol {
+  padding: 16px;
+  border-radius: 6px;
+  background: var(--at-card);
+}
+
+.admin-frame .at-today-card {
+  min-height: 88px;
+}
+
+.admin-frame .at-today .at-stat-head {
+  color: var(--at-ink);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.admin-frame .at-today .at-link {
+  color: var(--at-link);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.admin-frame .at-vol {
+  display: flex;
+  min-height: 262px;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.admin-frame .at-vol-value {
+  margin-top: 2px;
+  color: var(--at-ink-2);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-frame .at-vol-range {
+  color: var(--at-ink-3);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-frame .at-vol-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--at-ink);
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.admin-frame .at-vol-pick select {
+  field-sizing: content;
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  outline: none;
+  cursor: pointer;
+}
+
+.admin-frame .at-vol-pick select:focus-visible {
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--at-accent) 40%, transparent);
+}
+
+.admin-frame .at-vol-pick option {
+  background: var(--at-card);
+  color: var(--at-ink);
+}
+
+.admin-frame .at-vol .relative.mt-auto {
+  margin-top: auto;
+  padding-top: 0;
+}
+
+.admin-frame .at-vol-line {
+  stroke: var(--at-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.admin-frame .at-vol-prev {
+  stroke: var(--at-vol-prev);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.admin-frame .at-vol-rest {
+  stroke: #a3acb9;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.admin-frame .at-vol-cursor {
+  stroke: var(--at-head-line);
+  stroke-width: 1;
+}
+
+.admin-frame .at-vol-dot {
+  fill: var(--at-accent);
+  stroke: var(--at-card);
+  stroke-width: 2;
+}
+
+.admin-frame .at-vol-tip {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--at-card);
+  box-shadow: 0 0 0 1px var(--at-head-line), 0 5px 15px rgba(0, 0, 0, 0.08);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.admin-frame .at-vol-tip-label,
+.admin-frame .at-vol-tip-prev {
+  color: var(--at-ink-3);
+  font-size: 12px;
+}
+
+.admin-frame .at-vol-tip-value {
+  color: var(--at-ink);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-frame .at-vol-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  color: var(--at-ink-3);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* painel da direita */
+.admin-frame .at-today .at-soft {
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--at-tray-today);
+  box-shadow: none;
+}
+
+.admin-frame .at-today .at-soft h3 {
+  color: var(--at-ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.admin-frame .at-today .at-soft-text {
+  color: var(--at-ink-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.admin-frame .at-soft-close {
+  display: grid;
+  height: 24px;
+  width: 24px;
+  margin: 0 -4px 0 0;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--at-ink-2);
+  transition: background-color 150ms ease;
+}
+
+.admin-frame .at-soft-close:hover {
+  background: color-mix(in srgb, var(--at-ink) 8%, transparent);
+}
+
+.admin-frame .at-today .at-soft-row {
+  min-height: 38px;
+  padding: 7px 0;
+  border-top: 1px solid var(--at-head-line);
+  color: var(--at-ink);
+  font-size: 14px;
+}
+
+.admin-frame .at-today .at-soft-row-last {
+  padding-top: 14px;
+}
+
+.admin-frame .at-today .at-soft-chip {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--at-card) 60%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--at-head-line) 70%, transparent);
+  color: var(--at-ink-2);
+  font-family: var(--at-mono);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+/* ==========================================================================
+   Paleta medida pixel a pixel na referência (11/12/2026): textos em
+   azul-marinho, secundários azul-acinzentados, roxo-azulado nos links.
+   Só no tema claro.
+   ========================================================================== */
+
+.velo-admin-root.admin-frame:not([data-admin-theme="dark"]) {
+  --at-ink: #1c2c43;
+  --at-ink-2: #1c2c43;
+  --at-ink-3: #3e4f68;
+  --at-text: #1c2c43;
+  --at-text-2: #3e4f68;
+  --at-text-3: #677690;
+  --at-text-4: #96a4b9;
+  --at-nav-text: #1c2c43;
+  --at-nav-icon: #7d899b;
+  --at-icon: #526179;
+  --at-accent: #4548f6;
+  --at-link: #4548f6;
+  --at-line-accent: #8f6ff9;
+  --at-side-line: #edf1f6;
+  --at-head-line: #d5dee8;
+  --at-tray-today: #f4f7fa;
+  --at-input: #f4f7fa;
+  --at-vol-prev: #c0c8d2;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-nav-section {
+  color: #4d5d74;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-workspace-sub {
+  color: #576374;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-top-search {
+  color: #3e4f68;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-top-search svg,
+.admin-frame:not([data-admin-theme="dark"]) .at-top-icon,
+.admin-frame:not([data-admin-theme="dark"]) .at-top-bell .admin-topbar-icon {
+  color: #526179;
+}
+
+/* botão do canto do título (como "Pay out funds") */
+.admin-frame:not([data-admin-theme="dark"]) .at-page-head .ov-chip-filled {
+  box-shadow: inset 0 0 0 1px #eaeef4;
+  color: #949ca8;
+}
+
+/* valores: o atual em azul-marinho, o de comparação e os horários mais claros */
+.admin-frame .at-vol-value {
+  color: var(--at-ink);
+}
+
+.admin-frame .at-vol > div > div + div .at-vol-value,
+.admin-frame .at-vol-range {
+  color: var(--at-ink-3);
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-vol-line {
+  stroke: #8f6ff9;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-vol-rest {
+  stroke: #96a4b9;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-vol-axis {
+  color: #677690;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-vol-dot {
+  fill: #8f6ff9;
+}
+
+/* painel da direita */
+.admin-frame:not([data-admin-theme="dark"]) .at-today .at-soft-text {
+  color: var(--at-ink);
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-soft-close {
+  color: #526179;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-today .at-soft-chip {
+  background: #edf1f6;
+  box-shadow: none;
+  color: #3e4f68;
+}
+
+/* títulos também na fonte do sistema (a regra global do site usa outra fonte em h1–h6) */
+.velo-admin-root.admin-frame h1,
+.velo-admin-root.admin-frame h2,
+.velo-admin-root.admin-frame h3,
+.velo-admin-root.admin-frame h4,
+.velo-admin-root.admin-frame h5,
+.velo-admin-root.admin-frame h6 {
+  font-family: var(--at-font);
+}
+
+.admin-frame .at-top-search {
+  font-size: 14px;
+}
+
+/* ==========================================================================
+   Gráfico do "Hoje": curva suave, degradê leve, entrada animada e cursor
+   que desliza
+   ========================================================================== */
+
+.admin-frame .at-vol {
+  --at-vol-accent: #8f6ff9;
+}
+
+.admin-frame[data-admin-theme="dark"] .at-vol {
+  --at-vol-accent: #9d84ff;
+}
+
+.admin-frame .at-vol-line {
+  stroke: var(--at-vol-accent);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 3px 6px color-mix(in srgb, var(--at-vol-accent) 28%, transparent));
+}
+
+.admin-frame .at-vol-area-top {
+  stop-color: var(--at-vol-accent);
+  stop-opacity: 0.16;
+}
+
+.admin-frame .at-vol-area-bottom {
+  stop-color: var(--at-vol-accent);
+  stop-opacity: 0;
+}
+
+.admin-frame .at-vol-prev {
+  stroke: var(--at-vol-prev);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 0;
+}
+
+.admin-frame .at-vol-base {
+  stroke: var(--at-head-line);
+  stroke-width: 1;
+}
+
+.admin-frame .at-vol-rest {
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 2 5;
+}
+
+.admin-frame .at-vol-now {
+  fill: var(--at-card);
+  stroke: var(--at-vol-accent);
+  stroke-width: 2;
+}
+
+/* entrada: a linha se desenha, o degradê e o resto aparecem em seguida */
+.admin-frame .at-vol-line[data-anim] {
+  animation: at-draw 1.1s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.admin-frame .at-vol-area[data-anim] {
+  animation: at-vol-rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
+  transform-origin: bottom;
+  transform-box: fill-box;
+}
+
+.admin-frame .at-vol-prev[data-anim],
+.admin-frame .at-vol-rest[data-anim] {
+  animation: at-vol-fade 0.6s ease 0.6s both;
+}
+
+.admin-frame .at-vol-now[data-anim] {
+  animation: at-vol-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 1s both;
+  transform-origin: center;
+  transform-box: fill-box;
+}
+
+@keyframes at-vol-rise {
+  from {
+    opacity: 0;
+    transform: scaleY(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes at-vol-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes at-vol-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* cursor e ponto: deslizam entre as posições e somem com suavidade */
+.admin-frame .at-vol-hover {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.admin-frame .at-vol-hover[data-on] {
+  opacity: 1;
+}
+
+.admin-frame .at-vol-cursor {
+  stroke: var(--at-head-line);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-frame .at-vol-dot {
+  fill: var(--at-vol-accent);
+  stroke: var(--at-card);
+  stroke-width: 2.5;
+  filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--at-vol-accent) 45%, transparent));
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* balão */
+.admin-frame .at-vol-tip {
+  top: 4px;
+  gap: 4px;
+  min-width: 128px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--at-head-line) 80%, transparent), 0 12px 28px -8px rgba(28, 44, 67, 0.18), 0 2px 6px rgba(28, 44, 67, 0.06);
+  opacity: 0;
+  transition: left 140ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+}
+
+.admin-frame .at-vol-tip[data-on] {
+  opacity: 1;
+}
+
+.admin-frame .at-vol-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.admin-frame .at-vol-tip-key {
+  height: 8px;
+  width: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+}
+
+.admin-frame .at-vol-tip-key[data-tone="now"] {
+  background: var(--at-vol-accent);
+}
+
+.admin-frame .at-vol-tip-key[data-tone="prev"] {
+  background: var(--at-vol-prev);
+}
+
+.admin-frame .at-vol-tip-label {
+  color: var(--at-ink-3);
+  font-size: 12px;
+}
+
+.admin-frame .at-vol-tip-value {
+  color: var(--at-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.admin-frame .at-vol-tip-prev {
+  color: var(--at-ink-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-frame .at-vol-cursor,
+  .admin-frame .at-vol-dot,
+  .admin-frame .at-vol-tip {
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+   Faixa "Ao vivo" no topo (cores medidas na referência) e a página como
+   uma folha branca de cantos arredondados logo abaixo dela
+   ========================================================================== */
+
+.velo-admin-root.admin-frame {
+  --at-strip-bg: #133357;
+  --at-strip-btn: #4548f6;
+}
+
+.velo-admin-root.admin-frame[data-admin-theme="dark"] {
+  --at-strip-bg: #0b1a2e;
+  --at-strip-btn: #5b5ef7;
+}
+
+@media (min-width: 768px) {
+  .velo-admin-root.admin-frame {
+    background: var(--at-strip-bg);
+  }
+
+  .velo-admin-root.admin-frame .admin-frame-body {
+    margin: 0 5px;
+    border-radius: 10px 10px 0 0;
+    background: var(--at-canvas);
+  }
+}
+
+.admin-frame .at-strip {
+  display: grid;
+  height: 44px;
+  flex-shrink: 0;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 0 7px 0 20px;
+  background: var(--at-strip-bg);
+  color: #ffffff;
+}
+
+.admin-frame .at-strip-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-frame .at-strip-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.admin-frame .at-strip-info {
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.85);
+  cursor: help;
+}
+
+/* bolinha verde pulsando: está ao vivo */
+.admin-frame .at-strip-pulse {
+  position: relative;
+  height: 8px;
+  width: 8px;
+  border-radius: 999px;
+  background: #3ecf8e;
+}
+
+.admin-frame .at-strip-pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #3ecf8e;
+  animation: at-strip-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes at-strip-ping {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+.admin-frame .at-strip-message {
+  overflow: hidden;
+  font-size: 14px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-frame .at-strip-sale {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.admin-frame .at-strip-cta {
+  justify-self: end;
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--at-strip-btn);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  transition: filter 150ms ease, transform 120ms ease;
+}
+
+.admin-frame .at-strip-cta:hover {
+  filter: brightness(1.1);
+}
+
+.admin-frame .at-strip-cta:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-frame .at-strip-pulse::after {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   Sidebar medida na referência: linhas de 30px, ícone de 16px a 20px da
+   borda, texto a 49px, rótulo do grupo a 16px, grupos separados por 36px
+   ========================================================================== */
+
+.admin-frame .at-side-head {
+  padding: 0 10px;
+}
+
+.admin-frame .at-workspace {
+  gap: 8px;
+  padding: 6px;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-workspace-mark {
+  background: #f4f7fa;
+  color: #3e4f68;
+}
+
+.admin-frame .at-workspace-mark {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-workspace-caret {
+  color: #3e4f68;
+}
+
+.admin-frame .at-nav-group,
+.admin-frame .at-nav-group:first-of-type {
+  padding: 0 12px;
+}
+
+.admin-frame .at-nav-group:first-of-type {
+  padding-top: 17px;
+}
+
+.admin-frame .at-nav-group + .at-nav-group {
+  margin-top: 36px;
+}
+
+.admin-frame .at-nav-section {
+  padding: 0 4px 9px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.admin-frame .at-nav-item {
+  height: 30px;
+  min-height: 30px;
+  gap: 13px;
+  padding: 0 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-nav-item > svg {
+  color: #526179;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .at-nav-item[data-active] > svg:not(.at-nav-caret) {
+  color: var(--at-accent);
+}
+
+.admin-frame .at-nav-caret,
+.admin-frame:not([data-admin-theme="dark"]) .at-nav-item > .at-nav-caret {
+  color: #526179;
+}
+
+.admin-frame .at-nav-count[data-tone="plain"],
+.admin-frame .at-nav-hint {
+  color: #677690;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.admin-frame .at-nav-subitem {
+  margin-left: 29px;
+  padding: 5px 8px;
+}
+
+.admin-frame .at-side-scroll {
+  padding-bottom: 16px;
+}
+
+/* ==========================================================================
+   Sidebar em pastas (11/12/2026): fonte e ícones medidos na referência.
+   A fonte de sistema saía ~12% mais estreita; Helvetica Neue média bate
+   (ex.: "Customers" 70px contra 69px). Ícones com traço de 1,5px.
+   ========================================================================== */
+
+.admin-frame .at-side {
+  font-family: "Helvetica Neue", Helvetica, Arial, var(--at-font);
+}
+
+.admin-frame .at-side button {
+  font-family: inherit;
+}
+
+.admin-frame .at-workspace-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-frame .at-workspace-sub {
+  font-size: 12px;
+}
+
+.admin-frame .at-nav-item[data-active] {
+  font-weight: 600;
+}
+
+/* pasta fechada com a página aberta dentro: ícone na cor de destaque */
+.admin-frame .at-nav-folder[data-has-active] > svg:not(.at-nav-caret) {
+  color: var(--at-accent);
+}
+
+.admin-frame .at-nav-folder .at-nav-caret {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-frame .at-nav-caret[data-open] {
+  transform: rotate(180deg);
+}
+
+.admin-frame .at-nav-sublist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-frame .at-nav-subitem {
+  display: flex;
+  height: 30px;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 0 29px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--at-nav-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.admin-frame .at-nav-subitem:hover {
+  background: var(--at-hover);
+  color: var(--at-text);
+}
+
+.admin-frame .at-nav-subitem[aria-current="page"] {
+  color: var(--at-accent);
+  font-weight: 600;
+}
+
+.admin-frame .at-nav-subitem .at-nav-hint {
+  margin-left: auto;
+}
+
+.admin-frame .at-nav-sublist > li:last-child {
+  padding-bottom: 4px;
+}
+
+/* recuo medido na referência: ícone a 24px da borda, texto a 53px, largura 240px */
+.admin-frame .at-side:not([data-rail]) {
+  width: 240px;
+}
+
+.admin-frame .at-side:not([data-rail]) .at-nav-group {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+/* vertical medido na mesma imagem: 1º item 4px mais baixo, grupos 34px, rótulo 5px acima da 1ª pasta */
+.admin-frame .at-side .at-nav-group:first-of-type {
+  padding-top: 21px;
+}
+
+.admin-frame .at-side .at-nav-group + .at-nav-group {
+  margin-top: 34px;
+}
+
+.admin-frame .at-side .at-nav-section {
+  padding-bottom: 5px;
+}

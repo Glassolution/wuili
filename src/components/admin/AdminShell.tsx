@@ -15,6 +15,13 @@ import {
   UsersRound,
 } from "lucide-react";
 import { AdminNewSidebar } from "@/components/admin/AdminNewSidebar";
+import { AdminCleanTopbar } from "@/components/admin/AdminCleanTopbar";
+import { AdminStatusStrip } from "@/components/admin/AdminStatusStrip";
+import { AdminSetupCard } from "@/components/admin/AdminSetupCard";
+import { WorkSidebar } from "@/components/admin/work/WorkSidebar";
+import { WorkTopbar } from "@/components/admin/work/WorkTopbar";
+import { isWorkPath, rememberAdminPath } from "@/lib/adminWork";
+import { useLocation } from "react-router-dom";
 import { AdminMobileNav } from "@/components/admin/AdminMobileNav";
 import { AtPageHead } from "@/components/admin/AdminAtelier";
 import { markAdminSetupStep } from "@/lib/adminSetup";
@@ -24,11 +31,13 @@ import { getAdminPanelStyle } from "@/lib/adminPanelStyle";
 import { AdminNotificationsBell, AdminSaleToast } from "@/components/admin/AdminSaleNotifications";
 import { useAdminSaleWatcher } from "@/hooks/useAdminSaleWatcher";
 import { ADMIN_PAGE_SCROLL_CLASS, AdminLayoutContext } from "@/components/admin/adminLayoutContext";
-import { Activity } from "lucide-react";
+import { Activity, BriefcaseBusiness } from "lucide-react";
 import "@/styles/admin-theme.css";
 import "@/styles/admin-dark.css";
 import "@/styles/admin-dark-classes.css";
 import "@/styles/admin-atelier.css";
+import "@/styles/admin-clean.css";
+import "@/styles/admin-work.css";
 
 type AdminSection =
   | "dashboard"
@@ -44,7 +53,8 @@ type AdminSection =
   | "tracking"
   | "automation"
   | "helpCenter"
-  | "settings";
+  | "settings"
+  | "work";
 
 type AdminShellProps = {
   active: AdminSection;
@@ -60,12 +70,12 @@ export type AdminTheme = "light" | "dark";
 
 const THEME_STORAGE_KEY = "velo:admin-theme";
 
-/** Versão noturna (preta) é o padrão; "light" só quando escolhida. */
+/** Versão clara (branca, desenho limpo) é o padrão; "dark" só quando escolhida. */
 const getStoredTheme = (): AdminTheme => {
   try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY) === "light" ? "light" : "dark";
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === "dark" ? "dark" : "light";
   } catch {
-    return "dark";
+    return "light";
   }
 };
 
@@ -84,6 +94,7 @@ const SECTION_LABEL: Record<AdminSection, string> = {
   automation: "Automação BOT",
   helpCenter: "Central de ajuda",
   settings: "Integrações",
+  work: "Work",
 };
 
 const SECTION_ICON: Record<AdminSection, LucideIcon> = {
@@ -101,6 +112,7 @@ const SECTION_ICON: Record<AdminSection, LucideIcon> = {
   automation: Bot,
   helpCenter: LifeBuoy,
   settings: Settings2,
+  work: BriefcaseBusiness,
 };
 
 const PageHeader = ({
@@ -118,7 +130,7 @@ const PageHeader = ({
     <>
       <AtPageHead icon={SECTION_ICON[active]} title={title || SECTION_LABEL[active]} />
       {subtitle || actions ? (
-        <div className="px-5 pt-5 lg:px-6">
+        <div className="at-page-wrap !pb-0 !pt-0">
           {subtitle ? <p className="admin-kpi-subtitle max-w-2xl">{subtitle}</p> : null}
           {actions ? <div className="admin-header-actions mt-3 flex flex-wrap items-center">{actions}</div> : null}
         </div>
@@ -131,7 +143,32 @@ const PageHeader = ({
  * Moldura do admin: barra de cima, sidebar, tema, busca e navegação do
  * celular. `children` é a área de conteúdo à direita da sidebar.
  */
+const WORK_SIDE_KEY = "velo:admin-work-lateral";
+
 export const AdminFrame = ({ children }: { children: ReactNode }) => {
+  const location = useLocation();
+  const workMode = isWorkPath(location.pathname);
+  const [workSideOpen, setWorkSideOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem(WORK_SIDE_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const setWorkSide = useCallback((value: boolean) => {
+    setWorkSideOpen(value);
+    try {
+      window.localStorage.setItem(WORK_SIDE_KEY, value ? "1" : "0");
+    } catch {
+      // armazenamento bloqueado: vale só nesta visita
+    }
+  }, []);
+
+  // lembra a última página de cada modo (Painel / Work)
+  useEffect(() => {
+    rememberAdminPath(`${location.pathname}${location.search}`);
+  }, [location.pathname, location.search]);
+
   const [searchOpen, setSearchOpen] = useState(false);
   const openSearch = useCallback(() => {
     setSearchOpen(true);
@@ -179,14 +216,46 @@ export const AdminFrame = ({ children }: { children: ReactNode }) => {
     <div
       className="velo-admin-root admin-frame flex h-screen flex-col overflow-hidden max-md:h-[100dvh]"
       data-admin-theme={theme}
+      data-admin-mode={workMode ? "work" : "painel"}
     >
+      {workMode ? null : <AdminStatusStrip />}
       <div className="admin-frame-body flex min-h-0 flex-1 overflow-hidden">
-        <AdminNewSidebar onOpenSearch={openSearch} theme={theme} onToggleTheme={toggleTheme} />
-        <div className="admin-shell-main relative min-w-0 flex-1">
-          {children}
-          <div className="at-main-bell max-md:hidden">
-            <AdminNotificationsBell />
-          </div>
+        {workMode ? (
+          workSideOpen ? (
+            <WorkSidebar
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              onOpenSearch={openSearch}
+              onCollapse={() => setWorkSide(false)}
+            />
+          ) : null
+        ) : (
+          <AdminNewSidebar theme={theme} onToggleTheme={toggleTheme} />
+        )}
+        <div className="admin-shell-main relative flex min-w-0 flex-1 flex-col">
+          {workMode ? (
+            <WorkTopbar
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              onOpenSearch={openSearch}
+              bell={<AdminNotificationsBell />}
+              sidebarOpen={workSideOpen}
+              onOpenSidebar={() => setWorkSide(true)}
+            />
+          ) : (
+            <AdminCleanTopbar
+              onOpenSearch={openSearch}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              bell={<AdminNotificationsBell />}
+            />
+          )}
+          <div className="relative min-h-0 flex-1">{children}</div>
+          {workMode ? null : (
+            <div className="at-setup-float max-md:hidden">
+              <AdminSetupCard theme={theme} onToggleTheme={toggleTheme} onOpenSearch={openSearch} />
+            </div>
+          )}
         </div>
       </div>
 
@@ -206,7 +275,7 @@ export const AdminShell = ({ children, active, fullBleed = false, title, subtitl
   ) : (
     <div className="min-h-full">
       <PageHeader active={active} title={title} subtitle={subtitle} actions={actions} />
-      <div className="px-5 py-5 lg:px-6">{children}</div>
+      <div className="at-page-wrap !pt-4">{children}</div>
     </div>
   );
 
@@ -215,7 +284,7 @@ export const AdminShell = ({ children, active, fullBleed = false, title, subtitl
 
   if (panelStyle === "old") {
     return (
-      <OldAdminShell active={active} userId="admin" fullBleed={fullBleed} title={title} subtitle={subtitle} actions={actions}>
+      <OldAdminShell active={active === "work" ? "dashboard" : active} userId="admin" fullBleed={fullBleed} title={title} subtitle={subtitle} actions={actions}>
         {children}
       </OldAdminShell>
     );

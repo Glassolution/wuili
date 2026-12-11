@@ -2,56 +2,55 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, History } from "lucide-react";
 import {
-  AiMagicIcon,
-  Analytics01Icon,
-  DashboardSquare01Icon,
-  FileSearchIcon,
-  HelpCircleIcon,
-  Logout03Icon,
-  Message01Icon,
-  Moon02Icon,
-  Robot01Icon,
-  Route01Icon,
-  Search01Icon,
-  SidebarLeftIcon,
-  StethoscopeIcon,
-  Store01Icon,
-  Sun03Icon,
-  UserMultipleIcon,
-  Wallet01Icon,
-} from "hugeicons-react";
+  ArrowLeft,
+  BriefcaseBusiness,
+  ChevronDown,
+  LayoutDashboard,
+  Ellipsis,
+  History,
+  LayoutGrid,
+  type LucideIcon,
+  type LucideProps,
+  MessageSquare,
+  Package,
+  PanelLeft,
+  Repeat,
+  Sparkles,
+  Wallet,
+} from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useUnreadSupportTickets } from "@/hooks/useUnreadSupportTickets";
 import { preloadAdminPage } from "@/pages/admin/adminPages";
 import { setAdminPanelStyle } from "@/lib/adminPanelStyle";
 import type { AdminTheme } from "@/components/admin/AdminShell";
-import { AdminSetupCard } from "@/components/admin/AdminSetupCard";
+import { NavHomeIcon, NavPersonIcon } from "@/components/admin/AdminNavIcons";
+import { adminModeTarget } from "@/lib/adminWork";
 
-type NavChild = { label: string; to: string };
+type NavIcon = LucideIcon | typeof NavHomeIcon;
 
-type NavIcon = typeof DashboardSquare01Icon;
+type NavCount = { value: number; tone: "accent" | "plain"; label: string };
 
-type NavItem = {
-  label: string;
-  icon: NavIcon;
-  to: string;
-  /** Contador: "accent" = bolinha azul (algo pede atenção); "plain" = pílula neutra. */
-  count?: { value: number; tone: "accent" | "plain"; label: string };
-  /** Subpáginas: aparecem recuadas logo abaixo quando o item está ativo. */
-  children?: NavChild[];
-};
+/** Item de pasta: ou leva a uma página, ou faz uma ação (Aparência, Sair). */
+type NavChild =
+  | { label: string; to: string; count?: NavCount }
+  | { label: string; onSelect: () => void; hint?: string; pressed?: boolean };
 
-type NavSection = { id: string; label: string; items: NavItem[] };
+type NavLinkItem = { kind: "link"; label: string; icon: NavIcon; to: string; count?: NavCount };
+type NavFolder = { kind: "folder"; id: string; label: string; icon: NavIcon; children: NavChild[] };
 
 const RAIL_STORAGE_KEY = "velo:admin-nav-rail";
+const FOLDERS_STORAGE_KEY = "velo:admin-nav-pastas";
+/** Traço de 1,5px em qualquer tamanho, como os ícones da referência. */
+const ICON: LucideProps = { size: 16, strokeWidth: 1.5, absoluteStrokeWidth: true };
 
 const matchesPath = (pathname: string, to: string) => {
   const target = to.replace(/\/$/, "");
   return pathname === target || pathname.startsWith(`${target}/`);
 };
+
+const isLinkChild = (child: NavChild): child is Extract<NavChild, { to: string }> => "to" in child;
 
 const readStorage = (key: string) => {
   try {
@@ -69,18 +68,27 @@ const writeStorage = (key: string, value: string) => {
   }
 };
 
+const readOpenFolders = () => {
+  const raw = readStorage(FOLDERS_STORAGE_KEY);
+  if (!raw) return new Set<string>();
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : []);
+  } catch {
+    return new Set<string>();
+  }
+};
+
 /**
- * Sidebar do admin novo, no desenho limpo: marca e botão de recolher no topo,
- * busca (⌘K ou /), três grupos com rótulo em maiúsculas e, embaixo, o cartão
- * de configuração. O item ativo fica numa pílula que desliza. Recolhida, vira
- * um trilho de ícones.
+ * Sidebar do admin novo no desenho da referência: conta no topo, os atalhos
+ * do dia a dia soltos, sem rótulo, e o resto em pastas que abrem e fecham sob
+ * o rótulo "Operação". A pasta da página aberta já vem aberta; as outras
+ * lembram como você deixou. Recolhida, vira um trilho de ícones.
  */
 export const AdminNewSidebar = ({
-  onOpenSearch,
   theme,
   onToggleTheme,
 }: {
-  onOpenSearch: () => void;
   theme: AdminTheme;
   onToggleTheme: () => void;
 }) => {
@@ -105,9 +113,28 @@ export const AdminNewSidebar = ({
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
   });
+  // pedidos de reembolso esperando análise (mesma chave da faixa do topo)
+  const { data: pendingRefunds = 0 } = useQuery({
+    queryKey: ["admin-strip-pending-refunds"],
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from("refund_requests")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "pending");
+      if (error) throw error;
+      return count ?? 0;
+    },
+    staleTime: 30_000,
+    retry: false,
+  });
   const [rail, setRail] = useState(() => readStorage(RAIL_STORAGE_KEY) === "1");
+  const [openFolders, setOpenFolders] = useState(readOpenFolders);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
+  const switchMode = (target: "painel" | "work") => {
+    if (target === "painel") return;
+    navigate(adminModeTarget("work"));
+  };
 
   const profileName =
     (user?.user_metadata?.full_name as string | undefined) ||
@@ -163,62 +190,134 @@ export const AdminNewSidebar = ({
     navigate("/login", { replace: true });
   };
 
-  const sections: NavSection[] = [
+  const topItems: NavLinkItem[] = [
+    { kind: "link", label: "Visão geral", icon: NavHomeIcon, to: "/admin/painel" },
+    { kind: "link", label: "Vendas", icon: Repeat, to: "/admin/vendas" },
     {
-      id: "principal",
-      label: "Menu principal",
-      items: [
-        { label: "Visão geral", icon: DashboardSquare01Icon, to: "/admin/painel" },
-        { label: "Vendas", icon: Analytics01Icon, to: "/admin/vendas" },
+      kind: "link",
+      label: "Usuários",
+      icon: NavPersonIcon,
+      to: "/admin/usuarios",
+      count: { value: newUsersToday, tone: "plain", label: "contas novas hoje" },
+    },
+    {
+      kind: "link",
+      label: "Suporte",
+      icon: MessageSquare,
+      to: "/admin/suporte",
+      count: { value: unreadTickets, tone: "accent", label: "não lidos" },
+    },
+  ];
+
+  const folders: NavFolder[] = [
+    {
+      kind: "folder",
+      id: "financeiro",
+      label: "Financeiro",
+      icon: Wallet,
+      children: [
+        { label: "Afiliados", to: "/admin/comissoes" },
         {
-          label: "Financeiro",
-          icon: Wallet01Icon,
-          to: "/admin/comissoes",
-          children: [
-            { label: "Afiliados", to: "/admin/comissoes" },
-            { label: "Reembolsos", to: "/admin/reembolsos" },
-          ],
-        },
-        {
-          label: "Usuários",
-          icon: UserMultipleIcon,
-          to: "/admin/usuarios",
-          count: { value: newUsersToday, tone: "plain", label: "contas novas hoje" },
-        },
-        {
-          label: "Suporte",
-          icon: Message01Icon,
-          to: "/admin/suporte",
-          count: { value: unreadTickets, tone: "accent", label: "não lidos" },
+          label: "Reembolsos",
+          to: "/admin/reembolsos",
+          count: { value: pendingRefunds, tone: "accent", label: "esperando análise" },
         },
       ],
     },
     {
+      kind: "folder",
+      id: "pedidos",
+      label: "Pedidos",
+      icon: Package,
+      children: [
+        { label: "Rastreio", to: "/admin/rastreio" },
+        { label: "Evidências", to: "/admin/evidencias" },
+        { label: "AliExpress", to: "/admin/aliexpress" },
+      ],
+    },
+    {
+      kind: "folder",
+      id: "automacao",
+      label: "Automação",
+      icon: Sparkles,
+      children: [
+        { label: "Assistente IA", to: "/admin/assistente-ia" },
+        { label: "Automação BOT", to: "/admin/automacao-bot" },
+      ],
+    },
+    {
+      kind: "folder",
       id: "ferramentas",
       label: "Ferramentas",
-      items: [
-        { label: "Assistente IA", icon: AiMagicIcon, to: "/admin/assistente-ia" },
-        { label: "Rastreio", icon: Route01Icon, to: "/admin/rastreio" },
-        { label: "Evidências", icon: FileSearchIcon, to: "/admin/evidencias" },
-        { label: "Consulta", icon: StethoscopeIcon, to: "/admin/consulta" },
-        { label: "Automação BOT", icon: Robot01Icon, to: "/admin/automacao-bot" },
-        { label: "AliExpress", icon: Store01Icon, to: "/admin/aliexpress" },
+      icon: LayoutGrid,
+      children: [
+        { label: "Consulta", to: "/admin/consulta" },
+        { label: "Central de ajuda", to: "/admin/central-de-ajuda" },
+      ],
+    },
+    {
+      kind: "folder",
+      id: "mais",
+      label: "Mais",
+      icon: Ellipsis,
+      children: [
+        {
+          label: "Aparência",
+          onSelect: onToggleTheme,
+          hint: theme === "dark" ? "Noturna" : "Clara",
+          pressed: theme === "dark",
+        },
+        { label: "Voltar à Velo", to: "/dashboard" },
+        { label: "Sair", onSelect: () => void signOutAndLeave() },
       ],
     },
   ];
 
-  const isItemActive = (item: NavItem) =>
-    item.children ? item.children.some((child) => matchesPath(pathname, child.to)) : matchesPath(pathname, item.to);
+  const folderHasActive = (folder: NavFolder) =>
+    folder.children.some((child) => isLinkChild(child) && child.to.startsWith("/admin") && matchesPath(pathname, child.to));
 
-  const renderItem = (item: NavItem) => {
-    const active = isItemActive(item);
+  // ao entrar numa página, a pasta dela abre sozinha
+  const activeFolderId = folders.find(folderHasActive)?.id;
+  useEffect(() => {
+    if (!activeFolderId) return;
+    setOpenFolders((current) => {
+      if (current.has(activeFolderId)) return current;
+      const next = new Set(current).add(activeFolderId);
+      writeStorage(FOLDERS_STORAGE_KEY, JSON.stringify([...next]));
+      return next;
+    });
+  }, [activeFolderId]);
+
+  const toggleFolder = (id: string) => {
+    if (rail) {
+      // recolhida: abre a barra já com a pasta aberta
+      toggleRail();
+      if (openFolders.has(id)) return;
+    }
+    setOpenFolders((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      writeStorage(FOLDERS_STORAGE_KEY, JSON.stringify([...next]));
+      return next;
+    });
+  };
+
+  const renderCount = (count?: NavCount) =>
+    count && count.value > 0 ? (
+      <span className="at-nav-count" data-tone={count.tone} aria-label={`${count.value} ${count.label}`}>
+        {count.value > 99 ? "99+" : count.value}
+      </span>
+    ) : null;
+
+  const renderLink = (item: NavLinkItem) => {
+    const active = matchesPath(pathname, item.to);
     const Icon = item.icon;
-    const count = item.count && item.count.value > 0 ? item.count : null;
     return (
-      <li key={item.to + item.label}>
+      <li key={item.to}>
         <Link
           to={item.to}
-          aria-current={active && !item.children ? "page" : undefined}
+          aria-current={active ? "page" : undefined}
           aria-label={rail ? item.label : undefined}
           title={rail ? item.label : undefined}
           data-active={active || undefined}
@@ -226,45 +325,82 @@ export const AdminNewSidebar = ({
           onMouseEnter={() => preloadAdminPage(item.to, queryClient)}
           onFocus={() => preloadAdminPage(item.to, queryClient)}
         >
-          {active ? (
-            <motion.span
-              layoutId="at-nav-pill"
-              aria-hidden="true"
-              className="at-nav-pill"
-              transition={{ type: "spring", stiffness: 520, damping: 42, mass: 0.9 }}
-            />
-          ) : null}
-          <Icon aria-hidden="true" size={20} strokeWidth={1.5} />
+          <Icon aria-hidden="true" {...ICON} />
           <span className="at-label min-w-0 flex-1 truncate">{item.label}</span>
-          {count ? (
-            <span className="at-nav-count" data-tone={count.tone} aria-label={`${count.value} ${count.label}`}>
-              {count.value > 99 ? "99+" : count.value}
-            </span>
-          ) : null}
+          {renderCount(item.count)}
         </Link>
+      </li>
+    );
+  };
+
+  const renderChild = (child: NavChild) => {
+    if (isLinkChild(child)) {
+      const current = matchesPath(pathname, child.to);
+      return (
+        <li key={child.label}>
+          <Link
+            to={child.to}
+            aria-current={current ? "page" : undefined}
+            className="at-nav-subitem"
+            onMouseEnter={() => preloadAdminPage(child.to, queryClient)}
+            onFocus={() => preloadAdminPage(child.to, queryClient)}
+          >
+            <span className="min-w-0 flex-1 truncate">{child.label}</span>
+            {renderCount(child.count)}
+          </Link>
+        </li>
+      );
+    }
+    return (
+      <li key={child.label}>
+        <button
+          type="button"
+          className="at-nav-subitem w-full"
+          onClick={child.onSelect}
+          aria-pressed={child.pressed}
+        >
+          <span className="min-w-0 flex-1 truncate text-left">{child.label}</span>
+          {child.hint ? <span className="at-nav-hint">{child.hint}</span> : null}
+        </button>
+      </li>
+    );
+  };
+
+  const renderFolder = (folder: NavFolder) => {
+    const open = openFolders.has(folder.id) && !rail;
+    const hasActive = folderHasActive(folder);
+    const Icon = folder.icon;
+    const listId = `at-pasta-${folder.id}`;
+    return (
+      <li key={folder.id}>
+        <button
+          type="button"
+          className="at-nav-item at-nav-folder w-full"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-label={rail ? folder.label : undefined}
+          title={rail ? folder.label : undefined}
+          data-has-active={(hasActive && !open) || undefined}
+          onClick={() => toggleFolder(folder.id)}
+        >
+          <Icon aria-hidden="true" {...ICON} />
+          <span className="at-label min-w-0 flex-1 truncate text-left">{folder.label}</span>
+          {!rail ? (
+            <ChevronDown aria-hidden="true" {...ICON} className="at-nav-caret" data-open={open || undefined} />
+          ) : null}
+        </button>
         <AnimatePresence initial={false}>
-          {active && item.children && !rail ? (
+          {open ? (
             <motion.ul
-              key="subitens"
-              className="overflow-hidden"
+              key="itens"
+              id={listId}
+              className="at-nav-sublist overflow-hidden"
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             >
-              {item.children.map((child) => (
-                <li key={child.to}>
-                  <Link
-                    to={child.to}
-                    aria-current={matchesPath(pathname, child.to) ? "page" : undefined}
-                    className="at-nav-subitem"
-                    onMouseEnter={() => preloadAdminPage(child.to, queryClient)}
-                    onFocus={() => preloadAdminPage(child.to, queryClient)}
-                  >
-                    {child.label}
-                  </Link>
-                </li>
-              ))}
+              {folder.children.map(renderChild)}
             </motion.ul>
           ) : null}
         </AnimatePresence>
@@ -286,9 +422,13 @@ export const AdminNewSidebar = ({
             onClick={() => setAccountOpen((open) => !open)}
           >
             <span className="at-workspace-mark" aria-hidden="true">
-              <img src="/logo-branco.png" alt="" />
+              V
             </span>
-            <span className="at-label at-workspace-name min-w-0 truncate text-left">Velo Admin</span>
+            <span className="at-label min-w-0 flex-1 text-left">
+              <span className="at-workspace-name block truncate">Velo Admin</span>
+              <span className="at-workspace-sub block truncate">Velo</span>
+            </span>
+            <ChevronDown aria-hidden="true" {...ICON} className="at-label at-workspace-caret" />
           </button>
           {accountOpen ? (
             <div role="menu" className="at-menu at-account-menu">
@@ -323,72 +463,48 @@ export const AdminNewSidebar = ({
           aria-expanded={!rail}
           title={rail ? "Abrir a barra lateral" : "Recolher a barra lateral"}
         >
-          <SidebarLeftIcon aria-hidden="true" size={16} strokeWidth={1.5} />
+          <PanelLeft aria-hidden="true" {...ICON} />
+        </button>
+      </div>
+
+      {/* chave Painel / Work: troca a sidebar e as páginas do admin */}
+      <div className="at-mode" role="tablist" aria-label="Modo do admin" data-mode="painel">
+        <span className="at-mode-thumb" aria-hidden="true" />
+        <button
+          type="button"
+          role="tab"
+          aria-selected
+          className="at-mode-option"
+          onClick={() => switchMode("painel")}
+          title={rail ? "Painel" : undefined}
+          aria-label={rail ? "Painel" : undefined}
+        >
+          <LayoutDashboard aria-hidden="true" {...ICON} size={14} />
+          <span className="at-label">Painel</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={false}
+          className="at-mode-option"
+          onClick={() => switchMode("work")}
+          title={rail ? "Work" : undefined}
+          aria-label={rail ? "Work" : undefined}
+        >
+          <BriefcaseBusiness aria-hidden="true" {...ICON} size={14} />
+          <span className="at-label">Work</span>
         </button>
       </div>
 
       <nav aria-label="Navegação principal do admin" className="at-side-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-        <div className="at-search-wrap">
-          <button type="button" className="at-search" onClick={onOpenSearch} aria-label={rail ? "Buscar" : undefined} title={rail ? "Buscar (⌘K)" : undefined}>
-            <Search01Icon aria-hidden="true" size={18} strokeWidth={1.5} />
-            <span className="at-label flex-1 text-left">Buscar</span>
-            <span className="at-label at-kbds" aria-hidden="true">
-              <kbd>⌘</kbd>
-              <kbd>K</kbd>
-            </span>
-          </button>
-        </div>
-
-        {sections.map((section) => (
-          <section key={section.id} aria-label={section.label} className="at-nav-group">
-            <p className="at-nav-section">{section.label}</p>
-            <ul className="at-nav-list">{section.items.map(renderItem)}</ul>
-          </section>
-        ))}
-
-        <section aria-label="Geral" className="at-nav-group">
-          <p className="at-nav-section">Geral</p>
-          <ul className="at-nav-list">
-            {renderItem({ label: "Central de ajuda", icon: HelpCircleIcon, to: "/admin/central-de-ajuda" })}
-            <li>
-              <button
-                type="button"
-                className="at-nav-item w-full"
-                onClick={onToggleTheme}
-                aria-pressed={theme === "dark"}
-                aria-label={rail ? "Aparência" : undefined}
-                title={rail ? `Aparência: ${theme === "dark" ? "noturna" : "clara"}` : undefined}
-              >
-                {theme === "dark" ? (
-                  <Moon02Icon aria-hidden="true" size={20} strokeWidth={1.5} />
-                ) : (
-                  <Sun03Icon aria-hidden="true" size={20} strokeWidth={1.5} />
-                )}
-                <span className="at-label min-w-0 flex-1 truncate text-left">Aparência</span>
-                <span className="at-label at-nav-hint">{theme === "dark" ? "Noturna" : "Clara"}</span>
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className="at-nav-item w-full"
-                onClick={() => void signOutAndLeave()}
-                aria-label={rail ? "Sair" : undefined}
-                title={rail ? "Sair" : undefined}
-              >
-                <Logout03Icon aria-hidden="true" size={20} strokeWidth={1.5} />
-                <span className="at-label min-w-0 flex-1 truncate text-left">Sair</span>
-              </button>
-            </li>
-          </ul>
+        <section aria-label="Atalhos" className="at-nav-group">
+          <ul className="at-nav-list">{topItems.map(renderLink)}</ul>
+        </section>
+        <section aria-label="Operação" className="at-nav-group">
+          <p className="at-nav-section">Operação</p>
+          <ul className="at-nav-list">{folders.map(renderFolder)}</ul>
         </section>
       </nav>
-
-      {!rail ? (
-        <div className="at-side-foot">
-          <AdminSetupCard theme={theme} onToggleTheme={onToggleTheme} onOpenSearch={onOpenSearch} />
-        </div>
-      ) : null}
     </aside>
   );
 };

@@ -32,6 +32,10 @@ import {
   AdminSupportPage,
   AdminTrackingPage,
   AdminUsersPage,
+  AdminWorkHomePage,
+  AdminWorkMeetingsPage,
+  AdminWorkTasksPage,
+  AdminWorkUpdatesPage,
 } from "@/pages/admin/adminPages";
 import ActivityTracker from "@/components/ActivityTracker";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -401,6 +405,10 @@ const App = () => (
                 <Route path="/admin/automacao-bot" element={<AdminBotAutomationPage />} />
                 <Route path="/admin/central-de-ajuda" element={<AdminHelpCenterPage />} />
                 <Route path="/admin/aliexpress" element={<AdminAliExpressPage />} />
+                <Route path="/admin/work" element={<AdminWorkHomePage />} />
+                <Route path="/admin/work/tarefas" element={<AdminWorkTasksPage />} />
+                <Route path="/admin/work/reunioes" element={<AdminWorkMeetingsPage />} />
+                <Route path="/admin/work/atualizacoes" element={<AdminWorkUpdatesPage />} />
               </Route>
               <Route path="/aliexpress/callback" element={<AliExpressCallbackPage />} />
               <Route path="/mercadopago/callback" element={<MercadoPagoCallbackPage />} />

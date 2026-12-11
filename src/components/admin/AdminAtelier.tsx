@@ -514,3 +514,286 @@ export const AtAvatar = ({ name }: { name: string }) => {
     </span>
   );
 };
+
+/* ------------------------------------------------------------------------ */
+/* Métrica com linha fina (seção "Sua visão geral"): valor, valor anterior  */
+/* e a linha do período atual sobre a tracejada do período anterior.        */
+/* ------------------------------------------------------------------------ */
+
+export const AtLineMetric = ({
+  title,
+  hint,
+  value,
+  previous,
+  values,
+  previousValues,
+  axisLabels,
+  format = "currency",
+  loading,
+}: {
+  title: string;
+  hint: string;
+  value: number | null;
+  previous: number | null;
+  values: number[];
+  previousValues?: number[];
+  axisLabels: string[];
+  format?: AtFormat;
+  loading: boolean;
+}) => {
+  const [plotRef, width] = useWidth();
+  const reduceMotion = useReducedMotion();
+  const height = 96;
+  const series = values.length ? values : [0];
+  const before = previousValues && previousValues.length === series.length ? previousValues : null;
+  const top = Math.max(...series, ...(before ?? []), 0) || 1;
+  const toPoints = (list: number[]) =>
+    list.map((v, index) => ({
+      x: list.length > 1 ? (index / (list.length - 1)) * width : width / 2,
+      y: 4 + (1 - Math.max(v, 0) / top) * (height - 8),
+    }));
+  const line = width > 0 ? smoothPath(toPoints(series)) : "";
+  const lineBefore = width > 0 && before ? smoothPath(toPoints(before)) : "";
+  const pct = value !== null && previous !== null && previous > 0 ? (value - previous) / previous : null;
+
+  return (
+    <article className="at-metric">
+      <header className="flex items-center justify-between gap-3">
+        <h3 className="at-metric-title">
+          {title}
+          <InfoHint text={hint} />
+        </h3>
+        {!loading && pct !== null ? (
+          <span className="at-metric-pct" data-tone={pct >= 0 ? "good" : "bad"}>
+            {pctText(pct)}
+          </span>
+        ) : null}
+      </header>
+      <p className="at-metric-value">
+        {loading ? <AtShimmer className="h-6 w-28" /> : value === null ? "—" : <AtCount value={value} format={format} />}
+      </p>
+      <p className="at-metric-prev">
+        {loading || previous === null ? " " : `${atFormat(previous, format)} no período anterior`}
+      </p>
+      <div ref={plotRef} className="relative mt-4" style={{ height }} role="img" aria-label={`${title}: linha do período`}>
+        {loading || width === 0 ? (
+          <AtShimmer className="h-full w-full" />
+        ) : (
+          <svg width={width} height={height} className="absolute inset-0 overflow-visible" aria-hidden="true">
+            <line x1={0} x2={width} y1={height} y2={height} className="at-metric-base" />
+            {lineBefore ? <path d={lineBefore} fill="none" className="at-metric-line-prev" /> : null}
+            <path
+              d={line}
+              fill="none"
+              className="at-metric-line"
+              pathLength={1}
+              style={reduceMotion ? undefined : { animation: "at-draw 1s cubic-bezier(0.22,1,0.36,1) both" }}
+            />
+          </svg>
+        )}
+      </div>
+      <div className="at-metric-axis" aria-hidden="true">
+        <span>{axisLabels[0] ?? ""}</span>
+        <span>{axisLabels[axisLabels.length - 1] ?? ""}</span>
+      </div>
+    </article>
+  );
+};
+
+/* ------------------------------------------------------------------------ */
+/* Cartão de volume (bloco "Hoje"): métrica escolhida à esquerda, período    */
+/* de comparação à direita, linha roxa reta e, no dia corrente, o resto do   */
+/* dia tracejado. A linha cinza é o período de comparação.                   */
+/* ------------------------------------------------------------------------ */
+
+export type AtVolumeMetric = {
+  value: string;
+  label: string;
+  total: number | null;
+  series: number[];
+  previousTotal: number | null;
+  previousSeries: number[];
+};
+
+export const AtVolumeCard = ({
+  metrics,
+  rangeLabel,
+  compareLabel,
+  compareRangeLabel,
+  slots,
+  tooltipLabels,
+  axisStart,
+  axisEnd,
+  loading,
+}: {
+  metrics: AtVolumeMetric[];
+  rangeLabel: string;
+  compareLabel: string;
+  compareRangeLabel: string;
+  /** Quantas posições o eixo tem (ex.: 24 horas), mesmo que a série ainda não chegue ao fim. */
+  slots: number;
+  tooltipLabels: string[];
+  axisStart: string;
+  axisEnd: string;
+  loading: boolean;
+}) => {
+  const [metricValue, setMetricValue] = useState(metrics[0]?.value ?? "");
+  const [compare, setCompare] = useState(true);
+  const [plotRef, width] = useWidth();
+  const [hover, setHover] = useState<number | null>(null);
+  const reduceMotion = useReducedMotion();
+  const gradientId = useId();
+  const metric = metrics.find((item) => item.value === metricValue) ?? metrics[0];
+  const height = 156;
+  const padTop = 14;
+  const series = metric?.series.length ? metric.series : [0];
+  const before = compare ? (metric?.previousSeries ?? []) : [];
+  const total = Math.max(slots, series.length, before.length, 2);
+  // teto um pouco acima do maior valor, para o pico não encostar no topo
+  const top = (Math.max(...series, ...before, 0) || 1) * 1.08;
+  const x = (index: number) => (index / (total - 1)) * width;
+  const y = (v: number) => padTop + (1 - Math.max(v, 0) / top) * (height - padTop - 2);
+  const toPoints = (list: number[]) => list.map((v, index) => ({ x: x(index), y: y(v) }));
+  const linePath = width > 0 ? smoothPath(toPoints(series)) : "";
+  const prevPath = width > 0 && before.length > 1 ? smoothPath(toPoints(before)) : "";
+  const last = series.length - 1;
+  const areaPath = linePath ? `${linePath} L${x(last)},${height} L${x(0)},${height} Z` : "";
+  const active = hover !== null ? Math.min(hover, last) : null;
+  // a posição fica guardada para o cursor sumir com suavidade no mesmo lugar
+  const lastActive = useRef(0);
+  if (active !== null) lastActive.current = active;
+  const shown = lastActive.current;
+  const drawKey = `${metric?.value}-${compare}-${series.length}-${loading}`;
+
+  return (
+    <article className="at-vol">
+      <div className="flex flex-wrap gap-x-[86px] gap-y-3">
+        <div>
+          <label className="at-vol-pick">
+            <span className="sr-only">Métrica do gráfico</span>
+            <select value={metric?.value} onChange={(event) => setMetricValue(event.target.value)}>
+              {metrics.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDownSmall />
+          </label>
+          <p className="at-vol-value">{loading ? <AtShimmer className="h-6 w-24" /> : metric?.total === null || !metric ? "—" : brl.format(metric.total)}</p>
+          <p className="at-vol-range">{rangeLabel}</p>
+        </div>
+        <div>
+          <label className="at-vol-pick">
+            <span className="sr-only">Comparar com</span>
+            <select value={compare ? "on" : "off"} onChange={(event) => setCompare(event.target.value === "on")}>
+              <option value="on">{compareLabel}</option>
+              <option value="off">Sem comparação</option>
+            </select>
+            <ChevronDownSmall />
+          </label>
+          {compare ? (
+            <>
+              <p className="at-vol-value">
+                {loading ? <AtShimmer className="h-6 w-24" /> : metric?.previousTotal === null || !metric ? "—" : brl.format(metric.previousTotal)}
+              </p>
+              <p className="at-vol-range">{compareRangeLabel}</p>
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      <div
+        ref={plotRef}
+        className="relative mt-auto"
+        style={{ height }}
+        onPointerMove={(event) => {
+          const rect = plotRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          const ratio = Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1);
+          setHover(Math.round(ratio * (total - 1)));
+        }}
+        onPointerLeave={() => setHover(null)}
+        role="img"
+        aria-label={`${metric?.label ?? ""}: ${metric?.total === null || !metric ? "sem dados" : brl.format(metric.total)}`}
+      >
+        {loading || width === 0 ? (
+          <AtShimmer className="h-full w-full" />
+        ) : (
+          <svg key={drawKey} width={width} height={height} className="absolute inset-0 overflow-visible" aria-hidden="true">
+            <defs>
+              <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" className="at-vol-area-top" />
+                <stop offset="100%" className="at-vol-area-bottom" />
+              </linearGradient>
+            </defs>
+            <line x1={0} x2={width} y1={height - 0.5} y2={height - 0.5} className="at-vol-base" />
+            {prevPath ? <path d={prevPath} className="at-vol-prev" fill="none" data-anim={!reduceMotion || undefined} /> : null}
+            <path d={areaPath} fill={`url(#${gradientId})`} className="at-vol-area" data-anim={!reduceMotion || undefined} />
+            {last < total - 1 ? (
+              <line
+                x1={x(last)}
+                x2={width}
+                y1={y(series[last] ?? 0)}
+                y2={y(series[last] ?? 0)}
+                className="at-vol-rest"
+                data-anim={!reduceMotion || undefined}
+              />
+            ) : null}
+            <path d={linePath} className="at-vol-line" fill="none" pathLength={1} data-anim={!reduceMotion || undefined} />
+            {last < total - 1 ? <circle cx={x(last)} cy={y(series[last] ?? 0)} r={3} className="at-vol-now" data-anim={!reduceMotion || undefined} /> : null}
+            <g className="at-vol-hover" data-on={active !== null || undefined}>
+              <line
+                x1={0}
+                x2={0}
+                y1={0}
+                y2={height}
+                className="at-vol-cursor"
+                style={{ transform: `translateX(${x(shown)}px)` }}
+              />
+              <circle
+                cx={0}
+                cy={0}
+                r={4.5}
+                className="at-vol-dot"
+                style={{ transform: `translate(${x(shown)}px, ${y(series[shown] ?? 0)}px)` }}
+              />
+            </g>
+          </svg>
+        )}
+        {!loading && width > 0 ? (
+          <span
+            className="at-vol-tip"
+            data-on={active !== null || undefined}
+            style={{
+              left: x(shown),
+              transform: `translate(${shown / (total - 1) > 0.62 ? "calc(-100% - 14px)" : "14px"}, 0)`,
+            }}
+          >
+            <span className="at-vol-tip-label">{tooltipLabels[shown] ?? ""}</span>
+            <span className="at-vol-tip-row">
+              <span className="at-vol-tip-key" data-tone="now" aria-hidden="true" />
+              <span className="at-vol-tip-value">{brl.format(series[shown] ?? 0)}</span>
+            </span>
+            {compare && before[shown] !== undefined ? (
+              <span className="at-vol-tip-row">
+                <span className="at-vol-tip-key" data-tone="prev" aria-hidden="true" />
+                <span className="at-vol-tip-prev">{brl.format(before[shown] ?? 0)}</span>
+              </span>
+            ) : null}
+          </span>
+        ) : null}
+      </div>
+      <div className="at-vol-axis" aria-hidden="true">
+        <span>{axisStart}</span>
+        <span>{axisEnd}</span>
+      </div>
+    </article>
+  );
+};
+
+const ChevronDownSmall = () => (
+  <svg aria-hidden="true" viewBox="0 0 12 12" width="10" height="10" className="pointer-events-none shrink-0">
+    <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);

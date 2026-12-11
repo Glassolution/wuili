@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-03
+atualizado: 2026-12-11
 fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx, src/components/admin/AdminAtelier.tsx]
 ---
 # Painel admin
@@ -19,6 +19,19 @@ fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx
 - Arquivos `*Old.tsx` são versões antigas; `*RoutePage.tsx` escolhe qual renderizar.
 - Escopo da Fase 1 do admin: não mexer em Suporte, Reembolsos e pagamentos junto.
 
+## Visual "limpo" (11/12/2026) — vale por cima do atelier
+- Inspirado num painel de pagamentos claro: fundo branco, sidebar colada à esquerda (236px, borda fina à direita), item ativo em roxo `#635bff` sem pílula, grupos "Ferramentas"/"Geral" em rótulo minúsculo, rodapé "Voltar à Velo". Tema **claro é o padrão** agora (`velo:admin-theme=dark` liga o noturno).
+- Busca saiu da sidebar e foi para a barra de cima (`AdminCleanTopbar.tsx`): busca ⌘K à esquerda; ajuda, sino, aparência e "+" (atalhos) à direita. Cuidado: já existe `AdminTopBar.tsx` (outro arquivo, antigo); o macOS não diferencia maiúsculas, não crie `AdminTopbar.tsx`.
+- "Concluir configuração" virou cartão flutuante no canto inferior direito (`.at-setup-float`).
+- Visão geral: título "Hoje" com o seletor de período, cartões Receita líquida/Reembolsos com "Ver", gráfico Volume bruto, painel cinza "Atalhos" + "No período" à direita; depois "Sua visão geral" (Agrupar, Comparar), três métricas com linha atual × tracejada do período anterior (`AtLineMetric`), Fluxo de caixa e Transações recentes.
+- Faixa do topo (`AdminStatusStrip.tsx`, só desktop, azul-marinho `#133357`): à esquerda a data e hora de Belém (fuso que o painel usa para "hoje"); no centro, mensagem com tickets sem resposta (`admin_support_unread_count`) e reembolsos `pending` em `refund_requests` (tempo real), mais a última venda do sino (`adminSaleAlerts`, só o que este navegador recebeu). Botão vai para a ação mais urgente: Responder agora → Ver reembolsos → Ver vendas. Abaixo dela a página vira uma folha branca com cantos arredondados.
+- Sidebar em pastas (11/12/2026), medida na referência: 240px de largura, fonte **Helvetica Neue** média só na sidebar (a fonte de sistema saía ~12% mais estreita), ícones com traço de 1,5px (`lucide-react` com `absoluteStrokeWidth`, mais `AdminNavIcons.tsx` para a casinha de Visão geral e a pessoa de Usuários), cor `#526179`, linhas de 30px, ícone a 24px e texto a 53px da borda, 1º item com centro a 96px do topo.
+- Estrutura: soltos e sem rótulo, Visão geral, Vendas, Usuários (contas novas hoje) e Suporte (não lidos); sob "Operação", pastas que abrem e fecham: Financeiro (Afiliados, Reembolsos com contador de pendentes), Pedidos (Rastreio, Evidências, AliExpress), Automação (Assistente IA, Automação BOT), Ferramentas (Consulta, Central de ajuda) e Mais (Aparência, Voltar à Velo, Sair). A pasta da página aberta abre sozinha; as outras lembram o estado em `velo:admin-nav-pastas`. Recolhida, clicar numa pasta abre a barra. O antigo grupo "Geral" e o rodapé "Voltar à Velo" saíram.
+- Estilos em `src/styles/admin-clean.css` (carregado depois de `admin-atelier.css`).
+- Fonte do admin novo: a do sistema (`-apple-system, Segoe UI, Roboto, Helvetica Neue…`), não mais Inter. Vale também para h1–h6 (a regra global do site põe Hanken Grotesk nos títulos).
+- Paleta do tema claro medida na referência: texto `#1c2c43`, secundário `#3e4f68`, eixo `#677690`, links/ativo/+ `#4548f6`, linha do gráfico `#8f6ff9`, bandejas `#f4f7fa`, linhas `#d5dee8`, borda da sidebar `#edf1f6`.
+- Bloco "Hoje" (`AtVolumeCard`): bandeja cinza-azulada com cartões brancos (Receita líquida, Reembolsos com "Ver") e o gráfico em linha reta; seletor de métrica (Volume bruto/Receita líquida/Reembolsos) e de comparação ("Ontem"/período anterior ou sem comparação). No dia de hoje o eixo vai de 00:00 a 24:00 e o resto do dia aparece tracejado. Painel da direita: "Atalhos" (fecha no X, guarda em `velo:admin-atalhos-fechados`) e "No período".
+
 ## Visual da versão nova (desenho "atelier", dez/2026)
 - Duas versões: `velo:admin-panel-style` no localStorage = `old` → `OldAdminShell` + páginas `*Old` (intocadas); senão a nova (`AdminFrame` em `AdminShell.tsx`). Troca em Configurações ou no cartão "Painel clássico" da sidebar.
 - Nova: sem barra escura no topo; tema **preto (noturno) é o padrão**, `velo:admin-theme=light` liga o claro.
@@ -37,3 +50,14 @@ fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx
 - EXPLAIN ANALYZE final: funil 30 d = 258,684 ms, 90 d = 1179,977 ms; entrada 30 d = 13,295 ms, 90 d = 26,262 ms. Primeira medição final de 90 d = 2289,647 ms, com leituras de disco. Tempos sem rede, variáveis por cache/carga.
 - 12 regressões de igualdade de todas as colunas passaram em snapshot único, incluindo 30/90 d, período anterior, filtros, nulos e período mínimo: `python3 supabase/tests/admin_cohort_regression.py`. Medição instalada: `python3 supabase/tests/admin_cohort_benchmark.py`; diagnóstico completo em `supabase/tests/admin_cohort_20261203.md`.
 - A sessão disponível foi redirecionada de `/admin/rastreio` para `/dashboard`, sem papel admin, portanto a tela admin não foi validada. RPCs com identidade admin existente retornaram dados reais; sessão não admin retornou apenas zeros, como antes. Não foram criados usuários nem alterados papéis.
+
+## Modo Work (11/12/2026)
+- Chave **Painel / Work** na sidebar do Painel, logo abaixo da conta. Work = rotas `/admin/work` (início), `/admin/work/tarefas`, `/admin/work/reunioes`, `/admin/work/atualizacoes`. O modo vem da rota (`isWorkPath`); a chave volta para a última página de cada modo (`sessionStorage` `velo:admin-ultima-painel` / `velo:admin-ultima-work`, `adminModeTarget`).
+- **Desenho do Work = app de anotações** (pedido do dono, 11/12/2026): sem a faixa escura do topo; moldura branca; sidebar própria `WorkSidebar` (cinza-clara, 240px, espaço "Velo Work" com menu para voltar ao Painel, Buscar/Atualizações/Painel admin/Aparência, seção **Equipe** com "…" (recolhe/abre as pastas) e "+": Início com casinha laranja cheia e sem setinha, depois Tarefas e Reuniões em árvore (Reuniões abre as próximas); medidas tiradas da referência: linha 28px, texto do topo a 44px e da árvore a 54px da borda; seção **Privado**: "Tarefas de {nome}"; rodapé "Nova tarefa"; recolhe para a esquerda). Topo `WorkTopbar`: trilha Início / página, "Editado há…" (dado real) e ícones. Páginas no molde `WorkPage` (título 40px, propriedades com ícone, etiquetas coloridas, to-dos). Classes `nt-*`, claro e noturno, em `admin-work.css`. As áreas do Work levam `data-admin-native` para escapar da regra geral do admin que força 13px em botões e campos.
+- Links que a sidebar usa: `tarefas?filtro=minhas|sem_dono|feitas`, `tarefas?nova=1|minha` (abre a janela e limpa o parâmetro), `reunioes?id=`, `atualizacoes?autor=eu` ou `?tipo=`.
+- **Início:** 5 números como propriedades (abertas, em andamento, atrasadas, feitas em 7 dias, reuniões hoje), caixa de atualização, próximas reuniões, minhas tarefas como to-do (marcar conclui) e últimas atualizações.
+- **Tarefas:** quadro A fazer / Fazendo / Feito; arrastar muda o status (atualiza na hora e volta se o banco recusar); campo rápido com Enter; filtro Todas/Minhas/Sem responsável; janela de edição (título, detalhes, status, prioridade, responsável, prazo, reunião de origem, apagar).
+- **Reuniões:** tabela Próximas/Anteriores + página da reunião (`?id=`): link da chamada, pauta (uma linha por item), ata que salva ao sair do campo e "Tarefas que saíram daqui" (cria tarefa já ligada à reunião, marca feito).
+- **Atualizações:** mural por dia, tipos Atualização / Decisão / Bloqueio / Conquista, ⌘+Enter publica, autor apaga a sua.
+- Dados reais: `src/lib/adminWork.ts` (tipos, leituras com react-query, escrita, datas em horário de Belém, Realtime com um canal por tela viva). Tabelas na migration pendente `0083` → [[Migrations pendentes]]. Sem ela, as telas mostram um aviso em vez de quebrar.
+- Código: `src/pages/admin/AdminWork*Page.tsx`, `src/components/admin/work/WorkParts.tsx` (janela, editores, etiquetas, caixa de atualização), `WorkPage.tsx`, `WorkSidebar.tsx`, `WorkTopbar.tsx`, troca de moldura em `AdminFrame` (`AdminShell.tsx`), `src/styles/admin-work.css`, chave em `AdminNewSidebar.tsx`. Celular: o menu de baixo do admin ainda não tem o Work.

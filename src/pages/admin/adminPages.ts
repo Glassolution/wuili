@@ -21,6 +21,10 @@ export const adminPageLoaders = {
   "/admin/automacao-bot": () => import("./AdminBotAutomationPage"),
   "/admin/central-de-ajuda": () => import("./AdminHelpCenterPage"),
   "/admin/aliexpress": () => import("./AdminAliExpressPage"),
+  "/admin/work": () => import("./AdminWorkHomePage"),
+  "/admin/work/tarefas": () => import("./AdminWorkTasksPage"),
+  "/admin/work/reunioes": () => import("./AdminWorkMeetingsPage"),
+  "/admin/work/atualizacoes": () => import("./AdminWorkUpdatesPage"),
 } as const;
 
 type AdminPath = keyof typeof adminPageLoaders;
@@ -51,6 +55,10 @@ const PRELOAD_ORDER: AdminPath[] = [
   "/admin/automacao-bot",
   "/admin/central-de-ajuda",
   "/admin/aliexpress",
+  "/admin/work",
+  "/admin/work/tarefas",
+  "/admin/work/reunioes",
+  "/admin/work/atualizacoes",
 ];
 
 /**
@@ -97,3 +105,7 @@ export const AdminTrackingPage = lazy(adminPageLoaders["/admin/rastreio"]);
 export const AdminBotAutomationPage = lazy(adminPageLoaders["/admin/automacao-bot"]);
 export const AdminHelpCenterPage = lazy(adminPageLoaders["/admin/central-de-ajuda"]);
 export const AdminAliExpressPage = lazy(adminPageLoaders["/admin/aliexpress"]);
+export const AdminWorkHomePage = lazy(adminPageLoaders["/admin/work"]);
+export const AdminWorkTasksPage = lazy(adminPageLoaders["/admin/work/tarefas"]);
+export const AdminWorkMeetingsPage = lazy(adminPageLoaders["/admin/work/reunioes"]);
+export const AdminWorkUpdatesPage = lazy(adminPageLoaders["/admin/work/atualizacoes"]);

@@ -8,6 +8,7 @@ import {
   Search,
   type LucideIcon,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdminPolling } from "@/components/admin/adminLayoutContext";
 import { AdminDateRangePicker } from "@/components/admin/AdminDateRangePicker";
@@ -17,7 +18,8 @@ import { AdminMobileHome } from "@/components/admin/AdminMobileHome";
 import {
   AtAvatar,
   AtCashFlowCard,
-  AtEarningCard,
+  AtLineMetric,
+  AtVolumeCard,
   AtPageHead,
   AtSegmented,
 } from "@/components/admin/AdminAtelier";
@@ -715,6 +717,11 @@ const AdminPainelPage = () => {
     [txPeriod, txCustomRange, periodRange],
   );
   const todayKey = getBelemDateKey(new Date());
+  const [shortcutsOpen, setShortcutsOpen] = useState(() => readStorage("velo:admin-atalhos-fechados") !== "1");
+  const closeShortcuts = () => {
+    writeStorage("velo:admin-atalhos-fechados", "1");
+    setShortcutsOpen(false);
+  };
   const grouping: Grouping = groupingChoice === "auto" ? getAutoGrouping(periodRange) : groupingChoice;
   const [activityPage, setActivityPage] = useState(1);
   const [activitySearch, setActivitySearch] = useState("");
@@ -1207,6 +1214,38 @@ const AdminPainelPage = () => {
       refunds: sum(seriesFor(refundEvents, previousRange, previousBuckets)),
     };
   }, [previousRange, grouping, revenueEvents, refundEvents, seriesFor]);
+  /** Séries do período anterior (receita, reembolsos e vendas), alinhadas balde a balde com as atuais. */
+  const previousSeries = useMemo(() => {
+    const previousBuckets = buildBuckets(previousRange, grouping);
+    const align = (values: number[]) =>
+      values.length === buckets.length
+        ? values
+        : buckets.map((_, index) => values[values.length - buckets.length + index] ?? 0);
+    return {
+      revenue: align(seriesFor(revenueEvents, previousRange, previousBuckets)),
+      refunds: align(seriesFor(refundEvents, previousRange, previousBuckets)),
+      sales: align(seriesFor(revenueEvents, previousRange, previousBuckets, "count")),
+    };
+  }, [previousRange, grouping, revenueEvents, refundEvents, buckets, seriesFor]);
+  /** Séries completas do período de comparação (ontem inteiro, por exemplo) para o cartão de volume. */
+  const fullPreviousSeries = useMemo(() => {
+    const previousBuckets = buildBuckets(previousRange, grouping);
+    return {
+      revenue: seriesFor(revenueEvents, previousRange, previousBuckets),
+      refunds: seriesFor(refundEvents, previousRange, previousBuckets),
+    };
+  }, [previousRange, grouping, revenueEvents, refundEvents, seriesFor]);
+  const singleDay = periodRange.startKey === periodRange.endKey;
+  const shortDay = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
+  const nowTime = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Belem", hour: "2-digit", minute: "2-digit" }).format(new Date());
+  const volumeRangeLabel = singleDay
+    ? `00:00 – ${periodRange.endKey === todayKey ? nowTime : "23:59"}`
+    : `${shortDay(periodRange.startKey)} – ${shortDay(periodRange.endKey)}`;
+  const volumeCompareRangeLabel = singleDay
+    ? "00:00 – 23:59"
+    : `${shortDay(previousRange.startKey)} – ${shortDay(previousRange.endKey)}`;
+  const volumeCompareLabel = period === "today" ? "Ontem" : period === "yesterday" ? "Anteontem" : "Período anterior";
+  const volumeSlots = grouping === "hour" && singleDay ? 24 : buckets.length;
   const sumOf = (values: number[]) => values.reduce((total, value) => total + value, 0);
   /** Diferença absoluta e relativa; sem nada nos dois períodos, não há o que comparar. */
   const deltaAgainst = (current: number, previous: number): OverviewDelta | null => {
@@ -1315,11 +1354,7 @@ const AdminPainelPage = () => {
 
         <div className="at-page max-md:hidden -mx-5 -mt-1 md:-mt-4 lg:-mx-7" data-admin-native>
           <AtPageHead
-            title={
-              <>
-                Bem-vindo de volta, {adminFirstName} <span aria-hidden="true">👋</span>
-              </>
-            }
+            title="Hoje"
             aside={
               <>
                 {panelRefreshing ? <span className="text-[13px] text-[color:var(--at-text-3)]">Atualizando…</span> : null}
@@ -1331,22 +1366,6 @@ const AdminPainelPage = () => {
                     </button>
                   </span>
                 ) : null}
-              </>
-            }
-          />
-
-          <div className="space-y-4 px-5 pb-10 pt-5 lg:px-6">
-            <div className="grid gap-4 xl:grid-cols-2">
-            <AtEarningCard
-              title="Receita líquida"
-              hint="Vendas aprovadas menos reembolsos no período escolhido."
-              value={hideFinancialValues ? null : finance.metrics.net_revenue}
-              previous={netDelta ? netDelta.previous : null}
-              values={netSparklineValues}
-              tooltipLabels={tooltipLabels}
-              axisLabels={axisLabels}
-              loading={financialDataLoading}
-              aside={
                 <AdminDateRangePicker
                   presets={PERIOD_OPTIONS}
                   value={period}
@@ -1362,23 +1381,108 @@ const AdminPainelPage = () => {
                     setTxPeriod(null);
                   }}
                 />
-              }
-            />
+              </>
+            }
+          />
 
-            <AtCashFlowCard
-              title="Fluxo de caixa"
-              hint="Entradas (vendas aprovadas), saídas (reembolsos) e o líquido, em cada período do gráfico."
-              tooltipLabels={tooltipLabels}
-              axisLabels={axisLabels}
-              loading={financialDataLoading}
-              tabs={[
-                { value: "entradas", label: "Entradas", total: hideFinancialValues ? null : finance.metrics.gross_revenue, series: revenueSparklineValues },
-                { value: "saidas", label: "Saídas", total: hideFinancialValues ? null : finance.metrics.costs, series: costSparklineValues },
-                { value: "liquido", label: "Líquido", total: hideFinancialValues ? null : finance.metrics.net_revenue, series: netSparklineValues },
-              ]}
-              aside={
-                <label className="at-select">
-                  <span className="sr-only">Agrupar gráficos por</span>
+          <div className="at-page-wrap space-y-10">
+            <div className="at-today grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_408px]">
+              <div className="at-tray-today">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="at-today-card">
+                    <div className="at-stat-head">
+                      Receita líquida
+                      <Link to="/admin/vendas" className="at-link">Ver</Link>
+                    </div>
+                    <p className="at-vol-value">{hideFinancialValues ? "—" : formatBRL(finance.metrics.net_revenue)}</p>
+                  </div>
+                  <div className="at-today-card">
+                    <div className="at-stat-head">
+                      Reembolsos
+                      <Link to="/admin/reembolsos" className="at-link">Ver</Link>
+                    </div>
+                    <p className="at-vol-value">{hideFinancialValues ? "—" : formatBRL(finance.metrics.costs)}</p>
+                  </div>
+                </div>
+
+                <AtVolumeCard
+                  metrics={[
+                    {
+                      value: "bruto",
+                      label: "Volume bruto",
+                      total: hideFinancialValues ? null : finance.metrics.gross_revenue,
+                      series: revenueSparklineValues,
+                      previousTotal: hideFinancialValues ? null : previousTotals.revenue,
+                      previousSeries: fullPreviousSeries.revenue,
+                    },
+                    {
+                      value: "liquido",
+                      label: "Receita líquida",
+                      total: hideFinancialValues ? null : finance.metrics.net_revenue,
+                      series: netSparklineValues,
+                      previousTotal: hideFinancialValues ? null : previousTotals.revenue - previousTotals.refunds,
+                      previousSeries: fullPreviousSeries.revenue.map((value, index) => Math.max(value - (fullPreviousSeries.refunds[index] ?? 0), 0)),
+                    },
+                    {
+                      value: "reembolsos",
+                      label: "Reembolsos",
+                      total: hideFinancialValues ? null : finance.metrics.costs,
+                      series: costSparklineValues,
+                      previousTotal: hideFinancialValues ? null : previousTotals.refunds,
+                      previousSeries: fullPreviousSeries.refunds,
+                    },
+                  ]}
+                  rangeLabel={volumeRangeLabel}
+                  compareLabel={volumeCompareLabel}
+                  compareRangeLabel={volumeCompareRangeLabel}
+                  slots={volumeSlots}
+                  tooltipLabels={tooltipLabels}
+                  axisStart={volumeSlots === 24 ? "00:00" : shortDay(periodRange.startKey)}
+                  axisEnd={volumeSlots === 24 ? "24:00" : shortDay(periodRange.endKey)}
+                  loading={financialDataLoading}
+                />
+              </div>
+
+              <aside className="at-soft">
+                {shortcutsOpen ? (
+                  <>
+                    <div className="flex items-start justify-between gap-3">
+                      <h3>Atalhos</h3>
+                      <button type="button" className="at-soft-close" onClick={closeShortcuts} aria-label="Fechar atalhos" title="Fechar atalhos">
+                        <svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12">
+                          <path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                        </svg>
+                      </button>
+                    </div>
+                    <p className="at-soft-text mt-2">Responda os tickets que chegaram no suporte.</p>
+                    <Link to="/admin/suporte" className="at-link mt-2 inline-block">Abrir suporte</Link>
+                    <p className="at-soft-text mt-5">Confira os pedidos de reembolso em aberto e quem pagou e ainda não publicou.</p>
+                    <Link to="/admin/reembolsos" className="at-link mt-2 inline-block">Ver reembolsos</Link>
+                  </>
+                ) : null}
+
+                <h3 className={shortcutsOpen ? "mt-12" : undefined}>No período</h3>
+                <p className="at-soft-text mt-2 pb-3">Números do período escolhido no topo da página.</p>
+                <div className="at-soft-row">
+                  Vendas aprovadas
+                  <span className="at-soft-chip">{hideFinancialValues ? "—" : finance.metrics.approved_sales.toLocaleString("pt-BR")}</span>
+                </div>
+                <div className="at-soft-row">
+                  Taxa de cancelamento
+                  <span className="at-soft-chip">{hideFinancialValues ? "—" : formatPercent(churnRate)}</span>
+                </div>
+                <div className="at-soft-row at-soft-row-last">
+                  <Link to="/admin/rastreio?aba=pagou" className="at-link">Ver quem pagou e não publicou</Link>
+                </div>
+              </aside>
+            </div>
+
+            <section className="space-y-4">
+              <h2 className="at-h2">Sua visão geral</h2>
+              <div className="flex flex-wrap items-center gap-2 border-b border-[color:var(--at-line)] pb-4">
+                <label className="at-filter">
+                  Agrupar
+                  <span className="at-filter-sep" aria-hidden="true" />
                   <select value={groupingChoice} onChange={(event) => setGroupingChoice(event.target.value as Grouping | "auto")}>
                     {MOBILE_GROUPING_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -1387,10 +1491,60 @@ const AdminPainelPage = () => {
                     ))}
                   </select>
                 </label>
-              }
-            />
+                <span className="at-filter pr-3">
+                  Comparar
+                  <span className="at-filter-sep" aria-hidden="true" />
+                  <span className="text-[color:var(--at-accent)]">Período anterior</span>
+                </span>
+              </div>
 
-            </div>
+              <div className="grid gap-4 md:grid-cols-3">
+                <AtLineMetric
+                  title="Vendas aprovadas"
+                  hint="Quantidade de vendas aprovadas em cada período do gráfico."
+                  value={hideFinancialValues ? null : sumOf(approvedCountSeries)}
+                  previous={hideFinancialValues ? null : previousTotals.sales}
+                  values={approvedCountSeries}
+                  previousValues={previousSeries.sales}
+                  axisLabels={axisLabels}
+                  format="integer"
+                  loading={financialDataLoading}
+                />
+                <AtLineMetric
+                  title="Receita líquida"
+                  hint="Vendas aprovadas menos reembolsos no período escolhido."
+                  value={hideFinancialValues ? null : finance.metrics.net_revenue}
+                  previous={netDelta ? netDelta.previous : null}
+                  values={netSparklineValues}
+                  previousValues={previousNetSeries}
+                  axisLabels={axisLabels}
+                  loading={financialDataLoading}
+                />
+                <AtLineMetric
+                  title="Reembolsos"
+                  hint="Valor devolvido em reembolsos no período escolhido."
+                  value={hideFinancialValues ? null : finance.metrics.costs}
+                  previous={hideFinancialValues ? null : previousTotals.refunds}
+                  values={costSparklineValues}
+                  previousValues={previousSeries.refunds}
+                  axisLabels={axisLabels}
+                  loading={financialDataLoading}
+                />
+              </div>
+
+              <AtCashFlowCard
+                title="Fluxo de caixa"
+                hint="Entradas (vendas aprovadas), saídas (reembolsos) e o líquido, em cada período do gráfico."
+                tooltipLabels={tooltipLabels}
+                axisLabels={axisLabels}
+                loading={financialDataLoading}
+                tabs={[
+                  { value: "entradas", label: "Entradas", total: hideFinancialValues ? null : finance.metrics.gross_revenue, series: revenueSparklineValues },
+                  { value: "saidas", label: "Saídas", total: hideFinancialValues ? null : finance.metrics.costs, series: costSparklineValues },
+                  { value: "liquido", label: "Líquido", total: hideFinancialValues ? null : finance.metrics.net_revenue, series: netSparklineValues },
+                ]}
+              />
+            </section>
 
             <motion.section
               ref={activitySectionRef}
