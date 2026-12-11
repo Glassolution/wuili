@@ -1,5 +1,4 @@
--- Notas privadas do modo Work (seção "Workspace" da sidebar, como as páginas
--- privadas do Notion). Cada admin vê e edita só as próprias notas.
+-- Notas privadas do modo Work (seção "Workspace" do admin). Cada admin vê e edita só as próprias notas.
 
 CREATE TABLE IF NOT EXISTS public.admin_work_notes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -29,3 +28,4 @@ CREATE POLICY admin_work_notes_owner_all ON public.admin_work_notes
   FOR ALL TO authenticated
   USING (private.has_role(auth.uid(), 'admin'::public.app_role) AND owner_id = auth.uid())
   WITH CHECK (private.has_role(auth.uid(), 'admin'::public.app_role) AND owner_id = auth.uid());
+

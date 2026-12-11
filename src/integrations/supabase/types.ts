@@ -54,6 +54,34 @@ export type Database = {
         }
         Relationships: []
       }
+      admin_work_notes: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          owner_id: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       admin_work_tasks: {
         Row: {
           assignee_id: string | null
