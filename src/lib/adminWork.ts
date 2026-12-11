@@ -1,9 +1,10 @@
 import { useEffect, useId } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { TablesUpdate } from "@/integrations/supabase/types";
 
 /**
- * Dados do modo Work do admin (migration drizzle 0083): reuniões, tarefas e
+ * Dados do modo Work do admin (migration drizzle 0085): reuniões, tarefas e
  * atualizações da equipe, mais a lista de admins. Tudo real, do Supabase.
  */
 
@@ -68,15 +69,13 @@ export const UPDATE_KIND_LABEL: Record<WorkUpdateKind, string> = {
   conquista: "Conquista",
 };
 
-// As tabelas do Work ainda não estão no types.ts gerado (a Lovable regenera
-// depois de aplicar a migration). O acesso sem tipo fica preso aqui; o resto
-// do app só vê os tipos acima.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tabelas fora do types.ts gerado
-const db = supabase as any;
+const db = supabase;
 
-type DbResult<T> = { data: T | null; error: { message: string; code?: string } | null };
+type DbResult = { data: unknown; error: { message: string; code?: string } | null };
 
-const unwrap = <T>({ data, error }: DbResult<T>): T => {
+// status, prioridade e tipo são text no banco, presos por CHECK aos valores
+// dos tipos acima; por isso a linha vira o tipo do Work aqui, num lugar só.
+const unwrap = <T>({ data, error }: DbResult): T => {
   if (error) throw Object.assign(new Error(error.message), { code: error.code });
   return data as T;
 };
@@ -189,7 +188,7 @@ export const createTask = async (input: WorkTaskInput) =>
   );
 
 export const updateTask = async (id: string, patch: Partial<WorkTaskInput>) => {
-  const row: Record<string, unknown> = {};
+  const row: TablesUpdate<"admin_work_tasks"> = {};
   if (patch.title !== undefined) row.title = patch.title.trim();
   if (patch.notes !== undefined) row.notes = clean(patch.notes);
   if (patch.priority !== undefined) row.priority = patch.priority;
@@ -204,7 +203,7 @@ export const updateTask = async (id: string, patch: Partial<WorkTaskInput>) => {
 };
 
 export const deleteTask = async (id: string) => {
-  unwrap(await db.from("admin_work_tasks").delete().eq("id", id));
+  unwrap<null>(await db.from("admin_work_tasks").delete().eq("id", id));
 };
 
 export type WorkMeetingInput = {
@@ -233,7 +232,7 @@ export const createMeeting = async (input: WorkMeetingInput) =>
   );
 
 export const updateMeeting = async (id: string, patch: Partial<WorkMeetingInput>) => {
-  const row: Record<string, unknown> = {};
+  const row: TablesUpdate<"admin_work_meetings"> = {};
   if (patch.title !== undefined) row.title = patch.title.trim();
   if (patch.starts_at !== undefined) row.starts_at = patch.starts_at;
   if (patch.duration_min !== undefined) row.duration_min = patch.duration_min;
@@ -244,7 +243,7 @@ export const updateMeeting = async (id: string, patch: Partial<WorkMeetingInput>
 };
 
 export const deleteMeeting = async (id: string) => {
-  unwrap(await db.from("admin_work_meetings").delete().eq("id", id));
+  unwrap<null>(await db.from("admin_work_meetings").delete().eq("id", id));
 };
 
 export const createUpdate = async (body: string, kind: WorkUpdateKind, authorId: string) =>
@@ -257,7 +256,7 @@ export const createUpdate = async (body: string, kind: WorkUpdateKind, authorId:
   );
 
 export const deleteUpdate = async (id: string) => {
-  unwrap(await db.from("admin_work_updates").delete().eq("id", id));
+  unwrap<null>(await db.from("admin_work_updates").delete().eq("id", id));
 };
 
 /* ---------------------------------- datas ----------------------------------- */

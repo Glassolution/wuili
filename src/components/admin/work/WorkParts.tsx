@@ -39,7 +39,7 @@ export const WorkNotInstalled = () => (
     <div>
       <p className="nt-callout-title">O modo Work ainda não está ligado no banco</p>
       <p className="nt-callout-text">
-        As tabelas de reuniões, tarefas e atualizações estão na migration <code>0083_admin_work_mode.sql</code>. Assim que
+        As tabelas de reuniões, tarefas e atualizações estão na migration <code>0085_admin_work_mode.sql</code>. Assim que
         ela for aplicada, esta página passa a mostrar os dados da equipe.
       </p>
     </div>
