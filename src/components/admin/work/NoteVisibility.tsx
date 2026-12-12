@@ -18,6 +18,7 @@ export const Floating = ({
   label,
   width = 240,
   align = "start",
+  placement = "below",
   role = "menu",
   onClose,
   children,
@@ -26,34 +27,46 @@ export const Floating = ({
   label: string;
   width?: number;
   align?: "start" | "end";
+  /** "above": abre para cima (botões que ficam no pé da tela) */
+  placement?: "below" | "above";
   role?: "menu" | "dialog";
   onClose: () => void;
   children: ReactNode;
 }) => {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current?.getBoundingClientRect();
     if (!anchor) return;
     const wanted = align === "end" ? anchor.right - width : anchor.left;
-    setPos({ top: anchor.bottom + 4, left: Math.max(8, Math.min(wanted, window.innerWidth - width - 8)) });
-  }, [anchorRef, align, width]);
+    const left = Math.max(8, Math.min(wanted, window.innerWidth - width - 8));
+    setPos(placement === "above" ? { bottom: window.innerHeight - anchor.top + 6, left } : { top: anchor.bottom + 4, left });
+  }, [anchorRef, align, width, placement]);
+
+  // onClose costuma ser uma função nova a cada render: guardada aqui para os
+  // ouvintes não serem refeitos (e o foco não voltar para o painel) a cada render
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     const onDown = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (!ref.current?.contains(target) && !anchorRef.current?.contains(target)) onClose();
+      if (!ref.current?.contains(target) && !anchorRef.current?.contains(target)) closeRef.current();
     };
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && closeRef.current();
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
-    ref.current?.querySelector<HTMLElement>("button, input")?.focus();
     return () => {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [anchorRef, onClose]);
+  }, [anchorRef]);
+
+  // foco no primeiro botão só quando o painel abre
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>("button, input")?.focus();
+  }, []);
 
   return (
     <div
@@ -61,7 +74,8 @@ export const Floating = ({
       role={role}
       aria-label={label}
       className="nt-menu nt-menu-fixed"
-      style={pos ? { top: pos.top, left: pos.left, width } : { visibility: "hidden", width }}
+      data-placement={placement}
+      style={pos ? { top: pos.top, bottom: pos.bottom, left: pos.left, width } : { visibility: "hidden", width }}
     >
       {children}
     </div>

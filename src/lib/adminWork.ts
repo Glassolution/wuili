@@ -170,22 +170,18 @@ export type WorkNote = {
   owner_id: string;
   title: string;
   body: string;
-  /** some enquanto a migration 0087 não entra; ausente = privada */
-  is_public?: boolean;
+  is_public: boolean;
+  /** traços do pincel, lápis e marca-texto (migration 0091); ausente antes dela */
+  drawing?: NoteStroke[];
   created_at: string;
   updated_at: string;
 };
 
 export const NOTE_UNTITLED = "Sem título";
 
-// a coluna is_public (migration 0087) ainda não está no types.ts gerado: até a
-// Lovable regenerar, as notas usam o cliente sem o esquema tipado. As linhas
-// passam pelo unwrap com o tipo WorkNote acima. Trocar por `db` depois.
-const notesDb = supabase as unknown as SupabaseClient;
-
 const fetchNotes = async (): Promise<WorkNote[]> =>
   unwrap<WorkNote[]>(
-    await notesDb.from("admin_work_notes").select("*").order("created_at", { ascending: true }).limit(300),
+    await db.from("admin_work_notes").select("*").order("created_at", { ascending: true }).limit(300),
   ) ?? [];
 
 export const useWorkNotes = (enabled = true) =>
@@ -193,7 +189,7 @@ export const useWorkNotes = (enabled = true) =>
 
 export const createNote = async ({ title = "", isPublic = false }: { title?: string; isPublic?: boolean } = {}) =>
   unwrap<WorkNote>(
-    await notesDb
+    await db
       .from("admin_work_notes")
       // privada é o padrão do banco: só manda a coluna quando é pública
       .insert({ title: title.trim(), body: "", ...(isPublic ? { is_public: true } : {}) })
@@ -202,10 +198,34 @@ export const createNote = async ({ title = "", isPublic = false }: { title?: str
   );
 
 export const updateNote = async (id: string, patch: Partial<Pick<WorkNote, "title" | "body" | "is_public">>) =>
-  unwrap<WorkNote>(await notesDb.from("admin_work_notes").update(patch).eq("id", id).select("*").single());
+  unwrap<WorkNote>(await db.from("admin_work_notes").update(patch).eq("id", id).select("*").single());
+
+/* desenho da nota (migration 0091) */
+
+export type NoteDrawTool = "pincel" | "lapis" | "marca";
+export type NoteDrawColor = "ink" | "red" | "orange" | "yellow" | "green" | "blue" | "purple";
+
+/** Um traço: ferramenta, cor e pontos [x, y, x, y, …] em px a partir do canto da coluna do texto. */
+export type NoteStroke = { id?: string; tool: NoteDrawTool; color: NoteDrawColor; points: number[] };
+
+// a coluna drawing (migration 0091) ainda não está no types.ts gerado: só esta
+// gravação usa o cliente sem o esquema tipado. Trocar por `db` depois.
+const drawingDb = supabase as unknown as SupabaseClient;
+
+export const saveNoteDrawing = async (id: string, drawing: NoteStroke[]) =>
+  unwrap<Pick<WorkNote, "id" | "updated_at">>(
+    await drawingDb.from("admin_work_notes").update({ drawing }).eq("id", id).select("id, updated_at").single(),
+  );
+
+/** A coluna do desenho ainda não existe no banco (falta a migration 0091). */
+export const isDrawingNotInstalled = (error: unknown) => {
+  const code = (error as { code?: string } | null)?.code;
+  const message = (error as { message?: string } | null)?.message ?? "";
+  return code === "PGRST204" || code === "42703" || /drawing/.test(message);
+};
 
 export const deleteNote = async (id: string) => {
-  unwrap<null>(await notesDb.from("admin_work_notes").delete().eq("id", id));
+  unwrap<null>(await db.from("admin_work_notes").delete().eq("id", id));
 };
 
 /** Endereço da nota para mandar ao sócio (só abre para ele se a nota for pública). */
@@ -214,7 +234,7 @@ export const noteLink = (id: string) => `${window.location.origin}${WORK_ROOT}/n
 /* favoritos (migration 0088): ids das notas com estrela, de cada admin */
 
 const fetchFavorites = async (): Promise<string[]> =>
-  (unwrap<Array<{ note_id: string }>>(await notesDb.from("admin_work_note_favorites").select("note_id").order("created_at")) ?? []).map(
+  (unwrap<Array<{ note_id: string }>>(await db.from("admin_work_note_favorites").select("note_id").order("created_at")) ?? []).map(
     (row) => row.note_id,
   );
 
@@ -222,8 +242,8 @@ export const useWorkFavorites = (enabled = true) =>
   useQuery({ queryKey: workKeys.favorites, queryFn: fetchFavorites, ...queryOptions, enabled });
 
 export const setNoteFavorite = async (noteId: string, favorite: boolean) => {
-  if (favorite) unwrap<null>(await notesDb.from("admin_work_note_favorites").insert({ note_id: noteId }));
-  else unwrap<null>(await notesDb.from("admin_work_note_favorites").delete().eq("note_id", noteId));
+  if (favorite) unwrap<null>(await db.from("admin_work_note_favorites").insert({ note_id: noteId }));
+  else unwrap<null>(await db.from("admin_work_note_favorites").delete().eq("note_id", noteId));
 };
 
 /* tradução (edge function admin-work-translate): só mostra, não grava */

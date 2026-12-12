@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { veloToast as toast } from "@/components/ui/velo-toast";
@@ -125,4 +125,40 @@ export const useDeleteNote = () => {
       toast.error("Não deu para apagar a nota");
     }
   };
+};
+
+/* barra de opções embaixo da nota: fixa (olhinho aberto) ou some enquanto você digita */
+
+const TOOLBAR_KEY = "velo:admin-work-barra-fixa";
+const TOOLBAR_EVENT = "velo:admin-work-barra";
+
+const readPinned = () => {
+  try {
+    return window.localStorage.getItem(TOOLBAR_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+const subscribePinned = (onChange: () => void) => {
+  window.addEventListener(TOOLBAR_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(TOOLBAR_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+};
+
+/** Olhinho da barra de cima: guardado neste navegador, vale para todas as notas. */
+export const useToolbarPinned = () => {
+  const pinned = useSyncExternalStore(subscribePinned, readPinned, () => false);
+  const setPinned = (next: boolean) => {
+    try {
+      window.localStorage.setItem(TOOLBAR_KEY, next ? "1" : "0");
+    } catch {
+      // armazenamento bloqueado: não guarda a escolha
+    }
+    window.dispatchEvent(new Event(TOOLBAR_EVENT));
+  };
+  return [pinned, setPinned] as const;
 };

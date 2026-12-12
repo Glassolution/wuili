@@ -15,6 +15,7 @@ export const WorkPage = ({
   actions,
   properties,
   propertiesBeside = false,
+  layer,
   children,
 }: {
   title: ReactNode;
@@ -23,10 +24,12 @@ export const WorkPage = ({
   properties?: WorkProperty[];
   /** propriedades à direita do título, em vez de embaixo dele */
   propertiesBeside?: boolean;
+  /** camada por cima da página inteira (o desenho da nota) */
+  layer?: ReactNode;
   children: ReactNode;
 }) => (
   <div className="nt-page" data-width={width} data-admin-native="">
-    <div className="nt-page-inner">
+    <div className="nt-page-inner" data-layer={layer ? "" : undefined}>
       <div className="nt-page-actions">{actions}</div>
       <div className="nt-page-head" data-beside={propertiesBeside || undefined}>
         <h1 className="nt-title">{title}</h1>
@@ -47,6 +50,7 @@ export const WorkPage = ({
         ) : null}
       </div>
       {children}
+      {layer}
     </div>
   </div>
 );

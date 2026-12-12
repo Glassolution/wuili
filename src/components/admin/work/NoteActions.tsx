@@ -1,8 +1,18 @@
 import { useRef, useState } from "react";
-import { Ellipsis, Languages, Link2, Loader2, Lock, Star, Trash2, Users, X } from "lucide-react";
+import { Ellipsis, Eye, EyeOff, Languages, Link2, Loader2, Lock, Star, Trash2, Users, X } from "lucide-react";
 import { Floating, VisibilityOptions } from "@/components/admin/work/NoteVisibility";
-import { copyNoteLink, useDeleteNote, useNoteTranslation, useSetVisibility, useToggleFavorite } from "@/components/admin/work/noteHooks";
+import {
+  copyNoteLink,
+  useDeleteNote,
+  useNoteTranslation,
+  useSetVisibility,
+  useToggleFavorite,
+  useToolbarPinned,
+} from "@/components/admin/work/noteHooks";
+import { LiveColorPicker, NoteLiveFaces } from "@/components/admin/work/NoteLive";
+import { useLiveColor } from "@/components/admin/work/liveHooks";
 import { veloToast as toast } from "@/components/ui/velo-toast";
+import { useAuth } from "@/contexts/AuthContext";
 import { NOTE_LANGUAGES, translateNote, useWorkFavorites, type NoteLanguage, type WorkNote } from "@/lib/adminWork";
 
 const ICON = { size: 16, strokeWidth: 1.5, absoluteStrokeWidth: true } as const;
@@ -25,6 +35,9 @@ export const NoteActions = ({ note, mine, ownerName }: { note: WorkNote; mine: b
   const toggleFavorite = useToggleFavorite();
   const setVisibility = useSetVisibility();
   const removeNote = useDeleteNote();
+  const [pinned, setPinned] = useToolbarPinned();
+  const { user } = useAuth();
+  const [liveColor, setLiveColor] = useLiveColor(user?.id);
   const favorite = favorites.data?.includes(note.id) ?? false;
   const isPublic = !!note.is_public;
 
@@ -89,6 +102,17 @@ export const NoteActions = ({ note, mine, ownerName }: { note: WorkNote; mine: b
         </Floating>
       ) : null}
 
+      <NoteLiveFaces noteId={note.id} />
+      <button
+        type="button"
+        className="nt-icon-btn nt-eye"
+        aria-pressed={pinned}
+        onClick={() => setPinned(!pinned)}
+        aria-label={pinned ? "Barra de opções sempre à vista (clique para ela sumir enquanto você digita)" : "Barra de opções some enquanto você digita (clique para deixar sempre à vista)"}
+        title={pinned ? "Barra de opções: sempre à vista" : "Barra de opções: some enquanto você digita"}
+      >
+        {pinned ? <Eye aria-hidden="true" size={18} strokeWidth={1.5} /> : <EyeOff aria-hidden="true" size={18} strokeWidth={1.5} />}
+      </button>
       <button
         ref={shareRef}
         type="button"
@@ -150,7 +174,7 @@ export const NoteActions = ({ note, mine, ownerName }: { note: WorkNote; mine: b
         <Ellipsis aria-hidden="true" size={18} strokeWidth={1.5} />
       </button>
       {panel === "more" ? (
-        <Floating anchorRef={moreRef} label="Opções da nota" width={230} align="end" onClose={close}>
+        <Floating anchorRef={moreRef} label="Opções da nota" width={276} align="end" onClose={close}>
           <button type="button" role="menuitem" className="nt-menu-item" onClick={() => { close(); void copyNoteLink(note); }}>
             <Link2 aria-hidden="true" {...ICON} />
             Copiar link
@@ -167,6 +191,8 @@ export const NoteActions = ({ note, mine, ownerName }: { note: WorkNote; mine: b
             <Star aria-hidden="true" {...ICON} />
             {favorite ? "Tirar dos favoritos" : "Favoritar"}
           </button>
+          <div className="nt-menu-sep" />
+          <LiveColorPicker value={liveColor} onPick={setLiveColor} />
           {mine ? (
             <>
               <div className="nt-menu-sep" />

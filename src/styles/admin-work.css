@@ -258,6 +258,15 @@
   --nt-col-blue: rgba(241, 248, 251, 0.9);
   --nt-col-green: rgba(244, 248, 243, 0.9);
 
+  /* cores do desenho da nota (pincel, lápis, marca-texto) */
+  --nt-draw-ink: #37352f;
+  --nt-draw-red: #e03e3e;
+  --nt-draw-orange: #d9730d;
+  --nt-draw-yellow: #f2c94c;
+  --nt-draw-green: #0f7b6c;
+  --nt-draw-blue: #2383e2;
+  --nt-draw-purple: #9065b0;
+
   /* o resto do admin lê estes: alinha botões e janelas ao Work */
   --at-font: var(--nt-font);
   --at-accent: var(--nt-blue);
@@ -313,6 +322,14 @@
   --nt-col-gray: rgba(255, 255, 255, 0.025);
   --nt-col-blue: rgba(40, 69, 108, 0.22);
   --nt-col-green: rgba(43, 89, 64, 0.22);
+
+  --nt-draw-ink: #e3e3e1;
+  --nt-draw-red: #ff7369;
+  --nt-draw-orange: #ffa344;
+  --nt-draw-yellow: #ffdc49;
+  --nt-draw-green: #4dab9a;
+  --nt-draw-blue: #529cca;
+  --nt-draw-purple: #b38ade;
   --at-head-line: rgba(255, 255, 255, 0.14);
 }
 
@@ -337,7 +354,7 @@
 /* ------------------------------- sidebar ---------------------------------- */
 
 .admin-frame .nt-side {
-  width: 240px;
+  width: 272px;
   background: var(--nt-side);
   box-shadow: inset -1px 0 0 var(--nt-side-line);
   color: var(--nt-text-2);
@@ -348,11 +365,98 @@
 
 .admin-frame .nt-side-head {
   display: flex;
-  height: 44px;
+  height: 48px;
   flex-shrink: 0;
   align-items: center;
-  gap: 4px;
-  padding: 0 10px 0 8px;
+  gap: 2px;
+  padding: 0 10px;
+}
+
+/* campo "Buscar ou perguntar" (abre a busca) */
+.admin-frame .nt-side-search-wrap {
+  flex-shrink: 0;
+  padding: 0 10px 10px;
+}
+
+.admin-frame .nt-side-search {
+  display: flex;
+  width: 100%;
+  height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px 0 10px;
+  border-radius: 8px;
+  background: var(--nt-bg);
+  box-shadow: inset 0 0 0 1px var(--nt-line);
+  color: var(--nt-text-3);
+  font-family: inherit;
+  font-size: 14px;
+  text-align: left;
+  transition: box-shadow 120ms ease;
+}
+
+.admin-frame .nt-side-search:hover {
+  box-shadow: inset 0 0 0 1px var(--nt-text-3);
+}
+
+.admin-frame .nt-side-search kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--nt-hover);
+  color: var(--nt-text-3);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.admin-frame[data-admin-theme="dark"] .nt-side-search {
+  background: #262626;
+  box-shadow: inset 0 0 0 1px #333333;
+}
+
+/* abas Início / Tarefas / Reuniões: a aberta vira pílula com o nome */
+.admin-frame .nt-side-tabs {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px 8px;
+}
+
+.admin-frame .nt-side-tab {
+  display: inline-flex;
+  height: 34px;
+  min-width: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: var(--nt-text-3);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 100ms ease;
+}
+
+.admin-frame .nt-side-tab:hover {
+  background: var(--nt-hover);
+}
+
+.admin-frame .nt-side-tab[aria-current="page"] {
+  padding-right: 11px;
+  background: var(--nt-active);
+  color: var(--nt-title);
+}
+
+.admin-frame .nt-icon-btn[aria-current="page"] {
+  background: var(--nt-active);
+  color: var(--nt-title);
+}
+
+.admin-frame .nt-icon-btn:disabled,
+.admin-frame .nt-side-row:disabled {
+  opacity: 0.55;
 }
 
 .admin-frame .nt-workspace {
@@ -425,7 +529,6 @@
 .admin-frame .nt-icon-btn:focus-visible,
 .admin-frame .nt-side-row:focus-visible,
 .admin-frame .nt-workspace:focus-visible,
-.admin-frame .nt-side-caret:focus-visible,
 .admin-frame .nt-side-add:focus-visible,
 .admin-frame .nt-ghost:focus-visible,
 .admin-frame .nt-view:focus-visible,
@@ -451,13 +554,13 @@
 
 .admin-frame .nt-side-row {
   display: flex;
-  width: calc(100% - 8px);
-  height: 28px;
+  width: calc(100% - 16px);
+  height: 30px;
   min-width: 0;
   align-items: center;
   gap: 10px;
-  margin: 0 4px;
-  padding: 0 8px 0 10px;
+  margin: 0 8px;
+  padding: 0 8px 0 6px;
   border-radius: 6px;
   color: var(--nt-text-2);
   font-family: inherit;
@@ -505,7 +608,86 @@
   color: #d9730d;
 }
 
-.admin-frame[data-admin-theme="dark"] .nt-side-icon[data-tile="orange"],
+/* ícones coloridos sem quadradinho (como os do espaço de equipe do Notion) */
+.admin-frame .nt-side .nt-side-icon[data-tile="blue-ink"] {
+  color: #2383e2;
+}
+
+.admin-frame .nt-side .nt-side-icon[data-tile="orange-ink"] {
+  color: #d9730d;
+}
+
+.admin-frame .nt-side .nt-side-icon[data-tile="red-ink"] {
+  color: #d44c47;
+}
+
+.admin-frame[data-admin-theme="dark"] .nt-side .nt-side-icon[data-tile="blue-ink"] {
+  color: #529cca;
+}
+
+.admin-frame[data-admin-theme="dark"] .nt-side .nt-side-icon[data-tile="orange-ink"] {
+  color: #f0a35b;
+}
+
+.admin-frame[data-admin-theme="dark"] .nt-side .nt-side-icon[data-tile="red-ink"] {
+  color: #e66a65;
+}
+
+/* dia da reunião num calendarinho, como o "31" da agenda */
+.admin-frame .nt-date-tile {
+  display: inline-grid;
+  height: 18px;
+  width: 18px;
+  place-items: center;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: inset 0 3px 0 #2383e2, 0 0 0 1px rgba(15, 15, 15, 0.12);
+  color: #2383e2;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  padding-top: 3px;
+}
+
+/* espaço da equipe: no hover a casinha vira setinha, como no Notion */
+.admin-frame .nt-side-space .nt-side-icon {
+  position: relative;
+}
+
+.admin-frame .nt-side-space-caret {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  opacity: 0;
+  color: var(--nt-text-2);
+  transition: transform 150ms ease;
+}
+
+.admin-frame .nt-side-space-caret[data-open] {
+  transform: rotate(90deg);
+}
+
+.admin-frame .nt-side-space:hover .nt-side-icon[data-tile],
+.admin-frame .nt-side-space:focus-visible .nt-side-icon[data-tile] {
+  background: var(--nt-active);
+}
+
+.admin-frame .nt-side-space:hover .nt-side-space-mark,
+.admin-frame .nt-side-space:focus-visible .nt-side-space-mark {
+  opacity: 0;
+}
+
+.admin-frame .nt-side-space:hover .nt-side-space-caret,
+.admin-frame .nt-side-space:focus-visible .nt-side-space-caret {
+  opacity: 1;
+}
+
+.admin-frame .nt-side-space .nt-side-label {
+  color: var(--nt-title);
+  font-weight: 600;
+}
+
+.admin-frame[data-admin-theme="dark"] .nt-side .nt-side-icon[data-tile="orange"],
 .admin-frame[data-admin-theme="dark"] .nt-tile[data-tile="orange"] {
   background: #4a2f19;
   color: #f0a35b;
@@ -530,45 +712,6 @@
   font-weight: 400;
 }
 
-/* item de árvore: setinha, ícone, nome (texto mais à direita) */
-.admin-frame .nt-side-tree {
-  gap: 0;
-  padding-left: 4px;
-}
-
-.admin-frame .nt-side-caret {
-  display: inline-grid;
-  height: 20px;
-  width: 20px;
-  flex-shrink: 0;
-  place-items: center;
-  border-radius: 4px;
-  color: var(--nt-text-3);
-}
-
-.admin-frame .nt-side-caret:hover {
-  background: var(--nt-active);
-}
-
-.admin-frame .nt-side-caret svg {
-  transition: transform 150ms ease;
-}
-
-.admin-frame .nt-side-caret svg[data-open] {
-  transform: rotate(90deg);
-}
-
-.admin-frame .nt-side-tree-link {
-  display: flex;
-  height: 100%;
-  min-width: 0;
-  flex: 1;
-  align-items: center;
-  gap: 10px;
-  padding-left: 2px;
-  color: inherit;
-}
-
 .admin-frame .nt-side-children {
   margin: 0;
   padding: 0;
@@ -580,9 +723,13 @@
   font-weight: 500;
 }
 
+.admin-frame .nt-side-row .nt-side-hint {
+  flex-shrink: 0;
+}
+
 .admin-frame .nt-side-none {
-  height: 28px;
-  padding-left: 54px;
+  height: 30px;
+  padding-left: 14px;
   color: var(--nt-text-3);
   font-size: 14px;
   line-height: 28px;
@@ -590,11 +737,11 @@
 
 .admin-frame .nt-side-section {
   display: flex;
-  height: 26px;
+  height: 30px;
   align-items: center;
   justify-content: space-between;
-  margin: 20px 4px 0;
-  padding: 0 4px 0 10px;
+  margin: 14px 8px 0;
+  padding: 0 4px 0 6px;
   border-radius: 6px;
   color: var(--nt-section);
   font-size: 12px;
@@ -612,7 +759,12 @@
   place-items: center;
   border-radius: 4px;
   color: var(--nt-text-3);
-  opacity: 0.85;
+  opacity: 0;
+}
+
+.admin-frame .nt-side-add:focus-visible,
+.admin-frame .nt-side-add[aria-expanded="true"] {
+  opacity: 1;
 }
 
 .admin-frame .nt-side-add:hover {
@@ -620,19 +772,134 @@
   color: var(--nt-text-2);
 }
 
-.admin-frame .nt-side-tail {
-  margin-top: 18px;
-}
-
 .admin-frame .nt-side-foot {
+  display: flex;
+  height: 52px;
   flex-shrink: 0;
-  padding: 4px 0;
-  box-shadow: inset 0 1px 0 var(--nt-side-line);
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px 0 8px;
 }
 
-.admin-frame .nt-side-foot .nt-side-row {
-  height: 44px;
-  padding-left: 8px;
+.admin-frame .nt-menu.nt-menu-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+/* lista "Configure o Velo Work" (cartão com bolinhas, acima do rodapé) */
+.admin-frame .nt-side-setup:empty {
+  display: none;
+}
+
+.admin-frame .nt-side-setup {
+  flex-shrink: 0;
+  padding: 6px 10px 2px;
+}
+
+.admin-frame .nt-setup {
+  padding: 12px 6px 6px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--nt-line);
+}
+
+.admin-frame .nt-setup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 8px;
+}
+
+.admin-frame .nt-setup-title {
+  margin: 0;
+  color: var(--nt-text-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.admin-frame .nt-setup-close {
+  display: inline-grid;
+  height: 22px;
+  width: 22px;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--nt-text-3);
+  opacity: 0;
+}
+
+.admin-frame .nt-setup:hover .nt-setup-close,
+.admin-frame .nt-setup-close:focus-visible {
+  opacity: 1;
+}
+
+.admin-frame .nt-setup-close:hover {
+  background: var(--nt-hover);
+}
+
+.admin-frame .nt-setup-bar {
+  height: 3px;
+  margin: 8px 8px 6px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--nt-line);
+}
+
+.admin-frame .nt-setup-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--nt-text-3);
+  transition: width 300ms ease;
+}
+
+.admin-frame .nt-setup-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-frame .nt-setup-step {
+  display: flex;
+  width: 100%;
+  height: 30px;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--nt-text-2);
+  font-family: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+.admin-frame .nt-setup-step:hover:not(:disabled) {
+  background: var(--nt-hover);
+}
+
+.admin-frame .nt-setup-step[data-done] {
+  color: var(--nt-text-3);
+  text-decoration: line-through;
+}
+
+.admin-frame .nt-setup-step:focus-visible {
+  outline: 2px solid var(--nt-blue);
+  outline-offset: -1px;
+}
+
+.admin-frame .nt-setup-dot {
+  display: inline-grid;
+  height: 16px;
+  width: 16px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px var(--nt-text-3);
+  color: #ffffff;
+}
+
+.admin-frame .nt-setup-step[data-done] .nt-setup-dot {
+  background: var(--nt-blue);
+  box-shadow: none;
 }
 
 /* menu do espaço de trabalho */
@@ -1729,7 +1996,7 @@
     animation: none;
   }
 
-  .admin-frame .nt-side-caret svg {
+  .admin-frame .nt-side-space-caret {
     transition: none;
   }
 }
@@ -1768,29 +2035,19 @@
 .velo-admin-root.admin-frame[data-admin-mode="work"] {
   --nt-side-text: #5a5955;
   --nt-side-icon: #91918e;
-  --nt-tree-icon: #7d7c78;
-  --nt-caret: #b4b3b0;
-  --nt-side-faint: #a3a29f;
   --nt-home-bg: #f6e3d1;
   --nt-home: #c87a35;
 }
 
 .velo-admin-root.admin-frame[data-admin-mode="work"][data-admin-theme="dark"] {
-  --nt-side-text: #a8a8a5;
-  --nt-side-icon: #7f7f7c;
-  --nt-tree-icon: #8c8c89;
-  --nt-caret: #5f5f5c;
-  --nt-side-faint: #6f6f6c;
+  --nt-side-text: #d4d4d2;
+  --nt-side-icon: #9b9b98;
   --nt-home-bg: #4a2f19;
   --nt-home: #f0a35b;
 }
 
 .admin-frame .nt-side .nt-side-row {
   color: var(--nt-side-text);
-}
-
-.admin-frame .nt-side .nt-side-tree {
-  gap: 0;
 }
 
 .admin-frame .nt-side .nt-side-icon {
@@ -1811,62 +2068,14 @@
   color: var(--nt-home);
 }
 
-/* árvore: setinha, ícone colado nela e o nome logo depois */
-.admin-frame .nt-side .nt-side-caret {
-  color: var(--nt-caret);
-}
-
-.admin-frame .nt-side .nt-side-tree-link {
-  gap: 6px;
-  padding-left: 0;
-}
-
-.admin-frame .nt-side .nt-side-tree .nt-side-icon {
-  color: var(--nt-tree-icon);
-}
-
 .admin-frame .nt-side .nt-side-child {
-  gap: 6px;
-  padding-left: 36px;
-}
-
-.admin-frame .nt-side .nt-side-none {
-  padding-left: 46px;
-}
-
-/* cabeçalho de seção com "…" e "+" à direita */
-.admin-frame .nt-side .nt-side-section {
-  padding-right: 13px;
-}
-
-.admin-frame .nt-side-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
+  padding-left: 28px;
 }
 
 .admin-frame .nt-side .nt-side-add {
   height: 20px;
   width: 20px;
   color: var(--nt-side-icon);
-  opacity: 1;
-}
-
-/* rodapé "Nova tarefa": claro e sem linha em cima */
-.admin-frame .nt-side .nt-side-foot {
-  padding: 0 0 4px;
-  box-shadow: none;
-}
-
-.admin-frame .nt-side .nt-side-new {
-  height: 44px;
-  padding-left: 6px;
-  gap: 10px;
-  color: var(--nt-side-faint);
-}
-
-.admin-frame .nt-side .nt-side-new .nt-side-icon {
-  color: var(--nt-side-faint);
 }
 
 /* Início: números à direita do título, tudo na coluna do centro */
@@ -1897,42 +2106,6 @@
   padding-right: 2px;
 }
 
-/* Privado: tarefas suas dentro de "Tarefas de …" e campo para criar ali mesmo */
-.admin-frame .nt-side .nt-side-add-row {
-  color: var(--nt-side-faint);
-}
-
-.admin-frame .nt-side .nt-side-add-row .nt-side-icon {
-  color: var(--nt-side-faint);
-}
-
-.admin-frame .nt-side .nt-side-input {
-  background: var(--nt-bg);
-  box-shadow: 0 0 0 1px var(--nt-line), 0 1px 2px rgba(15, 15, 15, 0.05);
-}
-
-.admin-frame .nt-side .nt-side-input input {
-  min-width: 0;
-  flex: 1;
-  border: 0;
-  background: transparent;
-  color: var(--nt-text);
-  font-family: inherit;
-  font-size: 14px;
-  outline: none;
-}
-
-.admin-frame .nt-side .nt-side-input input::placeholder {
-  color: var(--nt-side-faint);
-}
-
-/* pasta que só abre e fecha (Tarefas de …, no Workspace) */
-.admin-frame .nt-side button.nt-side-tree-link {
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
 
 /* ------------------------------ notas (Workspace) ------------------------------ */
 
@@ -2160,4 +2333,318 @@
 .admin-frame .nt-translated-body {
   min-height: 0;
   white-space: pre-wrap;
+}
+
+/* --------------------------------------------------------------------------
+   Desenho e barra de opções da nota (12/12/2026): pincel, lápis, marca-texto,
+   borracha e emojis, na barra "Escolha uma opção" embaixo do texto.
+   -------------------------------------------------------------------------- */
+
+.admin-frame .nt-page-inner[data-layer] {
+  position: relative;
+}
+
+.admin-frame .nt-draw-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.admin-frame .nt-draw-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.admin-frame .nt-draw-stroke {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.admin-frame:not([data-admin-theme="dark"]) .nt-draw-stroke[data-tool="marca"] {
+  mix-blend-mode: multiply;
+}
+
+/* com uma ferramenta ativa, a página inteira (com as margens) vira papel */
+.admin-frame .nt-draw-capture {
+  position: absolute;
+  top: 0;
+  right: -96px;
+  bottom: 0;
+  left: -96px;
+  cursor: crosshair;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+@media (max-width: 900px) {
+  .admin-frame .nt-draw-capture {
+    right: -24px;
+    left: -24px;
+  }
+}
+
+.admin-frame .nt-draw-capture[data-mode="borracha"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Ccircle cx='11' cy='11' r='9.5' fill='rgba(255,255,255,0.6)' stroke='%2337352f' stroke-width='1.5'/%3E%3C/svg%3E") 11 11, crosshair;
+}
+
+/* barra "Escolha uma opção": presa no pé da tela enquanto o texto rola */
+.admin-frame .nt-note-toolbar {
+  position: sticky;
+  bottom: 20px;
+  z-index: 5;
+  width: max-content;
+  max-width: 100%;
+  margin-top: 8px;
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+.admin-frame .nt-note-toolbar[data-hidden] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+}
+
+.admin-frame .nt-note-toolbar-label {
+  margin: 0 0 8px 10px;
+  color: var(--nt-text-3);
+  font-size: 12px;
+}
+
+.admin-frame .nt-note-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-frame .nt-option {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: #f1f1ef;
+  color: var(--nt-title);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 100ms ease;
+}
+
+.admin-frame .nt-option:hover {
+  background: #e9e9e7;
+}
+
+.admin-frame .nt-option[aria-pressed="true"],
+.admin-frame .nt-option[aria-expanded="true"] {
+  background: #e1eefa;
+  color: #2383e2;
+}
+
+.admin-frame .nt-option:focus-visible {
+  outline: 2px solid var(--nt-blue);
+  outline-offset: 1px;
+}
+
+.admin-frame .nt-option-round {
+  width: 34px;
+  justify-content: center;
+  padding: 0;
+}
+
+.admin-frame .nt-option-dot {
+  height: 8px;
+  width: 8px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px rgba(15, 15, 15, 0.12);
+}
+
+.admin-frame[data-admin-theme="dark"] .nt-option {
+  background: #2c2c2c;
+  color: #e9e9e7;
+}
+
+.admin-frame[data-admin-theme="dark"] .nt-option:hover {
+  background: #363636;
+}
+
+.admin-frame[data-admin-theme="dark"] .nt-option[aria-pressed="true"],
+.admin-frame[data-admin-theme="dark"] .nt-option[aria-expanded="true"] {
+  background: #1f3349;
+  color: #5ca4e8;
+}
+
+.admin-frame[data-admin-theme="dark"] .nt-option-dot {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+/* emojis */
+.admin-frame .nt-emoji-scroll {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.admin-frame .nt-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  padding: 0 2px 6px;
+}
+
+.admin-frame .nt-emoji {
+  height: 34px;
+  border-radius: 6px;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.admin-frame .nt-emoji:hover,
+.admin-frame .nt-emoji:focus-visible {
+  background: var(--nt-hover);
+  outline: none;
+}
+
+/* cores do "…" */
+.admin-frame .nt-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 8px 8px;
+}
+
+.admin-frame .nt-swatch {
+  display: inline-grid;
+  height: 22px;
+  width: 22px;
+  place-items: center;
+  border-radius: 999px;
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(15, 15, 15, 0.1);
+}
+
+.admin-frame .nt-swatch[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--nt-bg), 0 0 0 3.5px var(--nt-text-3);
+}
+
+.admin-frame .nt-swatch:focus-visible {
+  outline: 2px solid var(--nt-blue);
+  outline-offset: 2px;
+}
+
+.admin-frame .nt-menu-item:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.admin-frame .nt-kbd {
+  color: var(--nt-text-3);
+  font-family: inherit;
+  font-size: 11px;
+}
+
+/* olhinho da barra de cima */
+.admin-frame .nt-eye[aria-pressed="true"] {
+  color: var(--nt-title);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-frame .nt-note-toolbar {
+    transition: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Nota ao vivo (12/12/2026): numa nota pública aberta pelos dois sócios, o
+   cursor do outro (seta e nome na cor que ele escolheu, sem borda branca),
+   as bolinhas de quem está na nota e a escolha da sua cor no "…".
+   -------------------------------------------------------------------------- */
+
+.admin-frame .nt-live-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.admin-frame .nt-live-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: transform 90ms linear;
+  will-change: transform;
+}
+
+.admin-frame .nt-live-arrow {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  overflow: visible;
+  fill: var(--nt-live);
+  stroke: var(--nt-live);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1.5px rgba(15, 15, 15, 0.22));
+}
+
+.admin-frame .nt-live-name {
+  position: absolute;
+  top: 17px;
+  left: 15px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--nt-live);
+  color: #ffffff;
+  font-family: var(--nt-font);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(15, 15, 15, 0.16);
+}
+
+.admin-frame .nt-live-faces {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+}
+
+.admin-frame .nt-live-face {
+  display: inline-grid;
+  height: 24px;
+  width: 24px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--nt-live);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* sem borda branca, como o nome no cursor: as bolinhas ficam lado a lado */
+.admin-frame .nt-live-face + .nt-live-face {
+  margin-left: 3px;
+}
+
+.admin-frame .nt-live-hint {
+  margin: 0;
+  padding: 0 10px 6px;
+  color: var(--nt-text-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-frame .nt-live-cursor {
+    transition: none;
+  }
 }
