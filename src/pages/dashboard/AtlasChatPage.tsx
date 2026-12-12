@@ -20,6 +20,7 @@ import {
   Settings,
   ShoppingBag,
   SquarePen,
+  Square,
   Store,
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -36,7 +37,7 @@ import {
 import AtlasMessageText from "@/components/dashboard/AtlasMessageText";
 import AtlasThinkingText from "@/components/dashboard/AtlasThinkingText";
 import { TiloConfirmarAcao, type AcaoParaConfirmar } from "@/components/dashboard/TiloConfirmarAcao";
-import { chamarTilo, type EventoAoVivo } from "@/lib/tiloStream";
+import { conferirInterrupcao, chamarTilo, type EventoAoVivo } from "@/lib/tiloStream";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAtlasNavegacao, type NichoDaVitrine } from "@/contexts/AtlasChatContext";
 import TiloProdutosCarrossel from "@/components/dashboard/TiloProdutosCarrossel";
@@ -218,6 +219,22 @@ const AtlasChatPage = () => {
   const [conectandoMl, setConectandoMl] = useState(false);
   const [tutorialAberto, setTutorialAberto] = useState(false);
   const [aoVivo, setAoVivo] = useState<EventoAoVivo | null>(null);
+  const [respondendo, setRespondendo] = useState(false);
+  const envioRef = useRef<AbortController | null>(null);
+  const pararResposta = () => {
+    envioRef.current?.abort();
+    envioRef.current = null;
+    setRespondendo(false);
+    setAoVivo(null);
+  };
+  useEffect(() => {
+    setRespondendo(false);
+    setAoVivo(null);
+    return () => {
+      envioRef.current?.abort();
+      envioRef.current = null;
+    };
+  }, [threadId]);
 
   // Clique em Confirmar no card de ação: grava o resultado no card e a frase do resultado na conversa.
   const registrarResultado = async (message: MessageRow, indice: number, resultado: { ok: boolean; message: string; incerto?: boolean }) => {
@@ -331,6 +348,12 @@ const AtlasChatPage = () => {
       const text = typeof entrada === "string" ? entrada : entrada.texto;
       const produtosDaLoja = typeof entrada === "string" ? undefined : entrada.produtosDaLoja;
       if (!user?.id || !threadId) throw new Error("Sem sessão ou thread");
+      if (envioRef.current) return null;
+      const controle = new AbortController();
+      envioRef.current = controle;
+      setRespondendo(true);
+      let respostaSalvaId: string | null = null;
+      try {
       // 1) insere mensagem do usuário
       const { data: userMsg, error: insertErr } = await supabase
         .from("atlas_messages" as never)
@@ -338,6 +361,7 @@ const AtlasChatPage = () => {
         .select("id, role, content, created_at, product_data")
         .single();
       if (insertErr) throw insertErr;
+      conferirInterrupcao(controle.signal);
 
       // refresh local
       queryClient.setQueryData<MessageRow[]>(["atlas-messages", threadId], (prev) => [
@@ -356,7 +380,7 @@ const AtlasChatPage = () => {
         atlasResponse = { message: RESPOSTA_PEDIDO_DE_SUPORTE, actions: [] };
       } else {
         // Tilo agente: o texto aparece enquanto chega (streaming).
-        atlasResponse = await chamarTilo<AtlasFunctionResponse>({ body: { messages: prior, ...(produtosDaLoja ? { produtosDaLoja } : {}), pageContext: { rota: window.location.pathname, nome: "Chat do Tilo" } }, aoAtualizar: setAoVivo });
+        atlasResponse = await chamarTilo<AtlasFunctionResponse>({ signal: controle.signal, body: { messages: prior, ...(produtosDaLoja ? { produtosDaLoja } : {}), pageContext: { rota: window.location.pathname, nome: "Chat do Tilo" } }, aoAtualizar: (estado) => { if (!controle.signal.aborted) setAoVivo(estado); } });
       }
       const reply = atlasResponse?.message;
       let actions = normalizeAtlasActions(atlasResponse?.actions);
@@ -369,6 +393,7 @@ const AtlasChatPage = () => {
       }
       if (!reply) throw new Error(atlasResponse?.error || "Resposta vazia");
 
+      conferirInterrupcao(controle.signal);
       // 3) insere resposta
       const { data: aiMsg, error: aiErr } = await supabase
         .from("atlas_messages" as never)
@@ -389,6 +414,8 @@ const AtlasChatPage = () => {
         .select("id, role, content, created_at, product_data")
         .single();
       if (aiErr) throw aiErr;
+      respostaSalvaId = (aiMsg as MessageRow).id;
+      conferirInterrupcao(controle.signal);
 
       // 4) se for a primeira mensagem do usuário, usa o texto como título
       const allMessages = queryClient.getQueryData<MessageRow[]>(["atlas-messages", threadId]) ?? [];
@@ -405,10 +432,25 @@ const AtlasChatPage = () => {
           .eq("id", threadId);
       }
 
+      conferirInterrupcao(controle.signal);
       return aiMsg as MessageRow;
+      } catch (erro) {
+        if (controle.signal.aborted) return null;
+        throw erro;
+      } finally {
+        if (controle.signal.aborted && respostaSalvaId) {
+          const { error } = await supabase.from("atlas_messages").delete().eq("id", respostaSalvaId).eq("user_id", user.id);
+          if (error) veloToast.error("Não consegui remover a resposta interrompida do histórico.");
+        }
+        if (envioRef.current === controle) {
+          envioRef.current = null;
+          setRespondendo(false);
+          setAoVivo(null);
+        }
+      }
     },
-    onSettled: () => setAoVivo(null),
     onSuccess: (aiMsg) => {
+      if (!aiMsg) return;
       queryClient.setQueryData<MessageRow[]>(["atlas-messages", threadId], (prev) => [
         ...(prev ?? []),
         aiMsg,
@@ -437,14 +479,14 @@ const AtlasChatPage = () => {
   // autoscroll
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messagesQuery.data, sendMutation.isPending]);
+  }, [messagesQuery.data, respondendo]);
 
   // Foco no input — só no desktop: abrir o teclado sozinho no celular come
   // metade da tela antes de o usuário decidir escrever.
   useEffect(() => {
     if (isMobile) return;
     inputRef.current?.focus();
-  }, [threadId, sendMutation.isPending, isMobile]);
+  }, [threadId, respondendo, isMobile]);
 
   // A gaveta fecha ao trocar de conversa, senão fica cobrindo o chat aberto.
   useEffect(() => {
@@ -454,7 +496,7 @@ const AtlasChatPage = () => {
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     const text = input.trim();
-    if (!text || sendMutation.isPending) return;
+    if (!text || respondendo) return;
     setInput("");
     sendMutation.mutate(text);
   };
@@ -482,7 +524,7 @@ const AtlasChatPage = () => {
 
   const messages = messagesQuery.data ?? [];
   const threads = threadsQuery.data ?? [];
-  const isThinking = sendMutation.isPending;
+  const isThinking = respondendo;
   const hasMessages = messages.length > 0;
 
   const fontStyle = useMemo(() => ({ fontFamily: '"Plus Jakarta Sans", sans-serif' }), []);
@@ -544,7 +586,7 @@ const AtlasChatPage = () => {
             />
             <button
               type="button"
-              disabled={sendMutation.isPending}
+              disabled={respondendo}
               onClick={() => sendMutation.mutate("Escolhe por mim")}
               className="inline-flex w-fit items-center rounded-lg border border-input bg-background px-3 py-1.5 text-[12.5px] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-60"
             >
@@ -702,7 +744,7 @@ const AtlasChatPage = () => {
               <button
                 key={`categoria-${action.label}-${index}`}
                 type="button"
-                disabled={sendMutation.isPending}
+                disabled={respondendo}
                 onClick={() => sendMutation.mutate(action.message)}
                 className="inline-flex h-8 max-w-full items-center rounded-full border border-input bg-background px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-wait disabled:opacity-60"
               >
@@ -874,12 +916,13 @@ const AtlasChatPage = () => {
               disabled={isThinking}
             />
             <button
-              type="submit"
-              disabled={!input.trim() || isThinking}
-              aria-label="Enviar"
+              type={isThinking ? "button" : "submit"}
+              onClick={isThinking ? pararResposta : undefined}
+              disabled={!isThinking && !input.trim()}
+              aria-label={isThinking ? "Parar resposta" : "Enviar"}
               className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white transition-opacity disabled:opacity-25"
             >
-              <ArrowUp className="h-[19px] w-[19px]" strokeWidth={2.6} />
+              {isThinking ? <Square className="h-3 w-3" fill="currentColor" /> : <ArrowUp className="h-[19px] w-[19px]" strokeWidth={2.6} />}
             </button>
           </div>
         </form>
@@ -1157,12 +1200,13 @@ const AtlasChatPage = () => {
               disabled={isThinking}
             />
             <button
-              type="submit"
-              disabled={!input.trim() || isThinking}
+              type={isThinking ? "button" : "submit"}
+              onClick={isThinking ? pararResposta : undefined}
+              disabled={!isThinking && !input.trim()}
               className="h-9 w-9 rounded-xl bg-[#2563EB] text-white grid place-items-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#1D4ED8] transition-colors"
-              aria-label="Enviar"
+              aria-label={isThinking ? "Parar resposta" : "Enviar"}
             >
-              <ArrowUp className="h-4 w-4" />
+              {isThinking ? <Square className="h-3 w-3" fill="currentColor" /> : <ArrowUp className="h-4 w-4" />}
             </button>
           </form>
         </div>

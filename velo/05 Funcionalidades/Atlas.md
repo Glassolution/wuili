@@ -1,8 +1,10 @@
 ---
-atualizado: 2026-12-06
+atualizado: 2026-12-12
 fontes: [supabase/functions/atlas-chat, src/contexts/AtlasChatContext.tsx]
 ---
 # Atlas (agora "Tilo")
+
+O botão **Parar resposta** fica habilitado enquanto o Tilo responde no painel e na tela cheia. Cada envio tem seu AbortController: parar libera o campo, cancela a leitura e impede a resposta interrompida de ser salva após a checagem de cancelamento. O próximo envio tem um controle independente, sem receber atualizações tardias. Isso interrompe a resposta no navegador, não desfaz ações já confirmadas nem garante o cancelamento do processamento remoto. Testes em `src/lib/tiloStream.test.ts`.
 
 > **06/12/2026: pedido de loja separado de anúncio e seleção múltipla no briefing.** `vendaNoMl.ts` do servidor e `responderVenda` da demonstração devolvem o pedido de loja/site/ecommerce sem Mercado Livre ao roteiro da loja mesmo depois de "O que você quer vender?"; o prompt do agente também proíbe produtos para publicar e `preparar_anuncio` nesse caminho. Depois das categorias, a ação `store_products` traz até oito produtos reais e as duas telas usam `TiloProdutosCarrossel` no modo `varios`, sem `onEscolher`. Confirmar envia a frase com os nomes e os IDs em `produtosDaLoja`; o servidor aceita somente IDs oferecidos no último cartão, remove duplicados e grava a ordem em `briefing.produtosEscolhidos`. "Escolhe por mim" grava lista vazia, o resumo diz "os N que você escolheu" e "Mudar os produtos" reabre o carrossel. Teste real com conta admin temporária: a frase após a pergunta de venda abriu `marca`, sem ações de anúncio; oito produtos oferecidos, três marcados, HTTP 200, loja criada com exatamente os mesmos três IDs na tela e em `metadata.productIds`. A chamada de capa foi bloqueada, nenhuma imagem foi gerada; loja, conversas, uso, memória e papel administrativo temporários foram removidos. 48 Vitest e 26 testes Deno dos roteiros passaram; suíte completa teve 92 aprovações e a falha antiga independente de preços em `agente_test.ts`. Somente `atlas-chat` publicada, SHA `d74f44327b0274ebee37b09f7b2250353ddac726436b9666e98d894177739bc6`. `briefingDaLoja.ts`, `construcaoDaLoja.ts` e o visual de `TiloProdutosCarrossel.tsx` não foram alterados.
 

@@ -1,3 +1,7 @@
+## Interromper o Tilo — 12/12/2026
+- [x] Ligar o quadrado de parar no painel e na tela cheia, abortar a solicitação e ignorar respostas tardias.
+- [x] Seis testes passaram; navegador autenticado conferiu parar, novo envio e descarte tardio no painel e na tela cheia, com rede simulada sem IA ou gravação real. Revisão corrigiu cancelamento durante gravação e troca de conversa; build OK.
+
 ## Fotos, variedade de anúncios e suporte — 09/12/2026
 - [x] Gerar com IA uma foto principal de fundo branco quando não houver uma aprovada, com tentativa durável por lojista/produto, cota mensal e nova validação; migration 0083 aplicada, sem acesso direto do cliente.
 - [x] Variar títulos editáveis e seleção/ordem das fotos entre publicações do mesmo produto, sem inventar características nem sobrescrever edição.

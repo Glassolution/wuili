@@ -314,6 +314,7 @@ const DashboardHomePage = () => {
   const {
     enviar: enviarParaAtlas,
     enviando: atlasEnviando,
+    pararResposta,
     mensagens: chatMessages,
     threadId,
     abrirConversa,
@@ -965,10 +966,14 @@ const DashboardHomePage = () => {
 
                   <button
                     type="button"
-                    aria-label="Enviar"
+                    aria-label={atlasEnviando ? "Parar resposta" : "Enviar"}
                     className="velo-home-enviar ml-1 flex h-10 w-10 items-center justify-center rounded-full bg-[#2563EB] text-white"
-                    disabled={chatActive && !podeEnviar}
+                    disabled={!atlasEnviando && chatActive && !podeEnviar}
                     onClick={() => {
+                      if (atlasEnviando) {
+                        pararResposta();
+                        return;
+                      }
                       if (!chatActive) {
                         setChatActive(true);
                         chatInputRef.current?.focus();
@@ -977,11 +982,11 @@ const DashboardHomePage = () => {
                       enviarDaCaixa();
                     }}
                     style={{
-                      opacity: chatActive && !podeEnviar ? 0.45 : 1,
-                      cursor: chatActive && !podeEnviar ? "default" : "pointer",
+                      opacity: !atlasEnviando && chatActive && !podeEnviar ? 0.45 : 1,
+                      cursor: !atlasEnviando && chatActive && !podeEnviar ? "default" : "pointer",
                     }}
                   >
-                    <ArrowUp02Icon size={19} strokeWidth={2} aria-hidden="true" />
+                    {atlasEnviando ? <span aria-hidden className="h-2.5 w-2.5 rounded-[2px] bg-current" /> : <ArrowUp02Icon size={19} strokeWidth={2} aria-hidden="true" />}
                   </button>
                 </div>
               </div>

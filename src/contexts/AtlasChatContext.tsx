@@ -17,7 +17,7 @@ import {
   type AtlasOpenSupportAction,
 } from "@/lib/tiloSuporte";
 import type { BriefingDaLoja, PedidoDeLoja } from "@/lib/briefingDaLoja";
-import { chamarTilo, ErroDoTilo, type EventoAoVivo } from "@/lib/tiloStream";
+import { conferirInterrupcao, chamarTilo, ErroDoTilo, type EventoAoVivo } from "@/lib/tiloStream";
 
 
 /**
@@ -322,6 +322,7 @@ type AtlasChatContextValue = {
   novaConversa: () => void;
   /** Tilo agente: texto chegando por streaming e ferramenta em uso; null fora do streaming. */
   respostaAoVivo: EventoAoVivo | null;
+  pararResposta: () => void;
   /** Grava no card o resultado do Confirmar e põe a frase do resultado na conversa. */
   registrarResultadoDaAcao: (mensagemId: string, indice: number, resultado: { ok: boolean; message: string }) => Promise<void>;
   enviar: (
@@ -461,6 +462,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
 
 
   const sessaoRef = useRef(0);
+  const envioRef = useRef<AbortController | null>(null);
   const [aberto, setAberto] = useState(false);
   // Rota em que o chat foi aberto. Enquanto o usuário continuar nela, o modo é
   // centralizado; sair dela é o que promove o chat a painel lateral.
@@ -475,6 +477,15 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
   const [quota, setQuota] = useState<AtlasQuota | null>(null);
   const [fogosAtivos, setFogosAtivos] = useState(false);
   const [respostaAoVivo, setRespostaAoVivo] = useState<EventoAoVivo | null>(null);
+  const pararResposta = useCallback(() => {
+    envioRef.current?.abort();
+    envioRef.current = null;
+    sessaoRef.current += 1;
+    setEnviando(false);
+    setRespostaAoVivo(null);
+    setErro(null);
+  }, []);
+  useEffect(() => () => { envioRef.current?.abort(); }, []);
   // Pergunta automática a enviar assim que a navegação por botão do Tilo concluir.
   const [perguntaPendente, setPerguntaPendente] = useState<{ rota: string } | null>(null);
 
@@ -616,6 +627,9 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const novaConversa = useCallback(() => {
+    envioRef.current?.abort();
+    envioRef.current = null;
+    setRespostaAoVivo(null);
     sessaoRef.current += 1;
     setMensagens([]);
     setThreadId(null);
@@ -637,7 +651,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       produtosDaLoja?: string[],
     ) => {
       const mensagem = texto.trim();
-      if (!mensagem || enviando) return;
+      if (!mensagem || enviando || envioRef.current) return;
       if (!user?.id) {
         veloToast.error("Entre na sua conta para conversar com o Tilo");
         return;
@@ -673,6 +687,8 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       }
 
       setEnviando(true);
+      const controle = new AbortController();
+      envioRef.current = controle;
       // O Tilo "pensa" por pelo menos 3 s: resposta instantânea parece enlatada.
       const prontoEm = Date.now() + PENSAR_NO_MINIMO_MS;
 
@@ -713,9 +729,11 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
           },
         ]);
         setEnviando(false);
+        if (envioRef.current === controle) envioRef.current = null;
         return;
       }
 
+      let respostaSalvaId: string | null = null;
       try {
         let idDaThread = threadId;
         if (!idDaThread) {
@@ -728,11 +746,13 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
           idDaThread = (data as { id: string }).id;
           if (sessaoRef.current === sessionId) setThreadId(idDaThread);
         }
+        conferirInterrupcao(controle.signal);
 
         const { error: erroUsuario } = await supabase
           .from("atlas_messages")
           .insert({ thread_id: idDaThread, user_id: user.id, role: "user", content: mensagem });
         if (erroUsuario) throw new Error(erroUsuario.message);
+        conferirInterrupcao(controle.signal);
 
         const historico = [
           ...anteriores.map(({ role, content, product_data }) => ({ role, content, product_data })),
@@ -747,6 +767,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
         } else {
           try {
             corpo = await chamarTilo<AtlasFunctionResponse>({
+              signal: controle.signal,
               // `pageContext` dá ao Tilo a noção de onde o usuário está agora.
               body: {
                 messages: historico,
@@ -775,6 +796,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
         // Espera antes de gravar, para o horário da resposta (e o "Pensou por") já contar os 3 s.
         const falta = prontoEm - Date.now();
         if (falta > 0 && !ganhouStreaming) await new Promise((resolve) => window.setTimeout(resolve, falta));
+        conferirInterrupcao(controle.signal);
 
         const { data: salva, error: erroSalvar } = await supabase
           .from("atlas_messages")
@@ -791,6 +813,8 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
           .select("id, role, content, created_at, product_data")
           .single();
         if (erroSalvar || !salva) throw new Error(erroSalvar?.message || "Não foi possível salvar a resposta");
+        respostaSalvaId = (salva as AtlasMessage).id;
+        conferirInterrupcao(controle.signal);
 
         const ehPrimeira = anteriores.every((item) => item.role !== "user");
         await supabase
@@ -801,6 +825,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
           })
           .eq("id", idDaThread);
 
+        conferirInterrupcao(controle.signal);
         void queryClient.invalidateQueries({ queryKey: atlasThreadsQueryKey(user.id) });
         if (sessaoRef.current === sessionId) {
           setMensagens((atual) => [...atual, salva as AtlasMessage]);
@@ -813,10 +838,16 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
           if (pedidoDeVitrine) setNichoDaVitrine(pedidoDeVitrine.niche ?? null);
         }
       } catch (e) {
+        if (controle.signal.aborted || sessaoRef.current !== sessionId) return;
         const msg = e instanceof Error ? e.message : "Não foi possível conversar com o Tilo";
         if (sessaoRef.current === sessionId) setErro(msg);
         veloToast.error(msg);
       } finally {
+        if (controle.signal.aborted && respostaSalvaId) {
+          const { error } = await supabase.from("atlas_messages").delete().eq("id", respostaSalvaId).eq("user_id", user.id);
+          if (error) veloToast.error("Não consegui remover a resposta interrompida do histórico.");
+        }
+        if (envioRef.current === controle) envioRef.current = null;
         if (sessaoRef.current === sessionId) {
           setEnviando(false);
           setRespostaAoVivo(null);
@@ -872,6 +903,9 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       }
       sessaoRef.current += 1;
       const sessionId = sessaoRef.current;
+      envioRef.current?.abort();
+      envioRef.current = null;
+      setRespostaAoVivo(null);
 
       setAberto(true);
       setRotaDeAbertura(location.pathname);
@@ -1029,6 +1063,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       voltar,
       novaConversa,
       respostaAoVivo,
+      pararResposta,
       registrarResultadoDaAcao,
       enviar,
       abrirConversa,
@@ -1041,7 +1076,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       aberto, modo, mensagens, enviando, carregandoConversa, erro, threadId, guiaAtivo, paginaAtual, quota,
       produtoSelecionado, selecionarProduto, nichoDaVitrine, mostrarVitrineNoChat,
       avisarContaDeVendedorBloqueada, abrir, abrirLateral, fechar, voltar, novaConversa, respostaAoVivo, registrarResultadoDaAcao, enviar, abrirConversa, navegarPorLink, aoApagarConversa,
-      construcao, criarLoja,
+      construcao, criarLoja, pararResposta,
     ],
   );
 

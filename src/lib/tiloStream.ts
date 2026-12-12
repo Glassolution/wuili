@@ -12,7 +12,13 @@ export type EventoAoVivo = { texto: string; ferramenta: string | null };
 type Opcoes = {
   body: Record<string, unknown>;
   aoAtualizar?: (estado: EventoAoVivo) => void;
+  signal?: AbortSignal;
 };
+
+/** Também funciona nos navegadores sem AbortSignal.throwIfAborted. */
+export function conferirInterrupcao(signal?: AbortSignal) {
+  if (signal?.aborted) throw new DOMException("Resposta interrompida", "AbortError");
+}
 
 export class ErroDoTilo extends Error {
   corpo: unknown;
@@ -37,16 +43,20 @@ const cabecalhos = async () => {
   };
 };
 
-export async function chamarTilo<T = Record<string, unknown>>({ body, aoAtualizar }: Opcoes): Promise<T> {
+export async function chamarTilo<T = Record<string, unknown>>({ body, aoAtualizar, signal }: Opcoes): Promise<T> {
+  conferirInterrupcao(signal);
   const resposta = await fetch(urlDoTilo(), {
     method: "POST",
     headers: await cabecalhos(),
     body: JSON.stringify({ ...body, stream: true }),
+    signal,
   });
+  conferirInterrupcao(signal);
 
   const tipo = resposta.headers.get("content-type") ?? "";
   if (!tipo.includes("text/event-stream") || !resposta.body) {
     const corpo = await resposta.json().catch(() => null);
+    conferirInterrupcao(signal);
     if (!resposta.ok) {
       const msg = (corpo as { error?: string } | null)?.error;
       throw new ErroDoTilo(msg || "Não consegui falar com o Tilo agora. Tente de novo em instantes.", corpo);
@@ -55,47 +65,58 @@ export async function chamarTilo<T = Record<string, unknown>>({ body, aoAtualiza
   }
 
   const leitor = resposta.body.getReader();
+  const interromper = () => { void leitor.cancel().catch(() => {}); };
+  signal?.addEventListener("abort", interromper, { once: true });
   const decodificador = new TextDecoder();
   let resto = "";
   let texto = "";
   let ferramenta: string | null = null;
   let final: T | null = null;
 
-  for (;;) {
-    const { value, done } = await leitor.read();
-    if (done) break;
-    resto += decodificador.decode(value, { stream: true });
-    let fimDoEvento = resto.indexOf("\n\n");
-    while (fimDoEvento >= 0) {
-      const bloco = resto.slice(0, fimDoEvento);
-      resto = resto.slice(fimDoEvento + 2);
-      fimDoEvento = resto.indexOf("\n\n");
-      const linha = bloco.split("\n").find((l) => l.startsWith("data:"));
-      if (!linha) continue;
-      let evento: Record<string, unknown>;
-      try {
-        evento = JSON.parse(linha.slice(5));
-      } catch {
-        continue;
+  try {
+    for (;;) {
+      conferirInterrupcao(signal);
+      const { value, done } = await leitor.read();
+      conferirInterrupcao(signal);
+      if (done) break;
+      resto += decodificador.decode(value, { stream: true });
+      let fimDoEvento = resto.indexOf("\n\n");
+      while (fimDoEvento >= 0) {
+        conferirInterrupcao(signal);
+        const bloco = resto.slice(0, fimDoEvento);
+        resto = resto.slice(fimDoEvento + 2);
+        fimDoEvento = resto.indexOf("\n\n");
+        const linha = bloco.split("\n").find((l) => l.startsWith("data:"));
+        if (!linha) continue;
+        let evento: Record<string, unknown>;
+        try {
+          evento = JSON.parse(linha.slice(5));
+        } catch {
+          continue;
+        }
+        if (evento.type === "texto" && typeof evento.delta === "string") {
+          texto += evento.delta;
+          ferramenta = null;
+        } else if (evento.type === "ferramenta" && typeof evento.rotulo === "string") {
+          ferramenta = evento.rotulo;
+        } else if (evento.type === "reinicio") {
+          texto = "";
+          ferramenta = null;
+        } else if (evento.type === "fim") {
+          final = evento as T;
+          continue;
+        } else {
+          continue;
+        }
+        aoAtualizar?.({ texto, ferramenta });
       }
-      if (evento.type === "texto" && typeof evento.delta === "string") {
-        texto += evento.delta;
-        ferramenta = null;
-      } else if (evento.type === "ferramenta" && typeof evento.rotulo === "string") {
-        ferramenta = evento.rotulo;
-      } else if (evento.type === "reinicio") {
-        texto = "";
-        ferramenta = null;
-      } else if (evento.type === "fim") {
-        final = evento as T;
-        continue;
-      } else {
-        continue;
-      }
-      aoAtualizar?.({ texto, ferramenta });
     }
+  } finally {
+    signal?.removeEventListener("abort", interromper);
+    leitor.releaseLock();
   }
 
+  conferirInterrupcao(signal);
   if (!final) throw new ErroDoTilo("A resposta do Tilo foi interrompida. Tente de novo.", null);
   return final;
 }

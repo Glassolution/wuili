@@ -226,7 +226,7 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
   const {
     aberto, modo, mensagens, enviando, carregandoConversa, erro, threadId, quota,
     fechar, novaConversa, enviar, abrirConversa, aoApagarConversa, construcao, criarLoja,
-    respostaAoVivo, registrarResultadoDaAcao,
+    respostaAoVivo, registrarResultadoDaAcao, pararResposta,
   } = useAtlasChat();
   // Logo enviada no cartão do chat (etapa "logo"): fica só no navegador e entra no "Criar meu site".
   const [logoDaLoja, setLogoDaLoja] = useState<string | null>(() => {
@@ -1087,10 +1087,11 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
                 </BotaoDaBarra>
               )}
               <button
-                type="submit"
-                disabled={!texto.trim() || enviando}
+                type={enviando ? "button" : "submit"}
+                onClick={enviando ? pararResposta : undefined}
+                disabled={!enviando && !texto.trim()}
                 className="ml-0.5 grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full bg-[#2563EB] text-white transition-[background-color,transform] hover:bg-[#3478F6] active:scale-95 disabled:cursor-default disabled:bg-[#2563EB] disabled:text-white"
-                aria-label={enviando ? "O Tilo está respondendo" : "Enviar"}
+                aria-label={enviando ? "Parar resposta" : "Enviar"}
               >
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.span
