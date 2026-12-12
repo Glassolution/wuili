@@ -270,7 +270,7 @@ const NoteEditor = ({ note }: { note: WorkNote }) => {
             if (event.key === "Enter") {
               event.preventDefault();
               bodyRef.current?.focus();
-            }
+            } else if (event.key === "Escape") event.currentTarget.blur();
           }}
         />
         )
@@ -321,11 +321,20 @@ const NoteEditor = ({ note }: { note: WorkNote }) => {
         }}
         onSelect={rememberCaret("body")}
         onBlur={leaveField("body")}
+        onKeyDown={(event) => {
+          // Esc sai do texto: a barra volta e as teclas da barra passam a valer
+          if (event.key === "Escape") event.currentTarget.blur();
+        }}
       />
       )}
       <div ref={spacerRef} aria-hidden="true" style={{ height: spacer }} />
       {translation ? null : (
-        <NoteToolbar drawing={drawing} visible={pinned || !typing || drawing.mode !== null} onEmoji={insertEmoji} />
+        <NoteToolbar
+          drawing={drawing}
+          pinned={pinned}
+          typing={typing}
+          onEmoji={insertEmoji}
+        />
       )}
     </WorkPage>
   );

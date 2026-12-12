@@ -108,8 +108,8 @@ export const NoteActions = ({ note, mine, ownerName }: { note: WorkNote; mine: b
         className="nt-icon-btn nt-eye"
         aria-pressed={pinned}
         onClick={() => setPinned(!pinned)}
-        aria-label={pinned ? "Barra de opções sempre à vista (clique para ela sumir enquanto você digita)" : "Barra de opções some enquanto você digita (clique para deixar sempre à vista)"}
-        title={pinned ? "Barra de opções: sempre à vista" : "Barra de opções: some enquanto você digita"}
+        aria-label={pinned ? "Barra de opções à vista (clique para esconder e usar as teclas R, L, M, E e H)" : "Barra de opções escondida: teclas R, L, M, E e H (clique para deixar à vista)"}
+        title={pinned ? "Barra de opções: à vista" : "Barra de opções escondida · teclas R, L, M, E e H"}
       >
         {pinned ? <Eye aria-hidden="true" size={18} strokeWidth={1.5} /> : <EyeOff aria-hidden="true" size={18} strokeWidth={1.5} />}
       </button>

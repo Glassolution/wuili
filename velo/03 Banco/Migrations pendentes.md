@@ -6,8 +6,9 @@ atualizado: 2026-12-12
 Migrations que estão no repositório e **ainda não foram aplicadas** no Supabase. Quem aplica é a Lovable, pela pasta `drizzle/migrations/`.
 
 
-- `drizzle/migrations/0091_admin_work_notes_drawing.sql`: coluna `drawing jsonb` (lista de traços, até ~2 MB, CHECK de formato) em `admin_work_notes` e `GRANT UPDATE (drawing)`; as policies da 0087 valem igual. Para o desenho da nota (pincel, lápis, marca-texto). Depois de aplicada: regenerar o `types.ts` e trocar `drawingDb` por `db` em `src/lib/adminWork.ts`.
-- `drizzle/migrations/0092_admin_work_notes_live.sql`: duas policies em `realtime.messages` (SELECT e INSERT, só `broadcast`/`presence`) que abrem o canal privado `admin-work-note:<id>` para o admin que pode ler aquela nota (dono ou nota pública). A `realtime_deny_all` (20260715210641) continua barrando todo o resto. Para a nota ao vivo (cursores, escrita e desenho na hora). Sem tabela nova; sem ela a nota funciona como antes, sem cursores.
+Nenhuma no momento.
+
+**Já aplicadas (Lovable, 12/12, commits `39c597532` e `db9935cc8`):** `0091_admin_work_notes_drawing.sql` (coluna `drawing jsonb` em `admin_work_notes`, CHECK de formato, `GRANT UPDATE (drawing)`; `types.ts` regenerado e o código já grava pelo cliente tipado) e `0092_admin_work_notes_live.sql` (policies `admin_work_note_live_read`/`_write` em `realtime.messages` para o canal privado `admin-work-note:<id>`). Conferido em 12/12 só com leitura: a coluna responde, o canal da nota do dono abre e o de uma nota que não existe é recusado.
 
 **Já aplicadas (Lovable, 12/12):** notas públicas e favoritos do Workspace: `0087_admin_work_notes_public.sql` (coluna `is_public`; RLS: lê e edita quem criou ou qualquer admin se for pública, só quem criou cria/apaga, UPDATE só em `title`/`body`/`is_public`, quem não é dono não torna a nota privada; Realtime), `0088_admin_work_note_favorites.sql` (tabela `admin_work_note_favorites`, `user_id` aponta para `profiles`), `0089` (policy com `(select auth.uid())`) e `0090` (`authenticated` só com SELECT/INSERT/DELETE). Commit da Lovable `21f47d725`, `types.ts` regenerado; o código já usa o cliente tipado.
 

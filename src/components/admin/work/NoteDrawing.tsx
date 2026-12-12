@@ -173,6 +173,17 @@ const TOOL_ICONS: Record<NoteDrawTool | "borracha", typeof Brush> = {
 
 const TOOL_ORDER: Array<NoteDrawTool | "borracha"> = ["pincel", "lapis", "marca", "borracha"];
 
+/** Teclas da barra (com o olhinho fechado e sem estar escrevendo). */
+const TOOL_KEYS: Record<NoteDrawTool | "borracha", string> = { pincel: "r", lapis: "l", marca: "m", borracha: "e" };
+const EMOJI_KEY = "h";
+
+/** Está escrevendo em algum campo (ou com uma janela por cima)? Aí a tecla é texto, não atalho. */
+const keyIsForText = (event: KeyboardEvent) => {
+  const target = event.target as HTMLElement | null;
+  if (target && (/^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable)) return true;
+  return !!document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"]');
+};
+
 const toolLabel = (mode: NoteDrawTool | "borracha") => (mode === "borracha" ? "Borracha" : DRAW_TOOLS[mode].label);
 
 const hintFor = (mode: DrawMode) => {
@@ -187,12 +198,18 @@ const hintFor = (mode: DrawMode) => {
  */
 export const NoteToolbar = ({
   drawing,
-  visible,
+  pinned,
+  typing,
   onEmoji,
 }: {
   drawing: NoteDrawing;
-  /** escondida enquanto você digita (com o olhinho fechado) */
-  visible: boolean;
+  /**
+   * olhinho aberto: a barra fica sempre à vista. Fechado: a barra some e
+   * R, L, M, E e H fazem o trabalho dela quando você não está escrevendo
+   */
+  pinned: boolean;
+  /** começou a digitar: fecha o que estava aberto na barra */
+  typing: boolean;
   onEmoji: (emoji: string) => void;
 }) => {
   const { mode, setMode, colors, setColor, strokes, canUndo, undo, clear } = drawing;
@@ -201,15 +218,46 @@ export const NoteToolbar = ({
   const emojiRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
 
-  // a barra sumiu (você voltou a digitar): fecha o que estava aberto nela
+  const shortcuts = !pinned;
+  // com o olhinho fechado, a barra só aparece enquanto está em uso (caneta ativa ou emojis abertos)
+  const visible = pinned || mode !== null || panel !== null;
+
+  // voltou a digitar: fecha o que estava aberto na barra
   useEffect(() => {
-    if (!visible) setPanel(null);
-  }, [visible]);
+    if (typing) setPanel(null);
+  }, [typing]);
 
   const close = () => {
     setPanel(null);
     setConfirmClear(false);
   };
+
+  // atalhos de uma tecla: R pincel, L lápis, M marca-texto, E borracha, H emojis (de novo = desliga)
+  const keysRef = useRef({ mode, setMode, panel });
+  keysRef.current = { mode, setMode, panel };
+  useEffect(() => {
+    if (!shortcuts) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.isComposing) return;
+      const key = event.key.toLowerCase();
+      const tool = TOOL_ORDER.find((item) => TOOL_KEYS[item] === key);
+      if (!tool && key !== EMOJI_KEY) return;
+      if (keyIsForText(event)) return;
+      const current = keysRef.current;
+      // outro menu aberto (Compartilhar, Traduzir…): a tecla é dele
+      if (document.querySelector(".nt-menu-fixed") && current.panel === null) return;
+      event.preventDefault();
+      setConfirmClear(false);
+      if (key === EMOJI_KEY) {
+        setPanel(current.panel === "emoji" ? null : "emoji");
+        return;
+      }
+      setPanel(null);
+      if (tool) current.setMode(current.mode === tool ? null : tool);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [shortcuts]);
 
   // a cor vale para a caneta ativa; sem caneta ativa, para o pincel e o lápis
   const colorTool: NoteDrawTool = mode && mode !== "borracha" ? mode : "lapis";
@@ -235,6 +283,8 @@ export const NoteToolbar = ({
               className="nt-option"
               aria-pressed={active}
               tabIndex={visible ? undefined : -1}
+              title={shortcuts ? `${toolLabel(tool)} (tecla ${TOOL_KEYS[tool].toUpperCase()})` : undefined}
+              aria-keyshortcuts={shortcuts ? TOOL_KEYS[tool].toUpperCase() : undefined}
               onClick={() => setMode(active ? null : tool)}
             >
               <Icon aria-hidden="true" size={15} strokeWidth={1.75} />
@@ -252,6 +302,8 @@ export const NoteToolbar = ({
           aria-haspopup="dialog"
           aria-expanded={panel === "emoji"}
           tabIndex={visible ? undefined : -1}
+          title={shortcuts ? `Emoji (tecla ${EMOJI_KEY.toUpperCase()})` : undefined}
+          aria-keyshortcuts={shortcuts ? EMOJI_KEY.toUpperCase() : undefined}
           onClick={() => setPanel((current) => (current === "emoji" ? null : "emoji"))}
         >
           <Smile aria-hidden="true" size={15} strokeWidth={1.75} />

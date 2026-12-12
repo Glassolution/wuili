@@ -1,7 +1,6 @@
 import { useEffect, useId } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TablesUpdate } from "@/integrations/supabase/types";
 
 /**
@@ -208,13 +207,9 @@ export type NoteDrawColor = "ink" | "red" | "orange" | "yellow" | "green" | "blu
 /** Um traço: ferramenta, cor e pontos [x, y, x, y, …] em px a partir do canto da coluna do texto. */
 export type NoteStroke = { id?: string; tool: NoteDrawTool; color: NoteDrawColor; points: number[] };
 
-// a coluna drawing (migration 0091) ainda não está no types.ts gerado: só esta
-// gravação usa o cliente sem o esquema tipado. Trocar por `db` depois.
-const drawingDb = supabase as unknown as SupabaseClient;
-
 export const saveNoteDrawing = async (id: string, drawing: NoteStroke[]) =>
   unwrap<Pick<WorkNote, "id" | "updated_at">>(
-    await drawingDb.from("admin_work_notes").update({ drawing }).eq("id", id).select("id, updated_at").single(),
+    await db.from("admin_work_notes").update({ drawing }).eq("id", id).select("id, updated_at").single(),
   );
 
 /** A coluna do desenho ainda não existe no banco (falta a migration 0091). */

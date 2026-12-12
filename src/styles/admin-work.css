@@ -287,15 +287,16 @@
 .velo-admin-root.admin-frame[data-admin-mode="work"][data-admin-theme="dark"] {
   --nt-bg: #191919;
   --nt-side: #202020;
-  --nt-side-line: #2a2a2a;
-  --nt-title: #ececea;
-  --nt-text: #e3e3e1;
-  --nt-text-2: #a8a8a5;
-  --nt-text-3: #7f7f7c;
+  /* medidas no noturno do Notion (referência do dono, 12/12/2026) */
+  --nt-side-line: #2c2c2c;
+  --nt-title: #f6f6f4;
+  --nt-text: #f2f2f0;
+  --nt-text-2: #b1afae;
+  --nt-text-3: #80807e;
   --nt-label: #9b9b98;
-  --nt-section: #868683;
+  --nt-section: #80807e;
   --nt-hover: rgba(255, 255, 255, 0.055);
-  --nt-active: rgba(255, 255, 255, 0.08);
+  --nt-active: rgba(255, 255, 255, 0.055);
   --nt-line: #2f2f2f;
   --nt-red: #e66a65;
   --nt-card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 2px 4px rgba(0, 0, 0, 0.3);
@@ -323,7 +324,7 @@
   --nt-col-blue: rgba(40, 69, 108, 0.22);
   --nt-col-green: rgba(43, 89, 64, 0.22);
 
-  --nt-draw-ink: #e3e3e1;
+  --nt-draw-ink: #f2f2f0;
   --nt-draw-red: #ff7369;
   --nt-draw-orange: #ffa344;
   --nt-draw-yellow: #ffdc49;
@@ -411,8 +412,25 @@
 }
 
 .admin-frame[data-admin-theme="dark"] .nt-side-search {
-  background: #262626;
-  box-shadow: inset 0 0 0 1px #333333;
+  background: var(--nt-side);
+  box-shadow: inset 0 0 0 1px #2c2c2c;
+}
+
+.admin-frame[data-admin-theme="dark"] .nt-side-search:hover {
+  box-shadow: inset 0 0 0 1px #3a3a3a;
+}
+
+.admin-frame[data-admin-theme="dark"] .nt-side-search kbd {
+  background: #373735;
+}
+
+/* cartão "Configure o Velo Work" no noturno: título apagado, passos claros */
+.admin-frame[data-admin-theme="dark"] .nt-setup-title {
+  color: var(--nt-text-3);
+}
+
+.admin-frame[data-admin-theme="dark"] .nt-setup-bar {
+  background: #343434;
 }
 
 /* abas Início / Tarefas / Reuniões: a aberta vira pílula com o nome */
@@ -2040,8 +2058,8 @@
 }
 
 .velo-admin-root.admin-frame[data-admin-mode="work"][data-admin-theme="dark"] {
-  --nt-side-text: #d4d4d2;
-  --nt-side-icon: #9b9b98;
+  --nt-side-text: #c0c0be;
+  --nt-side-icon: #abaca9;
   --nt-home-bg: #4a2f19;
   --nt-home: #f0a35b;
 }
@@ -2470,7 +2488,7 @@
 
 .admin-frame[data-admin-theme="dark"] .nt-option {
   background: #2c2c2c;
-  color: #e9e9e7;
+  color: var(--nt-text);
 }
 
 .admin-frame[data-admin-theme="dark"] .nt-option:hover {
