@@ -638,6 +638,13 @@
       "when": 1797049102892,
       "tag": "0090_restrict_admin_work_note_favorites_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1797063292915,
+      "tag": "0091_admin_work_notes_drawing",
+      "breakpoints": true
     }
   ]
 }

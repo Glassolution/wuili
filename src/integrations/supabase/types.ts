@@ -92,6 +92,7 @@ export type Database = {
         Row: {
           body: string
           created_at: string
+          drawing: NonNullable<Json>
           id: string
           is_public: boolean
           owner_id: string
@@ -102,6 +103,7 @@ export type Database = {
         Insert: {
           body?: string
           created_at?: string
+          drawing?: NonNullable<Json>
           id?: string
           is_public?: boolean
           owner_id?: string
@@ -111,6 +113,7 @@ export type Database = {
         Update: {
           body?: string
           created_at?: string
+          drawing?: NonNullable<Json>
           id?: string
           is_public?: boolean
           owner_id?: string
