@@ -610,6 +610,34 @@
       "when": 1797031606171,
       "tag": "0086_admin_work_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797049057340,
+      "tag": "0087_admin_work_notes_public",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1797049067308,
+      "tag": "0088_admin_work_note_favorites",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797049078578,
+      "tag": "0089_optimize_admin_work_note_favorites_policy",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797049102892,
+      "tag": "0090_restrict_admin_work_note_favorites_grants",
+      "breakpoints": true
     }
   ]
 }

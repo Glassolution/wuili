@@ -54,11 +54,46 @@ export type Database = {
         }
         Relationships: []
       }
+      admin_work_note_favorites: {
+        Row: {
+          created_at: string
+          note_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          note_id: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          note_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_work_note_favorites_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "admin_work_notes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "admin_work_note_favorites_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       admin_work_notes: {
         Row: {
           body: string
           created_at: string
           id: string
+          is_public: boolean
           owner_id: string
           title: string
           updated_at: string
@@ -68,6 +103,7 @@ export type Database = {
           body?: string
           created_at?: string
           id?: string
+          is_public?: boolean
           owner_id?: string
           title?: string
           updated_at?: string
@@ -76,6 +112,7 @@ export type Database = {
           body?: string
           created_at?: string
           id?: string
+          is_public?: boolean
           owner_id?: string
           title?: string
           updated_at?: string

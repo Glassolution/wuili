@@ -1,1 +1,4 @@
 project_id = "nqzpoioxvbqavrtphtoa"
+
+[functions.admin-work-translate]
+verify_jwt = true
