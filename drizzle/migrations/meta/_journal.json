@@ -645,6 +645,13 @@
       "when": 1797063292915,
       "tag": "0091_admin_work_notes_drawing",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797063352629,
+      "tag": "0092_admin_work_notes_live",
+      "breakpoints": true
     }
   ]
 }
