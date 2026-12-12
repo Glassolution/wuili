@@ -1,12 +1,26 @@
 import type { ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { ChevronsRight, Clock3, FileText, Lock, Megaphone, MessageSquareText, Moon, Search, SquareCheck, StickyNote, Sun } from "lucide-react";
+import { ChevronsRight, Clock3, FileText, FileUser, Megaphone, MessageSquareText, Moon, Search, SquareCheck, StickyNote, Sun } from "lucide-react";
 import type { AdminTheme } from "@/components/admin/AdminShell";
 import { NavHomeIcon } from "@/components/admin/AdminNavIcons";
-import { NOTE_UNTITLED, WORK_ROOT, relativeTime, useWorkMeetings, useWorkNotes, useWorkTasks, useWorkUpdates } from "@/lib/adminWork";
+import { NoteActions } from "@/components/admin/work/NoteActions";
+import { NoteVisibilityChip } from "@/components/admin/work/NoteVisibility";
+import { useAuth } from "@/contexts/AuthContext";
+import {
+  NOTE_UNTITLED,
+  WORK_ROOT,
+  memberName,
+  relativeTime,
+  useWorkMeetings,
+  useWorkMembers,
+  useWorkNotes,
+  useWorkTasks,
+  useWorkUpdates,
+  type WorkNote,
+} from "@/lib/adminWork";
 
-/** chip: etiqueta ao lado da trilha (ex.: "Privada"), sem a barra antes */
-type Crumb = { label: string; to?: string; icon: ReactNode; chip?: boolean };
+/** chip: etiqueta ao lado da trilha (ex.: "Privada"), sem a barra antes; node troca o desenho padrão */
+type Crumb = { label: string; to?: string; icon: ReactNode; chip?: boolean; node?: ReactNode };
 
 const ICON = { size: 15, strokeWidth: 1.5, absoluteStrokeWidth: true } as const;
 
@@ -35,6 +49,8 @@ export const WorkTopbar = ({
   const { data: tasks } = useWorkTasks();
   const { data: updates } = useWorkUpdates();
   const { data: notes } = useWorkNotes();
+  const { data: members } = useWorkMembers();
+  const { user } = useAuth();
 
   const home: Crumb = {
     label: "Início",
@@ -47,6 +63,7 @@ export const WorkTopbar = ({
   };
   const crumbs: Crumb[] = [home];
   let changedAt: string | undefined;
+  let openNote: WorkNote | undefined;
 
   if (pathname.startsWith(`${WORK_ROOT}/tarefas`)) {
     crumbs.push({ label: "Tarefas", to: `${WORK_ROOT}/tarefas`, icon: <SquareCheck aria-hidden="true" {...ICON} /> });
@@ -61,15 +78,27 @@ export const WorkTopbar = ({
       changedAt = [...(meetings ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]?.updated_at;
     }
   } else if (pathname.startsWith(`${WORK_ROOT}/notas`)) {
-    // nota privada: a trilha é só o nome dela, com o cadeado, como no Notion
+    // nota: a trilha é só o nome dela e quem vê (Privada / Pública), como no Notion
     const note = notes?.find((item) => item.id === params.get("id"));
+    openNote = note;
     crumbs.length = 0;
     if (note) {
       crumbs.push({
         label: note.title || NOTE_UNTITLED,
-        icon: <FileText aria-hidden="true" {...ICON} />,
+        icon: note.is_public ? <FileUser aria-hidden="true" {...ICON} /> : <FileText aria-hidden="true" {...ICON} />,
       });
-      crumbs.push({ label: "Privada", icon: <Lock aria-hidden="true" size={12} strokeWidth={1.75} />, chip: true });
+      crumbs.push({
+        label: "visibilidade",
+        icon: null,
+        chip: true,
+        node: (
+          <NoteVisibilityChip
+            note={note}
+            mine={note.owner_id === user?.id}
+            ownerName={memberName(members, note.owner_id) ?? "Admin"}
+          />
+        ),
+      });
       changedAt = note.updated_at;
     } else {
       crumbs.push(home, { label: "Workspace", icon: <FileText aria-hidden="true" {...ICON} /> });
@@ -99,7 +128,9 @@ export const WorkTopbar = ({
                   /
                 </span>
               ) : null}
-              {crumb.to && index !== last ? (
+              {crumb.node ? (
+                crumb.node
+              ) : crumb.to && index !== last ? (
                 <Link to={crumb.to} className="nt-crumb">
                   {crumb.icon}
                   <span>{crumb.label}</span>
@@ -116,15 +147,27 @@ export const WorkTopbar = ({
       </nav>
       <div className="nt-top-right">
         {changedAt ? <span className="nt-top-edited">Editado {relativeTime(changedAt)}</span> : null}
+        {openNote ? (
+          <NoteActions
+            note={openNote}
+            mine={openNote.owner_id === user?.id}
+            ownerName={memberName(members, openNote.owner_id) ?? "Admin"}
+          />
+        ) : null}
         <button type="button" className="nt-icon-btn" onClick={onOpenSearch} aria-label="Buscar" title="Buscar (⌘K)">
           <Search aria-hidden="true" size={18} strokeWidth={1.5} />
         </button>
-        <Link to={`${WORK_ROOT}/atualizacoes`} className="nt-icon-btn" aria-label="Atualizações" title="Atualizações">
-          <MessageSquareText aria-hidden="true" size={18} strokeWidth={1.5} />
-        </Link>
-        <Link to={`${WORK_ROOT}/reunioes`} className="nt-icon-btn" aria-label="Reuniões" title="Reuniões">
-          <Clock3 aria-hidden="true" size={18} strokeWidth={1.5} />
-        </Link>
+        {/* numa nota, o canto fica com os botões dela (como no Notion) */}
+        {openNote ? null : (
+          <>
+            <Link to={`${WORK_ROOT}/atualizacoes`} className="nt-icon-btn" aria-label="Atualizações" title="Atualizações">
+              <MessageSquareText aria-hidden="true" size={18} strokeWidth={1.5} />
+            </Link>
+            <Link to={`${WORK_ROOT}/reunioes`} className="nt-icon-btn" aria-label="Reuniões" title="Reuniões">
+              <Clock3 aria-hidden="true" size={18} strokeWidth={1.5} />
+            </Link>
+          </>
+        )}
         <span className="nt-top-bell">{bell}</span>
         <button
           type="button"

@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-01
+atualizado: 2026-12-11
 fontes: [supabase/functions/]
 ---
 # Edge Functions (mapa por domínio)
@@ -28,7 +28,7 @@ Pasta `supabase/functions/<nome>/index.ts`. Regras: `supabase/functions/AGENTS.m
 `support-assistant`, `support-chat`, `atlas-chat`, `atlas-search`, `chat`, `generate-*` (imagem, banner, personagem, página de vendas, relatório), `ai-page-create`, `ai-page-status`
 
 ## Admin → [[Painel admin]]
-`admin-users`, `admin-user-*`, `admin-list-profiles`, `admin-overview`, `admin-wallet-finance`, `admin-pay-seller`, `admin-frete-check`, `admin-sandbox-subscription`
+`admin-users`, `admin-user-*`, `admin-list-profiles`, `admin-overview`, `admin-wallet-finance`, `admin-pay-seller`, `admin-frete-check`, `admin-sandbox-subscription`, `admin-work-translate` (traduz uma nota do modo Work para pt/en/es pelo Lovable AI Gateway, `google/gemini-2.5-flash`; só admin; não grava nada; nova, deploy pela Lovable em 11/12/2026)
 
 ## Outros
 E-mail: `send-*-email` → [[E-mail]] · Medição: `tiktok-events`, `utmify-backfill` → [[Pixels e medição]] · Afiliados: `create-referral`, `accept-referral` → [[Afiliados]] · Conta: `delete-account`, `auth-email-exists`, `get-user-details` · `mcp` (gerado de `src/lib/mcp/`) → [[MCP somente leitura]] · Legado: `cj-*`, `mp-*`, `stripe-webhook`, `aliexpress-*`, `shopify-*`, `tiktok-shop-*`, `create-checkout-session` → [[Integrações legadas]]

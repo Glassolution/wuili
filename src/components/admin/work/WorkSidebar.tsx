@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -9,6 +8,7 @@ import {
   ChevronsUpDown,
   Clock3,
   FileText,
+  FileUser,
   LayoutGrid,
   LogOut,
   type LucideIcon,
@@ -22,18 +22,9 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import type { AdminTheme } from "@/components/admin/AdminShell";
 import { NavHomeFilledIcon, NavMeetingIcon } from "@/components/admin/AdminNavIcons";
-import { veloToast as toast } from "@/components/ui/velo-toast";
-import {
-  NOTE_UNTITLED,
-  WORK_ROOT,
-  adminModeTarget,
-  createNote,
-  isWorkNotInstalled,
-  useWorkMeetings,
-  useWorkNotes,
-  workKeys,
-  type WorkNote,
-} from "@/lib/adminWork";
+import { VisibilityMenu } from "@/components/admin/work/NoteVisibility";
+import { useCreateNote } from "@/components/admin/work/noteHooks";
+import { NOTE_UNTITLED, WORK_ROOT, adminModeTarget, useWorkFavorites, useWorkMeetings, useWorkNotes } from "@/lib/adminWork";
 
 const ICON: LucideProps = { size: 16, strokeWidth: 1.5, absoluteStrokeWidth: true };
 const TREE_STORAGE_KEY = "velo:admin-work-arvore";
@@ -71,10 +62,16 @@ export const WorkSidebar = ({
   const location = useLocation();
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
-  const queryClient = useQueryClient();
   const { data: meetings } = useWorkMeetings();
   const notes = useWorkNotes();
-  const [creatingNote, setCreatingNote] = useState(false);
+  const favorites = useWorkFavorites();
+  // na ordem em que entraram nos favoritos; nota que sumiu (apagada ou ficou privada) sai da lista
+  const favoriteNotes = (favorites.data ?? [])
+    .map((id) => notes.data?.find((note) => note.id === id))
+    .filter((note): note is NonNullable<typeof note> => !!note);
+  const { creating: creatingNote, create: createNote } = useCreateNote();
+  const [noteMenu, setNoteMenu] = useState(false);
+  const noteAddRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(readOpen);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -117,20 +114,10 @@ export const WorkSidebar = ({
     .map((meeting) => ({ label: meeting.title, to: `${WORK_ROOT}/reunioes?id=${meeting.id}` }));
 
 
-  /** "+" do Workspace: cria uma nota sem título e abre a página dela, como no Notion. */
-  const newNote = async () => {
-    if (creatingNote) return;
-    setCreatingNote(true);
-    try {
-      const created = await createNote();
-      queryClient.setQueryData<WorkNote[]>(workKeys.notes, (current) => [...(current ?? []), created]);
-      navigate(`${WORK_ROOT}/notas?id=${created.id}`);
-    } catch (error) {
-      console.error("[admin-work]", error);
-      toast.error(isWorkNotInstalled(error) ? "As notas ainda não estão no banco" : "Não deu para criar a nota");
-    } finally {
-      setCreatingNote(false);
-    }
+  /** "+" do Workspace: pergunta se a nota é privada ou pública, cria e abre a página dela. */
+  const pickNote = (isPublic: boolean) => {
+    setNoteMenu(false);
+    void createNote(isPublic);
   };
 
   const anyTeamOpen = TEAM_TREES.some((id) => open.has(id));
@@ -304,6 +291,24 @@ export const WorkSidebar = ({
           {row("aparencia", <Settings aria-hidden="true" {...ICON} />, "Aparência", onToggleTheme)}
         </ul>
 
+        {favoriteNotes.length > 0 ? (
+          <>
+            <div className="nt-side-section">
+              <span>Favoritos</span>
+            </div>
+            <ul className="nt-side-list">
+              {favoriteNotes.map((note) =>
+                row(
+                  `fav-${note.id}`,
+                  note.is_public ? <FileUser aria-hidden="true" {...ICON} /> : <FileText aria-hidden="true" {...ICON} />,
+                  note.title || NOTE_UNTITLED,
+                  `${WORK_ROOT}/notas?id=${note.id}`,
+                ),
+              )}
+            </ul>
+          </>
+        ) : null}
+
         <div className="nt-side-section">
           <span>Equipe</span>
           <span className="nt-side-actions">
@@ -333,22 +338,34 @@ export const WorkSidebar = ({
         <div className="nt-side-section">
           <span>Workspace</span>
           <button
+            ref={noteAddRef}
             type="button"
             className="nt-side-add"
             aria-label="Nova nota"
+            aria-haspopup="menu"
+            aria-expanded={noteMenu}
             title="Nova nota"
             disabled={creatingNote}
-            onClick={() => void newNote()}
+            onClick={() => setNoteMenu((current) => !current)}
           >
             <Plus aria-hidden="true" size={15} strokeWidth={1.75} />
           </button>
+          {noteMenu ? (
+            <VisibilityMenu anchorRef={noteAddRef} title="Nova nota" onPick={pickNote} onClose={() => setNoteMenu(false)} />
+          ) : null}
         </div>
         <ul className="nt-side-list">
           {(notes.data ?? []).map((note) =>
-            row(note.id, <FileText aria-hidden="true" {...ICON} />, note.title || NOTE_UNTITLED, `${WORK_ROOT}/notas?id=${note.id}`),
+            row(
+              note.id,
+              // pública: ícone de página com pessoa, como as compartilhadas do Notion
+              note.is_public ? <FileUser aria-hidden="true" {...ICON} /> : <FileText aria-hidden="true" {...ICON} />,
+              note.title || NOTE_UNTITLED,
+              `${WORK_ROOT}/notas?id=${note.id}`,
+            ),
           )}
           {!notes.isLoading && (notes.data?.length ?? 0) === 0
-            ? row("nova-nota", <Plus aria-hidden="true" {...ICON} />, "Nova nota", () => void newNote())
+            ? row("nova-nota", <Plus aria-hidden="true" {...ICON} />, "Nova nota", () => setNoteMenu(true))
             : null}
         </ul>
 

@@ -4,9 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
-  BriefcaseBusiness,
   ChevronDown,
-  LayoutDashboard,
   Ellipsis,
   History,
   LayoutGrid,
@@ -26,7 +24,6 @@ import { preloadAdminPage } from "@/pages/admin/adminPages";
 import { setAdminPanelStyle } from "@/lib/adminPanelStyle";
 import type { AdminTheme } from "@/components/admin/AdminShell";
 import { NavHomeIcon, NavPersonIcon } from "@/components/admin/AdminNavIcons";
-import { adminModeTarget } from "@/lib/adminWork";
 
 type NavIcon = LucideIcon | typeof NavHomeIcon;
 
@@ -131,10 +128,6 @@ export const AdminNewSidebar = ({
   const [openFolders, setOpenFolders] = useState(readOpenFolders);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
-  const switchMode = (target: "painel" | "work") => {
-    if (target === "painel") return;
-    navigate(adminModeTarget("work"));
-  };
 
   const profileName =
     (user?.user_metadata?.full_name as string | undefined) ||
@@ -464,35 +457,6 @@ export const AdminNewSidebar = ({
           title={rail ? "Abrir a barra lateral" : "Recolher a barra lateral"}
         >
           <PanelLeft aria-hidden="true" {...ICON} />
-        </button>
-      </div>
-
-      {/* chave Painel / Work: troca a sidebar e as páginas do admin */}
-      <div className="at-mode" role="tablist" aria-label="Modo do admin" data-mode="painel">
-        <span className="at-mode-thumb" aria-hidden="true" />
-        <button
-          type="button"
-          role="tab"
-          aria-selected
-          className="at-mode-option"
-          onClick={() => switchMode("painel")}
-          title={rail ? "Painel" : undefined}
-          aria-label={rail ? "Painel" : undefined}
-        >
-          <LayoutDashboard aria-hidden="true" {...ICON} size={14} />
-          <span className="at-label">Painel</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={false}
-          className="at-mode-option"
-          onClick={() => switchMode("work")}
-          title={rail ? "Work" : undefined}
-          aria-label={rail ? "Work" : undefined}
-        >
-          <BriefcaseBusiness aria-hidden="true" {...ICON} size={14} />
-          <span className="at-label">Work</span>
         </button>
       </div>
 

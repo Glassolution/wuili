@@ -99,6 +99,8 @@ export const workKeys = {
   meetings: ["admin-work", "meetings"] as const,
   updates: ["admin-work", "updates"] as const,
   notes: ["admin-work", "notes"] as const,
+  favorites: ["admin-work", "favorites"] as const,
+  translation: (noteId: string) => ["admin-work", "translation", noteId] as const,
 };
 
 /* ---------------------------------- leitura --------------------------------- */
@@ -130,7 +132,7 @@ export const useWorkMeetings = (enabled = true) =>
   useQuery({ queryKey: workKeys.meetings, queryFn: fetchMeetings, ...queryOptions, enabled });
 export const useWorkUpdates = (enabled = true) => useQuery({ queryKey: workKeys.updates, queryFn: fetchUpdates, ...queryOptions, enabled });
 
-/** Mantém as três listas em dia quando outro admin mexe (Supabase Realtime). */
+/** Mantém as listas em dia quando outro admin mexe (Supabase Realtime). */
 export const useWorkRealtime = () => {
   const queryClient = useQueryClient();
   // cada tela viva tem o seu canal: o admin mantém várias abas montadas
@@ -147,6 +149,9 @@ export const useWorkRealtime = () => {
       .on("postgres_changes", { event: "*", schema: "public", table: "admin_work_updates" }, () => {
         void queryClient.invalidateQueries({ queryKey: workKeys.updates });
       })
+      .on("postgres_changes", { event: "*", schema: "public", table: "admin_work_notes" }, () => {
+        void queryClient.invalidateQueries({ queryKey: workKeys.notes });
+      })
       .subscribe();
     return () => {
       void supabase.removeChannel(channel);
@@ -156,19 +161,24 @@ export const useWorkRealtime = () => {
 
 /* ---------------------------------- notas ----------------------------------- */
 
-/** Nota privada do Workspace (cada admin só vê as suas, garantido pela RLS). */
+/**
+ * Nota do Workspace. Privada: só o dono vê. Pública: os outros admins veem e
+ * editam; só o dono apaga ou muda a visibilidade (garantido pela RLS, 0087).
+ */
 export type WorkNote = {
   id: string;
   owner_id: string;
   title: string;
   body: string;
+  /** some enquanto a migration 0087 não entra; ausente = privada */
+  is_public?: boolean;
   created_at: string;
   updated_at: string;
 };
 
 export const NOTE_UNTITLED = "Sem título";
 
-// admin_work_notes (migration 0086) ainda não está no types.ts gerado: até a
+// a coluna is_public (migration 0087) ainda não está no types.ts gerado: até a
 // Lovable regenerar, as notas usam o cliente sem o esquema tipado. As linhas
 // passam pelo unwrap com o tipo WorkNote acima. Trocar por `db` depois.
 const notesDb = supabase as unknown as SupabaseClient;
@@ -181,14 +191,55 @@ const fetchNotes = async (): Promise<WorkNote[]> =>
 export const useWorkNotes = (enabled = true) =>
   useQuery({ queryKey: workKeys.notes, queryFn: fetchNotes, ...queryOptions, enabled });
 
-export const createNote = async (title = "") =>
-  unwrap<WorkNote>(await notesDb.from("admin_work_notes").insert({ title: title.trim(), body: "" }).select("*").single());
+export const createNote = async ({ title = "", isPublic = false }: { title?: string; isPublic?: boolean } = {}) =>
+  unwrap<WorkNote>(
+    await notesDb
+      .from("admin_work_notes")
+      // privada é o padrão do banco: só manda a coluna quando é pública
+      .insert({ title: title.trim(), body: "", ...(isPublic ? { is_public: true } : {}) })
+      .select("*")
+      .single(),
+  );
 
-export const updateNote = async (id: string, patch: Partial<Pick<WorkNote, "title" | "body">>) =>
+export const updateNote = async (id: string, patch: Partial<Pick<WorkNote, "title" | "body" | "is_public">>) =>
   unwrap<WorkNote>(await notesDb.from("admin_work_notes").update(patch).eq("id", id).select("*").single());
 
 export const deleteNote = async (id: string) => {
   unwrap<null>(await notesDb.from("admin_work_notes").delete().eq("id", id));
+};
+
+/** Endereço da nota para mandar ao sócio (só abre para ele se a nota for pública). */
+export const noteLink = (id: string) => `${window.location.origin}${WORK_ROOT}/notas?id=${id}`;
+
+/* favoritos (migration 0088): ids das notas com estrela, de cada admin */
+
+const fetchFavorites = async (): Promise<string[]> =>
+  (unwrap<Array<{ note_id: string }>>(await notesDb.from("admin_work_note_favorites").select("note_id").order("created_at")) ?? []).map(
+    (row) => row.note_id,
+  );
+
+export const useWorkFavorites = (enabled = true) =>
+  useQuery({ queryKey: workKeys.favorites, queryFn: fetchFavorites, ...queryOptions, enabled });
+
+export const setNoteFavorite = async (noteId: string, favorite: boolean) => {
+  if (favorite) unwrap<null>(await notesDb.from("admin_work_note_favorites").insert({ note_id: noteId }));
+  else unwrap<null>(await notesDb.from("admin_work_note_favorites").delete().eq("note_id", noteId));
+};
+
+/* tradução (edge function admin-work-translate): só mostra, não grava */
+
+export type NoteLanguage = "pt" | "en" | "es";
+export const NOTE_LANGUAGES: Record<NoteLanguage, string> = { pt: "Português", en: "Inglês", es: "Espanhol" };
+export type NoteTranslation = { lang: NoteLanguage; title: string; body: string };
+
+export const translateNote = async (note: Pick<WorkNote, "title" | "body">, target: NoteLanguage): Promise<NoteTranslation> => {
+  const result = await supabase.functions.invoke("admin-work-translate", {
+    body: { title: note.title, body: note.body, target },
+  });
+  const data = result.data as { title?: string; body?: string; error?: string } | null;
+  const error = result.error as { message?: string } | null;
+  if (error || !data || data.error) throw new Error(data?.error ?? error?.message ?? "A tradução falhou");
+  return { lang: target, title: data.title ?? note.title, body: data.body ?? note.body };
 };
 
 /* ---------------------------------- escrita --------------------------------- */

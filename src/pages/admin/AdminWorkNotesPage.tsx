@@ -1,20 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Database, FileText, Plus, Trash2 } from "lucide-react";
+import { Database, FileText, FileUser, Plus } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { VisibilityMenu } from "@/components/admin/work/NoteVisibility";
+import { useCreateNote, useNoteTranslation } from "@/components/admin/work/noteHooks";
 import { WorkPage } from "@/components/admin/work/WorkPage";
 import { veloToast as toast } from "@/components/ui/velo-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import {
+  NOTE_LANGUAGES,
   NOTE_UNTITLED,
   WORK_ROOT,
-  createNote,
-  deleteNote,
   isWorkNotInstalled,
+  memberName,
   relativeTime,
   updateNote,
+  useWorkMembers,
   useWorkNotes,
+  useWorkRealtime,
   workKeys,
   type WorkNote,
 } from "@/lib/adminWork";
@@ -41,11 +45,10 @@ const NotesNotInstalled = () => (
  */
 const NoteEditor = ({ note }: { note: WorkNote }) => {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const [translation, setTranslation] = useNoteTranslation(note.id);
   const [title, setTitle] = useState(note.title);
   const [body, setBody] = useState(note.body);
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const pending = useRef<{ title?: string; body?: string }>({});
   const timer = useRef<number>();
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -63,6 +66,8 @@ const NoteEditor = ({ note }: { note: WorkNote }) => {
     const patch = pending.current;
     pending.current = {};
     if (patch.title === undefined && patch.body === undefined) return;
+    // nota apagada (pelo "…" da barra de cima): não há o que salvar
+    if (!queryClient.getQueryData<WorkNote[]>(workKeys.notes)?.some((item) => item.id === note.id)) return;
     setState("saving");
     try {
       const saved = await updateNote(note.id, patch);
@@ -77,6 +82,15 @@ const NoteEditor = ({ note }: { note: WorkNote }) => {
       toast.error("Não deu para salvar a nota");
     }
   };
+
+  // nota pública que o sócio mudou: traz o texto novo, se você não estiver
+  // escrevendo naquele campo nem com algo por salvar
+  useEffect(() => {
+    if (pending.current.title === undefined && document.activeElement !== titleRef.current) setTitle(note.title);
+  }, [note.title]);
+  useEffect(() => {
+    if (pending.current.body === undefined && document.activeElement !== bodyRef.current) setBody(note.body);
+  }, [note.body]);
 
   // sai da página (ou troca de nota) com algo por salvar: salva antes
   const flushRef = useRef(flush);
@@ -100,22 +114,12 @@ const NoteEditor = ({ note }: { note: WorkNote }) => {
     schedule({ title: next.trim() });
   };
 
-  const remove = async () => {
-    window.clearTimeout(timer.current);
-    pending.current = {};
-    try {
-      await deleteNote(note.id);
-      queryClient.setQueryData<WorkNote[]>(workKeys.notes, (current) => current?.filter((item) => item.id !== note.id));
-      navigate(WORK_ROOT, { replace: true });
-    } catch (error) {
-      console.error("[admin-work]", error);
-      toast.error("Não deu para apagar a nota");
-    }
-  };
-
   return (
     <WorkPage
       title={
+        translation ? (
+          <span className="nt-translated-title">{translation.title || NOTE_UNTITLED}</span>
+        ) : (
         <textarea
           ref={titleRef}
           className="nt-title-input"
@@ -134,31 +138,40 @@ const NoteEditor = ({ note }: { note: WorkNote }) => {
             }
           }}
         />
+        )
       }
       actions={
-        <>
-          <span className="nt-note-meta" aria-live="polite">
-            {state === "saving" ? "Salvando…" : state === "saved" ? "Salvo" : ""}
-          </span>
-          {confirmDelete ? (
-            <>
-              <button type="button" className="nt-ghost" data-tone="danger" onClick={() => void remove()}>
-                <Trash2 aria-hidden="true" size={14} strokeWidth={1.75} />
-                Apagar de vez
-              </button>
-              <button type="button" className="nt-ghost" onClick={() => setConfirmDelete(false)}>
-                Cancelar
-              </button>
-            </>
-          ) : (
-            <button type="button" className="nt-ghost" onClick={() => setConfirmDelete(true)}>
-              <Trash2 aria-hidden="true" size={14} strokeWidth={1.75} />
-              Apagar
-            </button>
-          )}
-        </>
+        <span className="nt-note-meta" aria-live="polite">
+          {state === "saving" ? "Salvando…" : state === "saved" ? "Salvo" : ""}
+        </span>
       }
     >
+      {translation ? (
+        <>
+          <div className="nt-translate-banner" role="status">
+            <span>
+              Tradução para {NOTE_LANGUAGES[translation.lang]}. O texto original continua salvo.
+            </span>
+            <button type="button" className="nt-ghost" onClick={() => setTranslation(null)}>
+              Ver original
+            </button>
+            <button
+              type="button"
+              className="nt-ghost"
+              onClick={() => {
+                // troca o texto da nota pela tradução e salva
+                changeTitle(translation.title);
+                setBody(translation.body);
+                schedule({ body: translation.body });
+                setTranslation(null);
+              }}
+            >
+              Usar a tradução na nota
+            </button>
+          </div>
+          <div className="nt-text nt-note-body nt-translated-body">{translation.body}</div>
+        </>
+      ) : (
       <textarea
         ref={bodyRef}
         className="nt-text nt-note-body"
@@ -172,6 +185,7 @@ const NoteEditor = ({ note }: { note: WorkNote }) => {
         }}
         onBlur={() => void flush()}
       />
+      )}
     </WorkPage>
   );
 };
@@ -179,24 +193,17 @@ const NoteEditor = ({ note }: { note: WorkNote }) => {
 /** /admin/work/notas: sem ?id, a lista das suas notas; com ?id, a nota. */
 const AdminWorkNotesPage = () => {
   const { user } = useAuth();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  useWorkRealtime();
   const [params] = useSearchParams();
   const notes = useWorkNotes();
+  const members = useWorkMembers();
+  const { creating, create } = useCreateNote();
+  const [newMenu, setNewMenu] = useState(false);
+  const newRef = useRef<HTMLButtonElement>(null);
   const id = params.get("id");
   const note = id ? notes.data?.find((item) => item.id === id) : undefined;
   const notInstalled = isWorkNotInstalled(notes.error);
 
-  const newNote = async () => {
-    try {
-      const created = await createNote();
-      queryClient.setQueryData<WorkNote[]>(workKeys.notes, (current) => [...(current ?? []), created]);
-      navigate(`${WORK_ROOT}/notas?id=${created.id}`);
-    } catch (error) {
-      console.error("[admin-work]", error);
-      toast.error(isWorkNotInstalled(error) ? "As notas ainda não estão no banco" : "Não deu para criar a nota");
-    }
-  };
 
   let content;
   if (notInstalled) {
@@ -215,23 +222,58 @@ const AdminWorkNotesPage = () => {
       <WorkPage
         title="Workspace"
         actions={
-          <button type="button" className="nt-ghost" onClick={() => void newNote()}>
-            <Plus aria-hidden="true" size={14} strokeWidth={1.75} />
-            Nova nota
-          </button>
+          <>
+            <button
+              ref={newRef}
+              type="button"
+              className="nt-ghost"
+              aria-haspopup="menu"
+              aria-expanded={newMenu}
+              disabled={creating}
+              onClick={() => setNewMenu((current) => !current)}
+            >
+              <Plus aria-hidden="true" size={14} strokeWidth={1.75} />
+              Nova nota
+            </button>
+            {newMenu ? (
+              <VisibilityMenu
+                anchorRef={newRef}
+                title="Nova nota"
+                onPick={(isPublic) => {
+                  setNewMenu(false);
+                  void create(isPublic);
+                }}
+                onClose={() => setNewMenu(false)}
+              />
+            ) : null}
+          </>
         }
       >
-        {id ? <p className="nt-row-meta">Essa nota não existe mais.</p> : null}
+        {id ? (
+          <p className="nt-row-meta">Essa nota não abre: ela foi apagada ou é privada de quem criou.</p>
+        ) : null}
         {list.length === 0 && !notes.isLoading ? (
-          <p className="nt-empty">Nenhuma nota ainda. Só você vê o que escrever aqui.</p>
+          <p className="nt-empty">Nenhuma nota ainda. Na hora de criar, você escolhe se é privada ou pública.</p>
         ) : (
           <ul className="nt-note-list">
             {list.map((item) => (
               <li key={item.id}>
                 <Link to={`${WORK_ROOT}/notas?id=${item.id}`} className="nt-note-link">
-                  <FileText aria-hidden="true" size={16} strokeWidth={1.5} />
+                  {item.is_public ? (
+                    <FileUser aria-hidden="true" size={16} strokeWidth={1.5} />
+                  ) : (
+                    <FileText aria-hidden="true" size={16} strokeWidth={1.5} />
+                  )}
                   <span>{item.title || NOTE_UNTITLED}</span>
-                  <span className="nt-row-meta">{relativeTime(item.updated_at)}</span>
+                  <span className="nt-row-meta">
+                    {item.is_public
+                      ? item.owner_id === user?.id
+                        ? "Pública"
+                        : `Pública, de ${memberName(members.data, item.owner_id)}`
+                      : "Privada"}
+                    {" · "}
+                    {relativeTime(item.updated_at)}
+                  </span>
                 </Link>
               </li>
             ))}

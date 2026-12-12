@@ -1,6 +1,6 @@
 /* ==========================================================================
    Modo Work do admin (dez/2026). Duas partes:
-   1) a chave Painel / Work na sidebar do Painel, botões e janela de edição;
+   1) botões e janela de edição (entra-se no Work pelo menu da conta);
    2) o desenho do Work, como um app de anotações (prefixo nt-): sidebar
       cinza-clara em árvore, trilha no topo e páginas com título grande e
       propriedades. Medido na referência e convertido para tamanho real.
@@ -9,85 +9,6 @@
 
 .admin-frame {
   --wk-radius: 8px;
-}
-
-/* ------------------------------ chave de modo ----------------------------- */
-
-.admin-frame .at-mode {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin: 4px 16px 0;
-  padding: 3px;
-  border-radius: 8px;
-  background: var(--at-input, #f4f7fa);
-  isolation: isolate;
-}
-
-.admin-frame .at-mode-thumb {
-  position: absolute;
-  inset: 3px auto 3px 3px;
-  z-index: -1;
-  width: calc(50% - 3px);
-  border-radius: 6px;
-  background: var(--at-card);
-  box-shadow: 0 1px 2px rgb(16 24 40 / 0.08), 0 0 0 1px rgb(16 24 40 / 0.04);
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.admin-frame .at-mode[data-mode="work"] .at-mode-thumb {
-  transform: translateX(100%);
-}
-
-.admin-frame .at-mode-option {
-  display: inline-flex;
-  height: 28px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border-radius: 6px;
-  color: var(--at-text-3);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  transition: color 160ms ease;
-}
-
-.admin-frame .at-mode-option:hover {
-  color: var(--at-text);
-}
-
-.admin-frame .at-mode-option[aria-selected="true"] {
-  color: var(--at-text);
-}
-
-.admin-frame .at-mode-option[aria-selected="true"] > svg {
-  color: var(--at-accent);
-}
-
-.admin-frame .at-mode-option:focus-visible {
-  outline: 2px solid var(--at-accent);
-  outline-offset: 1px;
-}
-
-.admin-frame .at-side[data-rail] .at-mode {
-  grid-template-columns: 1fr;
-  margin: 4px 10px 0;
-}
-
-.admin-frame .at-side[data-rail] .at-mode-thumb {
-  width: auto;
-  inset: 3px;
-  height: 28px;
-}
-
-.admin-frame .at-side[data-rail] .at-mode[data-mode="work"] .at-mode-thumb {
-  transform: translateY(28px);
-}
-
-/* com a chave, o 1º grupo fica mais perto */
-.admin-frame .at-side .at-mode + .at-side-scroll .at-nav-group:first-of-type {
-  padding-top: 14px;
 }
 
 /* --------------------------------- botões --------------------------------- */
@@ -1808,7 +1729,6 @@
     animation: none;
   }
 
-  .admin-frame .at-mode-thumb,
   .admin-frame .nt-side-caret svg {
     transition: none;
   }
@@ -2103,4 +2023,141 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* menu Privada / Pública: fixo na tela (a sidebar rola e cortaria) */
+.admin-frame .nt-menu-fixed {
+  position: fixed;
+  top: auto;
+  left: auto;
+  width: 240px;
+}
+
+.admin-frame .nt-menu-item[aria-checked="true"] {
+  background: var(--nt-hover);
+}
+
+/* etiqueta de quem vê a nota, na barra de cima */
+.admin-frame .nt-crumbs li[data-chip] .nt-visibility {
+  gap: 4px;
+  margin-left: 2px;
+  color: var(--nt-text-3);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.admin-frame .nt-crumbs li[data-chip] button.nt-visibility:hover {
+  background: var(--nt-hover);
+  color: var(--nt-text);
+}
+
+/* ------------------------- botões do canto, numa nota ------------------------- */
+
+.admin-frame .nt-note-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.admin-frame .nt-translate-pill {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  margin-right: 4px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(35, 131, 226, 0.1);
+  color: var(--nt-blue);
+  font-family: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.admin-frame button.nt-translate-pill:hover {
+  background: rgba(35, 131, 226, 0.16);
+}
+
+.admin-frame .nt-translate-pill > button {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: -4px;
+  border-radius: 999px;
+  color: inherit;
+}
+
+.admin-frame .nt-translate-pill > button:hover {
+  background: rgba(35, 131, 226, 0.16);
+}
+
+.admin-frame .nt-share-btn {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--nt-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.admin-frame .nt-share-btn:hover {
+  background: var(--nt-hover);
+}
+
+.admin-frame .nt-star[aria-pressed="true"] {
+  color: #e2b203;
+}
+
+.admin-frame .nt-menu-item[data-tone="danger"] {
+  color: var(--nt-red);
+}
+
+.admin-frame .nt-share-note {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 4px 8px 6px;
+  color: var(--nt-text-2, var(--nt-text));
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.admin-frame .nt-share-note > svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--nt-text-3);
+}
+
+/* tradução na página: só leitura, com a faixa para voltar ou usar */
+.admin-frame .nt-translated-title {
+  display: block;
+}
+
+.admin-frame .nt-translate-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 14px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(35, 131, 226, 0.07);
+  color: var(--nt-text);
+  font-size: 14px;
+}
+
+.admin-frame .nt-translate-banner > span {
+  flex: 1;
+  min-width: 220px;
+}
+
+.admin-frame .nt-translated-body {
+  min-height: 0;
+  white-space: pre-wrap;
 }

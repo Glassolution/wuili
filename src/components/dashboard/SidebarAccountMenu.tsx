@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import {
+  BriefcaseBusiness,
   CircleArrowUp,
   ChevronRight,
   CreditCard,
@@ -183,6 +184,15 @@ const SidebarAccountMenu = ({ recolhida, mostrarAfiliados, mostrarLojas }: Sideb
                 <Link to="/admin/painel" className="velo-conta-item">
                   <ShieldCheck aria-hidden="true" strokeWidth={1.5} />
                   <span className="velo-conta-item-texto">Painel Admin</span>
+                </Link>
+              </Dropdown.Item>
+            )}
+            {/* modo Work (reuniões, tarefas, atualizações e notas dos sócios), logo abaixo do Painel */}
+            {ehAdmin && (
+              <Dropdown.Item asChild>
+                <Link to="/admin/work" className="velo-conta-item">
+                  <BriefcaseBusiness aria-hidden="true" strokeWidth={1.5} />
+                  <span className="velo-conta-item-texto">Work</span>
                 </Link>
               </Dropdown.Item>
             )}
