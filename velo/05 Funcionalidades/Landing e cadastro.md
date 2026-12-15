@@ -80,3 +80,7 @@ union all
 select 'TOTAL', round(sum(valor)::numeric, 2) from vendas
 order by 1;
 ```
+
+## Esteira de provas (15/12/2026, 2ª versão)
+- Aparece e roda já na abertura (sem o "revela ao rolar"). Desktop: logo abaixo do hero (visível em 1366×768 e 1440×900). Celular/tablet (<1024px, hook `useEhDesktop`): sobe para dentro do hero, entre o campo de e-mail e a imagem (visível em 375×812).
+- 8 itens, cada um com ícone num círculo cinza: lojistas (número do banco), Mercado Livre (logo oficial `public/brand/mercado-livre-transparente.png`), R$ vendidos/mês, Tilo, 100% Brasil (bandeira), anúncio pronto, sem estoque, suporte humano. ~55–63 px/s, pontas em degradê, para no hover.

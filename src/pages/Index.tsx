@@ -1,6 +1,6 @@
-import { type CSSProperties, FormEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, FormEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { BookOpen, Headphones, Package } from "lucide-react";
+import { BookOpen, Headphones, Megaphone, Package, TrendingUp, Truck, Users } from "lucide-react";
 import tiloPulando from "@/assets/mascote/pulando.webp";
 import tiloTimido from "@/assets/mascote/timido.webp";
 import { useAuth } from "@/contexts/AuthContext";
@@ -253,10 +253,33 @@ export default function Index() {
   };
 
   const mainRef = useRevelarAoRolar();
+  const ehDesktop = useEhDesktop();
 
   const irPara = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start" });
 
   const lojistasAtivos = Math.max(LOJISTAS_ATIVOS_PISO, assinantesAtivos !== null ? Math.floor(assinantesAtivos / 50) * 50 : 0);
+
+  const tituloDaProva = (
+    <h2 id="prova-social" style={atraso(420)} className={`velo-entra ${FONTE_TITULO} text-[22px] font-normal leading-[26px] tracking-[-0.01em] text-black lg:text-[28px] lg:font-[360] lg:leading-[1.2]`}>
+      Quem começou do zero já vende com a Velo
+    </h2>
+  );
+  const esteiraDaProva = (
+    <div style={atraso(520)} className="velo-entra">
+      <EsteiraDeProvas
+        itens={[
+          { icone: <Users className="size-[22px]" strokeWidth={1.5} />, destaque: `${lojistasAtivos.toLocaleString("pt-BR")}+`, legenda: "lojistas assinantes", numero: true },
+          { icone: <img src="/brand/mercado-livre-transparente.png" alt="" width={34} height={24} className="h-6 w-[34px] object-contain" />, destaque: "Mercado Livre", legenda: "integração direta" },
+          { icone: <TrendingUp className="size-[22px]" strokeWidth={1.5} />, destaque: VENDAS_MES_LOJISTAS, legenda: "vendidos por mês", numero: true },
+          { icone: <IconeTilo className="size-[26px]" strokeWidth={1.5} />, destaque: "Tilo", legenda: "IA que acha produtos em alta" },
+          { icone: <BandeiraDoBrasil />, destaque: "100% Brasil", legenda: "fornecedores nacionais" },
+          { icone: <Megaphone className="size-[22px]" strokeWidth={1.5} />, destaque: "Anúncio pronto", legenda: "título, fotos e descrição" },
+          { icone: <Truck className="size-[22px]" strokeWidth={1.5} />, destaque: "Sem estoque", legenda: "o fornecedor envia" },
+          { icone: <Headphones className="size-[22px]" strokeWidth={1.5} />, destaque: "Suporte humano", legenda: "ticket e WhatsApp" },
+        ]}
+      />
+    </div>
+  );
 
   return (
     // data-velo-flat-buttons: botões chapados (sem o relevo global do index.css).
@@ -296,7 +319,7 @@ export default function Index() {
           título em y=112 (72 do topo + 40), coluna de texto 618px, campo 464×56,
           imagem 511×397 colada na margem direita. Celular: margem 16px, título 36px.
         */}
-        <section id="top" className="relative pb-16 pt-[104px] lg:pb-20 lg:pt-[112px]">
+        <section id="top" className="relative pb-10 pt-[104px] lg:pb-12 lg:pt-[112px]">
           {/* Trama de linho da landing anterior, só atrás do hero; some aos poucos no pé. */}
           <div
             aria-hidden="true"
@@ -316,30 +339,32 @@ export default function Index() {
               </div>
             </div>
 
+            {!ehDesktop ? (
+              <section aria-labelledby="prova-social" className="mt-10">
+                {tituloDaProva}
+                <div className="-mx-4 sm:-mx-8">{esteiraDaProva}</div>
+              </section>
+            ) : null}
+
             <div style={atraso(260)} className="velo-entra-imagem mt-12 lg:mt-4 lg:w-[511px] lg:shrink">
               <ComposicaoDoHero />
             </div>
           </div>
         </section>
 
-        {/* ───────── Prova social: frase de 28px + esteira em loop (no lugar das logos da referência) ───────── */}
-        <section aria-labelledby="prova-social" className="pb-20 pt-4 lg:pb-32 lg:pt-6">
-          <div className="mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-[90px]">
-            <h2 id="prova-social" {...revela()} className={`${FONTE_TITULO} text-[22px] font-normal leading-[26px] tracking-[-0.01em] text-black lg:text-[28px] lg:font-[360] lg:leading-[1.2]`}>
-              Quem começou do zero já vende com a Velo
-            </h2>
-          </div>
-          <div {...revela(120)}>
-          <EsteiraDeProvas
-            itens={[
-              { destaque: `${lojistasAtivos.toLocaleString("pt-BR")}+`, legenda: "lojistas assinantes" },
-              { destaque: VENDAS_MES_LOJISTAS, legenda: "vendidos por mês" },
-              { destaque: "Mercado Livre", legenda: "integração direta", marca: true },
-              { destaque: "100% Brasil", legenda: "fornecedores nacionais", marca: true },
-            ]}
-          />
-          </div>
-        </section>
+        {/*
+          ───────── Prova social: frase + esteira em loop ─────────
+          Sem o "revela ao rolar": a esteira já aparece e roda na abertura da página
+          (pedido do dono, 15/12/2026). No desktop fica logo abaixo do hero; no celular
+          e tablet ela sobe para dentro do hero, entre o campo de e-mail e a imagem,
+          para caber na primeira tela.
+        */}
+        {ehDesktop ? (
+          <section aria-labelledby="prova-social" className="pb-28 pt-4">
+            <div className="mx-auto max-w-[1440px] px-[90px]">{tituloDaProva}</div>
+            {esteiraDaProva}
+          </section>
+        ) : null}
 
         {/* ───────── Como funciona: três cards, no molde da seção de cards da referência (versão clara) ───────── */}
         <section id="como-funciona" className="scroll-mt-20 rounded-t-[24px] bg-white pb-20 pt-20 lg:rounded-t-[48px] lg:pb-32 lg:pt-32">
@@ -572,40 +597,64 @@ function Tilo({ src, largura, altura, className = "", sombra = false }: { src: s
   repetida até passar da largura da tela; a segunda metade é cópia (aria-hidden) para o
   loop não ter emenda. Para quem pede menos movimento, fica parada e quebra em linhas.
 */
-type ItemDaEsteira = { destaque: string; legenda: string; marca?: boolean };
+type ItemDaEsteira = { icone: ReactNode; destaque: string; legenda: string; numero?: boolean };
 
+/* Bandeira do Brasil pequena, para o item "100% Brasil" da esteira. */
+function BandeiraDoBrasil() {
+  return (
+    <svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true" className="rounded-[3px]">
+      <rect width="28" height="20" fill="#009C3B" />
+      <path d="M14 2.6 25.4 10 14 17.4 2.6 10Z" fill="#FFDF00" />
+      <circle cx="14" cy="10" r="4.6" fill="#002776" />
+      <path d="M9.6 9.1c2.9-.5 6.1.1 8.7 1.6" stroke="#fff" strokeWidth="0.9" fill="none" />
+    </svg>
+  );
+}
+
+/*
+  Esteira de provas (no lugar das logos da referência): cada item é um ícone num
+  círculo cinza-claro + destaque + legenda, em linha. Roda sempre, da esquerda para
+  a direita, a ~55px por segundo; para quando o mouse passa por cima e fica parada
+  para quem pede menos movimento. As pontas somem num degradê branco.
+  Só fatos reais da Velo: números do banco/da operação e o que a plataforma faz.
+*/
 function EsteiraDeProvas({ itens }: { itens: ItemDaEsteira[] }) {
-  const volta = [...itens, ...itens, ...itens];
+  const volta = [...itens, ...itens];
   const lista = (copia: boolean) => (
     <ul
       aria-hidden={copia || undefined}
-      className="flex shrink-0 gap-6 px-3 motion-reduce:flex-wrap motion-reduce:justify-center"
+      className="flex shrink-0 items-center gap-10 pr-10 motion-reduce:flex-wrap motion-reduce:justify-center lg:gap-14 lg:pr-14"
     >
       {volta.map((item, i) => (
         <li
           key={i}
           aria-hidden={(!copia && i >= itens.length) || undefined}
-          className={`flex h-[72px] w-[160px] shrink-0 flex-col items-center justify-center text-center text-black lg:h-[90px] lg:w-[210px] ${
-            !copia && i >= itens.length ? "motion-reduce:hidden" : ""
-          } ${copia ? "motion-reduce:hidden" : ""}`}
+          className={`flex shrink-0 items-center gap-3.5 text-black ${!copia && i >= itens.length ? "motion-reduce:hidden" : ""} ${
+            copia ? "motion-reduce:hidden" : ""
+          }`}
         >
-          <span
-            className={
-              item.marca
-                ? "whitespace-nowrap text-[19px] font-bold leading-none tracking-[-0.02em] lg:text-[24px]"
-                : `${TITULO} whitespace-nowrap text-[26px] leading-none lg:text-[34px]`
-            }
-          >
-            {item.destaque}
+          <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-[#F3F3F1] text-black lg:size-14">
+            {item.icone}
           </span>
-          <span className="mt-1.5 whitespace-nowrap text-[12px] leading-none text-black/60 lg:text-[13px]">{item.legenda}</span>
+          <span className="flex flex-col">
+            <span
+              className={
+                item.numero
+                  ? `${FONTE_TITULO} whitespace-nowrap text-[24px] font-[360] leading-none tracking-[-0.02em] lg:text-[30px]`
+                  : "whitespace-nowrap text-[17px] font-semibold leading-none tracking-[-0.015em] lg:text-[20px]"
+              }
+            >
+              {item.destaque}
+            </span>
+            <span className="mt-1.5 whitespace-nowrap text-[13px] leading-none text-black/55 lg:text-[14px]">{item.legenda}</span>
+          </span>
         </li>
       ))}
     </ul>
   );
   return (
-    <div className="group mt-10 flex overflow-hidden lg:mt-16">
-      <div className="flex min-w-full shrink-0 animate-[velo-logo-marquee_29.4s_linear_infinite_reverse] group-hover:[animation-play-state:paused] motion-reduce:w-full motion-reduce:animate-none">
+    <div className="group relative mt-8 flex overflow-hidden py-2 [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)] lg:mt-12">
+      <div className="flex shrink-0 animate-[velo-logo-marquee_70s_linear_infinite_reverse] group-hover:[animation-play-state:paused] motion-reduce:w-full motion-reduce:animate-none">
         {lista(false)}
         {lista(true)}
       </div>
@@ -862,4 +911,17 @@ function espalharAgua(botao: HTMLElement, toque: { clientX: number; clientY: num
   window.requestAnimationFrame(quadro);
 
   return ESPERA_AGUA_MS;
+}
+
+/* Largura do desktop da landing (breakpoint `lg` do Tailwind). Decide onde a esteira fica. */
+function useEhDesktop() {
+  const consulta = "(min-width: 1024px)";
+  const [ehDesktop, setEhDesktop] = useState(() => typeof window !== "undefined" && window.matchMedia(consulta).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(consulta);
+    const mudou = () => setEhDesktop(mq.matches);
+    mq.addEventListener("change", mudou);
+    return () => mq.removeEventListener("change", mudou);
+  }, []);
+  return ehDesktop;
 }
