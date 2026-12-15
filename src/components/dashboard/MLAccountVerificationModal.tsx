@@ -287,7 +287,7 @@ const MLAccountVerificationModal = ({ open, onClose, onFinish, onVerified }: Pro
                 >
                   <motion.h2
                     variants={textItem}
-                    className="font-['Inter_Tight',_Inter,_sans-serif] text-[29px] font-semibold leading-[1.13] tracking-[-0.035em] text-[#0A0A0A] sm:text-[33px]"
+                    className="font-sans text-[29px] font-semibold leading-[1.13] tracking-[-0.035em] text-[#0A0A0A] sm:text-[33px]"
                   >
                     {STEPS[step].title}
                   </motion.h2>
@@ -323,7 +323,7 @@ const MLAccountVerificationModal = ({ open, onClose, onFinish, onVerified }: Pro
                       trackMobileHomeEvent(user?.id, "ml_seller_video_play");
                       setVideoOpen(true);
                     }}
-                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-full border border-black/[0.1] bg-white px-7 py-[13px] font-['Hanken_Grotesk',_sans-serif] text-[15px] font-medium tracking-[-0.01em] text-[#0A0A0A] transition-colors duration-150 hover:bg-[#F5F5F5]"
+                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-full border border-black/[0.1] bg-white px-7 py-[13px] font-sans text-[15px] font-medium tracking-[-0.01em] text-[#0A0A0A] transition-colors duration-150 hover:bg-[#F5F5F5]"
                   >
                     <PlayCircle size={16} />
                     Assistir vídeo tutorial

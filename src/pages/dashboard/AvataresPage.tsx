@@ -16,7 +16,7 @@ const AvataresPage = () => {
   return (
     <div
       className="-m-5 min-h-[calc(100%+2.5rem)] w-[calc(100%+2.5rem)] overflow-visible bg-white p-5 text-[#101114] sm:-m-6 sm:min-h-[calc(100%+3rem)] sm:w-[calc(100%+3rem)] sm:p-6 lg:-m-7 lg:min-h-[calc(100%+3.5rem)] lg:w-[calc(100%+3.5rem)] lg:p-7"
-      style={{ fontFamily: '"Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, sans-serif' }}
+      style={{ fontFamily: '"Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif' }}
     >
       <div className="space-y-5">
         <DashboardPageHeader title="Avatares" className="mb-0 md:mb-0" />

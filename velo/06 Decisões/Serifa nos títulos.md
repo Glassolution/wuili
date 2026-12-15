@@ -1,6 +1,6 @@
 ---
 data: 2026-11-30
-status: no código, não publicado
+status: substituída em 15/12/2026 por [[Inter no site inteiro]]
 fontes: [src/index.css]
 ---
 # Serifa nos títulos

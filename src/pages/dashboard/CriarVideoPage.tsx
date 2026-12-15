@@ -144,7 +144,7 @@ O vídeo deve ser vertical (9:16), dinâmico, com texto aparecendo em cena, fund
             <Package size={22} className="text-[#737373]" />
           </div>
           <div>
-            <h2 className="font-['Manrope'] text-[17px] font-semibold text-[#0A0A0A] dark:text-white">
+            <h2 className="font-sans text-[17px] font-semibold text-[#0A0A0A] dark:text-white">
               Nenhum produto selecionado
             </h2>
             <p className="mt-1 text-[13px] text-[#737373] dark:text-zinc-400">
@@ -178,7 +178,7 @@ O vídeo deve ser vertical (9:16), dinâmico, com texto aparecendo em cena, fund
           <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0A0A0A]">
             <span className="text-white text-[18px]">✦</span>
           </div>
-          <h1 className="font-['Manrope'] text-[22px] font-semibold text-[#0A0A0A] dark:text-white">
+          <h1 className="font-sans text-[22px] font-semibold text-[#0A0A0A] dark:text-white">
             Criar vídeo do produto
           </h1>
           <p className="mt-1 text-[13px] text-[#737373] dark:text-zinc-400">
@@ -214,7 +214,7 @@ O vídeo deve ser vertical (9:16), dinâmico, com texto aparecendo em cena, fund
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate font-['Manrope'] text-[14px] font-semibold text-[#0A0A0A] dark:text-white">
+              <p className="truncate font-sans text-[14px] font-semibold text-[#0A0A0A] dark:text-white">
                 {state.product_title}
               </p>
               <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[12px] text-[#737373] dark:text-zinc-400">
@@ -271,7 +271,7 @@ O vídeo deve ser vertical (9:16), dinâmico, com texto aparecendo em cena, fund
             style={{ animation: "slideUp 300ms ease" }}
           >
             <div className="space-y-0.5 pb-1">
-              <p className="font-['Manrope'] text-[15px] font-semibold text-[#0A0A0A] dark:text-white">Prompt gerado</p>
+              <p className="font-sans text-[15px] font-semibold text-[#0A0A0A] dark:text-white">Prompt gerado</p>
               <p className="text-[12px] text-[#737373] dark:text-zinc-400">Copie e use na ferramenta de IA</p>
             </div>
 
@@ -288,7 +288,7 @@ O vídeo deve ser vertical (9:16), dinâmico, com texto aparecendo em cena, fund
                 <Copy size={11} />
                 {copied ? "Copiado ✓" : "Copiar"}
               </button>
-              <p className="pt-3 font-['Manrope'] text-[14px] leading-[1.7] text-[#0A0A0A] whitespace-pre-wrap dark:text-white sm:pr-20 sm:pt-0 sm:text-[15px]">
+              <p className="pt-3 font-sans text-[14px] leading-[1.7] text-[#0A0A0A] whitespace-pre-wrap dark:text-white sm:pr-20 sm:pt-0 sm:text-[15px]">
                 {promptGerado}
               </p>
             </div>
@@ -301,7 +301,7 @@ O vídeo deve ser vertical (9:16), dinâmico, com texto aparecendo em cena, fund
               />
             </div>
 
-            <p className="pt-2 font-['Manrope'] text-[13px] font-semibold text-[#0A0A0A] dark:text-white">Abrir ferramenta</p>
+            <p className="pt-2 font-sans text-[13px] font-semibold text-[#0A0A0A] dark:text-white">Abrir ferramenta</p>
 
             <div
               className="flex cursor-pointer items-center gap-4 rounded-2xl border border-[#0A0A0A] bg-[#0A0A0A] p-4 shadow-sm transition hover:-translate-y-0.5 hover:bg-[#1a1a1a] hover:shadow-md"
@@ -315,7 +315,7 @@ O vídeo deve ser vertical (9:16), dinâmico, com texto aparecendo em cena, fund
                 <ExternalLink size={18} className="text-white" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="font-['Manrope'] text-[13.5px] font-semibold text-white">Abrir ferramenta</p>
+                <p className="font-sans text-[13.5px] font-semibold text-white">Abrir ferramenta</p>
                 <p className="text-[11.5px] text-white/60">Gerar vídeo com IA</p>
               </div>
               <ExternalLink size={14} className="shrink-0 text-white/40" />

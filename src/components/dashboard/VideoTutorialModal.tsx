@@ -67,7 +67,7 @@ const VideoTutorialModal = ({
           >
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <h3 className="font-['Inter_Tight',_Inter,_sans-serif] text-[18px] font-semibold tracking-[-0.02em] text-[#0A0A0A]">
+                <h3 className="font-sans text-[18px] font-semibold tracking-[-0.02em] text-[#0A0A0A]">
                   {title}
                 </h3>
                 {description && (

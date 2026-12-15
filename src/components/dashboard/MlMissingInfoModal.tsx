@@ -101,7 +101,7 @@ const MlMissingInfoModal = ({ open, onClose, sellerCodes }: Props) => {
               <MapPin size={20} className="text-[#D97706]" />
             </span>
 
-            <h2 className="mt-4 font-['Inter_Tight',_Inter,_sans-serif] text-[22px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#0A0A0A]">
+            <h2 className="mt-4 font-sans text-[22px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#0A0A0A]">
               {info.titulo}
             </h2>
             <p className="mt-2.5 text-[13.5px] leading-[1.6] text-[#5C5F66]">{info.explicacao}</p>

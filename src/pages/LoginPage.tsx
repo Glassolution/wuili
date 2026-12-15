@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { veloToast } from "@/components/ui/velo-toast";
 import { markOnboardingPending } from "@/components/onboarding/OnboardingModal";
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import {
   captureOrigin,
   concluirCadastroNoTikTok,
@@ -22,12 +22,6 @@ import { emailEhDescartavel, MENSAGEM_EMAIL_DESCARTAVEL } from "@/lib/emailDesca
 import { EVENTOS_LANDING, medirLanding } from "@/lib/landingFunnel";
 import { metaVeloCadastroConcluido } from "@/lib/veloMetaPixel";
 import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
-import agenteEstrela from "@/assets/agentes/grandes/estrela.webp";
-import agenteConcha from "@/assets/agentes/grandes/concha.webp";
-import agenteSino from "@/assets/agentes/grandes/sino.webp";
-import agenteLua from "@/assets/agentes/grandes/lua.webp";
-import agenteCubo from "@/assets/agentes/grandes/cubo.webp";
-import agenteFolha from "@/assets/agentes/grandes/folha.webp";
 import { linkAbrirNoChrome, recuperarOrigemDoVisitante, urlComOrigem } from "@/lib/origemVisitante";
 
 /* ─── Email check ─────────────────────────────────────────────────────────── */
@@ -56,46 +50,10 @@ const slideDown = {
 };
 
 /*
-  Entrada da coluna do formulário: os blocos sobem em cascata em vez de a tela inteira
-  aparecer de uma vez. `staggerChildren` cuida do encadeamento; cada bloco só precisa
-  declarar `variants={fadeUp}`.
+  Inter em toda a tela, como no resto do site (index.css). Fica explícita aqui para
+  o título não herdar o peso 550 da regra global de h1.
 */
-const stagger = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.07, delayChildren: 0.08 } },
-};
-const fadeUp = {
-  hidden: { opacity: 0, y: 18 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.55, ease } },
-};
-const semMovimento = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.2 } } };
-/*
-  O card do mobile entra com um scale mínimo além do deslocamento: é o que faz ele
-  parecer que "assenta" sobre o fundo escuro em vez de só deslizar. 0.985 é de
-  propósito discreto — acima disso a borda arredondada visivelmente deforma.
-*/
-const cardEntrada = {
-  hidden: { opacity: 0, y: 22, scale: 0.985 },
-  show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.6, ease } },
-};
-
-/*
-  Mesmas pilhas de fonte da landing (src/pages/Index.tsx). Elas precisam ser declaradas
-  aqui de novo porque index.css força "Hanken Grotesk" no body e em h1–h6 — sem o
-  font-family explícito, o título desta página cai no Hanken e destoa da landing inteira.
-*/
-const FONTE_TEXTO =
-  "[font-family:'Helvetica_Neue',Helvetica,-apple-system,BlinkMacSystemFont,'SF_Pro_Display','SF_Pro_Text',Arial,sans-serif]";
-// Título: mesmo tratamento das headlines da landing — Inter em peso leve, tracking
-// fechado e sem o character variant "cv11" herdado do body.
-const FONTE_TITULO =
-  "font-light tracking-[-0.03em] antialiased [font-family:Inter,ui-sans-serif,system-ui,sans-serif] [font-feature-settings:normal]";
-/*
-  O card é a exceção pedida: campo, botão e rótulo continuam na fonte de interface, que é
-  o que se lê melhor em texto pequeno e em caixa de entrada.
-*/
-const FONTE_FORMULARIO =
-  "[font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe_UI',sans-serif]";
+const FONTE = "[font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe_UI',sans-serif] [font-feature-settings:normal]";
 
 const AVISO_ESTILO = {
   erro: "border-[#FBD5D5] bg-[#FEF3F2] text-[#B42318]",
@@ -140,39 +98,27 @@ const GoogleIcon = () => (
   </svg>
 );
 
-/* ─── Agentes da Velo ─────────────────────────────────────────────────────── */
-// Recortados da folha de personagens do dono (fundo removido), 300px de altura.
-// x = posição na plataforma (%), base = altura dos pés, h = altura na tela.
-const AGENTES = [
-  { nome: "Estrela", src: agenteEstrela, x: 6, base: 92, h: 118, atraso: 0, z: 2 },
-  { nome: "Concha", src: agenteConcha, x: 19, base: 128, h: 128, atraso: 0.35, z: 1 },
-  { nome: "Sino", src: agenteSino, x: 33, base: 44, h: 160, atraso: 0.7, z: 3 },
-  { nome: "Lua", src: agenteLua, x: 49, base: 140, h: 118, atraso: 0.2, z: 1 },
-  { nome: "Cubo", src: agenteCubo, x: 64, base: 122, h: 132, atraso: 0.55, z: 1 },
-  { nome: "Folha", src: agenteFolha, x: 77, base: 66, h: 146, atraso: 0.9, z: 3 },
-];
-
 const getCopy = (step: "initial" | "login" | "signup", resetMode: boolean) => {
   if (resetMode) {
     return {
       title: "Recupere seu acesso",
-      subtitle: "Enviaremos um link para você redefinir a senha e voltar para a Velo.",
+      subtitle: "Enviamos um link para você criar uma nova senha.",
     };
   }
   if (step === "signup") {
     return {
       title: "Crie sua conta Velo",
-      subtitle: "Leva menos de um minuto para começar a vender sem estoque.",
+      subtitle: "Leva menos de um minuto para começar.",
     };
   }
   if (step === "login") {
     return {
       title: "Bem-vindo de volta",
-      subtitle: "Entre com a sua senha para continuar de onde parou.",
+      subtitle: "Entre com a sua senha para continuar.",
     };
   }
   return {
-    title: "Que bom ter você aqui.",
+    title: "Comece a vender com a Velo",
     subtitle: "Crie sua conta ou entre com o seu e-mail.",
   };
 };
@@ -212,13 +158,10 @@ const LoginPage = () => {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [resetMode, setResetMode]         = useState(false);
-  const [acceptTerms, setAcceptTerms]     = useState(true);
   const [emailSugerido, setEmailSugerido] = useState<string | null>(null);
   const [navegadorInterno]                = useState<string | null>(() => detectInAppBrowser());
   const [linkCopiado, setLinkCopiado]     = useState(false);
   const [avisoNavegador, setAvisoNavegador] = useState(false);
-  // "Dizer oi": os agentes dão um pulinho (a key muda e a animação recomeça).
-  const [oi, setOi]                       = useState(0);
   /*
     Todo retorno desta tela (erro, aviso, confirmação) aparece aqui dentro do card, e não
     mais como toast. Num formulário o feedback tem que nascer ao lado do campo que o
@@ -321,7 +264,6 @@ const LoginPage = () => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setAviso({ tipo: "erro", texto: "Digite um e-mail válido." }); return; }
     if (emailEhDescartavel(email)) { setAviso({ tipo: "erro", texto: MENSAGEM_EMAIL_DESCARTAVEL }); return; }
     if (password.length < 8)    { setAviso({ tipo: "erro", texto: "Crie uma senha com pelo menos 8 caracteres." }); return; }
-    if (!acceptTerms)   { setAviso({ tipo: "erro", texto: "Marque o aceite dos Termos e da Política de Privacidade para continuar." }); return; }
     trackSignup("signup_submit");
     setLoading(true);
     const toastId = veloToast.loading("Criando conta...", { fullscreen: true, minDuration: 3000 });
@@ -446,6 +388,20 @@ const LoginPage = () => {
 
   };
 
+  /*
+    E-mail digitado no hero da landing (15/12/2026): já faz a checagem sozinho e abre
+    direto em "criar conta" (ou "entrar", se o e-mail já tem conta), sem pedir o
+    "Continuar com e-mail" de novo. O ref evita checar duas vezes no StrictMode.
+  */
+  const emailDaLandingChecado = useRef(false);
+  useEffect(() => {
+    const daLanding = Boolean((location.state as { daLanding?: boolean } | null)?.daLanding);
+    if (!daLanding || !emailDaUrl || emailDaLandingChecado.current) return;
+    emailDaLandingChecado.current = true;
+    void handleEmailContinue();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const voltarParaInicio = () => {
     setAviso(null);
     setEmailLocked(false);
@@ -478,178 +434,246 @@ const LoginPage = () => {
   // Cadastro alcançado pelo link, e não pela detecção de e-mail.
   const cadastroDireto = step === "signup" && !emailLocked;
   const mostraSocial = !resetMode && (step === "initial" || cadastroDireto);
+
+  /*
+    Visual no molde da tela de cadastro da referência (15/12/2026): fundo escuro com um
+    brilho em cima, título e subtítulo centralizados e um card branco estreito (375px,
+    raio 20, respiro 16) com o campo de 56px e o botão preto em pílula de 48px.
+  */
+  // 16px no celular: abaixo disso o Safari do iPhone dá zoom na página ao focar o campo.
   const inputCls =
-    // 16px no celular: abaixo disso o Safari do iPhone dá zoom na página ao focar o campo.
-    "h-12 w-full rounded-[12px] border border-[#D5DCED] bg-white/80 px-4 text-[16px] text-[#20242F] outline-none transition placeholder:text-[#858FA5] focus:border-[#4F6BED] focus:ring-4 focus:ring-[#4F6BED]/10 sm:text-[15px]";
+    "h-14 w-full rounded-[12px] border border-black/25 bg-white px-4 text-[16px] text-[#0B1314] outline-none transition placeholder:text-[#6B7374] focus:border-black focus:shadow-[inset_0_0_0_1px_#000]";
   const primaryBtnCls =
-    "inline-flex h-[46px] w-full items-center justify-center gap-4 rounded-[12px] bg-[#3E63EE] text-[14px] font-semibold text-white shadow-[0_4px_12px_rgba(62,99,238,0.16)] transition-colors hover:bg-[#3557E0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335AF0] disabled:cursor-not-allowed disabled:bg-[#C7D2E4] disabled:shadow-none";
+    "inline-flex h-12 w-full items-center justify-center rounded-full bg-[linear-gradient(180deg,#2B2B2B_0%,#000_55%)] text-[16px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_2px_4px_rgba(0,0,0,0.2)] transition hover:bg-[linear-gradient(180deg,#3A3A3A_0%,#111_55%)] active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-50";
+  const linkCls = "font-semibold text-[#0B1314] underline underline-offset-[3px] transition hover:text-black/70";
+  const transicao = reduceMotion ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } } : slideDown;
+  const olho = (
+    <button
+      type="button"
+      onClick={() => setShowPw((c) => !c)}
+      className="absolute right-4 top-1/2 -translate-y-1/2 text-black/45 transition hover:text-black"
+      aria-label={showPw ? "Ocultar senha" : "Mostrar senha"}
+    >
+      {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
+    </button>
+  );
 
   return (
     <main
       // Desliga o relevo "Pilot" dos botões sólidos (index.css): aqui o botão é chapado.
       data-velo-flat-buttons
-      className={`relative min-h-screen overflow-hidden bg-[#F2F3F7] text-[#1B1F2A] [font-kerning:normal] ${FONTE_FORMULARIO}`}
+      className={`relative isolate flex min-h-[100dvh] flex-col bg-[#2A2420] text-white ${FONTE}`}
     >
-      {/* Fundo da referência: cinza-claro com um brilho azulado à esquerda e um pêssego no canto direito. */}
+      {/*
+        Foto de fundo (pedido do dono, 15/12/2026): pessoa no sofá vendendo pelo celular.
+        No celular a foto fica ancorada à esquerda, onde ela está. Por cima, uma camada
+        escura mais forte no alto e no pé, onde ficam o título e o rodapé em branco.
+        Fonte em public/login-fundo.webp (1920×1080, trocada pelo dono em 15/12); servidas as de 1280 e 1920 px.
+      */}
+      <img
+        src="/landing/login-fundo-v2-1920.webp"
+        srcSet="/landing/login-fundo-v2-1280.webp 1280w, /landing/login-fundo-v2-1920.webp 1920w"
+        sizes="(max-width: 767px) 200vw, 100vw"
+        alt=""
+        aria-hidden="true"
+        decoding="async"
+        className="pointer-events-none absolute inset-0 -z-10 h-full w-full select-none object-cover object-[24%_center] md:object-center"
+      />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(900px 520px at 22% 62%, rgba(132,150,255,0.16), transparent 70%), radial-gradient(700px 420px at 88% 6%, rgba(255,196,160,0.22), transparent 70%), radial-gradient(600px 400px at 70% 95%, rgba(170,185,255,0.12), transparent 70%)",
-        }}
+        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(18,14,12,0.55)_0%,rgba(18,14,12,0.22)_34%,rgba(18,14,12,0.12)_60%,rgba(18,14,12,0.55)_100%)]"
       />
+      {/* ── Topo: só a marca ── */}
+      <header className="px-5 pt-6 sm:px-7 sm:pt-7">
+        <Link to="/" className="inline-flex items-center gap-2" aria-label="Voltar para a página inicial da Velo">
+          <img src="/logo.png" alt="" className="h-7 w-7 object-contain" />
+          <span className="text-[22px] font-semibold leading-none tracking-[-0.04em] text-white">Velo</span>
+        </Link>
+      </header>
 
-      <div className="relative mx-auto flex min-h-screen w-full max-w-[1260px] flex-col px-5 sm:px-8 lg:px-12">
-        {/* ── Topo ── */}
-        <header className="flex items-center justify-between py-6 sm:py-9">
-          <Link to="/" className="inline-flex items-center gap-2" aria-label="Voltar para a home da Velo">
-            <img src="/logo.png" alt="" className="h-8 w-8 object-contain sm:h-9 sm:w-9" />
-            <span className="text-[25px] font-bold leading-none tracking-[-0.06em] text-[#1B1F2A] sm:text-[28px]">
-              Velo<span className="text-[#2563EB]">.</span>
-            </span>
-          </Link>
-          <Link
-            to="/"
-            className="inline-flex h-9 items-center rounded-full border border-[#1B1F2A]/[0.14] px-4 text-[11px] font-medium uppercase tracking-[0.2em] text-[#5B6170] transition hover:border-[#1B1F2A]/[0.3] hover:text-[#1B1F2A]"
-          >
-            Voltar ao site
-          </Link>
-        </header>
-
-        <div className="grid flex-1 items-center gap-10 py-4 lg:grid-cols-[minmax(0,1fr)_450px] lg:gap-16 lg:px-10 lg:py-6">
-          {/* ── Coluna da esquerda: título e agentes ── */}
-          <motion.section
-            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease }}
-            className="min-w-0"
-          >
-            <h2 className="text-[44px] font-bold leading-[1.04] tracking-[-0.065em] text-[#20242F] sm:text-[62px]">
-              Sua loja
-              <br />
-              começa{" "}
-              <span className="font-normal italic tracking-[-0.02em] text-[#56688F] [font-family:'Instrument_Serif',Georgia,serif]">
-                aqui.
-              </span>
-            </h2>
-            <p className="mt-6 text-[16px] leading-[1.65] text-[#6B7080] sm:text-[17px]">
-              Um lugar para a sua ideia, a sua loja,
-              <br className="hidden sm:block" /> e os agentes que ajudam a vender.
-            </p>
-
-            {/* Celular: os agentes numa fileira pequena, sem o palco. */}
-            <div aria-hidden="true" className="mt-7 flex items-end justify-between px-1 sm:hidden">
-              {AGENTES.map((agente) => (
-                <img key={agente.nome} src={agente.src} alt="" draggable={false} className="h-[46px] w-auto select-none" />
-              ))}
-            </div>
-
-            {/* Palco dos agentes, nas medidas da referência: disco oval bem achatado e
-                inclinado, maior que a coluna do texto (sai 30px para a esquerda), com a
-                fileira de trás menor e mais alta e a da frente maior e mais baixa. */}
-            <div className="relative -ml-[30px] mt-10 hidden h-[320px] w-[690px] max-w-[calc(100%+30px)] sm:block">
-              <div
-                aria-hidden="true"
-                className="absolute inset-x-0 bottom-[22px] h-[126px] rounded-[50%]"
-                style={{
-                  background: "radial-gradient(120% 140% at 50% 20%, #FFFFFF 0%, #F6F7FB 55%, #ECEFF8 100%)",
-                  boxShadow:
-                    "0 26px 46px -20px rgba(72,104,255,0.55), 0 5px 0 -1px rgba(160,182,255,0.55), 0 9px 14px -6px rgba(120,150,255,0.35)",
-                  transform: "rotate(-4.5deg)",
-                }}
-              />
-              {AGENTES.map((agente) => (
-                <motion.img
-                  key={`${agente.nome}-${oi}`}
-                  src={agente.src}
-                  alt=""
-                  draggable={false}
-                  className="absolute select-none drop-shadow-[0_12px_10px_rgba(40,50,90,0.16)]"
-                  style={{ left: `${agente.x}%`, bottom: agente.base, height: agente.h, zIndex: agente.z }}
-                  initial={reduceMotion ? false : oi ? { y: 0 } : { opacity: 0, y: 24 }}
-                  animate={
-                    reduceMotion
-                      ? { opacity: 1 }
-                      : oi
-                        ? { opacity: 1, y: [0, -26, 0, -8, 0] }
-                        : { opacity: 1, y: [0, -5, 0] }
-                  }
-                  transition={
-                    oi
-                      ? { duration: 0.8, delay: agente.atraso * 0.25, ease: "easeOut" }
-                      : { opacity: { duration: 0.5, delay: 0.2 + agente.atraso * 0.3 }, y: { duration: 3.4, delay: agente.atraso, repeat: Infinity, ease: "easeInOut" } }
-                  }
-                />
-              ))}
-              <button
-                type="button"
-                onClick={() => setOi((valor) => valor + 1)}
-                className="absolute bottom-0 left-[42%] z-10 inline-flex h-[34px] -translate-x-1/2 items-center gap-4 rounded-[10px] bg-white px-4 text-[12px] font-medium text-[#20242F] shadow-[0_4px_14px_rgba(30,40,80,0.10)] transition hover:shadow-[0_6px_18px_rgba(30,40,80,0.16)]"
-              >
-                Dizer oi aos agentes
-                <span aria-hidden="true" className="text-[#4469F2]">↗</span>
-              </button>
-            </div>
-            <p className="mt-7 hidden w-[690px] max-w-full -translate-x-[30px] text-center text-[12px] tracking-[0.01em] text-[#7A7F8C] sm:block">
-              Você dá a direção. A palavra final é sua.
-            </p>
-          </motion.section>
-
-          {/* ── Card do formulário ── */}
+      <div className="flex flex-1 flex-col items-center px-4 pb-10 pt-12 sm:pt-[60px]">
+        {/* ── Título ── */}
+        <AnimatePresence mode="wait" initial={false}>
           <motion.div
-            variants={stagger}
-            initial="hidden"
-            animate="show"
-            className="mx-auto w-full max-w-[450px]"
+            key={copy.title}
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease }}
+            // Sombra suave no texto: a foto é clara (parede bege) e a camada escura é leve.
+            className="text-center [text-shadow:0_1px_14px_rgba(0,0,0,0.45),0_1px_2px_rgba(0,0,0,0.3)]"
           >
-            <section aria-labelledby="login-card-title" className="w-full rounded-[30px] border border-white/90 bg-gradient-to-b from-white/80 to-white/55 p-6 shadow-[0_24px_60px_-32px_rgba(40,50,90,0.24)] sm:p-[38px]">
-              <motion.div variants={reduceMotion ? semMovimento : fadeUp}>
-                <span className="grid h-12 w-12 place-items-center rounded-[16px] bg-white/90 shadow-[0_4px_14px_rgba(30,40,80,0.06)]">
-                  <img src="/logo.png" alt="" className="h-6 w-6 object-contain" />
-                </span>
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={copy.title}
-                    initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
-                    transition={{ duration: 0.26, ease }}
-                  >
-                    <h1 id="login-card-title" className="mt-7 text-[24px] font-bold leading-[1.2] tracking-[-0.045em] text-[#20242F]">{copy.title}</h1>
-                    <p className="mt-3 text-[13px] leading-[1.55] text-[#606B80]">{copy.subtitle}</p>
-                  </motion.div>
-                </AnimatePresence>
-              </motion.div>
+            <h1 id="login-card-title" className={`${FONTE} text-[28px] font-normal leading-[1.15] tracking-[-0.01em] text-white sm:text-[32px] sm:leading-[32px]`}>
+              {copy.title}
+            </h1>
+            <p className="mt-2 text-[16px] leading-[24px] text-white/85 sm:text-[18px]">{copy.subtitle}</p>
+          </motion.div>
+        </AnimatePresence>
 
-              {/* Avisos do formulário (erro, info, confirmação) — colapso em CSS puro. */}
+        {/* ── Card ── */}
+        <section aria-labelledby="login-card-title" className="mt-7 w-full max-w-[375px] rounded-[20px] bg-white p-4 text-[#0B1314]">
+          {/* Avisos do formulário (erro, info, confirmação) — colapso em CSS puro. */}
+          <div className={`overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${aviso ? "max-h-[240px] opacity-100" : "max-h-0 opacity-0"}`}>
+            {avisoVisivel && (
               <div
-                className={`overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  aviso ? "max-h-[240px] opacity-100" : "max-h-0 opacity-0"
-                }`}
+                role="status"
+                aria-live="polite"
+                className={`mb-3 flex items-start gap-2.5 rounded-[12px] border px-3.5 py-3 text-[13px] font-medium leading-[1.5] ${AVISO_ESTILO[avisoVisivel.tipo]}`}
               >
-                {avisoVisivel && (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className={`mt-5 flex items-start gap-2.5 rounded-[10px] border px-3.5 py-3 text-[13px] font-medium leading-[1.5] ${AVISO_ESTILO[avisoVisivel.tipo]}`}
-                  >
-                    <AvisoIcone tipo={avisoVisivel.tipo} />
-                    <span>{avisoVisivel.texto}</span>
-                  </div>
-                )}
+                <AvisoIcone tipo={avisoVisivel.tipo} />
+                <span>{avisoVisivel.texto}</span>
               </div>
+            )}
+          </div>
 
-              {/* Google em destaque no topo do card, como antes da v2 (lá ele era só um link
-                  abaixo do card, e os cliques caíram de ~54% para ~15%). Mesmo padrão visual:
-                  botão branco de 52px no desktop, pílula preta no celular. */}
+          {resetMode ? (
+            <form onSubmit={handleReset} className="space-y-2">
+              <input
+                type="email"
+                value={email}
+                onChange={aoDigitar(setEmail)}
+                required
+                placeholder="Seu e-mail"
+                aria-label="Seu e-mail"
+                autoComplete="email"
+                className={inputCls}
+              />
+              <button type="submit" disabled={loading} className={primaryBtnCls}>
+                {loading ? "Enviando..." : "Enviar link de recuperação"}
+              </button>
+              <p className="pt-2 text-center text-[14px] text-[#545D5E]">
+                <button type="button" onClick={() => { setAviso(null); setResetMode(false); }} className={linkCls}>
+                  Voltar para o login
+                </button>
+              </p>
+            </form>
+          ) : (
+            <>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (step === "initial") void handleEmailContinue();
+                  // No cadastro direto o e-mail fica fora do <form> do cadastro:
+                  // sem isto, dar Enter no campo não faria nada.
+                  else if (cadastroDireto) void handleSignUp(e);
+                }}
+                className="space-y-2"
+              >
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    if (!email) trackSignup("signup_start");
+                    setEmailSugerido(null);
+                    aoDigitar(setEmail)(e);
+                  }}
+                  onBlur={() => setEmailSugerido(sugerirEmail(email))}
+                  placeholder="Seu e-mail"
+                  aria-label="Seu e-mail"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  readOnly={emailLocked}
+                  className={`${inputCls} ${emailLocked ? "cursor-default !border-black/10 !bg-[#F4F4F4] !text-black/60 focus:!shadow-none" : ""}`}
+                />
+
+                {/* Erro comum de digitação: oferecemos a correção. */}
+                {emailSugerido && !emailLocked && (
+                  <p className="px-1 text-[13px] leading-[1.5] text-[#545D5E]">
+                    Você quis dizer{" "}
+                    <button type="button" onClick={() => { setEmail(emailSugerido); setEmailSugerido(null); }} className={linkCls}>
+                      {emailSugerido}
+                    </button>
+                    ?
+                  </p>
+                )}
+
+                {step === "initial" && (
+                  <button type="submit" disabled={checkingEmail} className={primaryBtnCls}>
+                    {checkingEmail ? "Verificando..." : "Continuar com e-mail"}
+                  </button>
+                )}
+              </form>
+
+              <AnimatePresence mode="wait">
+                {step === "login" && (
+                  <motion.form key="login" {...transicao} onSubmit={handleSignIn} className="overflow-hidden">
+                    <div className="space-y-2 pt-2">
+                      <div className="relative">
+                        <input
+                          ref={passwordRef}
+                          type={showPw ? "text" : "password"}
+                          value={password}
+                          onChange={aoDigitar(setPassword)}
+                          required
+                          placeholder="Sua senha"
+                          aria-label="Sua senha"
+                          autoComplete="current-password"
+                          enterKeyHint="go"
+                          className={`${inputCls} pr-12`}
+                        />
+                        {olho}
+                      </div>
+                      <button type="submit" disabled={loading} className={primaryBtnCls}>
+                        {loading ? "Entrando..." : "Entrar"}
+                      </button>
+                      <p className="pt-1 text-center">
+                        <button type="button" onClick={() => { setAviso(null); setResetMode(true); }} className="text-[14px] text-[#545D5E] underline underline-offset-[3px] transition hover:text-black">
+                          Esqueceu a senha?
+                        </button>
+                      </p>
+                    </div>
+                  </motion.form>
+                )}
+
+                {step === "signup" && (
+                  <motion.form key="signup" {...transicao} onSubmit={handleSignUp} className="overflow-hidden">
+                    <div className="space-y-2 pt-2">
+                      <div className="relative">
+                        <input
+                          ref={nomeRef}
+                          type={showPw ? "text" : "password"}
+                          value={password}
+                          onChange={aoDigitar(setPassword)}
+                          required
+                          placeholder="Crie uma senha"
+                          aria-label="Crie uma senha"
+                          autoComplete="new-password"
+                          enterKeyHint="go"
+                          className={`${inputCls} pr-12`}
+                        />
+                        {olho}
+                      </div>
+                      <p className={`flex items-center gap-1.5 px-1 text-[13px] ${password.length >= 8 ? "text-[#16A34A]" : "text-[#545D5E]"}`}>
+                        <span aria-hidden>{password.length >= 8 ? "✓" : "○"}</span>
+                        8 caracteres ou mais
+                      </p>
+                      <button type="submit" disabled={loading || password.length < 8} className={primaryBtnCls}>
+                        {loading ? "Criando conta..." : "Criar minha conta"}
+                      </button>
+                      {/* Aceite junto do botão; data e hora ficam gravadas no perfil ao criar a conta. */}
+                      <p className="px-1 pt-1 text-center text-[12px] leading-[1.5] text-[#545D5E]">
+                        Ao criar a conta, você aceita os{" "}
+                        <Link to="/termos-de-servico" target="_blank" className="underline underline-offset-2 hover:text-black">Termos de Uso</Link> e a{" "}
+                        <Link to="/politica-de-privacidade" target="_blank" className="underline underline-offset-2 hover:text-black">Política de Privacidade</Link>.
+                      </p>
+                    </div>
+                  </motion.form>
+                )}
+              </AnimatePresence>
+
+              {/* Google: botão inteiro (e não só um ícone) — como link pequeno, os cliques caíram de ~54% para ~15%. */}
               {mostraSocial && (
-                <motion.div variants={reduceMotion ? semMovimento : fadeUp} className="mt-7">
+                <>
+                  <p className="py-1 pt-3 text-center text-[16px] text-[#545D5E]">ou</p>
                   <button
                     type="button"
                     onClick={handleGoogleLogin}
                     disabled={googleLoading}
-                    className="inline-flex h-[52px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-[#E3E7EE] bg-white text-[14px] font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#335AF0] disabled:opacity-60 max-lg:h-12 max-lg:rounded-full max-lg:border-0 max-lg:bg-[#141414] max-lg:text-[15px] max-lg:text-white max-lg:active:scale-[0.99] max-lg:hover:bg-[#141414]"
+                    className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-white text-[16px] font-medium text-[#0B1314] shadow-[0_0_0_1px_rgba(0,0,0,0.12),0_3px_4px_-1.5px_rgba(0,0,0,0.04),0_2px_3px_-1px_rgba(0,0,0,0.04)] transition hover:bg-[#F7F7F7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:opacity-60"
                   >
                     <GoogleIcon />
                     {googleLoading ? "Conectando..." : cadastroDireto ? "Cadastrar com Google" : "Continuar com Google"}
@@ -661,7 +685,7 @@ const LoginPage = () => {
                       <p role="status">
                         O {navegadorInterno ?? "aplicativo"} abre a Velo numa janela própria, e o Google não
                         permite login por aqui. Toque nos três pontinhos e escolha
-                        <strong> “Abrir no navegador”</strong> — ou continue com seu e-mail no formulário.
+                        <strong> “Abrir no navegador”</strong>, ou continue com seu e-mail acima.
                       </p>
                       <button
                         type="button"
@@ -688,304 +712,49 @@ const LoginPage = () => {
                       )}
                     </div>
                   )}
-
-                  <div className="mt-6 flex items-center gap-4 max-lg:mt-4">
-                    <span className="h-px flex-1 bg-[#E2E7F2]" />
-                    <span className="text-[13px] text-[#858FA5]">ou</span>
-                    <span className="h-px flex-1 bg-[#E2E7F2]" />
-                  </div>
-                </motion.div>
+                </>
               )}
 
-              <motion.div variants={reduceMotion ? semMovimento : fadeUp} className={mostraSocial ? "mt-6 max-lg:mt-4" : "mt-7"}>
-                {resetMode ? (
-                  <form onSubmit={handleReset} className="space-y-4">
-                    <label className="block">
-                      <span className="mb-2 block text-[12px] font-semibold text-[#3A4256]">Seu e-mail</span>
-                      <input
-                        type="email"
-                        value={email}
-                        onChange={aoDigitar(setEmail)}
-                        required
-                        placeholder="voce@exemplo.com"
-                        className={inputCls}
-                      />
-                    </label>
-                    <button type="submit" disabled={loading} className={primaryBtnCls}>
-                      {loading ? "Enviando..." : "Enviar link de recuperação"}
-                    </button>
-                    <p className="text-center text-[14px] text-[#5B6170]">
-                      <button
-                        type="button"
-                        onClick={() => { setAviso(null); setResetMode(false); }}
-                        className="font-semibold text-[#2563EB] transition hover:text-[#1D4ED8]"
-                      >
-                        Voltar para o login
-                      </button>
-                    </p>
-                  </form>
-                ) : (
-                  <div className="space-y-4">
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (step === "initial") void handleEmailContinue();
-                        // No cadastro direto o e-mail fica fora do <form> do cadastro:
-                        // sem isto, dar Enter no campo não faria nada.
-                        else if (cadastroDireto) void handleSignUp(e);
-                      }}
-                      className="space-y-3"
-                    >
-                      <label className="block">
-                        <span className="mb-2 block text-[12px] font-semibold text-[#3A4256]">Seu e-mail</span>
-                        <input
-                          type="email"
-                          value={email}
-                          onChange={(e) => {
-                            if (!email) trackSignup("signup_start");
-                            setEmailSugerido(null);
-                            aoDigitar(setEmail)(e);
-                          }}
-                          onBlur={() => setEmailSugerido(sugerirEmail(email))}
-                          placeholder="voce@exemplo.com"
-                          inputMode="email"
-                          autoComplete="email"
-                          autoCapitalize="none"
-                          autoCorrect="off"
-                          spellCheck={false}
-                          enterKeyHint="next"
-                          readOnly={emailLocked}
-                          className={`${inputCls} ${emailLocked ? "cursor-default !bg-[#F1F3F8] text-[#5B6170]" : ""}`}
-                        />
-                      </label>
-
-                      {/* Erro comum de digitação: oferecemos a correção. */}
-                      {emailSugerido && !emailLocked && (
-                        <p className="-mt-1 text-[13px] leading-[1.5] text-[#5B6170]">
-                          Você quis dizer{" "}
-                          <button
-                            type="button"
-                            onClick={() => { setEmail(emailSugerido); setEmailSugerido(null); }}
-                            className="font-semibold text-[#2563EB] underline underline-offset-2"
-                          >
-                            {emailSugerido}
-                          </button>
-                          ?
-                        </p>
-                      )}
-
-                      {step === "initial" && (
-                        <button type="submit" disabled={checkingEmail} className={primaryBtnCls}>
-                          {checkingEmail ? "Verificando..." : (
-                            <>
-                              Continuar com e-mail
-                              <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" />
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </form>
-
-                    <AnimatePresence mode="wait">
-                      {step === "login" && (
-                        <motion.form
-                          key="login"
-                          {...(reduceMotion ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } } : slideDown)}
-                          onSubmit={handleSignIn}
-                          className="overflow-hidden"
-                        >
-                          <div className="space-y-4">
-                            <div className="relative">
-                              <input
-                                ref={passwordRef}
-                                type={showPw ? "text" : "password"}
-                                value={password}
-                                onChange={aoDigitar(setPassword)}
-                                required
-                                placeholder="Sua senha"
-                                autoComplete="current-password"
-                                enterKeyHint="go"
-                                className={`${inputCls} pr-11`}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => setShowPw((c) => !c)}
-                                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8] transition hover:text-[#0F172A]"
-                                aria-label={showPw ? "Ocultar senha" : "Mostrar senha"}
-                              >
-                                {showPw ? <EyeOff size={17} /> : <Eye size={17} />}
-                              </button>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => { setAviso(null); setResetMode(true); }}
-                              className="text-[14px] font-semibold text-[#2563EB] transition hover:text-[#1D4ED8]"
-                            >
-                              Esqueceu a senha?
-                            </button>
-
-                            <button type="submit" disabled={loading} className={primaryBtnCls}>
-                              {loading ? "Entrando..." : "Entrar"}
-                            </button>
-                          </div>
-                        </motion.form>
-                      )}
-
-                      {step === "signup" && (
-                        <motion.form
-                          key="signup"
-                          {...(reduceMotion ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } } : slideDown)}
-                          onSubmit={handleSignUp}
-                          className="overflow-hidden"
-                        >
-                          <div className="space-y-4">
-                            <div className="relative">
-                              <input
-                                ref={nomeRef}
-                                type={showPw ? "text" : "password"}
-                                value={password}
-                                onChange={aoDigitar(setPassword)}
-                                required
-                                placeholder="Senha (mín. 8 caracteres)"
-                                autoComplete="new-password"
-                                enterKeyHint="go"
-                                className={`${inputCls} pr-11`}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => setShowPw((c) => !c)}
-                                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8] transition hover:text-[#0F172A]"
-                                aria-label={showPw ? "Ocultar senha" : "Mostrar senha"}
-                              >
-                                {showPw ? <EyeOff size={17} /> : <Eye size={17} />}
-                              </button>
-                            </div>
-
-                            {/* Regras conferidas antes do envio: a Velo pede 8+ caracteres. */}
-                            <div className="-mt-1 space-y-1 text-[13px]">
-                              <p className={`flex items-center gap-1.5 ${password.length >= 8 ? "text-[#16A34A]" : "text-[#5B6170]"}`}>
-                                <span aria-hidden>{password.length >= 8 ? "✓" : "○"}</span>
-                                8 caracteres ou mais
-                              </p>
-                              <p className="text-[#5B6170]">Evite senhas comuns, como 12345678 ou seu nome.</p>
-                            </div>
-
-                            {/* Aceite único; data e hora ficam gravadas no perfil ao criar a conta. */}
-                            <div className="pt-1">
-                              <LegalCheckbox
-                                checked={acceptTerms}
-                                onChange={setAcceptTerms}
-                                label={
-                                  <>
-                                    Aceito os{" "}
-                                    <Link to="/termos-de-servico" target="_blank" className="font-semibold text-[#2563EB] hover:text-[#1D4ED8]">
-                                      Termos de Uso
-                                    </Link>{" "}
-                                    e a{" "}
-                                    <Link to="/politica-de-privacidade" target="_blank" className="font-semibold text-[#2563EB] hover:text-[#1D4ED8]">
-                                      Política de Privacidade
-                                    </Link>
-                                    .
-                                  </>
-                                }
-                              />
-                            </div>
-
-                            <button
-                              type="submit"
-                              disabled={loading || !acceptTerms || password.length < 8}
-                              className={primaryBtnCls}
-                            >
-                              {loading ? "Criando conta..." : "Criar minha conta"}
-                            </button>
-                          </div>
-                        </motion.form>
-                      )}
-                    </AnimatePresence>
-
-                    {step === "initial" && (
-                      <p className="text-[13px] text-[#606B80]">Você não está conectado neste navegador.</p>
-                    )}
-
-                    <p className={`text-[14px] text-[#5B6170] ${step === "initial" ? "hidden" : "pt-1"}`}>
-                      {step === "login" && (
-                        <>
-                          Não é você?{" "}
-                          <button type="button" onClick={voltarParaInicio} className="font-semibold text-[#2563EB] transition hover:text-[#1D4ED8]">
-                            Trocar e-mail
-                          </button>
-                        </>
-                      )}
-                      {step === "signup" && (
-                        <>
-                          Já tem uma conta?{" "}
-                          <button
-                            type="button"
-                            /* Veio de /cadastro: trocar só a etapa deixaria a pessoa numa
-                               tela de login com o endereço /cadastro na barra. */
-                            onClick={() => (entradaPeloCadastro ? navigate("/login") : voltarParaInicio())}
-                            className="font-semibold text-[#2563EB] transition hover:text-[#1D4ED8]"
-                          >
-                            Entrar
-                          </button>
-                        </>
-                      )}
-                    </p>
-                  </div>
+              {/* Linha de troca entre entrar e criar conta. */}
+              <p className="pb-1 pt-4 text-center text-[14px] text-[#545D5E]">
+                {step === "login" && (
+                  <>
+                    Não é você?{" "}
+                    <button type="button" onClick={voltarParaInicio} className={linkCls}>Trocar e-mail</button>
+                  </>
                 )}
-              </motion.div>
-
-              <motion.div variants={reduceMotion ? semMovimento : fadeUp} className="mt-8 flex items-center gap-4 border-t border-[#E2E7F2] pt-6 sm:mt-9">
-                <span aria-hidden="true" className="ml-0.5 h-[14px] w-[14px] shrink-0 rotate-45 rounded-[2px] border border-[#7997C6]" />
-                <p className="text-[12px] leading-[1.6] text-[#687388]">
-                  Você pode entrar assim que se cadastrar.
-                  <br />
-                  Seus projetos ficam salvos na sua conta.
-                </p>
-              </motion.div>
-            </section>
-          </motion.div>
-        </div>
-
-        {/* ── Rodapé ── */}
-        <footer className="flex flex-wrap items-center justify-between gap-3 py-8 text-[12px] text-[#7A7F8C]">
-          <span>Feito para a sua próxima venda.</span>
-          <span className="flex items-center gap-5">
-            <Link to="/docs" className="transition hover:text-[#1B1F2A]">Precisa de ajuda?</Link>
-            <span>Velo · Apenas venda.</span>
-          </span>
-        </footer>
+                {step === "signup" && (
+                  <>
+                    Já tem uma conta na Velo?{" "}
+                    <button
+                      type="button"
+                      /* Veio de /cadastro: trocar só a etapa deixaria a pessoa numa
+                         tela de login com o endereço /cadastro na barra. */
+                      onClick={() => (entradaPeloCadastro ? navigate("/login") : voltarParaInicio())}
+                      className={linkCls}
+                    >
+                      Entrar
+                    </button>
+                  </>
+                )}
+                {step === "initial" && "Entramos ou criamos sua conta pelo e-mail."}
+              </p>
+            </>
+          )}
+        </section>
       </div>
+
+      {/* ── Rodapé ── */}
+      <footer className="px-5 pb-6 text-center text-[12px] leading-[16px] text-white/70">
+        <Link to="/docs" className="text-white transition hover:text-white/80">Precisa de ajuda?</Link>
+        <p className="mx-auto mt-4 max-w-[640px]">
+          Ao continuar, você aceita os{" "}
+          <Link to="/termos-de-servico" className="text-white hover:underline">Termos</Link> e a{" "}
+          <Link to="/politica-de-privacidade" className="text-white hover:underline">Política de Privacidade</Link> da Velo.
+        </p>
+      </footer>
     </main>
   );
 };
-
-const LegalCheckbox = ({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: React.ReactNode;
-}) => (
-  <label className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-[1.5] text-[#64748B]">
-    <span className="relative mt-[1px] flex h-4 w-4 shrink-0 items-center justify-center">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="peer h-4 w-4 cursor-pointer appearance-none rounded-[4px] border border-[#CBD5E1] bg-white transition checked:border-[#2563EB] checked:bg-[#2563EB]"
-      />
-      {checked && (
-        <svg viewBox="0 0 12 12" className="pointer-events-none absolute h-2.5 w-2.5 text-white" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="2.5,6.5 5,9 9.5,3.5" />
-        </svg>
-      )}
-    </span>
-    <span>{label}</span>
-  </label>
-);
 
 export default LoginPage;

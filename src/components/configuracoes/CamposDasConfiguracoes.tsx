@@ -10,7 +10,7 @@ import { InformationCircleIcon, PencilEdit02Icon, type UserIcon } from "hugeicon
 /* Mesma fonte da variável `--velo-fonte-titulo` (index.css), a fonte de títulos da Velo. */
 export const SERIFA_DAS_CONFIGURACOES = "var(--velo-fonte-titulo)";
 export const FONTE_DAS_CONFIGURACOES = '"Inter", ui-sans-serif, system-ui, sans-serif';
-/* Inline de propósito: a regra global de h1/h2 (Hanken 600) vence as classes. */
+/* Inline de propósito: a regra global de h1/h2 (Inter 550) vence as classes. Apesar do nome, desde 15/12/2026 é a Inter leve. */
 export const estiloDaSerifa = { fontFamily: SERIFA_DAS_CONFIGURACOES, fontWeight: 400, letterSpacing: "-0.01em" } as const;
 
 const foco = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/40";

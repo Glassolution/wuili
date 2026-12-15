@@ -36,6 +36,10 @@ gerar "pessoa 03.png" pessoa-03 "$QUALIDADE_FOTO" 640 960 1280 1672
 
 # Fotos da fileira da chamada final (cartões de ~200px; 640 cobre tela retina).
 # pessoa 04 = mulher de blusa azul; pessoa 05 = casal conversando.
+# Imagem do hero (15/12/2026, mandada pelo dono): fica em PNG transparente, a pedido do dono,
+# fora deste script: public/landing/hero-produto-caixa-v3-{686,1022}.png
+# (gerar com `sips -Z <largura> public/hero-produto-caixa-transparente.png --out ...`).
+
 echo "→ fotos da chamada final"
 gerar "pessoa 04.webp" pessoa-04 "$QUALIDADE_FOTO" 640
 gerar "pessoa 05.webp" pessoa-05 "$QUALIDADE_FOTO" 640

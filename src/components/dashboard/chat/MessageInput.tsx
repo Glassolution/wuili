@@ -98,7 +98,7 @@ export default function MessageInput({
         >
           <div className="flex items-center gap-2 border-b border-[#F0F0F0] dark:border-zinc-800 px-4 py-2.5">
             <Sparkles size={13} className="text-[#525252] dark:text-zinc-300" />
-            <span className="font-['Manrope'] text-[12.5px] font-semibold text-[#0A0A0A] dark:text-white">
+            <span className="font-sans text-[12.5px] font-semibold text-[#0A0A0A] dark:text-white">
               Gerar com IA
             </span>
           </div>

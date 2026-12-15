@@ -147,13 +147,17 @@
 }
 
 @layer base {
-  /* Tipografia global (Hanken Grotesk) */
+  /*
+    Tipografia global: Inter no site inteiro (15/12/2026, decisão do dono). Substituiu o
+    Hanken Grotesk do texto e a Instrument Serif dos títulos, para o painel falar a
+    mesma língua visual da landing e do login novos.
+  */
   html,
   body,
   #root {
     min-height: 100%;
     background: #ffffff;
-    font-family: "Hanken Grotesk", sans-serif;
+    font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -180,8 +184,8 @@
   }
 
   :root {
-    /* Fonte de títulos da identidade visual (ver `.velo-titulo`). */
-    --velo-fonte-titulo: "Instrument Serif", "Iowan Old Style", "Times New Roman", serif;
+    /* Fonte de títulos da identidade visual (ver `.velo-titulo`): Inter leve desde 15/12/2026. */
+    --velo-fonte-titulo: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     /* Velo Dashboard palette (light) */
     /* Main content panel */
     --background: 40 11% 95%; /* #F3F2F0 */
@@ -312,7 +316,7 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: "Hanken Grotesk", sans-serif;
+    font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     font-weight: 400;
     font-feature-settings: "cv11", "ss01", "tnum";
     -webkit-font-smoothing: antialiased;
@@ -322,8 +326,9 @@
 
   h1, h2, h3, h4, h5, h6 {
     letter-spacing: -0.02em;
-    font-family: "Hanken Grotesk", sans-serif;
-    font-weight: 600;
+    font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    /* 550 e não 600: a Inter fica mais pesada que o Hanken no mesmo peso. */
+    font-weight: 550;
   }
 
   /* Numeros e valores monetarios */
@@ -343,6 +348,116 @@
 @keyframes velo-logo-marquee {
   0% { transform: translateX(0); }
   100% { transform: translateX(-50%); }
+}
+
+/*
+  Landing (src/pages/Index.tsx), 15/12/2026: movimento discreto, só opacidade e
+  deslocamento curto (nada de giro, zoom grande ou quique). Uma curva só para tudo.
+  - Entrada do hero (.velo-entra*): toca uma vez no carregamento, em cascata pelo --atraso.
+  - Seções ([data-revela]): sobem 24px e aparecem quando entram na tela. O estado
+    escondido só vale com [data-anima] no <main>, que a página liga antes da 1ª pintura
+    e só se o navegador tem IntersectionObserver: sem isso, tudo fica visível.
+  - "Reduzir movimento" desliga tudo.
+*/
+@keyframes velo-entra {
+  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes velo-entra-imagem {
+  from { opacity: 0; transform: translate3d(0, 24px, 0) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes velo-entra-topo {
+  from { opacity: 0; transform: translate3d(0, -10px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes velo-pulinho {
+  0%, 100% { transform: none; }
+  35% { transform: translate3d(0, -12px, 0); }
+  60% { transform: none; }
+  78% { transform: translate3d(0, -4px, 0); }
+}
+
+@keyframes velo-abre {
+  from { opacity: 0; transform: translate3d(0, -6px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+.velo-entra,
+.velo-entra-imagem,
+.velo-entra-topo {
+  animation-duration: 900ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: both;
+  animation-delay: var(--atraso, 0ms);
+}
+
+.velo-entra { animation-name: velo-entra; }
+.velo-entra-imagem { animation-name: velo-entra-imagem; animation-duration: 1100ms; }
+.velo-entra-topo { animation-name: velo-entra-topo; animation-duration: 700ms; }
+.velo-abre { animation: velo-abre 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+[data-anima] [data-revela] {
+  opacity: 0;
+  transform: translate3d(0, 24px, 0);
+  transition:
+    opacity 800ms cubic-bezier(0.22, 1, 0.36, 1) var(--atraso, 0ms),
+    transform 900ms cubic-bezier(0.22, 1, 0.36, 1) var(--atraso, 0ms);
+}
+
+[data-anima] [data-revela][data-visivel] {
+  opacity: 1;
+  transform: none;
+}
+
+/* O Tilo da chamada final dá um pulinho quando aparece. */
+[data-anima] [data-revela][data-visivel] .velo-pulinho {
+  animation: velo-pulinho 900ms cubic-bezier(0.22, 1, 0.36, 1) 450ms both;
+}
+
+/*
+  Clique nos botões pretos da landing (3ª versão, 15/12/2026): tinta branca derramada a
+  partir do toque. É um <svg class="velo-tinta"> que o `espalharAgua` (Index.tsx) cria e
+  anima quadro a quadro: uma poça central que ondula + gotas que escorrem com rastro,
+  fundidas pelo filtro "gooey" (desfoque + corte de opacidade), o que dá a borda líquida.
+  `mix-blend-mode: difference` faz o branco sobre o preto virar branco e o texto branco
+  virar preto sozinho. O botão precisa de `relative overflow-hidden isolate`.
+*/
+.velo-tinta {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  mix-blend-mode: difference;
+}
+
+[data-agua] {
+  background-color: #000 !important;
+  /* Contorno fino: some no preto e aparece conforme o branco cobre, para o botão
+     branco não se perder no campo e no fundo brancos. O contorno fica por cima da água. */
+  outline: 1px solid rgba(0, 0, 0, 0.18);
+  outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .velo-entra,
+  .velo-entra-imagem,
+  .velo-entra-topo,
+  .velo-abre,
+  [data-anima] [data-revela][data-visivel] .velo-pulinho {
+    animation: none;
+  }
+
+  [data-anima] [data-revela] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }
 
 [data-reveal] {
@@ -380,16 +495,16 @@
     display: none;
   }
 
-  /* Dashboard uses Hanken Grotesk across shell typography */
+  /* Painel: Inter em tudo (até 15/12/2026 era Hanken Grotesk). */
   .dashboard-inter,
   .dashboard-inter * {
-    font-family: "Hanken Grotesk", sans-serif !important;
+    font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
     -webkit-font-smoothing: antialiased !important;
     -moz-osx-font-smoothing: grayscale !important;
   }
 
   /*
-    Exceção pontual ao Hanken do painel: os cartões de números do Início usam Inter,
+    Cartões de números do Início: Inter com números tabulares
     no desenho de referência. A especificidade maior (duas classes) vence o
     `.dashboard-inter *` acima, que também usa !important.
   */
@@ -415,8 +530,8 @@
   .dashboard-inter h4,
   .dashboard-inter h5,
   .dashboard-inter h6 {
-    font-family: "Hanken Grotesk", sans-serif !important;
-    font-weight: 600;
+    font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+    font-weight: 550;
     letter-spacing: -0.01em;
   }
 
@@ -428,13 +543,11 @@
   }
 
   /*
-    Fonte de títulos da identidade visual (30/11/2026, pedido do dono): Instrument
-    Serif, a mesma do título das Configurações. Vale para o título de página (h1)
-    do painel e para quem usar a classe `velo-titulo`. Sidebar, menus, botões e
-    texto corrido seguem em sans. Para tirar de um h1: classe `velo-sem-serifa`.
-    A fonte só tem peso 400: forçar 400 evita negrito falso. Ela é estreita e
-    parece menor que o sans no mesmo tamanho; o `font-size-adjust: 0.62` (o olho
-    da letra dela é 0,51) aumenta uns 20% sem precisar mexer página por página.
+    Fonte de títulos da identidade visual: título de página (h1) do painel e quem usar
+    a classe `velo-titulo`. Desde 15/12/2026 (decisão do dono) é a Inter leve da
+    landing, peso 360 e letras um pouco mais juntas; antes era a Instrument Serif
+    (30/11/2026), que pedia `font-size-adjust` por ser estreita. Para tirar a regra de
+    um h1: classe `velo-sem-serifa` (nome antigo, mantido para não quebrar páginas).
   */
   .dashboard-inter h1:not(.velo-dashboard-sidebar h1, .velo-sem-serifa),
   .dashboard-inter h1:not(.velo-dashboard-sidebar h1, .velo-sem-serifa) *,
@@ -443,9 +556,8 @@
   .velo-titulo,
   .velo-titulo * {
     font-family: var(--velo-fonte-titulo) !important;
-    font-weight: 400 !important;
-    letter-spacing: -0.01em !important;
-    font-size-adjust: 0.62;
+    font-weight: 360 !important;
+    letter-spacing: -0.025em !important;
   }
 
   .text-gradient {
@@ -878,7 +990,7 @@
   border-radius: 100px;
   border: none;
   cursor: pointer;
-  font-family: "Hanken Grotesk", sans-serif;
+  font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 15px;
   font-weight: 500;
   letter-spacing: -0.01em;
@@ -1193,7 +1305,7 @@
 
   background: var(--vf-bg);
   color: var(--vf-text-1);
-  font-family: "Geist", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -1357,86 +1469,188 @@
 }
 
 /* ---------------------------------------------------------------------------
-   Barra da tela de carregamento
-   Ciclo que enche e recomeça. A curva é rápida no início e desacelera perto do
-   fim, como carregamento real: encher em velocidade constante parece falso.
+   Tela de carregamento (velo-loading-screen.tsx), refeita em 15/12/2026
+   Uma volta dura 2,2 s e tudo anda junto nela:
+   - o "C" da cesta (seta circular) se desenha, segura e se apaga pela ponta
+     de trás, e a pontinha da seta entra por último e sai por último;
+   - a cesta sobe 6px e volta, e a sombra no chão encolhe quando ela sobe;
+   - um brilho diagonal atravessa o corpo da cesta na segunda metade;
+   - a mensagem tem um reflexo escuro passando pelo texto cinza.
 --------------------------------------------------------------------------- */
-.velo-loading-track {
-  display: block;
-  width: 100%;
-  height: 3px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #E8EDF7;
+.velo-carregando {
+  --velo-carregando-volta: 2.2s;
 }
 
-/* Faixa curta atravessando a trilha, em vez da barra que enchia e reiniciava:
-   o movimento contínuo lê melhor como "processando" numa espera curta. */
-.velo-loading-sweep {
-  display: block;
-  width: 42%;
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, rgba(37, 99, 235, 0) 0%, #2563eb 50%, rgba(37, 99, 235, 0) 100%);
-  animation: veloLoadingSweep 1.25s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+.velo-carregando-palco {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: velo-carregando-entra 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes veloLoadingSweep {
-  0% {
-    transform: translateX(-120%);
+.velo-carregando-cesta {
+  display: block;
+  overflow: visible;
+  animation: velo-carregando-flutua var(--velo-carregando-volta) cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  will-change: transform;
+}
+
+.velo-carregando-sombra {
+  display: block;
+  width: 46px;
+  height: 7px;
+  margin-top: 10px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(26, 79, 230, 0.28), rgba(26, 79, 230, 0));
+  animation: velo-carregando-sombra var(--velo-carregando-volta) cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.velo-carregando-arco,
+.velo-carregando-ponta {
+  stroke-dasharray: 100 120;
+  stroke-dashoffset: 100;
+}
+
+.velo-carregando-arco {
+  animation: velo-carregando-arco var(--velo-carregando-volta) infinite;
+}
+
+.velo-carregando-ponta {
+  animation: velo-carregando-ponta var(--velo-carregando-volta) infinite;
+}
+
+.velo-carregando-brilho {
+  transform-box: view-box;
+  transform: translateX(0) skewX(-16deg);
+  animation: velo-carregando-brilho var(--velo-carregando-volta) cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.velo-carregando-mensagem {
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    #9B9B97 0%,
+    #9B9B97 38%,
+    #1A1A1A 50%,
+    #9B9B97 62%,
+    #9B9B97 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: velo-carregando-reflexo var(--velo-carregando-volta) linear infinite;
+}
+
+@keyframes velo-carregando-entra {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
   }
-  100% {
-    transform: translateX(340%);
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
-/* A marca respira junto: escala mínima, só o suficiente para a tela não
-   parecer congelada enquanto a requisição não volta. */
-.velo-loading-mark {
-  display: block;
-  animation: veloLoadingBreath 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-  will-change: transform, opacity;
-}
-
-@keyframes veloLoadingBreath {
+@keyframes velo-carregando-flutua {
   0%,
   100% {
-    transform: scale(1);
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes velo-carregando-sombra {
+  0%,
+  100% {
+    transform: scaleX(1);
     opacity: 1;
   }
   50% {
-    transform: scale(0.965);
-    opacity: 0.78;
-  }
-}
-
-.velo-loading-message {
-  animation: veloLoadingMessage 2.4s ease-in-out infinite;
-}
-
-@keyframes veloLoadingMessage {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
+    transform: scaleX(0.78);
     opacity: 0.55;
   }
 }
 
+/* Desenha (0–44%), segura (até 60%), apaga pela ponta de trás (60–100%). */
+@keyframes velo-carregando-arco {
+  0% {
+    stroke-dashoffset: 100;
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  44% {
+    stroke-dashoffset: 0;
+  }
+  60% {
+    stroke-dashoffset: 0;
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  100% {
+    stroke-dashoffset: -100;
+  }
+}
+
+/* A pontinha da seta entra quando o arco chega nela e sai por último. */
+@keyframes velo-carregando-ponta {
+  0%,
+  36% {
+    stroke-dashoffset: 100;
+    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  52% {
+    stroke-dashoffset: 0;
+  }
+  84% {
+    stroke-dashoffset: 0;
+    animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
+  }
+  100% {
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes velo-carregando-brilho {
+  0%,
+  45% {
+    transform: translateX(0) skewX(-16deg);
+  }
+  90%,
+  100% {
+    transform: translateX(820px) skewX(-16deg);
+  }
+}
+
+@keyframes velo-carregando-reflexo {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  /* Sem ciclo: barra parcial estática e marca parada — ainda diz "carregando"
-     sem movimento nenhum. */
-  .velo-loading-sweep {
+  /* Sem ciclo: a cesta fica parada, com o "C" inteiro, e o texto em cinza. */
+  .velo-carregando-palco,
+  .velo-carregando-cesta,
+  .velo-carregando-sombra,
+  .velo-carregando-brilho {
     animation: none;
-    width: 40%;
-    transform: translateX(28%);
-    opacity: 0.75;
   }
 
-  .velo-loading-mark,
-  .velo-loading-message {
+  .velo-carregando-arco,
+  .velo-carregando-ponta {
     animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  .velo-carregando-mensagem {
+    animation: none;
+    color: #8e8e8a;
+    background-image: none;
   }
 }
 

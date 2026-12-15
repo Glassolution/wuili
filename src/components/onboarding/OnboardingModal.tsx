@@ -231,7 +231,8 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 const ELECTRIC_BLUE = "#0B5FFF";
 const INK = "#111111";
 const MUTED = "#5A5A63";
-const SERIF = '"Instrument Serif", "Iowan Old Style", "Times New Roman", serif';
+// Títulos do onboarding: a fonte de títulos da Velo (Inter leve desde 15/12/2026).
+const SERIF = "var(--velo-fonte-titulo)";
 const SANS = '"Inter", system-ui, -apple-system, sans-serif';
 
 const BACKGROUND_SRC = "/assets/onboarding-fundo.jpg";

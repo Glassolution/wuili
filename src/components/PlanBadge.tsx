@@ -29,7 +29,7 @@ const PlanBadge = ({ size = "sm", className = "" }: Props) => {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border font-['Manrope'] font-semibold ${colors} ${sizing} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border font-sans font-semibold ${colors} ${sizing} ${className}`}
     >
       {isPaid && (
         <svg width="10" height="10" viewBox="0 0 16 16" fill="none">

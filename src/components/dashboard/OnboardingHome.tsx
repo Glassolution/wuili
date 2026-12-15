@@ -29,7 +29,7 @@ const OnboardingHome = ({ name, mlConnected, hasPublication }: OnboardingHomePro
   return (
     <main
       className="min-h-full w-full bg-[#f4f4f4] text-[#111111] pb-16"
-      style={{ fontFamily: '"Plus Jakarta Sans", sans-serif' }}
+      style={{ fontFamily: '"Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif' }}
     >
       <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-10 px-4 py-8 lg:px-0">
         {/* Faixa superior: Upgrade Pro */}

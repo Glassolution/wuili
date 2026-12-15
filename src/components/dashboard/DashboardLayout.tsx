@@ -145,7 +145,7 @@ class PageErrorBoundary extends Component<{ children: ReactNode }, EBState> {
             <span className="text-2xl">⚠</span>
           </div>
           <div>
-            <p className="font-['Manrope'] text-[15px] font-semibold text-foreground">
+            <p className="font-sans text-[15px] font-semibold text-foreground">
               Ocorreu um erro nesta página
             </p>
             <p className="mt-1 max-w-[400px] text-[12px] text-muted-foreground">

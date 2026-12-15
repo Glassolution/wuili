@@ -34,7 +34,7 @@ const BrandMark = ({
 
       {showWordmark && (
         <span
-          className={`font-['Manrope'] text-lg font-bold tracking-[-0.02em] ${wordmarkColor}`}
+          className={`font-sans text-lg font-bold tracking-[-0.02em] ${wordmarkColor}`}
         >
           Velo
         </span>

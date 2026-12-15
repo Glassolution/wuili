@@ -126,7 +126,7 @@ export default function ProductImagesDownload({ images, productTitle }: Props) {
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0F0F0]">
           <ImageOff size={18} className="text-[#A3A3A3]" />
         </div>
-        <p className="font-['Manrope'] text-[13px] text-[#737373]">
+        <p className="font-sans text-[13px] text-[#737373]">
           Nenhuma imagem disponível para este produto
         </p>
       </div>
@@ -138,7 +138,7 @@ export default function ProductImagesDownload({ images, productTitle }: Props) {
       {/* Section header */}
       <div className="flex items-center justify-between">
         <div>
-          <p className="font-['Manrope'] text-[15px] font-semibold text-[#0A0A0A]">
+          <p className="font-sans text-[15px] font-semibold text-[#0A0A0A]">
             Imagens do produto
           </p>
           <p className="text-[12px] text-[#737373]">
@@ -148,7 +148,7 @@ export default function ProductImagesDownload({ images, productTitle }: Props) {
         <button
           onClick={downloadAll}
           disabled={zipping}
-          className="flex items-center gap-2 rounded-xl border border-[#E5E5E5] bg-white px-4 py-2 font-['Manrope'] text-[12.5px] font-medium text-[#0A0A0A] shadow-sm transition hover:border-[#0A0A0A] hover:bg-[#FAFAFA] disabled:opacity-50"
+          className="flex items-center gap-2 rounded-xl border border-[#E5E5E5] bg-white px-4 py-2 font-sans text-[12.5px] font-medium text-[#0A0A0A] shadow-sm transition hover:border-[#0A0A0A] hover:bg-[#FAFAFA] disabled:opacity-50"
         >
           {zipping ? (
             <>
@@ -218,7 +218,7 @@ export default function ProductImagesDownload({ images, productTitle }: Props) {
                 <button
                   onClick={() => downloadOne(url, i)}
                   disabled={isDownloading || !!errored}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E5E5E5] bg-white py-1.5 font-['Manrope'] text-[11.5px] font-medium text-[#525252] transition hover:border-[#0A0A0A] hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E5E5E5] bg-white py-1.5 font-sans text-[11.5px] font-medium text-[#525252] transition hover:border-[#0A0A0A] hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {isDownloading ? (
                     <>

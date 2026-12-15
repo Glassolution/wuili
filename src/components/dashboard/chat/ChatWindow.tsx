@@ -77,7 +77,7 @@ export default function ChatWindow({ conversation, onSendMessage, onBack }: Prop
 
         {/* Info */}
         <div className="min-w-0 flex-1">
-          <p className="truncate font-['Manrope'] text-[14px] font-semibold text-[#0A0A0A] dark:text-white">
+          <p className="truncate font-sans text-[14px] font-semibold text-[#0A0A0A] dark:text-white">
             {conversation.supplierName}
           </p>
           <div className="flex items-center gap-2">

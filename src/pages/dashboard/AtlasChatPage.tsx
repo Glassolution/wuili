@@ -527,7 +527,7 @@ const AtlasChatPage = () => {
   const isThinking = respondendo;
   const hasMessages = messages.length > 0;
 
-  const fontStyle = useMemo(() => ({ fontFamily: '"Plus Jakarta Sans", sans-serif' }), []);
+  const fontStyle = useMemo(() => ({ fontFamily: '"Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif' }), []);
   const renderAtlasActions = (message: MessageRow) => {
     const actions = normalizeAtlasActions(message.product_data?.actions);
     if (actions.length === 0) return null;

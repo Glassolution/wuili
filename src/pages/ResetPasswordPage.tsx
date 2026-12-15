@@ -91,10 +91,10 @@ const ResetPasswordPage = () => {
           <VeloLogo size="lg" variant="light" />
         </div>
 
-        <h1 className="font-['Manrope'] text-[1.55rem] font-bold tracking-[-0.02em] text-white">
+        <h1 className="font-sans text-[1.55rem] font-bold tracking-[-0.02em] text-white">
           Redefinir senha
         </h1>
-        <p className="mt-2 font-['Manrope'] text-[13px] leading-6 text-white/45">
+        <p className="mt-2 font-sans text-[13px] leading-6 text-white/45">
           Crie uma nova senha para acessar sua conta Velo.
         </p>
 
@@ -107,7 +107,7 @@ const ResetPasswordPage = () => {
               required
               minLength={8}
               placeholder="Nova senha"
-              className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-[13px] pr-11 font-['Manrope'] text-[13px] text-white outline-none transition placeholder:text-white/25 focus:border-white/20 focus:bg-white/[0.07]"
+              className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-[13px] pr-11 font-sans text-[13px] text-white outline-none transition placeholder:text-white/25 focus:border-white/20 focus:bg-white/[0.07]"
             />
             <button
               type="button"
@@ -126,7 +126,7 @@ const ResetPasswordPage = () => {
             required
             minLength={8}
             placeholder="Confirmar nova senha"
-            className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-[13px] font-['Manrope'] text-[13px] text-white outline-none transition placeholder:text-white/25 focus:border-white/20 focus:bg-white/[0.07]"
+            className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-[13px] font-sans text-[13px] text-white outline-none transition placeholder:text-white/25 focus:border-white/20 focus:bg-white/[0.07]"
           />
 
           <button
@@ -147,7 +147,7 @@ const ResetPasswordPage = () => {
 
         <Link
           to="/login"
-          className="mt-6 block text-center font-['Manrope'] text-[12px] font-semibold text-white/55 transition hover:text-white"
+          className="mt-6 block text-center font-sans text-[12px] font-semibold text-white/55 transition hover:text-white"
         >
           Voltar ao login
         </Link>

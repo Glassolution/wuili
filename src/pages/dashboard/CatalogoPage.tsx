@@ -1425,7 +1425,7 @@ const CatalogoPage = () => {
         onOpenTutorial={() => setTutorialOpen(true)}
       />
     </div>
-    <div className="-m-5 hidden min-h-[calc(100%+2.5rem)] w-[calc(100%+2.5rem)] overflow-visible bg-white p-5 sm:-m-6 sm:min-h-[calc(100%+3rem)] sm:w-[calc(100%+3rem)] sm:p-6 md:block lg:-m-7 lg:min-h-[calc(100%+3.5rem)] lg:w-[calc(100%+3.5rem)] lg:p-7" style={{ fontFamily: '"Plus Jakarta Sans", sans-serif' }}>
+    <div className="-m-5 hidden min-h-[calc(100%+2.5rem)] w-[calc(100%+2.5rem)] overflow-visible bg-white p-5 sm:-m-6 sm:min-h-[calc(100%+3rem)] sm:w-[calc(100%+3rem)] sm:p-6 md:block lg:-m-7 lg:min-h-[calc(100%+3.5rem)] lg:w-[calc(100%+3.5rem)] lg:p-7" style={{ fontFamily: '"Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif' }}>
       {isCollectionSelectionMode && selectionCollectionId && (
         <div className="sticky top-0 z-40 mb-4 rounded-2xl border border-black/[0.08] bg-[#111111] px-4 py-3 text-white shadow-[0_18px_44px_rgba(17,17,17,0.22)]">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
