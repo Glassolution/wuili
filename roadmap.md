@@ -1,3 +1,7 @@
+## Diagnóstico de pausa no suporte — 17/12/2026
+- [x] Remover inferência de Mercado Envios e cadastro ausente; incluir motivos registrados de pausa nos dois caminhos do suporte.
+- [x] 19 testes passaram e deno check/build OK; somente support-assistant publicada e chamada sem login retornou 401. Nenhuma resposta enviada a tickets reais; conversa com IA ao vivo não exercitada.
+
 ## Interromper o Tilo — 12/12/2026
 - [x] Ligar o quadrado de parar no painel e na tela cheia, abortar a solicitação e ignorar respostas tardias.
 - [x] Seis testes passaram; navegador autenticado conferiu parar, novo envio e descarte tardio no painel e na tela cheia, com rede simulada sem IA ou gravação real. Revisão corrigiu cancelamento durante gravação e troca de conversa; build OK.

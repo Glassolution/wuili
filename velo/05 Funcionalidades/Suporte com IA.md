@@ -1,8 +1,10 @@
 ---
-atualizado: 2026-12-09
+atualizado: 2026-12-17
 fontes: [AGENTS.md, supabase/functions/AGENTS.md]
 ---
 # Suporte com IA
+
+- **Diagnóstico ML (17/12/2026):** `support-assistant` não transforma `not_accepted` em envio desligado nem infere cadastro incompleto por campos omitidos. Consulta os 10 anúncios pausados mais recentes do próprio usuário e informa falta de estoque somente como motivo registrado na Velo, sem afirmar estado atual do ML. Motivo desconhecido pede identificação do anúncio, sem especulação. Os dois caminhos do suporte compartilham `_shared/supportMlEvidence.ts`; não recomenda anúncio de teste nem promete ativação de envios. Nenhum anúncio, estoque ou ticket antigo é alterado por esta correção.
 
 - **Suporte no painel (09/12/2026):** reutiliza o desenho exato do suporte anterior à Velo v2: círculo de 56px com `ChatBubbleOvalLeftEllipsisIcon` branco de 28px (rabinho e três pontos), em verde suave, sem telefone sobreposto. Está em `WhatsAppSupportBubble.tsx`; oculto no catálogo e nos detalhes de produto. Ao tocar, abre duas opções: **Abrir ticket na Velo**, que leva ao formulário de Configurações › Suporte sem criar ticket vazio, e **Falar no WhatsApp**, que abre `wa.me/551152970385` com saudação pronta. O desenho, o número e a ocultação no catálogo não mudaram. Verificado no computador e celular; nenhum ticket foi criado no teste.
 

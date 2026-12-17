@@ -10,6 +10,7 @@ import { verifyRefundWindowException } from "../_shared/refundWindowException.ts
 import { classifyRefundContext } from "../_shared/supportRefundContext.ts";
 import { SUPPORT_NAVIGATION_PROMPT, supportNavigationReply } from "../_shared/supportNavigation.ts";
 import { omitRepeatedReply, shouldPauseSupport, SUPPORT_CONTINUITY_PROMPT } from "../_shared/supportContinuity.ts";
+import { accountEvidence, publicationEvidence, SUPPORT_ML_EVIDENCE_PROMPT } from "../_shared/supportMlEvidence.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -55,6 +56,7 @@ Perguntas frequentes sobre envio e funcionamento (responda direto, sem acionar h
 - "Como os pedidos do Mercado Livre chegam na Velo?" → Automaticamente: quando alguém compra no anúncio do usuário, a venda aparece na aba Pedidos da Velo, já com o botão "Comprar" para o produto na fornecedora.
 
 Regras:
+${SUPPORT_ML_EVIDENCE_PROMPT}
 - Dúvida sobre erro ao publicar, conta de vendedor, anúncio que não sobe ou falha de conexão com o Mercado Livre: chame "verificar_conta_mercado_livre" ANTES de responder. Perguntar ONDE fica a página não é um erro: responda com o mapa acima sem consultar a conta. Explique só bloqueios confirmados pela consulta, com passo a passo curto. Check verde ausente ou CEPs diferentes não comprovam a causa de uma recusa.
 - "Localização/endereço do produto" ou "qual endereço uso, o meu ou o da fornecedora": responda direto, sem ferramentas. O vendedor usa o PRÓPRIO endereço no Mercado Livre, por dois motivos: (1) o Mercado Livre exige o endereço do vendedor oficial da conta; (2) se houver devolução ou troca pedida pelo comprador, o produto volta para o vendedor, que então fala com a fornecedora para pedir reembolso ou troca. Se o usuário perguntar o porquê, explique esses dois motivos. A etiqueta é gerada pelo ML na venda e anexada no pedido à fornecedora, que despacha direto ao comprador. Não invente prazos nem garanta que a fornecedora aceita todas as devoluções; diga apenas que o vendedor deve entrar em contato com ela.
 - Outras dúvidas: chame "buscar_central_de_ajuda" e responda com base nos artigos, explicando o passo a passo com suas palavras. NUNCA mande link, endereço ou nome de página da Central de Ajuda (/ajuda): ela não é aberta pelo app.
@@ -120,16 +122,25 @@ const TRADUCAO: Record<string, string> = {
   email_not_validated: "o e-mail da conta do Mercado Livre ainda não foi confirmado",
   restrictions_coliving: "o Mercado Livre bloqueou a conta porque encontrou outra conta vinculada a ela (mesmo CPF, endereço, telefone ou aparelho). A Velo não consegue liberar isso: a pessoa precisa abrir o Mercado Livre em Ajuda → Minha conta → Restrições e pedir a revisão, informando se tem ou teve outra conta no ML. Só depois que o ML liberar a publicação volta a funcionar",
   seller_restricted: "a conta está com restrição de vendas pelo próprio Mercado Livre",
-  rejected_by_regulations: "o Mercado Livre ainda não liberou a conta para vender: costuma faltar confirmar dados pessoais (endereço completo, CPF/CNPJ, celular), validar a identidade ou aceitar os termos de vendedor. Depois de corrigir, a liberação pode levar algumas horas",
-  user_unable_to_list: "o Mercado Livre ainda não liberou a conta para publicar anúncios (normalmente dados pessoais ou validação de identidade pendentes)",
-  unable_to_list: "o Mercado Livre ainda não liberou a conta para publicar anúncios (normalmente dados pessoais ou validação de identidade pendentes)",
+  rejected_by_regulations: "o Mercado Livre ainda não liberou a conta para vender; este código não informa qual dado ou documento precisa ser corrigido",
+  user_unable_to_list: "o Mercado Livre ainda não liberou a conta para publicar anúncios; este código não informa a causa",
+  unable_to_list: "o Mercado Livre ainda não liberou a conta para publicar anúncios; este código não informa a causa",
 };
 
 async function verificarContaML(admin: SupabaseClient, userId: string) {
+  const { data: publications, error: publicationsError } = await admin.from("user_publications")
+    .select("ml_item_id,title,status,paused_reason,updated_at").eq("user_id", userId)
+    .eq("status", "paused").order("updated_at", { ascending: false }).order("id").limit(10);
+  const publicationDiagnostic = {
+    anuncios_pausados_registrados: publicationsError ? null : publicationEvidence(publications ?? []),
+    consulta_de_anuncios: publicationsError ? "Não foi possível consultar os registros; não suponha o motivo da pausa." : "Até 10 pausados mais recentes na Velo; não é a lista completa nem um GET atual no Mercado Livre.",
+  };
   const tok = await getSellerAccessToken(admin, userId);
   if (!tok.ok) {
     const semIntegracao = tok.error.includes("sem integração");
     const r = {
+      ...publicationDiagnostic,
+      observacao: SUPPORT_ML_EVIDENCE_PROMPT,
       pode_publicar: false,
       problema: semIntegracao
         ? "a conta do Mercado Livre não está conectada à Velo"
@@ -145,7 +156,7 @@ async function verificarContaML(admin: SupabaseClient, userId: string) {
   }
   const res = await fetch("https://api.mercadolibre.com/users/me", { headers: { Authorization: `Bearer ${tok.accessToken}` } });
   const me = await res.json().catch(() => ({}));
-  if (!res.ok) return { pode_publicar: null, problema: `não foi possível consultar o Mercado Livre agora (erro ${res.status})` };
+  if (!res.ok) return { ...publicationDiagnostic, observacao: SUPPORT_ML_EVIDENCE_PROMPT, pode_publicar: null, problema: `não foi possível consultar o Mercado Livre agora (erro ${res.status})` };
   const st = me?.status ?? {};
   const listAllow = st?.list?.allow === true;
   const sellAllow = st?.sell?.allow === true;
@@ -153,14 +164,6 @@ async function verificarContaML(admin: SupabaseClient, userId: string) {
     ...(Array.isArray(st?.list?.codes) ? st.list.codes : []),
     ...(Array.isArray(st?.sell?.codes) ? st.sell.codes : []),
   ].map(String))];
-  const faltando: string[] = [];
-  const addr = me?.address ?? {};
-  if (!addr?.zip_code) faltando.push("CEP");
-  if (!addr?.address) faltando.push("endereço (rua e número)");
-  if (!addr?.city) faltando.push("cidade");
-  if (!me?.phone?.number) faltando.push("número de celular");
-  if (!me?.identification?.number) faltando.push("CPF/CNPJ");
-
   const mercadoenvios = typeof st?.mercadoenvios === 'string' ? st.mercadoenvios : null
 
   await admin.from("ml_seller_readiness").upsert({
@@ -169,15 +172,8 @@ async function verificarContaML(admin: SupabaseClient, userId: string) {
   }, { onConflict: "user_id" });
 
   return {
-    pode_publicar: listAllow && sellAllow,
-    apelido_conta: me?.nickname ?? null,
-    tipo_conta: me?.user_type ?? null,
-    mercadoenvios,
-    mercado_envios_ativo: mercadoenvios !== 'not_accepted',
-    bloqueios: codes.map((c) => TRADUCAO[c] ?? `código do Mercado Livre não reconhecido: ${c}`),
-    dados_faltando_no_cadastro: faltando,
-    onde_corrigir: "mercadolivre.com.br > Meu perfil > Meus dados (endereço, telefone e documento)",
-    observacao: "Explique os bloqueios e o passo a passo para resolver. Se mercado_envios_ativo for false, o Mercado Envios não está ativo na conta: anúncios ficam como 'Entrega a combinar' (sem etiqueta) e a Velo bloqueia a publicação — oriente a pessoa a criar um anúncio de teste direto no Mercado Livre escolhendo Mercado Envios e tentar de novo. Peça para a pessoa conferir no Mercado Livre e testar publicando um anúncio manual lá. Só acione o suporte humano se o código não for reconhecido ou se ela já fez tudo isso, esperou algumas horas e continua bloqueada.",
+    ...accountEvidence(me, TRADUCAO),
+    ...publicationDiagnostic,
   };
 }
 
