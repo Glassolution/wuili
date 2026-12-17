@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MemoryRouter } from "react-router-dom";
 import type { ProdutoDoCatalogo } from "@/lib/publicacaoMercadoLivre";
 
 const PRODUTO: ProdutoDoCatalogo = {
@@ -18,14 +19,18 @@ const PRODUTO: ProdutoDoCatalogo = {
   model: "TWS-9",
 };
 
-const { publicarNoMercadoLivre, gerarDescricaoComIa, invoke, maybeSingle, avisarContaDeVendedorBloqueada } =
+const { publicarNoMercadoLivre, gerarDescricaoComIa, invoke, maybeSingle, avisarContaDeVendedorBloqueada, planState, openUpgrade } =
   vi.hoisted(() => ({
+    planState: { loading: false, canPublishProducts: true, isFree: false, refreshUsage: vi.fn() },
+    openUpgrade: vi.fn(),
     publicarNoMercadoLivre: vi.fn(),
     gerarDescricaoComIa: vi.fn(),
     invoke: vi.fn(),
     maybeSingle: vi.fn(),
     avisarContaDeVendedorBloqueada: vi.fn(),
   }));
+
+vi.mock("@/lib/mobileHomeTracking", () => ({ trackMobileHomeEvent: vi.fn() }));
 
 vi.mock("@/contexts/AtlasChatContext", () => ({
   useAtlasChat: () => ({ avisarContaDeVendedorBloqueada }),
@@ -48,9 +53,9 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "user-1" } }) }));
 vi.mock("@/hooks/usePlanLimits", () => ({
-  usePlanLimits: () => ({ loading: false, canPublishProducts: true, refreshUsage: vi.fn() }),
+  usePlanLimits: () => planState,
 }));
-vi.mock("@/components/PlansUpgradeModal", () => ({ useUpgradeModal: () => ({ open: vi.fn() }) }));
+vi.mock("@/components/PlansUpgradeModal", () => ({ useUpgradeModal: () => ({ open: openUpgrade }) }));
 vi.mock("@/components/dashboard/MLAccountVerificationModal", () => ({ default: () => null }));
 vi.mock("@/components/dashboard/FirstStoreOnboarding", () => ({
   getActiveStore: () => null,
@@ -65,6 +70,8 @@ vi.mock("@/components/ui/velo-toast", () => ({
   },
 }));
 
+import ImportProductModal from "@/components/dashboard/ImportProductModal";
+
 import AtlasPublishComposer from "@/components/dashboard/AtlasPublishComposer";
 
 /**
@@ -75,6 +82,7 @@ import AtlasPublishComposer from "@/components/dashboard/AtlasPublishComposer";
 describe("AtlasPublishComposer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    Object.assign(planState, { loading: false, canPublishProducts: true, isFree: false });
     // Produto do catálogo e integração do Mercado Livre conectada.
     maybeSingle
       .mockResolvedValueOnce({ data: PRODUTO, error: null })
@@ -87,6 +95,37 @@ describe("AtlasPublishComposer", () => {
     render(<AtlasPublishComposer produtoId="prod-1" label="Publicar no Mercado Livre" />);
     await screen.findByDisplayValue(/Fone Bluetooth TWS/);
   };
+
+  it("abre os planos sem pedir conexão no catálogo para quem ainda não pagou", async () => {
+    Object.assign(planState, { canPublishProducts: false, isFree: true });
+    const close = vi.fn();
+    render(<MemoryRouter><ImportProductModal open onClose={close} product={PRODUTO} /></MemoryRouter>);
+    await waitFor(() => expect(openUpgrade).toHaveBeenCalledWith({ defaultPlan: "base", origin: "product_import", productId: "prod-1" }));
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Continuar para conexão")).not.toBeInTheDocument();
+    expect(maybeSingle).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("espera confirmar o plano antes de abrir conexão ou pagamento", () => {
+    Object.assign(planState, { loading: true, canPublishProducts: false, isFree: true });
+    render(<MemoryRouter><ImportProductModal open onClose={vi.fn()} product={PRODUTO} /></MemoryRouter>);
+    expect(openUpgrade).not.toHaveBeenCalled();
+    expect(maybeSingle).not.toHaveBeenCalled();
+    expect(screen.queryByText("Continuar para conexão")).not.toBeInTheDocument();
+  });
+
+  it("oferece o plano no Tilo antes de exigir a conta do Mercado Livre", async () => {
+    Object.assign(planState, { canPublishProducts: false, isFree: true });
+    maybeSingle.mockReset().mockResolvedValueOnce({ data: PRODUTO, error: null }).mockResolvedValueOnce({ data: null, error: null });
+    await carregar();
+    expect(screen.queryByRole("button", { name: /Conectar Mercado Livre/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Agora a descrição/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Revisar antes de publicar/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Publicar no Mercado Livre$/ }));
+    expect(openUpgrade).toHaveBeenCalledTimes(1);
+    expect(publicarNoMercadoLivre).not.toHaveBeenCalled();
+  });
 
   it("abre pedindo título e preço, com o lucro calculado sobre o custo", async () => {
     await carregar();

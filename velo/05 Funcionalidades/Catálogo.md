@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-29
+atualizado: 2026-12-17
 fontes: [CLAUDE.md, roadmap.md]
 ---
 # Catálogo
@@ -20,3 +20,6 @@ Produtos da [[C7Drop]] para o usuário escolher e importar.
 - Importar: `src/lib/productImportDraft.ts`, `importedProductsContext.tsx` → [[Publicação no Mercado Livre]].
 
 Tabelas: [[Tabelas - Catálogo]].
+
+## Pagamento antes de conectar ao publicar
+Ao abrir Publicar produto sem plano pago, ImportProductModal abre PlansUpgradeModal antes de mostrar qualquer etapa de conexão, inclusive ao retomar um rascunho. Aguarda a leitura do plano; com acesso pago, mantém Detalhes → Conexão → Revisão. AtlasPublishComposer também verifica o plano antes de exigir conexão e não oferece conectar para contas grátis. Preços e limites permanecem iguais.
