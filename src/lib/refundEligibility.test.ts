@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getRefundMode } from "./refundEligibility";
+import { getRefundMode, REFUNDABLE_SUBSCRIPTION_STATUSES } from "./refundEligibility";
 
 describe("subscription refund eligibility", () => {
   const subscription = { id: "subscription", created_at: "2026-10-19T20:00:00Z", amount: 39.9, current_period_end: null, cancel_at_period_end: false };
@@ -19,4 +19,6 @@ describe("subscription refund eligibility", () => {
   it("has nothing to cancel on a lifetime plan after seven days", () => expect(getRefundMode({ ...subscription, purchase_kind: "lifetime" }, [], start + 8 * day)).toBe("vitalicio"));
   it("still refunds a lifetime plan within seven days", () => expect(getRefundMode({ ...subscription, purchase_kind: "lifetime" }, [], start + day)).toBe("reembolso"));
   it("reports no subscription", () => expect(getRefundMode(null, [], start)).toBe("sem_assinatura"));
+  it("keeps a paid subscription with cancelled renewal refundable", () => expect(REFUNDABLE_SUBSCRIPTION_STATUSES).toContain("cancel_scheduled"));
+  it.each(["cancelled", "refunded", "expired", "pending"])("does not refund a %s subscription", (status) => expect(REFUNDABLE_SUBSCRIPTION_STATUSES).not.toContain(status));
 });

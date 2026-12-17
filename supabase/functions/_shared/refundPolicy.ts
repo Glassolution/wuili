@@ -30,8 +30,12 @@ export function hasRefundWindowException(userId: string, email: string | null | 
     && isAdmin === true;
 }
 
-/** Status de assinatura que contam como "paga e em vigor" para reembolso e cancelamento. */
-export const REFUNDABLE_SUBSCRIPTION_STATUSES = ["active", "paid", "approved", "authorized"];
+/**
+ * Status de assinatura que contam como "paga e em vigor" para reembolso e cancelamento.
+ * "cancel_scheduled" = renovação cancelada, mas período pago ainda em vigor: cancelar a
+ * renovação não tira o direito ao reembolso dentro do prazo.
+ */
+export const REFUNDABLE_SUBSCRIPTION_STATUSES = ["active", "paid", "approved", "authorized", "cancel_scheduled"];
 
 /** Pedido que já virou devolução de dinheiro. */
 const REEMBOLSO_CONCLUIDO = ["processed", "approved"];

@@ -4,7 +4,7 @@ import { refundCharge, ValidaPayError } from "../_shared/validapay.ts";
 
 import { requestProviderCancellation } from "../_shared/providerCancellation.ts";
 import { syncPaidProfile } from "../_shared/subscriptionLifecycle.ts";
-import { PRAZO_DEVOLUCAO } from "../_shared/refundPolicy.ts";
+import { PRAZO_DEVOLUCAO, REFUNDABLE_SUBSCRIPTION_STATUSES } from "../_shared/refundPolicy.ts";
 import { adminCourtesyRefund } from "../_shared/adminCourtesyRefund.ts";
 
 const corsHeaders = {
@@ -122,7 +122,7 @@ Deno.serve(async (req) => {
           .from("subscriptions")
           .select("*")
           .eq("user_id", directUserId)
-          .in("status", ["active", "paid", "approved", "authorized"])
+          .in("status", REFUNDABLE_SUBSCRIPTION_STATUSES)
           .order("updated_at", { ascending: false })
           .limit(1)
           .maybeSingle();

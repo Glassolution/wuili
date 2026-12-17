@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-15
+atualizado: 2026-12-16
 fontes: [AGENTS.md (fonte mais atual), supabase/functions/_shared/refundPolicy.ts]
 ---
 # Cancelamento e reembolso
@@ -39,3 +39,7 @@ Tabelas: [[Tabelas - Reembolsos]]. Front: `src/components/help-center/RefundChat
 
 - 15/11: a IA do suporte, quando a assinatura tem menos de 7 dias, mostra as duas opções com links: pedir reembolso (atendimento /ajuda/reembolso) ou só cancelar a renovação. A conta admin com exceção pode pedir mesmo já tendo sido reembolsada.
 - 15/11: fora do prazo, a resposta explica primeiro os 7 dias após o pagamento e oferece somente cancelar a renovação, sem link de reembolso. Se já cancelada, informa o prazo vencido e que não há nova ação; vitalício continua sem renovação. Exceção admin preservada.
+
+## Renovação cancelada ainda pode ser reembolsada (16/12/2026)
+
+`REFUNDABLE_SUBSCRIPTION_STATUSES` (`_shared/refundPolicy.ts`) inclui `cancel_scheduled`: renovação cancelada com período pago em vigor. Antes, o botão "Dar reembolso" do ticket (`admin-refund-action`), o `request-refund`, a IA de suporte e o atendimento de reembolso ignoravam essa assinatura e respondiam "Nenhuma assinatura ativa". O prazo de 7 dias e o bloqueio de reembolso repetido continuam iguais. `admin-refund-action` usa a lista compartilhada em vez de uma cópia.
