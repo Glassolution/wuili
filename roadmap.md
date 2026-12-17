@@ -1,7 +1,8 @@
 ## Pagar antes de conectar ao publicar — 17/12/2026
 - [x] Abrir os planos antes da conexão para contas sem acesso pago no catálogo; esperar a leitura do plano e preservar contas pagas.
 - [x] No formulário do Tilo, priorizar os planos e ocultar a conexão para contas grátis, sem mudar preços nem limites.
-- [x] 13 testes passaram; navegador móvel confirmou planos antes da conexão sem acesso pago e conexão após acesso pago, com consultas simuladas. Nenhum pagamento, OAuth ou anúncio real.
+- [x] Revisão corrigiu tratamento do Go legado: conserva acesso pago e conexão; 45 testes passaram, incluindo Go no catálogo e Tilo.
+- [x] Navegador móvel confirmou planos antes da conexão sem acesso pago e conexão após acesso pago, com consultas simuladas. Nenhum pagamento, OAuth ou anúncio real.
 
 ## Diagnóstico de pausa no suporte — 17/12/2026
 - [x] Remover inferência de Mercado Envios e cadastro ausente; incluir motivos registrados de pausa nos dois caminhos do suporte.

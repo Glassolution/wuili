@@ -86,7 +86,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   const upgradeModal = useUpgradeModal();
   const planLimits = usePlanLimits();
   const isStartMode = false;
-  const needsPayment = planLimits.isFree;
+  const needsPayment = planLimits.plan === "gratis";
   const paymentOpened = useRef(false);
 
   // Não montar a conexão antes de confirmar acesso pago, nem ao retomar rascunhos.

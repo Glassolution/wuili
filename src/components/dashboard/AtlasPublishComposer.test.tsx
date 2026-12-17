@@ -21,7 +21,7 @@ const PRODUTO: ProdutoDoCatalogo = {
 
 const { publicarNoMercadoLivre, gerarDescricaoComIa, invoke, maybeSingle, avisarContaDeVendedorBloqueada, planState, openUpgrade } =
   vi.hoisted(() => ({
-    planState: { loading: false, canPublishProducts: true, isFree: false, refreshUsage: vi.fn() },
+    planState: { plan: "base", loading: false, canPublishProducts: true, isFree: false, refreshUsage: vi.fn() },
     openUpgrade: vi.fn(),
     publicarNoMercadoLivre: vi.fn(),
     gerarDescricaoComIa: vi.fn(),
@@ -82,7 +82,7 @@ import AtlasPublishComposer from "@/components/dashboard/AtlasPublishComposer";
 describe("AtlasPublishComposer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    Object.assign(planState, { loading: false, canPublishProducts: true, isFree: false });
+    Object.assign(planState, { plan: "base", loading: false, canPublishProducts: true, isFree: false });
     // Produto do catálogo e integração do Mercado Livre conectada.
     maybeSingle
       .mockResolvedValueOnce({ data: PRODUTO, error: null })
@@ -97,7 +97,7 @@ describe("AtlasPublishComposer", () => {
   };
 
   it("abre os planos sem pedir conexão no catálogo para quem ainda não pagou", async () => {
-    Object.assign(planState, { canPublishProducts: false, isFree: true });
+    Object.assign(planState, { plan: "gratis", canPublishProducts: false, isFree: true });
     const close = vi.fn();
     render(<MemoryRouter><ImportProductModal open onClose={close} product={PRODUTO} /></MemoryRouter>);
     await waitFor(() => expect(openUpgrade).toHaveBeenCalledWith({ defaultPlan: "base", origin: "product_import", productId: "prod-1" }));
@@ -108,7 +108,7 @@ describe("AtlasPublishComposer", () => {
   });
 
   it("espera confirmar o plano antes de abrir conexão ou pagamento", () => {
-    Object.assign(planState, { loading: true, canPublishProducts: false, isFree: true });
+    Object.assign(planState, { plan: "gratis", loading: true, canPublishProducts: false, isFree: true });
     render(<MemoryRouter><ImportProductModal open onClose={vi.fn()} product={PRODUTO} /></MemoryRouter>);
     expect(openUpgrade).not.toHaveBeenCalled();
     expect(maybeSingle).not.toHaveBeenCalled();
@@ -116,7 +116,7 @@ describe("AtlasPublishComposer", () => {
   });
 
   it("oferece o plano no Tilo antes de exigir a conta do Mercado Livre", async () => {
-    Object.assign(planState, { canPublishProducts: false, isFree: true });
+    Object.assign(planState, { plan: "gratis", canPublishProducts: false, isFree: true });
     maybeSingle.mockReset().mockResolvedValueOnce({ data: PRODUTO, error: null }).mockResolvedValueOnce({ data: null, error: null });
     await carregar();
     expect(screen.queryByRole("button", { name: /Conectar Mercado Livre/ })).not.toBeInTheDocument();
@@ -125,6 +125,16 @@ describe("AtlasPublishComposer", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Publicar no Mercado Livre$/ }));
     expect(openUpgrade).toHaveBeenCalledTimes(1);
     expect(publicarNoMercadoLivre).not.toHaveBeenCalled();
+  });
+
+  it("mantém a publicação do catálogo disponível para assinantes Go", async () => {
+    Object.assign(planState, { plan: "go", isFree: true });
+    maybeSingle.mockReset().mockResolvedValue({ data: null, error: null });
+    render(<MemoryRouter><ImportProductModal open onClose={vi.fn()} product={PRODUTO} /></MemoryRouter>);
+    expect(await screen.findByRole("button", { name: "Continuar para conexão" })).toBeEnabled();
+    expect(openUpgrade).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar para conexão" }));
+    expect(await screen.findByRole("button", { name: "Conectar Mercado Livre" })).toBeInTheDocument();
   });
 
   it("abre pedindo título e preço, com o lucro calculado sobre o custo", async () => {
@@ -248,7 +258,8 @@ describe("AtlasPublishComposer", () => {
     expect(screen.getByRole("button", { name: /^Publicar no Mercado Livre$/ })).not.toBeDisabled();
   });
 
-  it("bloqueia a publicação e oferece conectar quando não há conta do Mercado Livre", async () => {
+  it.each(["base", "go"])("oferece conectar para assinantes %s sem conta do Mercado Livre", async (plan) => {
+    Object.assign(planState, { plan, isFree: plan === "go" });
     maybeSingle.mockReset();
     maybeSingle
       .mockResolvedValueOnce({ data: PRODUTO, error: null })
