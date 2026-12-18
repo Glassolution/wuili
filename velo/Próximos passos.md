@@ -173,5 +173,5 @@ atualizado: 2026-12-24
 - [ ] Pedir à Lovable o deploy de `admin-wallet-finance` (aceita `week` e `custom`). Até lá a Carteira do painel clássico usa o cálculo local para Semanal e Personalizado — números corretos, sem o extrato da ValidaPay nesses períodos. Ver [[Painel admin]].
 
 ## Página IA do suporte (11/12)
-- [ ] Pedir à Lovable: aplicar `drizzle/migrations/0093_support_ai_usage.sql` e fazer deploy da `support-assistant` (só para medir o gasto; o FAQ já funciona sem isso). Ver [[Suporte com IA]].
+- [ ] Pedir à Lovable: aplicar `drizzle/migrations/0096_support_ai_usage.sql` e fazer deploy da `support-assistant` (só para medir o gasto; o FAQ já funciona sem isso). Ver [[Suporte com IA]].
 - [ ] Janeiro/2027: conferir o preço do `gemini-3.8-flash` e atualizar `PRICE_*` em `AdminAiSupportPage.tsx` (as fontes divergem sobre o preço depois de 31/12/2026).
