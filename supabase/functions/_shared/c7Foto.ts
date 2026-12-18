@@ -1,4 +1,5 @@
-// Ligação por foto + nome (rodada C, 18/12/2026). Regras puras, sem I/O.
+// Ligação por foto + nome (rodada C, 18/12/2026). Regras puras; o I/O fica só
+// em hashDaImagem/hashesDasFotos, no fim do arquivo.
 //
 // Para os produtos que GTIN e SKU não ligaram (em revisão): a C7 Drop e a API
 // da C7 são a mesma empresa e costumam usar os mesmos arquivos de imagem. Liga
@@ -187,4 +188,59 @@ export function candidatosPara(
     return { id: p.id, foto_bate: foto, nome, preco_proximo: precoProximo, nota: Math.round(nota * 100) / 100 };
   });
   return lista.filter((c) => c.foto_bate || c.nome >= 0.2).sort((a, b) => b.nota - a.nota).slice(0, limite);
+}
+
+/** URLs http(s) do campo images do catálogo (array ou JSON em texto). */
+export function imagensVelo(raw: unknown): string[] {
+  let v: unknown = raw;
+  if (typeof v === "string") {
+    try { v = JSON.parse(v); } catch { return []; }
+  }
+  return Array.isArray(v) ? v.filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u)) : [];
+}
+
+/** SHA-256 do conteúdo da imagem (até 6 MB), ou null se não baixou. */
+export async function hashDaImagem(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) { await res.body?.cancel(); return null; }
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength === 0 || buf.byteLength > 6_000_000) return null;
+    const dig = await crypto.subtle.digest("SHA-256", buf);
+    return [...new Uint8Array(dig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}
+
+/** URLs a comparar por conteúdo: as 2 primeiras fotos de cada lado, sem repetir. */
+export function urlsParaHash(velos: VeloParaFoto[], apis: ApiParaFoto[]): string[] {
+  const urls = new Set<string>();
+  for (const v of velos) v.images.slice(0, 2).forEach((u) => urls.add(u));
+  for (const a of apis) a.imagens.slice(0, 2).forEach((u) => urls.add(u));
+  return [...urls];
+}
+
+/**
+ * Calcula os hashes até o prazo. `completo` só é true se TODAS as URLs foram
+ * tentadas: com a comparação pela metade um concorrente pela mesma foto pode
+ * passar despercebido, então quem grava ligação só deve gravar com completo.
+ */
+export async function hashesDasFotos(
+  urls: string[],
+  prazo: number,
+  hasher: (url: string) => Promise<string | null> = hashDaImagem,
+  concorrencia = 12,
+): Promise<{ hashes: HashesDeImagem; falhas: number; completo: boolean }> {
+  const hashes: HashesDeImagem = new Map();
+  let falhas = 0, i = 0, tentadas = 0;
+  await Promise.all(Array.from({ length: concorrencia }, async () => {
+    while (i < urls.length && Date.now() < prazo) {
+      const u = urls[i++];
+      const h = await hasher(u);
+      tentadas++;
+      if (h) hashes.set(u, h); else falhas++;
+    }
+  }));
+  return { hashes, falhas, completo: tentadas === urls.length };
 }

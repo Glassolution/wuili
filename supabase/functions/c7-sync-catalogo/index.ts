@@ -30,6 +30,13 @@
 // aviso ao admin; o scraper volta a atualizar estoque dos ligados. A primeira
 // rodada boa desliga a reserva e avisa.
 //
+// Modo "fotos" ({"modo":"fotos"}, cron diário próprio): liga por foto + nome os
+// produtos em revisão (ativos) aos produtos da API que ninguém ligou. Compara o
+// nome do arquivo e o conteúdo (SHA-256) das 2 primeiras fotos de cada lado; só
+// grava se TODAS as fotos foram comparadas no prazo (senão não liga nada e
+// tenta na próxima). Grava c7_link_method = 'foto' (migration 0097) e aplica o
+// produto da API com as mesmas regras da sync.
+//
 // Quem pode chamar: cron (x-cron-secret de cron_tokens 'c7-sync-catalogo' ou
 // LOVABLE_CRON_SECRET), service role, ou admin logado.
 // Na API da C7 só faz GET /produtos. Nunca compra nem gera PIX.
@@ -55,6 +62,7 @@ import {
   travaEmMassa,
   travaEstoqueEmMassa,
 } from "../_shared/c7Sync.ts";
+import { type ApiParaFoto, hashesDasFotos, imagensDaApi, imagensVelo, ligarPorFoto, urlsParaHash, type VeloParaFoto } from "../_shared/c7Foto.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -66,6 +74,8 @@ const json = (body: unknown, status = 200) =>
 const FOLGA_CURSOR_MS = 5 * 60_000;
 const COMPLETO_VENCIDO_MS = 30 * 3600_000;
 const ORCAMENTO_MS = 115_000;
+/** Modo fotos: baixa ~1.000 imagens; usa quase todo o limite da Edge Function. */
+const ORCAMENTO_FOTOS_MS = 135_000;
 const TRAVA_EXECUCAO_MS = 3 * 60_000;
 const FALHAS_PARA_RESERVA = 3;
 const CONCORRENCIA_ESCRITA = 8;
@@ -188,6 +198,68 @@ function acionarSyncDeEstoque(externalIds: string[]) {
   }).then((r) => r.text()));
 }
 
+/** Modo "fotos": ver o cabeçalho. Não mexe em falhas/reserva/cursor. */
+async function ligarPorFotos(supa: Supa, agora: string, prazo: number, usarPrecoApi: boolean): Promise<Record<string, unknown>> {
+  const lista = await listarProdutosC7({});
+  if (!lista.completa) return { ok: false, erro: "listagem da API incompleta; nada ligado" };
+  const idx = indexarC7(lista.produtos);
+
+  const usadas = await lerTudo<{ c7_product_id: string }>((from, to) =>
+    supa.from("catalog_products").select("c7_product_id").not("c7_product_id", "is", null).order("external_id").range(from, to)
+  );
+  const usados = new Set(usadas.map((u) => u.c7_product_id));
+  const revisao = await lerTudo<Linha & { images: unknown }>((from, to) =>
+    supa.from("catalog_products").select(`${COLUNAS_LINHA},images`)
+      .eq("source", "c7drop").eq("c7_link_status", "revisao").eq("is_active", true).is("c7_product_id", null)
+      .order("external_id").range(from, to)
+  );
+  const velos: VeloParaFoto[] = revisao.map((l) => ({ external_id: l.external_id, title: l.title, images: imagensVelo(l.images), cost_price: l.cost_price }));
+  const apis: ApiParaFoto[] = lista.produtos.filter((p) => !usados.has(p.id))
+    .map((p) => ({ id: p.id, nome: p.nome, imagens: imagensDaApi(p).urls, preco: typeof p.preco === "number" ? p.preco : null }));
+
+  const urls = urlsParaHash(velos, apis);
+  const h = await hashesDasFotos(urls, prazo - 25_000);
+  const resumo: Record<string, unknown> = {
+    modo: "fotos", revisao_ativos: velos.length, api_sem_ligacao: apis.length,
+    imagens: urls.length, hashes: h.hashes.size, falhas_hash: h.falhas, comparacao_completa: h.completo,
+  };
+  if (!h.completo) return { ok: true, ...resumo, ligados: 0, aviso: "nem todas as fotos foram comparadas no prazo; nada ligado" };
+
+  const r = ligarPorFoto(velos, apis, h.hashes);
+  const porId = new Map(revisao.map((l) => [l.external_id, l]));
+  const mudaram: string[] = [];
+  let ligados = 0, naoGravados = 0;
+  await emLotes(r.ligados, CONCORRENCIA_ESCRITA, async (lig) => {
+    const l = porId.get(lig.external_id);
+    const api = idx.porId.get(lig.c7_product_id);
+    if (!l || !api || usados.has(api.id)) { naoGravados++; return; }
+    const vs = lerVariantes(l.variants);
+    const lv = ligarVariacoes(vs, api);
+    const variants = vs.map((v, i) => (lv[i]?.c7_variation_id ? { ...v, c7_variation_id: lv[i].c7_variation_id } : v));
+    const a = calcularAtualizacao({ ...l, variants }, api, { travaPrecos: false, agora, usarPrecoApi });
+    const { data, error } = await supa.from("catalog_products").update({
+      variants,
+      ...a.patch,
+      c7_product_id: api.id, c7_link_status: "ligado", c7_link_method: "foto", c7_linked_at: agora,
+      c7_sincronizado_em: agora, updated_at: agora,
+    }).eq("source", "c7drop").eq("external_id", l.external_id).or(FILTRO_NAO_LIGADO).select("external_id");
+    if (error || !afetouUmaLinha(data)) {
+      naoGravados++;
+      console.error(`[c7-sync fotos] ${l.external_id} não gravado: ${error?.message ?? "0 linhas"}`);
+      return;
+    }
+    usados.add(api.id);
+    ligados++;
+    if (a.mudouParaMl) mudaram.push(l.external_id);
+  }, prazo);
+  acionarSyncDeEstoque(mudaram);
+  return {
+    ok: true, ...resumo, ligados, nao_gravados: naoGravados, nao_ligados: r.motivos,
+    por_caminho: r.ligados.reduce<Record<string, number>>((m, x) => ({ ...m, [x.por]: (m[x.por] ?? 0) + 1 }), {}),
+    enviados_ao_ml_sync_stock: mudaram.length,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const inicio = Date.now();
@@ -220,6 +292,12 @@ Deno.serve(async (req) => {
     const { data: chave, error: chaveErr } = await supa.from("c7_sync_state").select("usar_preco_vip").eq("id", 1).maybeSingle();
     const usarPrecoApi = !chaveErr && (chave as { usar_preco_vip?: boolean } | null)?.usar_preco_vip === true;
     resumo.usar_preco_vip = usarPrecoApi;
+
+    if (body.modo === "fotos") {
+      const r = await ligarPorFotos(supa, agora, inicio + ORCAMENTO_FOTOS_MS, usarPrecoApi);
+      console.log("[c7-sync fotos]", JSON.stringify(r));
+      return json(r);
+    }
 
     const completoVencido = !estado.ultimo_completo_em || Date.now() - Date.parse(estado.ultimo_completo_em) > COMPLETO_VENCIDO_MS;
     const completo = body.modo === "completo" || completoVencido || !estado.cursor_atualizado_desde;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { candidatosPara, chaveDeImagem, imagensDaApi, indexarFotos, ligarPorFoto, similaridadeNome } from "./c7Foto";
+import { candidatosPara, chaveDeImagem, hashesDasFotos, imagensDaApi, imagensVelo, indexarFotos, ligarPorFoto, similaridadeNome, urlsParaHash } from "./c7Foto";
 
 const CDN = "https://arquivos.c7drop.com.br/produtos-imagens";
 
@@ -84,5 +84,31 @@ describe("candidatos para a tela", () => {
     const c = candidatosPara(velo("a", "Garrafa Térmica Inox 500ml", [img]), apis, indexarFotos(apis));
     expect(c.map((x) => x.id)).toEqual(["y", "x"]);
     expect(c[0]).toMatchObject({ foto_bate: "arquivo", preco_proximo: true });
+  });
+});
+
+describe("hashes das fotos (modo fotos da sync)", () => {
+  it("imagensVelo aceita array ou JSON e descarta o que não é URL", () => {
+    expect(imagensVelo(["https://a/1.jpg", "x", 3])).toEqual(["https://a/1.jpg"]);
+    expect(imagensVelo('["http://a/2.png"]')).toEqual(["http://a/2.png"]);
+    expect(imagensVelo("lixo")).toEqual([]);
+  });
+  it("usa só as 2 primeiras fotos de cada lado, sem repetir", () => {
+    const urls = urlsParaHash(
+      [{ external_id: "v", title: "t", images: ["u1", "u2", "u3"] }],
+      [{ id: "a", nome: "n", imagens: ["u2", "u4", "u5"] }],
+    );
+    expect(urls).toEqual(["u1", "u2", "u4"]);
+  });
+  it("completo só quando todas as URLs foram tentadas (falha conta como tentada)", async () => {
+    const r = await hashesDasFotos(["a", "b", "c"], Date.now() + 10_000, async (u) => (u === "b" ? null : "h" + u), 2);
+    expect(r.completo).toBe(true);
+    expect(r.falhas).toBe(1);
+    expect([...r.hashes.keys()].sort()).toEqual(["a", "c"]);
+  });
+  it("prazo vencido: incompleto, para não ligar com comparação pela metade", async () => {
+    const r = await hashesDasFotos(["a", "b"], Date.now() - 1, async () => "h");
+    expect(r.completo).toBe(false);
+    expect(r.hashes.size).toBe(0);
   });
 });

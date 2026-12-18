@@ -460,8 +460,12 @@ async function syncUser(
     // estoque zerado). Não reativa nem reenvia quantidade.
     if (onlyPause) continue;
 
-    // ---- 2. Voltou a ter estoque → reativar somente o que nós pausamos
-    if (available && isPaused && pausedByVelo) {
+    // ---- 2. Voltou a ter estoque → reativar somente o que nós pausamos.
+    // Pausa por preço recusado no ML também volta quando o custo do catálogo
+    // deixou de estar acima do custo do anúncio (ex.: custo voltou ao antigo):
+    // a margem que motivou a pausa já não está em risco.
+    const custoNaoSubiu = !(oldCost > 0 && newCost > oldCost);
+    if (available && isPaused && (pausedByVelo || (pausedByPrice && custoNaoSubiu))) {
       const qty = qtyParaEnviar(stock);
       result.details.push({ ml_item_id: pub.ml_item_id, action: "reactivate", stock });
       if (dryRun) continue;

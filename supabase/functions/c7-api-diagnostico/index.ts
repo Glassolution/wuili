@@ -39,7 +39,7 @@ import {
   type VarianteVelo,
 } from "../_shared/c7Link.ts";
 import { perfilParaCriar } from "../_shared/c7Perfil.ts";
-import { type ApiParaFoto, type HashesDeImagem, imagensDaApi, ligarPorFoto, type VeloParaFoto } from "../_shared/c7Foto.ts";
+import { type ApiParaFoto, type HashesDeImagem, hashDaImagem, imagensDaApi, imagensVelo, ligarPorFoto, type VeloParaFoto } from "../_shared/c7Foto.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -56,6 +56,7 @@ const C7DROP_HEADERS = {
 const ORCAMENTO_MS = 130_000;
 
 // deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
 type Supa = any;
 
 type DropLista = { id: string; slug: string; name: string; price: number | string | null; stock: number | null };
@@ -86,28 +87,6 @@ const num = (v: unknown): number | null => {
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 : 0);
 const sufixo = (s: string | null | undefined, n = 6) => (s ? `…${String(s).slice(-n)}` : null);
-const imagensVelo = (raw: unknown): string[] => {
-  let v: unknown = raw;
-  if (typeof v === "string") {
-    try { v = JSON.parse(v); } catch { return []; }
-  }
-  return Array.isArray(v) ? v.filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u)) : [];
-};
-
-/** SHA-256 do conteúdo da imagem (até 6 MB), ou null se não baixou. */
-async function hashDaImagem(url: string): Promise<string | null> {
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) { await res.body?.cancel(); return null; }
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength === 0 || buf.byteLength > 6_000_000) return null;
-    const dig = await crypto.subtle.digest("SHA-256", buf);
-    return [...new Uint8Array(dig)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Rodada C: liga por foto + nome os produtos em revisão contra os produtos da
  * API que ninguém ligou. Primeiro pelo nome do arquivo; para o que sobrar,
@@ -685,6 +664,7 @@ async function rodarCotacoes(
   const { pedido, produto } = escolhido;
   const { data: ordem } = await supa.from("orders").select("raw").eq("ml_order_id", pedido.ml_order_id).maybeSingle();
   // deno-lint-ignore no-explicit-any -- payload cru do Mercado Livre
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
   const raw = (ordem?.raw ?? null) as any;
   const envioId = raw?.shipping?.id ?? raw?.shipment?.id ?? null;
   const formaEnvio = raw?.shipping?.logistic_type ?? null;
