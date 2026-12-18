@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ativoNaApi, calcularAtualizacao, custoDaApi, estoqueDaApi, listagemConfiavel, travaEmMassa } from "./c7Sync";
+import { ativoNaApi, calcularAtualizacao, custoDaApi, estoqueDaApi, listagemConfiavel, travaEmMassa, travaEstoqueEmMassa } from "./c7Sync";
 import type { C7Produto } from "./c7Link";
 
 const agora = "2026-12-18T12:00:00.000Z";
@@ -96,6 +96,38 @@ describe("custo normal e trava em massa", () => {
     expect(travaEmMassa([...Array(40).fill(0.12), ...Array(400).fill(0)]).travar).toBe(false);
     // acima de 30% vai para revisão individual e não conta para a trava
     expect(travaEmMassa(Array(60).fill(0.5)).travar).toBe(false);
+  });
+});
+
+describe("trava de estoque em massa", () => {
+  it("mais de 100 produtos ou mais de 15% dos ligados zerando trava", () => {
+    expect(travaEstoqueEmMassa(101, 5000)).toBe(true);
+    expect(travaEstoqueEmMassa(100, 1163)).toBe(false);
+    expect(travaEstoqueEmMassa(20, 100)).toBe(true);
+    expect(travaEstoqueEmMassa(15, 100)).toBe(false);
+    expect(travaEstoqueEmMassa(0, 0)).toBe(false);
+  });
+  it("marca quem tinha estoque e a API zera ou tira do ar", () => {
+    expect(calcularAtualizacao(linha(), prod({ status: "PAUSADO" }), { travaPrecos: false, agora }).zerou).toBe(true);
+    expect(calcularAtualizacao(linha(), prod({ status: "INATIVO" }), { travaPrecos: false, agora }).zerou).toBe(true);
+    expect(calcularAtualizacao(linha({ stock_quantity: 0 }), prod({ status: "ESGOTADO" }), { travaPrecos: false, agora }).zerou).toBe(false);
+    expect(calcularAtualizacao(linha(), prod({ estoque: { disponivel: true, quantidade: 2 } }), { travaPrecos: false, agora }).zerou).toBe(false);
+  });
+  it("com a trava ligada mantém estoque, status e variações, e não vai ao ML", () => {
+    const variants = [{ name: "Cor", value: "Azul", c7_variation_id: "o1", stock: 5, stock_managed: true, cost_price: 20 }];
+    const api = prod({ status: "ESGOTADO", preco: 19, variacoes: [{ nome: "Cor", opcoes: [{ id: "o1", nome: "Azul", preco: 19, estoque: 0 }] }] });
+    const r = calcularAtualizacao(linha({ cost_price: 20, variants }), api, { travaPrecos: false, travaEstoque: true, agora });
+    expect(r.estoqueSegurado).toBe(true);
+    expect(r.patch.stock_quantity).toBeUndefined();
+    expect(r.patch.is_active).toBeUndefined();
+    expect((r.patch.variants as Array<{ stock: number }>)[0].stock).toBe(5);
+    expect(r.patch.cost_price).toBe(19);
+    expect(r.mudouParaMl).toBe(false);
+  });
+  it("a trava não segura quem não zerou", () => {
+    const r = calcularAtualizacao(linha({ stock_quantity: 10 }), prod({ estoque: { disponivel: true, quantidade: 3 } }), { travaPrecos: false, travaEstoque: true, agora });
+    expect(r.estoqueSegurado).toBe(false);
+    expect(r.patch.stock_quantity).toBe(3);
   });
 });
 

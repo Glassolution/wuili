@@ -10,7 +10,9 @@
 //  • muitos preços mudando de uma vez (ex.: fim do plano VIP) → segura todos
 //    os custos da rodada e avisa, em vez de atualizar tudo;
 //  • PAUSADO ou ESGOTADO na API contam como estoque zero; INATIVO/RASCUNHO
-//    tiram o produto do ar (is_active = false).
+//    tiram o produto do ar (is_active = false);
+//  • muitos produtos zerando de uma vez (erro da C7) → segura esses estoques,
+//    não repassa ao ML e avisa, igual à trava de preço.
 import { type C7Produto, ehVariacaoDeFaixa, opcoesReais, type VarianteVelo } from "./c7Link.ts";
 
 export const LIMITE_REVISAO_CUSTO = 0.30;
@@ -18,6 +20,9 @@ export const LIMITE_REVISAO_CUSTO = 0.30;
 export const TRAVA_MASSA_MIN_PRODUTOS = 30;
 export const TRAVA_MASSA_FRACAO = 0.15;
 export const TRAVA_MASSA_VARIACAO = 0.08;
+/** Trava de estoque: mais de N produtos, ou mais de X% dos ligados, indo de "com estoque" para zero. */
+export const TRAVA_ESTOQUE_MAX_PRODUTOS = 100;
+export const TRAVA_ESTOQUE_FRACAO = 0.15;
 
 const STATUS_ESTOQUE_ZERO = new Set(["PAUSADO", "ESGOTADO", "INATIVO", "RASCUNHO"]);
 const STATUS_FORA_DO_AR = new Set(["INATIVO", "RASCUNHO"]);
@@ -65,6 +70,10 @@ export type Atualizacao = {
   variacaoCusto: number | null;
   /** produto com preço diferente por variação */
   precoPorVariacao: boolean;
+  /** tinha estoque e a API manda zerar (ou tirar do ar) */
+  zerou: boolean;
+  /** zerada segurada pela trava de estoque em massa */
+  estoqueSegurado: boolean;
 };
 
 function lerVariantes(raw: unknown): VarianteVelo[] {
@@ -106,7 +115,7 @@ export function variacaoRelativa(atual: number | null, novo: number | null): num
 export function calcularAtualizacao(
   linha: LinhaCatalogo,
   api: C7Produto,
-  opts: { travaPrecos: boolean; agora: string },
+  opts: { travaPrecos: boolean; travaEstoque?: boolean; agora: string },
 ): Atualizacao {
   const variantes = lerVariantes(linha.variants);
   const { custo: custoApi, porVariacao } = custoDaApi(api, variantes);
@@ -134,22 +143,28 @@ export function calcularAtualizacao(
 
   const opcoes = new Map(opcoesReais(api).map((o) => [o.id, o]));
   const estoqueProduto = estoqueDaApi(api);
+  const ativo = ativoNaApi(api);
+  const tinhaEstoque = Number(linha.stock_quantity ?? 0) > 0 && linha.is_active !== false;
+  const zerou = tinhaEstoque && (estoqueProduto === 0 || !ativo);
+  const estoqueSegurado = zerou && opts.travaEstoque === true;
   const novasVariantes = variantes.map((v) => {
     if (ehVariacaoDeFaixa(v.name, v.value)) return v;
     const id = typeof v.c7_variation_id === "string" ? v.c7_variation_id : null;
     const o = id ? opcoes.get(id) : undefined;
     if (!o) return v;
     const estoque = estoqueProduto === 0 ? 0 : Math.max(0, Math.floor(num(o.estoque) ?? 0));
-    const novo: VarianteVelo = { ...v, stock: estoque, stock_managed: true };
+    // Na trava de estoque a variação mantém o estoque que já tinha.
+    const novo: VarianteVelo = estoqueSegurado ? { ...v } : { ...v, stock: estoque, stock_managed: true };
     const preco = num(o.preco) ?? num(api.preco);
     if (aplicarCusto && preco !== null && preco > 0) novo.cost_price = preco;
     return novo;
   });
 
   const patch: Record<string, unknown> = {};
-  if (Number(linha.stock_quantity ?? 0) !== estoqueProduto) patch.stock_quantity = estoqueProduto;
-  const ativo = ativoNaApi(api);
-  if ((linha.is_active !== false) !== ativo) patch.is_active = ativo;
+  if (!estoqueSegurado) {
+    if (Number(linha.stock_quantity ?? 0) !== estoqueProduto) patch.stock_quantity = estoqueProduto;
+    if ((linha.is_active !== false) !== ativo) patch.is_active = ativo;
+  }
   if (linha.c7_ausente_desde) patch.c7_ausente_desde = null;
   if (JSON.stringify(novasVariantes) !== JSON.stringify(variantes)) patch.variants = novasVariantes;
   if (aplicarCusto && custoApi !== null && Math.abs(custoApi - custoAtual) > 0.0001) {
@@ -162,8 +177,10 @@ export function calcularAtualizacao(
     patch.c7_preco_revisao = null;
   }
 
-  const mudouParaMl = "stock_quantity" in patch || "is_active" in patch || "cost_price" in patch || "variants" in patch;
-  return { patch, mudouParaMl, revisao, custoSegurado, variacaoCusto: variacao, precoPorVariacao: porVariacao };
+  // Segurado pela trava de estoque não vai ao ml-sync-stock nesta rodada.
+  const mudouParaMl = !estoqueSegurado &&
+    ("stock_quantity" in patch || "is_active" in patch || "cost_price" in patch || "variants" in patch);
+  return { patch, mudouParaMl, revisao, custoSegurado, variacaoCusto: variacao, precoPorVariacao: porVariacao, zerou, estoqueSegurado };
 }
 
 /** Trava em massa: muitos custos mudando de uma vez na mesma rodada. */
@@ -173,6 +190,11 @@ export function travaEmMassa(variacoes: Array<number | null>): { travar: boolean
   const mudando = validas.filter((v) => Math.abs(v) > TRAVA_MASSA_VARIACAO && Math.abs(v) <= LIMITE_REVISAO_CUSTO).length;
   const travar = mudando >= TRAVA_MASSA_MIN_PRODUTOS && mudando / Math.max(1, validas.length) >= TRAVA_MASSA_FRACAO;
   return { travar, mudando, avaliados: validas.length };
+}
+
+/** Trava de estoque em massa: muitos ligados indo de "com estoque" para zero na mesma rodada. */
+export function travaEstoqueEmMassa(zerando: number, totalLigados: number): boolean {
+  return zerando > TRAVA_ESTOQUE_MAX_PRODUTOS || (totalLigados > 0 && zerando > totalLigados * TRAVA_ESTOQUE_FRACAO);
 }
 
 /** Produtos ligados que sumiram da listagem completa só contam se a listagem é confiável. */

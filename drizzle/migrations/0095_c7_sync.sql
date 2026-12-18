@@ -21,6 +21,8 @@ CREATE INDEX IF NOT EXISTS catalog_products_c7_link_status_idx
 --   precos_liberados_ate  trava de preços em massa desligada até esta data
 --                         (UPDATE ... SET precos_liberados_ate = now() + interval '1 day')
 --   trava_precos_desde    a trava de preços em massa está segurando os custos
+--   estoque_liberado_ate  trava de estoque em massa desligada até esta data
+--   trava_estoque_desde   a trava de estoque em massa está segurando os zerados
 --   ultimo_resumo         resumo da última rodada
 --   alertas_enviados      {chave: data} para não repetir o mesmo aviso
 --   rodando_ate           trava de execução (UPDATE atômico; job_locks não é atômico)
@@ -29,6 +31,8 @@ ALTER TABLE public.c7_sync_state
   ADD COLUMN IF NOT EXISTS total_api_ultimo_completo integer,
   ADD COLUMN IF NOT EXISTS precos_liberados_ate timestamptz,
   ADD COLUMN IF NOT EXISTS trava_precos_desde timestamptz,
+  ADD COLUMN IF NOT EXISTS estoque_liberado_ate timestamptz,
+  ADD COLUMN IF NOT EXISTS trava_estoque_desde timestamptz,
   ADD COLUMN IF NOT EXISTS ultimo_resumo jsonb,
   ADD COLUMN IF NOT EXISTS alertas_enviados jsonb NOT NULL DEFAULT '{}'::jsonb,
   ADD COLUMN IF NOT EXISTS rodando_ate timestamptz;
@@ -36,7 +40,7 @@ ALTER TABLE public.c7_sync_state
 -- O admin lê as colunas novas (o token do diagnóstico continua de fora).
 GRANT SELECT (
   ultimo_completo_em, total_api_ultimo_completo, precos_liberados_ate,
-  trava_precos_desde, ultimo_resumo, alertas_enviados, rodando_ate
+  trava_precos_desde, estoque_liberado_ate, trava_estoque_desde, ultimo_resumo, alertas_enviados, rodando_ate
 ) ON TABLE public.c7_sync_state TO authenticated;
 
 -- Token do cron da sync (mesmo padrão da 0012: o segredo fica no banco, nunca no SQL do cron).

@@ -13,7 +13,13 @@
 //
 // O que é gravado em cada produto ligado: regras em _shared/c7Sync.ts (custo =
 // preço da API, preço por variação, revisão acima de 30%, trava de preços em
-// massa, PAUSADO/ESGOTADO = estoque zero). Depois, os produtos que mudaram vão
+// massa, PAUSADO/ESGOTADO = estoque zero).
+//
+// Trava de estoque em massa: se mais de 100 ligados, ou mais de 15% deles,
+// passam de "com estoque" para zero (ou saem do ar) na mesma rodada, é tratado
+// como erro da C7: esses estoques ficam como estavam, não vão ao ml-sync-stock
+// e os admins são avisados. Não conta produto que ainda não passou pela sync
+// (a 1ª sincronização zera ~344 de propósito). Depois, os produtos que mudaram vão
 // para o ml-sync-stock, que repassa ao Mercado Livre.
 //
 // Reserva: 3 falhas seguidas da API → c7_sync_state.reserva_ativa = true e
@@ -36,7 +42,7 @@ import {
   repetidosNaVelo,
   type VarianteVelo,
 } from "../_shared/c7Link.ts";
-import { calcularAtualizacao, type LinhaCatalogo, listagemConfiavel, travaEmMassa } from "../_shared/c7Sync.ts";
+import { calcularAtualizacao, type LinhaCatalogo, listagemConfiavel, travaEmMassa, travaEstoqueEmMassa } from "../_shared/c7Sync.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -72,6 +78,8 @@ type Estado = {
   total_api_ultimo_completo: number | null;
   precos_liberados_ate: string | null;
   trava_precos_desde: string | null;
+  estoque_liberado_ate: string | null;
+  trava_estoque_desde: string | null;
   alertas_enviados: Record<string, string> | null;
 };
 
@@ -189,7 +197,7 @@ Deno.serve(async (req) => {
   const resumo: Record<string, unknown> = { inicio: agora };
   try {
     const { data: est, error: estErr } = await supa.from("c7_sync_state")
-      .select("cursor_atualizado_desde,falhas_seguidas,reserva_ativa,ultimo_completo_em,total_api_ultimo_completo,precos_liberados_ate,trava_precos_desde,alertas_enviados")
+      .select("cursor_atualizado_desde,falhas_seguidas,reserva_ativa,ultimo_completo_em,total_api_ultimo_completo,precos_liberados_ate,trava_precos_desde,estoque_liberado_ate,trava_estoque_desde,alertas_enviados")
       .eq("id", 1).single();
     if (estErr) throw new Error(`c7_sync_state: ${estErr.message}`);
     const estado = est as Estado;
@@ -321,24 +329,49 @@ Deno.serve(async (req) => {
     const travaPrecos = massa.travar && !liberado;
     resumo.trava_precos = { ligada: travaPrecos, mudando: massa.mudando, avaliados: massa.avaliados, liberado };
 
+    // Trava de estoque em massa. Conta os já sincronizados que zeram ou saem do
+    // ar, mais (no completo) os que sumiram da API ainda com estoque.
+    const tinhaEstoque = (l: Linha) => Number(l.stock_quantity ?? 0) > 0 && l.is_active !== false;
+    const sumidosCandidatos = completo
+      ? linhas.filter((l) => l.c7_link_status === "ligado" && l.c7_product_id && !idx.porId.has(l.c7_product_id) && !l.c7_ausente_desde)
+      : [];
+    const zerando = ligados.filter(jaSincronizado)
+      .filter((l) => calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, { travaPrecos: false, agora }).zerou).length
+      + sumidosCandidatos.filter((l) => jaSincronizado(l) && tinhaEstoque(l)).length;
+    let totalLigados = linhas.filter((l) => l.c7_link_status === "ligado").length;
+    if (!completo) {
+      const { count } = await supa.from("catalog_products").select("external_id", { count: "exact", head: true })
+        .eq("source", "c7drop").eq("c7_link_status", "ligado");
+      totalLigados = count ?? 0;
+    }
+    const estoqueLiberado = estado.estoque_liberado_ate ? Date.parse(estado.estoque_liberado_ate) > Date.now() : false;
+    const travaEstoque = travaEstoqueEmMassa(zerando, totalLigados) && !estoqueLiberado;
+    resumo.trava_estoque = { ligada: travaEstoque, zerando, total_ligados: totalLigados, liberado: estoqueLiberado };
+
     const mudaram = new Set<string>();
     const revisoesNovas: Array<{ produto: string; titulo: string | null; custo_atual: number; custo_api: number }> = [];
-    let gravados = 0, custosSegurados = 0, emRevisao = 0, comPrecoPorVariacao = 0;
+    let gravados = 0, custosSegurados = 0, emRevisao = 0, comPrecoPorVariacao = 0, estoquesSegurados = 0;
     const atualizacoes = ligados.map((l) => {
-      const a = calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, { travaPrecos: travaPrecos && jaSincronizado(l), agora });
+      const a = calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, {
+        travaPrecos: travaPrecos && jaSincronizado(l),
+        travaEstoque: travaEstoque && jaSincronizado(l),
+        agora,
+      });
       // Id de variação recém-ligado precisa ser gravado mesmo sem outra mudança.
       if (variacoesNovas.has(l.external_id) && !("variants" in a.patch)) a.patch.variants = l.variants;
       return { l, a };
     });
     for (const { l, a } of atualizacoes) {
       if (a.custoSegurado) custosSegurados++;
+      if (a.estoqueSegurado) estoquesSegurados++;
       if (a.precoPorVariacao) comPrecoPorVariacao++;
       if (a.revisao) {
         emRevisao++;
         if (a.revisao.detectado_em === agora) revisoesNovas.push({ produto: l.external_id, titulo: l.title, custo_atual: a.revisao.custo_atual, custo_api: a.revisao.custo_api });
       }
     }
-    const comMudanca = atualizacoes.filter(({ a }) => Object.keys(a.patch).length > 0);
+    // Grava também quem nunca foi carimbado, para as travas passarem a contar o produto.
+    const comMudanca = atualizacoes.filter(({ l, a }) => Object.keys(a.patch).length > 0 || !l.c7_sincronizado_em);
     const terminou = await emLotes(comMudanca, CONCORRENCIA_ESCRITA, async ({ l, a }) => {
       const { error } = await supa.from("catalog_products").update({ ...a.patch, c7_sincronizado_em: agora, updated_at: agora })
         .eq("source", "c7drop").eq("external_id", l.external_id);
@@ -350,8 +383,8 @@ Deno.serve(async (req) => {
     // ---- 5. Ligados que sumiram da API (só no completo, com listagem confiável)
     let tiradosDoAr = 0;
     const confiavel = completo && listagemConfiavel(lista.total, lista.completa, estado.total_api_ultimo_completo);
-    if (confiavel && terminou) {
-      const sumidos = linhas.filter((l) => l.c7_link_status === "ligado" && l.c7_product_id && !idx.porId.has(l.c7_product_id) && !l.c7_ausente_desde);
+    if (confiavel && terminou && !travaEstoque) {
+      const sumidos = sumidosCandidatos;
       await emLotes(sumidos, CONCORRENCIA_ESCRITA, async (l) => {
         const { error } = await supa.from("catalog_products").update({ is_active: false, c7_ausente_desde: agora, updated_at: agora })
           .eq("source", "c7drop").eq("external_id", l.external_id);
@@ -370,17 +403,24 @@ Deno.serve(async (req) => {
         `${massa.mudando} de ${massa.avaliados} produtos mudaram de custo mais de ${Math.round(0.08 * 100)}% na mesma rodada (fim do plano VIP?). Nenhum custo foi atualizado; o estoque segue normal. Para aceitar os preços novos, peça à Lovable: UPDATE c7_sync_state SET precos_liberados_ate = now() + interval '1 day'.`);
     }
 
+    if (travaEstoque) {
+      await avisarAdmins(supa, estado, "trava_estoque", 6, "C7: muitos produtos zeraram de uma vez",
+        `${zerando} de ${totalLigados} produtos ligados passaram de "com estoque" para zero na mesma rodada (erro da C7?). Esses estoques NÃO foram zerados e nenhum anúncio foi pausado por isso; custo e o resto seguem normais. Se o zerado for real, peça à Lovable: UPDATE c7_sync_state SET estoque_liberado_ate = now() + interval '1 hour'.`);
+    }
+
     // ---- 7. Estado e repasse ao Mercado Livre
     const maiorAtualizado = lista.produtos.reduce<string | null>((m, p) => (p.atualizado_em && (!m || p.atualizado_em > m) ? p.atualizado_em : m), null);
     const novoCursor = completo
       ? (terminou ? agora : estado.cursor_atualizado_desde)
-      : (terminou ? (maiorAtualizado && maiorAtualizado > (estado.cursor_atualizado_desde ?? "") ? maiorAtualizado : estado.cursor_atualizado_desde) : estado.cursor_atualizado_desde);
+      // Trava de estoque ligada: o cursor fica parado para a próxima rodada ver os mesmos produtos.
+      : (terminou && !travaEstoque ? (maiorAtualizado && maiorAtualizado > (estado.cursor_atualizado_desde ?? "") ? maiorAtualizado : estado.cursor_atualizado_desde) : estado.cursor_atualizado_desde);
     Object.assign(resumo, {
       ligados_na_rodada: ligados.length,
       gravados,
       em_revisao_de_preco: emRevisao,
       revisoes_novas: revisoesNovas.length,
       custos_segurados: custosSegurados,
+      estoques_segurados: estoquesSegurados,
       com_preco_por_variacao: comPrecoPorVariacao,
       tirados_do_ar: tiradosDoAr,
       listagem_confiavel: confiavel,
@@ -394,6 +434,7 @@ Deno.serve(async (req) => {
       cursor_atualizado_desde: novoCursor,
       ultimo_sucesso_em: agora,
       trava_precos_desde: travaPrecos ? (estado.trava_precos_desde ?? agora) : null,
+      trava_estoque_desde: travaEstoque ? (estado.trava_estoque_desde ?? agora) : null,
       ...(completo && terminou ? { ultimo_completo_em: agora, total_api_ultimo_completo: lista.total } : {}),
       ultimo_resumo: resumo,
       updated_at: agora,
