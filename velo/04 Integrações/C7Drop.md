@@ -1,6 +1,6 @@
 ---
-atualizado: 2026-11-08
-fontes: [supabase/functions/scrape-c7drop, _shared/c7dropBotDispatch.ts, dropship-worker]
+atualizado: 2026-12-18
+fontes: [supabase/functions/scrape-c7drop, supabase/functions/c7-api-diagnostico, _shared/c7Api.ts, _shared/c7Link.ts, _shared/c7dropBotDispatch.ts, dropship-worker]
 ---
 # C7Drop
 
@@ -10,6 +10,15 @@ Fornecedor brasileiro único do catálogo atual.
 - `scrape-c7drop` lê o catálogo público. Em **jul/2026 a C7 migrou de WooCommerce para Next.js + Prisma**; URLs `wp-content` antigas morreram (imagens antigas em `catalog_products.images` podem estar quebradas).
 - Atualiza `cost_price`/estoque; `ml-sync-stock` repassa ao ML.
 - ⚠️ Em ago/2026 não havia agendamento automático do scraper → [[Bugs conhecidos]].
+
+## API da C7 Integra (18/12/2026, em implantação)
+- Docs: https://www.c7integra.com.br/developers. Secret `C7_API_KEY` (já cadastrado na Lovable). 120 req/min por chave. Mesmo catálogo da C7 Drop (~1.400), mas o preço é o da faixa do plano do dono (Grupo VIP), mais barato que a faixa DROPSHIPPING que o scraper usa. **Esse preço depende do plano da C7 do dono, que vence em 14/01/2027.**
+- Cliente: `_shared/c7Api.ts` (só leitura + cotação; não tem `POST /pedidos` nem recargas). Regras de ligação: `_shared/c7Link.ts` (testes em `c7Link.test.ts`, rodam no vitest).
+- Ligação produto Velo ↔ API sem recriar produto (anúncio aponta para o `external_id`): `c7drop_id` (id do site da C7 Drop, gravado pelo scraper) → `c7_product_id` (id da API, só pela ligação validada). Ordem: id → GTIN único → nome + preço (±25%) → revisão. Variação: `variants[].c7_variation_id` (SKU único, depois dimensão + valor). **Variações falsas de faixa de preço ("Compra: Atacado/Dropshipping/Grupo Vip") nunca entram na ligação.**
+- Na C7 Drop cada variação vem 3 vezes (uma por faixa), cada linha com id próprio; o diagnóstico mostra qual bate com a API.
+- O scraper reescreve o JSON `variants` inteiro: ele preserva o `c7_variation_id` (`preservarIdsDeVariacao`).
+- `c7-api-diagnostico` (admin ou service role, só leitura): cruza API × catálogo, simula a ligação, compara preço/estoque, conta anúncios órfãos e faz 3 cotações (não cobram). Guarda o relatório em `c7_sync_state.ultimo_diagnostico`.
+- Anatel da API não é usado (bloqueio atual continua). GTIN pode ser gerado: só liga quando é único dos dois lados.
 
 ## Compra (dropshipping)
 - Venda no ML → `c7dropBotDispatch.ts` resolve o SKU e grava `dropship_orders`.

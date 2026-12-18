@@ -32,6 +32,7 @@ import {
   hasEnoughImages,
 } from "../_shared/catalog-filters.ts";
 import { autoFixProduct, complianceColumns, precheckProduct } from "../_shared/ml-compliance-precheck.ts";
+import { gtinValido, preservarIdsDeVariacao } from "../_shared/c7Link.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -76,6 +77,7 @@ type ListResponse = {
 
 type ProductImage = { url?: string | null; order?: number; isPrimary?: boolean };
 type ProductVariant = {
+  id?: string;
   name?: string;
   value?: string;
   tier?: string;
@@ -99,6 +101,8 @@ type ProductDetail = {
   stock: number | null;
   manageStock?: boolean | null;
   active?: boolean;
+  gtin?: string | null;
+  ncm?: string | null;
   images?: ProductImage[];
   variants?: ProductVariant[];
   categories?: Array<{ category?: { name?: string; slug?: string } } | { name?: string; slug?: string }>;
@@ -266,9 +270,18 @@ function buildRowFromDetail(detail: ProductDetail, listItem?: ListItem): Record<
 
   const now = new Date().toISOString();
 
+  // NCM como a C7 informa ("8517.62.59" → "85176259"). O campo Anatel da C7
+  // não é gravado: a maioria dos números não existe na base da Anatel.
+  const ncm = String(detail.ncm ?? "").replace(/\D/g, "");
+
   return {
     source: SOURCE,
     external_id: detail.slug,
+    // id do produto no site da C7 Drop. O id da API (c7_product_id) só é
+    // preenchido pela ligação validada; o scraper nunca mexe nele.
+    c7drop_id: detail.id || null,
+    gtin: gtinValido(detail.gtin),
+    ncm: ncm.length === 8 ? ncm : null,
     title,
     description,
     images,
@@ -481,10 +494,10 @@ Deno.serve(async (req) => {
 
     // Detecta insert vs update + preserva o bloqueio da auditoria visual.
     // Explicitly paginate: default REST row caps otherwise omit existing blocks.
-    const existing: Array<{ external_id: string; is_blocked: boolean; images: unknown; ml_vision_clean_count: number | null }> = [];
+    const existing: Array<{ external_id: string; is_blocked: boolean; images: unknown; ml_vision_clean_count: number | null; variants: unknown }> = [];
     for (let offset = 0; ; offset += 500) {
       const { data, error } = await supabase.from('catalog_products')
-        .select('external_id,is_blocked,images,ml_vision_clean_count')
+        .select('external_id,is_blocked,images,ml_vision_clean_count,variants')
         .eq('source', SOURCE).order('id').range(offset, offset + 499);
       if (error) throw new Error(`Falha ao ler bloqueios existentes: ${error.message}`);
       existing.push(...(data ?? []));
@@ -502,6 +515,12 @@ Deno.serve(async (req) => {
     for (const row of rows) {
       const anterior = anteriores.get(row.external_id as string);
       if (!anterior) continue;
+      // O JSON `variants` é reescrito inteiro: o id da variação na API da C7
+      // (gravado pela ligação) precisa sobreviver à rodada do scraper.
+      row.variants = preservarIdsDeVariacao(
+        (row.variants ?? []) as Array<Record<string, unknown>>,
+        anterior.variants,
+      );
       if (anterior.is_blocked) row.is_blocked = true;
       const mesmasFotos =
         JSON.stringify(anterior.images ?? []) === JSON.stringify(row.images ?? []);

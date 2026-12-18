@@ -1,9 +1,15 @@
 ---
-atualizado: 2026-12-09
+atualizado: 2026-12-18
 ---
 
 > **01/12/2026: Velo v2 publicada na `main`** (merge `e48529605`, pedido do dono). A v2 ficou como base, então a volta da main para `d3129bb` (Lucas, 29/11) **não** vale mais; por cima entraram tudo o que a main ganhou depois (Utmify, `visitor_origins`/origem entre navegadores, conferência de anúncios, prévia de variações, 1ª compra no webhook) e as escolhas da volta (contato nos reembolsos, opções da fornecedora, guia pós-venda, Ver tutorial). Falta no Supabase: publicar as functions da v2 (`validapay-checkout`, `funil-numeros --no-verify-jwt`, `atlas-search`, `atlas-chat`, `support-chat`, `support-assistant`, `generate-product-image`, `generate-store-banner`, `ml-publish`, `admin-sandbox-subscription`), conferir os preços da ValidaPay (`VALIDAPAY_PRICE_BASE` = R$ 49,90, `VALIDAPAY_PRICE_PRO` = R$ 89,90; o voucher de 44,4939% só dá R$ 49,90 em cima de R$ 89,90) e as URLs de retorno do Auth.
 # Próximos passos
+
+## Catálogo pela API da C7 (18/12) → [[C7Drop]]
+- [ ] Rodada A na Lovable: aplicar `0094`, publicar `scrape-c7drop` e `c7-api-diagnostico`, rodar o diagnóstico e devolver o relatório.
+- [ ] Rodada B (depois do relatório): gravar a ligação; `c7-sync-catalogo` a cada 10 min com `atualizado_desde`; scraper como reserva após 3 falhas seguidas (aviso ao admin, desliga sozinho); `ml-sync-stock` só dos produtos que mudaram + pausar produto que saiu (só depois de listagem completa); conferência diária completa **em várias rodadas** (~13.585 anúncios, 600 por vez: cursor até terminar).
+- [ ] Rodada B: **se a API devolver muitos preços muito diferentes de uma vez, avisar o admin e não atualizar** (o preço VIP depende do plano C7 do dono, que vence em 14/01/2027).
+- [ ] O scraper grava a variação falsa de faixa ("Compra: Atacado…") quando a C7 cadastra assim; conferir se isso chega ao ML como variação.
 
 ## Fotos principais e títulos variados (09/12)
 - [ ] Publicar somente `ml-publish` e `chat` após autorização explícita; migration 0083 já aplicada e testes locais passaram. Nenhuma geração paga real nem anúncio foi feito.
