@@ -18,8 +18,9 @@
 // fica sempre em c7_sync_state.ultimo_diagnostico.
 // Body opcional: { order_id?: uuid de dropship_orders para as cotações,
 //                  pular_cotacao?: boolean,
-//                  modo?: "fotos" → só a ligação por GTIN/SKU e a ligação por
-//                         foto + nome dos que sobraram (rodada C), mais rápido }
+//                  modo?: "fotos" → só a ligação por GTIN/SKU, a ligação por
+//                         foto + nome dos que sobraram (rodada C) e o perfil
+//                         dos campos para criar produto pela API, mais rápido }
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { C7SemChave, c7Fetch, cotarPedidoC7, listarProdutosC7, type C7NovoPedido } from "../_shared/c7Api.ts";
 import {
@@ -37,6 +38,7 @@ import {
   sugerirPorNome,
   type VarianteVelo,
 } from "../_shared/c7Link.ts";
+import { perfilParaCriar } from "../_shared/c7Perfil.ts";
 import { type ApiParaFoto, type HashesDeImagem, imagensDaApi, ligarPorFoto, type VeloParaFoto } from "../_shared/c7Foto.ts";
 
 const corsHeaders = {
@@ -391,6 +393,13 @@ Deno.serve(async (req) => {
     } catch (e) {
       ligacaoPorFoto = { erro: e instanceof Error ? e.message : String(e) };
     }
+    // Produtos da API que a Velo não tem: a API traz o que é preciso para criá-los?
+    let perfilCriar: Record<string, unknown>;
+    try {
+      perfilCriar = perfilParaCriar(apiLivres, api.produtos);
+    } catch (e) {
+      perfilCriar = { erro: e instanceof Error ? e.message : String(e) };
+    }
     if (soFotos) {
       const curto = {
         ok: true,
@@ -401,6 +410,7 @@ Deno.serve(async (req) => {
         api: { total: api.total, lidos: api.produtos.length, completa: api.completa },
         ligacao: { velo_ativos: veloAtivos.length, ligados: ligados.length, por_metodo: porMetodo, em_revisao: revisao.length, por_motivo: porMotivo, api_duplicada: apiDuplicada },
         ligacao_por_foto: ligacaoPorFoto,
+        perfil_para_criar: perfilCriar,
       };
       const err = await salvarRelatorio(supa, curto);
       if (err) curto.avisos.push(`Relatório não foi salvo em c7_sync_state: ${err}`);
@@ -620,6 +630,7 @@ Deno.serve(async (req) => {
       },
       estoque: { ...estoque, exemplos_velo_com_estoque_api_zerado: exemplosEstoque },
       ligacao_por_foto: ligacaoPorFoto,
+      perfil_para_criar: perfilCriar,
       anuncios,
       cotacoes,
     };
