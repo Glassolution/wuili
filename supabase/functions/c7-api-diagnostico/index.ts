@@ -27,7 +27,12 @@ import {
   indexarC7,
   ligarProduto,
   ligarVariacoes,
+  normTexto,
   opcoesReais,
+  type ProdutoVeloParaLigar,
+  repetidosNaVelo,
+  skusDoProdutoVelo,
+  sugerirPorNome,
   type VarianteVelo,
 } from "../_shared/c7Link.ts";
 
@@ -43,7 +48,6 @@ const C7DROP_HEADERS = {
   "User-Agent": "Mozilla/5.0 (compatible; VeloBot/1.0; +https://wuili.lovable.app)",
   Accept: "application/json",
 };
-const MAX_DETALHES_GTIN = 120; // detalhes da C7 Drop só para quem não ligou pelo id
 const ORCAMENTO_MS = 130_000;
 
 // deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
@@ -51,7 +55,7 @@ type Supa = any;
 
 type DropLista = { id: string; slug: string; name: string; price: number | string | null; stock: number | null };
 type DropVariante = { id?: string; name?: string; value?: string; tier?: string; price?: number | string | null; sku?: string | null };
-type DropDetalhe = { id: string; slug: string; gtin?: string | null; variants?: DropVariante[] };
+type DropDetalhe = { id: string; slug: string; sku?: string | null; gtin?: string | null; variants?: DropVariante[] };
 
 type VeloProduto = {
   external_id: string;
@@ -61,6 +65,9 @@ type VeloProduto = {
   is_active: boolean | null;
   is_blocked: boolean | null;
   variants: unknown;
+  c7drop_id?: string | null;
+  gtin?: string | null;
+  c7_sku?: string | null;
 };
 
 const num = (v: unknown): number | null => {
@@ -107,18 +114,6 @@ async function listaC7Drop(): Promise<{ porSlug: Map<string, DropLista>; complet
     if (r.products.length === 0) break;
   }
   return { porSlug, completa };
-}
-
-async function mapPool<T, R>(itens: T[], limite: number, fn: (t: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(itens.length);
-  let i = 0;
-  await Promise.all(Array.from({ length: Math.min(limite, itens.length) }, async () => {
-    while (i < itens.length) {
-      const idx = i++;
-      out[idx] = await fn(itens[idx]);
-    }
-  }));
-  return out;
 }
 
 async function lerTudo<T>(supa: Supa, montar: (from: number, to: number) => Promise<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
@@ -206,62 +201,90 @@ Deno.serve(async (req) => {
     if (!api.completa) avisos.push(`Listagem da API incompleta: ${api.produtos.length}/${api.total} (${api.erro?.codigo ?? "?"})`);
     const idx = indexarC7(api.produtos);
 
-    // ---- 3. Lista pública da C7 Drop (id, nome e preço por slug)
+    // ---- 3. Lista pública da C7 Drop (nome e preço por slug, só para sugestão na revisão)
     const drop = await listaC7Drop();
     if (!drop.completa) avisos.push("Lista pública da C7 Drop incompleta");
 
-    // ---- 4. Catálogo Velo (c7drop)
-    const velo = await lerTudo<VeloProduto>(supa, (from, to) =>
-      supa.from("catalog_products")
-        .select("external_id,title,cost_price,stock_quantity,is_active,is_blocked,variants")
-        .eq("source", "c7drop").order("external_id").range(from, to)
-    );
-    const veloAtivos = velo.filter((p) => p.is_active !== false);
-
-    // ---- 5. Ligação (simulada, nada é gravado)
-    type Ligado = { p: VeloProduto; api: C7Produto; metodo: string };
-    const ligados: Ligado[] = [];
-    const revisao: Array<{ p: VeloProduto; motivo: string }> = [];
-    const pendentesGtin: VeloProduto[] = [];
-    for (const p of veloAtivos) {
-      const d = drop.porSlug.get(p.external_id);
-      const r = ligarProduto({ external_id: p.external_id, c7drop_id: d?.id, nome_c7: null }, idx);
-      if (r.status === "ligado") ligados.push({ p, api: idx.porId.get(r.c7_product_id)!, metodo: r.metodo });
-      else pendentesGtin.push(p);
-    }
-    // GTIN: só a C7 Drop detalhada tem; buscamos o detalhe só de quem sobrou.
-    const amostraGtin = pendentesGtin.slice(0, MAX_DETALHES_GTIN);
-    if (pendentesGtin.length > MAX_DETALHES_GTIN) {
-      avisos.push(`GTIN conferido em ${MAX_DETALHES_GTIN} de ${pendentesGtin.length} produtos sem ligação por id`);
-    }
-    const detalhes = semTempo() ? [] : await mapPool(amostraGtin, 5, (p) => dropJson<DropDetalhe>(`/api/products/${encodeURIComponent(p.external_id)}`));
-    const gtinPorSlug = new Map<string, string>();
-    amostraGtin.forEach((p, i) => {
-      const g = gtinValido(detalhes[i]?.gtin);
-      if (g) gtinPorSlug.set(p.external_id, g);
-    });
-    const contagemGtin = new Map<string, number>();
-    for (const g of gtinPorSlug.values()) contagemGtin.set(g, (contagemGtin.get(g) ?? 0) + 1);
-    const gtinsRepetidos = new Set([...contagemGtin].filter(([, n]) => n > 1).map(([g]) => g));
-    for (const p of pendentesGtin) {
-      const d = drop.porSlug.get(p.external_id);
-      const r = ligarProduto(
-        { external_id: p.external_id, c7drop_id: null, gtin: gtinPorSlug.get(p.external_id) ?? null, nome_c7: d?.name ?? null, preco_c7: num(d?.price) },
-        idx,
-        gtinsRepetidos,
+    // ---- 4. Catálogo Velo (c7drop), com o GTIN e o SKU gravados pelo scraper
+    let temColunaSku = true;
+    const colunasBase = "external_id,title,cost_price,stock_quantity,is_active,is_blocked,variants,c7drop_id,gtin";
+    let velo: VeloProduto[];
+    try {
+      velo = await lerTudo<VeloProduto>(supa, (from, to) =>
+        supa.from("catalog_products").select(colunasBase + ",c7_sku")
+          .eq("source", "c7drop").order("external_id").range(from, to)
       );
-      if (r.status === "ligado") ligados.push({ p, api: idx.porId.get(r.c7_product_id)!, metodo: r.metodo });
-      else revisao.push({ p, motivo: d ? r.motivo : "slug_nao_existe_mais_na_c7drop" });
+    } catch (e) {
+      // Antes da migration 0094_c7_sku_ligacao a coluna c7_sku não existe.
+      if (!/c7_sku/.test(e instanceof Error ? e.message : String(e))) throw e;
+      temColunaSku = false;
+      avisos.push("Coluna c7_sku ainda não existe: ligação por SKU só pelas variações");
+      velo = await lerTudo<VeloProduto>(supa, (from, to) =>
+        supa.from("catalog_products").select(colunasBase)
+          .eq("source", "c7drop").order("external_id").range(from, to)
+      );
     }
-    // Um produto da API não pode ligar com dois produtos Velo.
+    const veloAtivos = velo.filter((p) => p.is_active !== false);
+    const paraLigar = (p: VeloProduto): ProdutoVeloParaLigar => ({
+      external_id: p.external_id,
+      gtin: p.gtin,
+      sku: p.c7_sku ?? null,
+      skus_variacoes: variantesDe(p.variants)
+        .filter((v) => !ehVariacaoDeFaixa(v.name, v.value))
+        .map((v) => (typeof v.sku === "string" ? v.sku : null)),
+    });
+    const entradas = veloAtivos.map(paraLigar);
+    const repetidos = repetidosNaVelo(entradas);
+
+    // ---- 5. Ligação simulada (nada é gravado): só GTIN e SKU
+    type Ligado = { p: VeloProduto; api: C7Produto; metodo: string };
+    let ligados: Ligado[] = [];
+    const revisao: Array<{ p: VeloProduto; motivo: string }> = [];
+    veloAtivos.forEach((p, i) => {
+      const r = ligarProduto(entradas[i], idx, repetidos);
+      if (r.status === "ligado") ligados.push({ p, api: idx.porId.get(r.c7_product_id)!, metodo: r.metodo });
+      else revisao.push({ p, motivo: drop.porSlug.has(p.external_id) || !drop.completa ? r.motivo : "slug_nao_existe_mais_na_c7drop" });
+    });
+    // Um produto da API não pode ligar com dois produtos Velo: os dois vão para revisão.
     const usoApi = new Map<string, number>();
     for (const l of ligados) usoApi.set(l.api.id, (usoApi.get(l.api.id) ?? 0) + 1);
     const apiDuplicada = [...usoApi.values()].filter((n) => n > 1).length;
+    for (const l of ligados) if ((usoApi.get(l.api.id) ?? 0) > 1) revisao.push({ p: l.p, motivo: "produto_api_ligado_a_mais_de_um_velo" });
+    ligados = ligados.filter((l) => (usoApi.get(l.api.id) ?? 0) <= 1);
 
     const porMetodo: Record<string, number> = {};
     for (const l of ligados) porMetodo[l.metodo] = (porMetodo[l.metodo] ?? 0) + 1;
     const porMotivo: Record<string, number> = {};
     for (const r of revisao) porMotivo[r.motivo] = (porMotivo[r.motivo] ?? 0) + 1;
+    let comSugestaoPorNome = 0;
+    const exemplosRevisao = revisao.map((r) => {
+      const d = drop.porSlug.get(r.p.external_id);
+      const sugestao = d ? sugerirPorNome(d.name, num(d.price), idx) : null;
+      if (sugestao) comSugestaoPorNome++;
+      return { produto: r.p.external_id, titulo: r.p.title, motivo: r.motivo, gtin: r.p.gtin ?? null, sku: r.p.c7_sku ?? null, sugestao_por_nome: sugestao };
+    });
+
+    // ---- 5b. GTIN e SKU são únicos dos dois lados?
+    const contar = (valores: string[]) => {
+      const m = new Map<string, number>();
+      for (const v of valores) m.set(v, (m.get(v) ?? 0) + 1);
+      const rep = [...m].filter(([, n]) => n > 1);
+      return { com_valor: valores.length, distintos: m.size, valores_repetidos: rep.length, itens_com_valor_repetido: rep.reduce((a, [, n]) => a + n, 0) };
+    };
+    const gtinsVelo = entradas.map((e) => gtinValido(e.gtin)).filter((g): g is string => !!g);
+    const gtinsApi = api.produtos.map((p) => gtinValido(p.gtin)).filter((g): g is string => !!g);
+    const skusVelo = entradas.flatMap((e) => skusDoProdutoVelo(e));
+    const unicidade = {
+      gtin_velo: { ...contar(gtinsVelo), encontrados_na_api: new Set(gtinsVelo.filter((g) => idx.porGtin.has(g))).size },
+      gtin_api: contar(gtinsApi),
+      sku_velo_produto_e_variacoes: { ...contar(skusVelo), encontrados_na_api: new Set(skusVelo.filter((s) => idx.porSku.has(s))).size },
+      sku_api_ambiguos: [...idx.porSku.values()].filter((ids) => ids.size > 1).length,
+      velo_com_c7_sku: temColunaSku ? entradas.filter((e) => e.sku).length : null,
+      exemplos_gtin_repetido_na_velo: [...repetidos.gtins].slice(0, 5).map((g) => ({
+        gtin: g,
+        produtos: entradas.filter((e) => gtinValido(e.gtin) === g).slice(0, 4).map((e) => e.external_id),
+      })),
+    };
 
     // ---- 6. Variações
     const varStats = { velo_total: 0, faixa_ignoradas: 0, ligadas_por_sku: 0, ligadas_por_nome: 0, sem_ligacao: 0, produtos_api_com_variacao_de_faixa: 0 };
@@ -289,34 +312,50 @@ Deno.serve(async (req) => {
       if ((p.variacoes ?? []).some((v) => (v.opcoes ?? []).some((o) => ehVariacaoDeFaixa(v.nome, o.nome)))) varStats.produtos_api_com_variacao_de_faixa++;
     }
 
-    // ---- 7. Teste do id com 5 produtos (C7 Drop × API, inclusive variações)
+    // ---- 7. Teste com 5 produtos ligados: ids, SKU, GTIN e preço por faixa
+    // (C7 Drop × API). Mostra se algum id da C7 Drop bate com a API e qual
+    // faixa de preço da C7 Drop é o preço que a API devolve.
     const testeIds: unknown[] = [];
-    const candidatosTeste = ligados
-      .filter((l) => l.metodo === "id" && opcoesReais(l.api).length > 0)
+    const ordem = { gtin_sku: 0, gtin: 1, sku: 2 } as Record<string, number>;
+    const candidatosTeste = [...ligados]
+      .sort((a, b) => (ordem[a.metodo] ?? 9) - (ordem[b.metodo] ?? 9) || (opcoesReais(b.api).length > 0 ? 1 : 0) - (opcoesReais(a.api).length > 0 ? 1 : 0))
       .slice(0, 5);
-    const comoComplemento = ligados.filter((l) => l.metodo === "id" && opcoesReais(l.api).length === 0);
-    while (candidatosTeste.length < 5 && comoComplemento.length > 0) candidatosTeste.push(comoComplemento.shift()!);
     for (const l of candidatosTeste) {
       if (semTempo()) break;
       const d = await dropJson<DropDetalhe>(`/api/products/${encodeURIComponent(l.p.external_id)}`);
-      const idsOpcoesApi = new Set(opcoesReais(l.api).map((o) => o.id));
-      const variantesDrop = (d?.variants ?? []).filter((v) => !ehVariacaoDeFaixa(v.name, v.value));
-      const porFaixa: Record<string, { ids_iguais_a_api: number; total: number; precos: number[] }> = {};
-      for (const v of variantesDrop) {
+      const opcoes = opcoesReais(l.api);
+      const idsOpcoesApi = new Set(opcoes.map((o) => o.id));
+      const skusOpcoesApi = new Set(opcoes.map((o) => normTexto(o.sku)).filter(Boolean));
+      const precoApi = num(l.api.preco);
+      const porFaixa: Record<string, { variacoes: number; ids_iguais_a_api: number; skus_iguais_a_api: number; precos: number[]; preco_igual_ao_da_api: boolean }> = {};
+      for (const v of d?.variants ?? []) {
+        if (ehVariacaoDeFaixa(v.name, v.value)) continue;
         const t = (v.tier ?? "SEM_FAIXA").toUpperCase();
-        porFaixa[t] ??= { ids_iguais_a_api: 0, total: 0, precos: [] };
-        porFaixa[t].total++;
-        if (v.id && idsOpcoesApi.has(v.id)) porFaixa[t].ids_iguais_a_api++;
+        porFaixa[t] ??= { variacoes: 0, ids_iguais_a_api: 0, skus_iguais_a_api: 0, precos: [], preco_igual_ao_da_api: false };
+        const f = porFaixa[t];
+        f.variacoes++;
+        if (v.id && idsOpcoesApi.has(v.id)) f.ids_iguais_a_api++;
+        if (v.sku && skusOpcoesApi.has(normTexto(v.sku))) f.skus_iguais_a_api++;
         const pr = num(v.price);
-        if (pr !== null && porFaixa[t].precos.length < 3) porFaixa[t].precos.push(pr);
+        if (pr !== null) {
+          if (f.precos.length < 3) f.precos.push(pr);
+          if (precoApi !== null && Math.abs(pr - precoApi) < 0.01) f.preco_igual_ao_da_api = true;
+        }
       }
       testeIds.push({
         produto: l.p.external_id,
-        id_c7drop_igual_id_api: d?.id === l.api.id,
-        preco_api: l.api.preco ?? null,
-        preco_promocional_api: l.api.preco_promocional ?? null,
+        metodo: l.metodo,
+        id_c7drop: l.p.c7drop_id ?? d?.id ?? null,
+        id_api: l.api.id,
+        ids_iguais: !!(l.p.c7drop_id ?? d?.id) && (l.p.c7drop_id ?? d?.id) === l.api.id,
+        sku_c7drop: d?.sku ?? l.p.c7_sku ?? null,
+        sku_api: l.api.sku ?? null,
+        gtin_velo: l.p.gtin ?? null,
+        gtin_api: l.api.gtin ?? null,
+        preco_api: precoApi,
+        preco_promocional_api: num(l.api.preco_promocional),
         custo_velo: l.p.cost_price,
-        opcoes_api: opcoesReais(l.api).length,
+        opcoes_api: opcoes.length,
         variacoes_c7drop_por_faixa: porFaixa,
       });
     }
@@ -443,8 +482,10 @@ Deno.serve(async (req) => {
         revisao: revisao.length,
         revisao_por_motivo: porMotivo,
         produtos_api_ligados_a_mais_de_um_velo: apiDuplicada,
-        exemplos_revisao: revisao.slice(0, 10).map((r) => ({ produto: r.p.external_id, titulo: r.p.title, motivo: r.motivo })),
+        revisao_com_sugestao_por_nome: comSugestaoPorNome,
+        exemplos_revisao: exemplosRevisao.slice(0, 15),
       },
+      unicidade,
       variacoes: { ...varStats, exemplos_sem_ligacao: exemplosVarSemLigacao },
       teste_ids_5_produtos: testeIds,
       preco: {

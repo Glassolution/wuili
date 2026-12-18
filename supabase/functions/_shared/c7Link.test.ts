@@ -6,12 +6,14 @@ import {
   ligarProduto,
   ligarVariacoes,
   preservarIdsDeVariacao,
+  repetidosNaVelo,
+  sugerirPorNome,
   type C7Produto,
 } from "./c7Link";
 
 const api: C7Produto[] = [
-  { id: "cm-a", nome: "Mouse Gamer RGB 7200 DPI", preco: 14.5, gtin: "7891234567895" },
-  { id: "cm-b", nome: "Fone Bluetooth P47", preco: 30, gtin: "7890000000017" },
+  { id: "cm-a", nome: "Mouse Gamer RGB 7200 DPI", preco: 14.5, gtin: "7891234567895", sku: "MOU-7200" },
+  { id: "cm-b", nome: "Fone Bluetooth P47", preco: 30, gtin: "7890000000017", sku: "FONE-P47" },
   { id: "cm-c", nome: "Cabo USB-C 2m", preco: 8, gtin: "7890000000024" },
   { id: "cm-d", nome: "Cabo USB-C 2m", preco: 9, gtin: "7890000000024" },
   {
@@ -48,29 +50,40 @@ describe("gtinValido", () => {
   });
 });
 
-describe("ligarProduto (ordem id → GTIN → nome+preço)", () => {
-  it("liga pelo id da C7 Drop quando ele existe na API", () => {
-    expect(ligarProduto({ external_id: "x", c7drop_id: "cm-a" }, idx)).toEqual({ status: "ligado", metodo: "id", c7_product_id: "cm-a" });
+describe("ligarProduto (só GTIN e SKU)", () => {
+  it("GTIN único dos dois lados liga", () => {
+    expect(ligarProduto({ external_id: "x", gtin: "7890000000017" }, idx)).toEqual({ status: "ligado", metodo: "gtin", c7_product_id: "cm-b" });
   });
-  it("liga pelo GTIN único", () => {
-    expect(ligarProduto({ external_id: "x", c7drop_id: "outro", gtin: "7890000000017" }, idx)).toMatchObject({ metodo: "gtin", c7_product_id: "cm-b" });
+  it("GTIN e SKU concordando liga como gtin_sku", () => {
+    expect(ligarProduto({ external_id: "x", gtin: "7891234567895", sku: "mou-7200" }, idx)).toMatchObject({ metodo: "gtin_sku", c7_product_id: "cm-a" });
   });
-  it("GTIN repetido na API não liga", () => {
-    expect(ligarProduto({ external_id: "x", gtin: "7890000000024" }, idx)).toMatchObject({ status: "revisao" });
+  it("GTIN e SKU apontando para produtos diferentes vai para revisão", () => {
+    expect(ligarProduto({ external_id: "x", gtin: "7891234567895", sku: "FONE-P47" }, idx)).toEqual({ status: "revisao", motivo: "gtin_e_sku_divergem" });
   });
-  it("GTIN repetido na Velo não liga", () => {
-    const r = ligarProduto({ external_id: "x", gtin: "7890000000017" }, idx, new Set(["7890000000017"]));
-    expect(r.status).toBe("revisao");
+  it("GTIN repetido na API ou na Velo não liga", () => {
+    expect(ligarProduto({ external_id: "x", gtin: "7890000000024" }, idx).status).toBe("revisao");
+    const rep = { gtins: new Set(["7890000000017"]), skus: new Set<string>() };
+    expect(ligarProduto({ external_id: "x", gtin: "7890000000017" }, idx, rep).status).toBe("revisao");
   });
-  it("nome igual com preço próximo liga; preço distante vai para revisão", () => {
-    expect(ligarProduto({ external_id: "x", nome_c7: "mouse gamer rgb 7200 dpi", preco_c7: 17.5 }, idx)).toMatchObject({ metodo: "nome_preco" });
-    expect(ligarProduto({ external_id: "x", nome_c7: "Mouse Gamer RGB 7200 DPI", preco_c7: 40 }, idx)).toEqual({ status: "revisao", motivo: "nome_igual_preco_distante" });
+  it("SKU do produto liga sem GTIN", () => {
+    expect(ligarProduto({ external_id: "x", sku: "FONE-P47" }, idx)).toMatchObject({ metodo: "sku", c7_product_id: "cm-b" });
   });
-  it("nome repetido na API não liga", () => {
-    expect(ligarProduto({ external_id: "x", nome_c7: "Cabo USB-C 2m", preco_c7: 8 }, idx)).toEqual({ status: "revisao", motivo: "nome_repetido_na_api" });
+  it("SKU de variação liga ao produto da API que tem a opção", () => {
+    expect(ligarProduto({ external_id: "x", skus_variacoes: ["SD-128", "SD-32"] }, idx)).toMatchObject({ metodo: "sku", c7_product_id: "cm-e" });
   });
-  it("sem nada em comum vai para revisão", () => {
-    expect(ligarProduto({ external_id: "x", nome_c7: "Outro produto" }, idx)).toEqual({ status: "revisao", motivo: "sem_correspondencia" });
+  it("SKUs apontando para produtos diferentes vão para revisão", () => {
+    expect(ligarProduto({ external_id: "x", sku: "FONE-P47", skus_variacoes: ["SD-128"] }, idx)).toEqual({ status: "revisao", motivo: "skus_apontam_para_produtos_diferentes" });
+  });
+  it("SKU repetido em dois produtos Velo não liga", () => {
+    const produtos = [{ external_id: "a", sku: "FONE-P47" }, { external_id: "b", sku: "fone-p47" }];
+    const rep = repetidosNaVelo(produtos);
+    expect(ligarProduto(produtos[0], idx, rep)).toEqual({ status: "revisao", motivo: "sem_gtin+sku_repetido_na_velo" });
+  });
+  it("nome + preço nunca liga; vira só sugestão", () => {
+    expect(ligarProduto({ external_id: "x" }, idx)).toEqual({ status: "revisao", motivo: "sem_gtin+sem_sku" });
+    expect(sugerirPorNome("mouse gamer rgb 7200 dpi", 17.5, idx)).toBe("cm-a");
+    expect(sugerirPorNome("Mouse Gamer RGB 7200 DPI", 40, idx)).toBeNull();
+    expect(sugerirPorNome("Cabo USB-C 2m", 8, idx)).toBeNull();
   });
 });
 

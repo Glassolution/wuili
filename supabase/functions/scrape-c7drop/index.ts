@@ -103,6 +103,7 @@ type ProductDetail = {
   active?: boolean;
   gtin?: string | null;
   ncm?: string | null;
+  sku?: string | null;
   images?: ProductImage[];
   variants?: ProductVariant[];
   categories?: Array<{ category?: { name?: string; slug?: string } } | { name?: string; slug?: string }>;
@@ -280,6 +281,9 @@ function buildRowFromDetail(detail: ProductDetail, listItem?: ListItem): Record<
     // id do produto no site da C7 Drop. O id da API (c7_product_id) só é
     // preenchido pela ligação validada; o scraper nunca mexe nele.
     c7drop_id: detail.id || null,
+    // SKU do produto na C7: com o GTIN, é por ele que a ligação com a API é feita
+    // (os ids da C7 Drop e da API não são iguais).
+    c7_sku: typeof detail.sku === "string" && detail.sku.trim() ? detail.sku.trim() : null,
     gtin: gtinValido(detail.gtin),
     ncm: ncm.length === 8 ? ncm : null,
     title,
