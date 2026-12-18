@@ -1118,6 +1118,7 @@ export type Database = {
           c7_linked_at: string | null
           c7_preco_revisao: Json | null
           c7_product_id: string | null
+          c7_product_ids: string[] | null
           c7_sincronizado_em: string | null
           c7_sku: string | null
           c7drop_id: string | null
@@ -1173,6 +1174,7 @@ export type Database = {
           c7_linked_at?: string | null
           c7_preco_revisao?: Json | null
           c7_product_id?: string | null
+          c7_product_ids?: string[] | null
           c7_sincronizado_em?: string | null
           c7_sku?: string | null
           c7drop_id?: string | null
@@ -1227,6 +1229,7 @@ export type Database = {
           c7_linked_at?: string | null
           c7_preco_revisao?: Json | null
           c7_product_id?: string | null
+          c7_product_ids?: string[] | null
           c7_sincronizado_em?: string | null
           c7_sku?: string | null
           c7drop_id?: string | null

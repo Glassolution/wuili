@@ -687,6 +687,13 @@
       "when": 1797581445490,
       "tag": "0097_c7_ligacao_foto",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797604788271,
+      "tag": "0098_c7_variacao",
+      "breakpoints": true
     }
   ]
 }
