@@ -72,6 +72,7 @@ const CONCORRENCIA_ESCRITA = 8;
 const METODOS_GRAVAVEIS = new Set(["gtin", "gtin_sku", "sku"]);
 
 // deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
 type Supa = any;
 
 type Linha = LinhaCatalogo & {
