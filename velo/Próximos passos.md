@@ -7,9 +7,10 @@ atualizado: 2026-12-18
 
 ## Catálogo pela API da C7 (18/12) → [[C7Drop]]
 - [x] (18/12) Rodada A, 1ª volta: migration aplicada (`0093_c7_api_catalogo`), scraper gravou `c7drop_id` em 1.398 e `gtin` em 1.289 produtos. Ligação por id = 0: os ids da C7 Drop e da API são diferentes.
-- [ ] Rodada A, 2ª volta: aplicar `0094_c7_sku_ligacao`, publicar `scrape-c7drop` e `c7-api-diagnostico`, rodar o scraper (grava `c7_sku`) e depois o diagnóstico (ligação por GTIN/SKU).
-- [ ] Rodada B (depois do relatório): gravar a ligação; `c7-sync-catalogo` a cada 10 min com `atualizado_desde`; scraper como reserva após 3 falhas seguidas (aviso ao admin, desliga sozinho); `ml-sync-stock` só dos produtos que mudaram + pausar produto que saiu (só depois de listagem completa); conferência diária completa **em várias rodadas** (~13.585 anúncios, 600 por vez: cursor até terminar).
-- [ ] Rodada B: **se a API devolver muitos preços muito diferentes de uma vez, avisar o admin e não atualizar** (o preço VIP depende do plano C7 do dono, que vence em 14/01/2027).
+- [x] (18/12) Rodada A, 2ª volta: 1.163 ligados (gtin 763, gtin_sku 380, sku 20), 235 em revisão, 0 duplicados; ids diferentes, SKU/GTIN iguais, preço da API = faixa GRUPO_VIP; 66 produtos com custo >30% diferente.
+- [ ] Rodada B (código pronto em 18/12): Lovable aplicar `0095_c7_sync`, publicar `c7-sync-catalogo`, `ml-sync-stock` e `scrape-c7drop`, criar os crons (10 min e completo diário). Conferir o `ultimo_resumo` da 1ª rodada completa (liga os 1.163 e manda ~66 custos para revisão).
+- [ ] Depois da 1ª semana: conferir se a hipótese do prazo do `ml-sync-stock` (contava só depois de carregar os anúncios) explica os 90% sem conferência há mais de 7 dias.
+- [ ] Tela admin para revisar custos >30% e os 235 em revisão (hoje é por SQL, pedindo à Lovable).
 - [ ] O scraper grava a variação falsa de faixa ("Compra: Atacado…") quando a C7 cadastra assim; conferir se isso chega ao ML como variação.
 
 ## Fotos principais e títulos variados (09/12)

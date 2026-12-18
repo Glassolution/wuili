@@ -1,0 +1,109 @@
+import { describe, it, expect } from "vitest";
+import { ativoNaApi, calcularAtualizacao, custoDaApi, estoqueDaApi, listagemConfiavel, travaEmMassa } from "./c7Sync";
+import type { C7Produto } from "./c7Link";
+
+const agora = "2026-12-18T12:00:00.000Z";
+const prod = (o: Partial<C7Produto> = {}): C7Produto => ({ id: "cm-1", nome: "X", preco: 20, status: "ATIVO", estoque: { disponivel: true, quantidade: 10 }, ...o });
+const linha = (o: Record<string, unknown> = {}) => ({ external_id: "x", cost_price: 21, stock_quantity: 10, is_active: true, variants: [], ...o });
+
+describe("estoque e status da API", () => {
+  it("PAUSADO e ESGOTADO contam como zero, mas o produto continua ativo", () => {
+    expect(estoqueDaApi(prod({ status: "PAUSADO" }))).toBe(0);
+    expect(estoqueDaApi(prod({ status: "ESGOTADO" }))).toBe(0);
+    expect(ativoNaApi(prod({ status: "PAUSADO" }))).toBe(true);
+  });
+  it("INATIVO tira do ar; disponivel=false zera", () => {
+    expect(ativoNaApi(prod({ status: "INATIVO" }))).toBe(false);
+    expect(estoqueDaApi(prod({ estoque: { disponivel: false, quantidade: 5 } }))).toBe(0);
+    expect(estoqueDaApi(prod())).toBe(10);
+  });
+});
+
+describe("custo por variação", () => {
+  const api = prod({
+    preco: 30,
+    variacoes: [
+      { nome: "Compra", opcoes: [{ id: "f1", nome: "Atacado", preco: 1 }] },
+      { nome: "Capacidade", opcoes: [{ id: "o32", nome: "32GB", preco: 36.99, estoque: 4 }, { id: "o128", nome: "128GB", preco: 129, estoque: 0 }] },
+    ],
+  });
+  const variantes = [
+    { name: "Capacidade", value: "32GB", c7_variation_id: "o32", cost_price: 30 },
+    { name: "Capacidade", value: "128GB", c7_variation_id: "o128", cost_price: 30 },
+  ];
+  it("custo do produto é o maior preço entre as variações ligadas", () => {
+    expect(custoDaApi(api, variantes)).toEqual({ custo: 129, porVariacao: true });
+  });
+  it("sem variação ligada usa o preço do produto", () => {
+    expect(custoDaApi(api, [])).toEqual({ custo: 30, porVariacao: false });
+  });
+  it("grava preço e estoque de cada variação", () => {
+    const r = calcularAtualizacao(linha({ cost_price: 120, variants: variantes }), api, { travaPrecos: false, agora });
+    expect(r.patch.cost_price).toBe(129);
+    expect(r.patch.variants).toEqual([
+      { name: "Capacidade", value: "32GB", c7_variation_id: "o32", cost_price: 36.99, stock: 4, stock_managed: true },
+      { name: "Capacidade", value: "128GB", c7_variation_id: "o128", cost_price: 129, stock: 0, stock_managed: true },
+    ]);
+  });
+});
+
+describe("revisão acima de 30%", () => {
+  it("não atualiza o custo e registra a revisão", () => {
+    const r = calcularAtualizacao(linha({ cost_price: 69.99 }), prod({ preco: 27.5 }), { travaPrecos: false, agora });
+    expect(r.patch.cost_price).toBeUndefined();
+    expect(r.revisao).toMatchObject({ custo_atual: 69.99, custo_api: 27.5, detectado_em: agora });
+    expect(r.patch.c7_preco_revisao).toMatchObject({ custo_api: 27.5 });
+  });
+  it("estoque continua atualizando mesmo com o custo em revisão", () => {
+    const r = calcularAtualizacao(linha({ cost_price: 39, stock_quantity: 3 }), prod({ preco: 115, status: "ESGOTADO" }), { travaPrecos: false, agora });
+    expect(r.patch.stock_quantity).toBe(0);
+    expect(r.patch.cost_price).toBeUndefined();
+  });
+  it("revisão repetida não regrava nem muda a data", () => {
+    const anterior = { custo_atual: 69.99, custo_api: 27.5, diferenca_pct: -60.71, detectado_em: "2026-12-10T00:00:00.000Z" };
+    const r = calcularAtualizacao(linha({ cost_price: 69.99, c7_preco_revisao: anterior }), prod({ preco: 27.5 }), { travaPrecos: false, agora });
+    expect(r.revisao?.detectado_em).toBe(anterior.detectado_em);
+    expect("c7_preco_revisao" in r.patch).toBe(false);
+  });
+  it("aprovada pelo admin aplica o custo e limpa a revisão", () => {
+    const r = calcularAtualizacao(linha({ cost_price: 69.99, c7_preco_revisao: { custo_api: 27.5, aprovar: true } }), prod({ preco: 27.5 }), { travaPrecos: false, agora });
+    expect(r.patch.cost_price).toBe(27.5);
+    expect(r.patch.suggested_price).toBe(55);
+    expect(r.patch.c7_preco_revisao).toBeNull();
+  });
+});
+
+describe("custo normal e trava em massa", () => {
+  it("diferença pequena atualiza custo e preço sugerido", () => {
+    const r = calcularAtualizacao(linha({ cost_price: 17.5 }), prod({ preco: 14.5 }), { travaPrecos: false, agora });
+    expect(r.patch).toMatchObject({ cost_price: 14.5, suggested_price: 29 });
+    expect(r.mudouParaMl).toBe(true);
+  });
+  it("com a trava ligada o custo fica segurado, o estoque não", () => {
+    const r = calcularAtualizacao(linha({ cost_price: 17.5, stock_quantity: 0 }), prod({ preco: 14.5 }), { travaPrecos: true, agora });
+    expect(r.custoSegurado).toBe(true);
+    expect(r.patch.cost_price).toBeUndefined();
+    expect(r.patch.stock_quantity).toBe(10);
+  });
+  it("nada mudou → patch vazio", () => {
+    const r = calcularAtualizacao(linha({ cost_price: 20 }), prod(), { travaPrecos: false, agora });
+    expect(r.patch).toEqual({});
+    expect(r.mudouParaMl).toBe(false);
+  });
+  it("trava só com muitos produtos e boa parte da rodada", () => {
+    expect(travaEmMassa([...Array(40).fill(0.12), ...Array(100).fill(0)]).travar).toBe(true);
+    expect(travaEmMassa([...Array(20).fill(0.12), ...Array(10).fill(0)]).travar).toBe(false);
+    expect(travaEmMassa([...Array(40).fill(0.12), ...Array(400).fill(0)]).travar).toBe(false);
+    // acima de 30% vai para revisão individual e não conta para a trava
+    expect(travaEmMassa(Array(60).fill(0.5)).travar).toBe(false);
+  });
+});
+
+describe("listagem confiável para pausar quem sumiu", () => {
+  it("exige listagem completa e pelo menos 80% do total anterior", () => {
+    expect(listagemConfiavel(1400, true, 1410)).toBe(true);
+    expect(listagemConfiavel(1000, true, 1400)).toBe(false);
+    expect(listagemConfiavel(1400, false, 1400)).toBe(false);
+    expect(listagemConfiavel(300, true, null)).toBe(false);
+  });
+});

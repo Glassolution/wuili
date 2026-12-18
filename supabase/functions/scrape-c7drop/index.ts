@@ -18,6 +18,12 @@
 //
 // Modos disponíveis (query `?mode=`):
 //   • `full`             (default) — reescreve todos os produtos c7drop
+//
+// Produtos ligados à API da C7 (c7_link_status = 'ligado') são da c7-sync-catalogo:
+// no modo normal o scraper NÃO mexe neles (custo, estoque e variações vêm da
+// API). Com a reserva ligada (c7_sync_state.reserva_ativa, API fora), o scraper
+// atualiza só estoque e status deles, sem trocar o custo do plano da C7 pelo
+// da faixa DROPSHIPPING. Os produtos em revisão seguem 100% no scraper.
 //   • `backfill_images`  — só atualiza `images` das linhas c7drop existentes,
 //                          preservando preço/título/link/estoque/etc. Usa
 //                          o mesmo endpoint por slug (nossa `external_id`).
@@ -319,6 +325,11 @@ Deno.serve(async (req) => {
 
     const url = new URL(req.url);
     const mode = (url.searchParams.get("mode") ?? "full").toLowerCase();
+    // Reserva da API da C7: sem a linha/coluna (antes da migration), age como reserva
+    // ligada para não deixar produto nenhum sem atualização.
+    const { data: estadoC7, error: estadoErr } = await supabase
+      .from("c7_sync_state").select("reserva_ativa").eq("id", 1).maybeSingle();
+    const reservaC7 = estadoErr || !estadoC7 ? true : estadoC7.reserva_ativa === true;
 
     // ------------------------------------------------------------------
     // Modo backfill_images: só atualiza a coluna `images` das linhas
@@ -404,13 +415,15 @@ Deno.serve(async (req) => {
     if (mode === "prune") {
       const staleDays = Math.max(1, parseInt(url.searchParams.get("stale_days") ?? "3", 10) || 3);
       const cutoff = new Date(Date.now() - staleDays * 86400_000).toISOString();
-      const { data: staleRows, error: staleErr } = await supabase
+      let staleQuery = supabase
         .from("catalog_products")
         .select("id,external_id")
         .eq("source", SOURCE)
         .eq("is_active", true)
-        .lt("scraped_at", cutoff)
-        .limit(500);
+        .lt("scraped_at", cutoff);
+      // Ligados à API da C7: quem tira do ar é a conferência completa da API.
+      if (!reservaC7) staleQuery = staleQuery.or("c7_link_status.is.null,c7_link_status.neq.ligado");
+      const { data: staleRows, error: staleErr } = await staleQuery.limit(500);
       if (staleErr) throw staleErr;
       let deactivated = 0;
       let stillAlive = 0;
@@ -498,10 +511,10 @@ Deno.serve(async (req) => {
 
     // Detecta insert vs update + preserva o bloqueio da auditoria visual.
     // Explicitly paginate: default REST row caps otherwise omit existing blocks.
-    const existing: Array<{ external_id: string; is_blocked: boolean; images: unknown; ml_vision_clean_count: number | null; variants: unknown }> = [];
+    const existing: Array<{ external_id: string; is_blocked: boolean; images: unknown; ml_vision_clean_count: number | null; variants: unknown; c7_link_status?: string | null }> = [];
     for (let offset = 0; ; offset += 500) {
       const { data, error } = await supabase.from('catalog_products')
-        .select('external_id,is_blocked,images,ml_vision_clean_count,variants')
+        .select(`external_id,is_blocked,images,ml_vision_clean_count,variants${estadoErr ? '' : ',c7_link_status'}`)
         .eq('source', SOURCE).order('id').range(offset, offset + 499);
       if (error) throw new Error(`Falha ao ler bloqueios existentes: ${error.message}`);
       existing.push(...(data ?? []));
@@ -538,6 +551,20 @@ Deno.serve(async (req) => {
     }
 
 
+    // Ligados à API da C7: fora do upsert. Na reserva, só estoque e status.
+    const ligadosC7 = rows.filter((r) => anteriores.get(r.external_id as string)?.c7_link_status === "ligado");
+    const ligadosSet = new Set(ligadosC7.map((r) => r.external_id as string));
+    let reservaAtualizados = 0;
+    if (reservaC7 && ligadosC7.length > 0) {
+      await mapPool(ligadosC7, CONCURRENCY, async (r) => {
+        const { error } = await supabase.from("catalog_products")
+          .update({ stock_quantity: r.stock_quantity, is_active: r.is_active, scraped_at: now, updated_at: now })
+          .eq("source", SOURCE).eq("external_id", r.external_id as string);
+        if (!error) reservaAtualizados++;
+      });
+    }
+    rows.splice(0, rows.length, ...rows.filter((r) => !ligadosSet.has(r.external_id as string)));
+
     let inserted = 0;
     let updated = 0;
     const BATCH = 200;
@@ -570,6 +597,9 @@ Deno.serve(async (req) => {
       skipped_fake_ads: skippedFakeAds,
       no_detail: noDetail,
       fora_das_diretrizes_ml: naoConformes,
+      ligados_api_c7_pulados: reservaC7 ? 0 : ligadosC7.length,
+      ligados_api_c7_reserva: reservaAtualizados,
+      reserva_c7: reservaC7,
       ran_at: new Date().toISOString(),
     };
 

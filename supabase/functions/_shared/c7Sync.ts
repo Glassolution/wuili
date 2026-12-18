@@ -1,0 +1,183 @@
+// Regras puras da sincronização do catálogo pela API da C7 (rodada B).
+// Sem I/O: usadas pela função c7-sync-catalogo. Decisões do fundador (18/12/2026):
+//  • só produtos ligados por gtin / gtin_sku / sku são atualizados pela API;
+//  • custo = preço da API (faixa do plano do dono, hoje GRUPO_VIP);
+//  • produto com variações usa o preço de cada variação; o custo do produto
+//    é o MAIOR preço entre as variações (nunca vender a mais cara com o custo
+//    da mais barata, como no caso do SanDisk);
+//  • diferença de custo acima de 30% não atualiza sozinha: vai para revisão e
+//    avisa o admin (ex.: puzzles 69,99 × 27,50);
+//  • muitos preços mudando de uma vez (ex.: fim do plano VIP) → segura todos
+//    os custos da rodada e avisa, em vez de atualizar tudo;
+//  • PAUSADO ou ESGOTADO na API contam como estoque zero; INATIVO/RASCUNHO
+//    tiram o produto do ar (is_active = false).
+import { type C7Produto, ehVariacaoDeFaixa, opcoesReais, type VarianteVelo } from "./c7Link.ts";
+
+export const LIMITE_REVISAO_CUSTO = 0.30;
+/** Trava em massa: pelo menos N produtos e X% da rodada com custo mudando mais que Y. */
+export const TRAVA_MASSA_MIN_PRODUTOS = 30;
+export const TRAVA_MASSA_FRACAO = 0.15;
+export const TRAVA_MASSA_VARIACAO = 0.08;
+
+const STATUS_ESTOQUE_ZERO = new Set(["PAUSADO", "ESGOTADO", "INATIVO", "RASCUNHO"]);
+const STATUS_FORA_DO_AR = new Set(["INATIVO", "RASCUNHO"]);
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const num = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+export function estoqueDaApi(p: C7Produto): number {
+  const status = String(p.status ?? "").toUpperCase();
+  if (STATUS_ESTOQUE_ZERO.has(status)) return 0;
+  if (p.estoque?.disponivel === false) return 0;
+  return Math.max(0, Math.floor(num(p.estoque?.quantidade) ?? 0));
+}
+
+export function ativoNaApi(p: C7Produto): boolean {
+  return !STATUS_FORA_DO_AR.has(String(p.status ?? "").toUpperCase());
+}
+
+export type LinhaCatalogo = {
+  external_id: string;
+  cost_price: number | null;
+  stock_quantity: number | null;
+  is_active: boolean | null;
+  variants: unknown;
+  c7_preco_revisao?: { custo_atual?: number; custo_api?: number; detectado_em?: string; aprovar?: boolean } | null;
+  c7_ausente_desde?: string | null;
+};
+
+export type RevisaoPreco = { custo_atual: number; custo_api: number; diferenca_pct: number; detectado_em: string };
+
+export type Atualizacao = {
+  /** colunas a gravar (vazio = nada mudou) */
+  patch: Record<string, unknown>;
+  /** mudou algo que o ml-sync-stock precisa repassar ao Mercado Livre */
+  mudouParaMl: boolean;
+  /** custo da API acima do limite de 30%: entrou (ou continua) em revisão */
+  revisao: RevisaoPreco | null;
+  /** custo segurado pela trava em massa */
+  custoSegurado: boolean;
+  /** variação relativa do custo (API ÷ atual − 1), para a trava em massa */
+  variacaoCusto: number | null;
+  /** produto com preço diferente por variação */
+  precoPorVariacao: boolean;
+};
+
+function lerVariantes(raw: unknown): VarianteVelo[] {
+  let v: unknown = raw;
+  if (typeof v === "string") {
+    try { v = JSON.parse(v); } catch { return []; }
+  }
+  return Array.isArray(v) ? (v as VarianteVelo[]) : [];
+}
+
+/** Custo da API para o produto: maior preço entre as variações ligadas, ou o preço do produto. */
+export function custoDaApi(api: C7Produto, variantes: VarianteVelo[]): { custo: number | null; porVariacao: boolean } {
+  const opcoes = new Map(opcoesReais(api).map((o) => [o.id, o]));
+  const precos: number[] = [];
+  for (const v of variantes) {
+    const id = typeof v.c7_variation_id === "string" ? v.c7_variation_id : null;
+    const o = id ? opcoes.get(id) : undefined;
+    const p = num(o?.preco);
+    if (p !== null && p > 0) precos.push(p);
+  }
+  const base = num(api.preco);
+  if (precos.length > 0) {
+    const max = Math.max(...precos);
+    return { custo: max, porVariacao: new Set(precos).size > 1 };
+  }
+  return { custo: base !== null && base > 0 ? base : null, porVariacao: false };
+}
+
+export function variacaoRelativa(atual: number | null, novo: number | null): number | null {
+  const a = Number(atual ?? 0);
+  if (!(a > 0) || novo === null || !(novo > 0)) return null;
+  return novo / a - 1;
+}
+
+/**
+ * Calcula o que gravar num produto ligado a partir do produto da API.
+ * `travaPrecos` = a trava em massa está ligada nesta rodada.
+ */
+export function calcularAtualizacao(
+  linha: LinhaCatalogo,
+  api: C7Produto,
+  opts: { travaPrecos: boolean; agora: string },
+): Atualizacao {
+  const variantes = lerVariantes(linha.variants);
+  const { custo: custoApi, porVariacao } = custoDaApi(api, variantes);
+  const variacao = variacaoRelativa(linha.cost_price, custoApi);
+  const aprovado = linha.c7_preco_revisao?.aprovar === true;
+  const custoAtual = Number(linha.cost_price ?? 0);
+
+  let revisao: RevisaoPreco | null = null;
+  let custoSegurado = false;
+  let aplicarCusto = custoApi !== null;
+  if (custoApi !== null && variacao !== null && Math.abs(variacao) > LIMITE_REVISAO_CUSTO && !aprovado) {
+    aplicarCusto = false;
+    const anterior = linha.c7_preco_revisao;
+    revisao = {
+      custo_atual: custoAtual,
+      custo_api: custoApi,
+      diferenca_pct: r2(variacao * 100),
+      // Mesma divergência de antes: mantém a data em que foi vista pela primeira vez.
+      detectado_em: anterior?.custo_api === custoApi && anterior?.detectado_em ? anterior.detectado_em : opts.agora,
+    };
+  } else if (opts.travaPrecos && !aprovado && variacao !== null && Math.abs(variacao) > 0.0001) {
+    aplicarCusto = false;
+    custoSegurado = true;
+  }
+
+  const opcoes = new Map(opcoesReais(api).map((o) => [o.id, o]));
+  const estoqueProduto = estoqueDaApi(api);
+  const novasVariantes = variantes.map((v) => {
+    if (ehVariacaoDeFaixa(v.name, v.value)) return v;
+    const id = typeof v.c7_variation_id === "string" ? v.c7_variation_id : null;
+    const o = id ? opcoes.get(id) : undefined;
+    if (!o) return v;
+    const estoque = estoqueProduto === 0 ? 0 : Math.max(0, Math.floor(num(o.estoque) ?? 0));
+    const novo: VarianteVelo = { ...v, stock: estoque, stock_managed: true };
+    const preco = num(o.preco) ?? num(api.preco);
+    if (aplicarCusto && preco !== null && preco > 0) novo.cost_price = preco;
+    return novo;
+  });
+
+  const patch: Record<string, unknown> = {};
+  if (Number(linha.stock_quantity ?? 0) !== estoqueProduto) patch.stock_quantity = estoqueProduto;
+  const ativo = ativoNaApi(api);
+  if ((linha.is_active !== false) !== ativo) patch.is_active = ativo;
+  if (linha.c7_ausente_desde) patch.c7_ausente_desde = null;
+  if (JSON.stringify(novasVariantes) !== JSON.stringify(variantes)) patch.variants = novasVariantes;
+  if (aplicarCusto && custoApi !== null && Math.abs(custoApi - custoAtual) > 0.0001) {
+    patch.cost_price = custoApi;
+    patch.suggested_price = r2(custoApi * 2);
+  }
+  if (revisao) {
+    if (JSON.stringify(linha.c7_preco_revisao ?? null) !== JSON.stringify(revisao)) patch.c7_preco_revisao = revisao;
+  } else if (linha.c7_preco_revisao && aplicarCusto) {
+    patch.c7_preco_revisao = null;
+  }
+
+  const mudouParaMl = "stock_quantity" in patch || "is_active" in patch || "cost_price" in patch || "variants" in patch;
+  return { patch, mudouParaMl, revisao, custoSegurado, variacaoCusto: variacao, precoPorVariacao: porVariacao };
+}
+
+/** Trava em massa: muitos custos mudando de uma vez na mesma rodada. */
+export function travaEmMassa(variacoes: Array<number | null>): { travar: boolean; mudando: number; avaliados: number } {
+  const validas = variacoes.filter((v): v is number => v !== null);
+  // Diferenças acima de 30% já vão para revisão individual: não contam aqui.
+  const mudando = validas.filter((v) => Math.abs(v) > TRAVA_MASSA_VARIACAO && Math.abs(v) <= LIMITE_REVISAO_CUSTO).length;
+  const travar = mudando >= TRAVA_MASSA_MIN_PRODUTOS && mudando / Math.max(1, validas.length) >= TRAVA_MASSA_FRACAO;
+  return { travar, mudando, avaliados: validas.length };
+}
+
+/** Produtos ligados que sumiram da listagem completa só contam se a listagem é confiável. */
+export function listagemConfiavel(total: number, completa: boolean, totalAnterior: number | null): boolean {
+  if (!completa || total <= 0) return false;
+  if (totalAnterior && totalAnterior > 0) return total >= totalAnterior * 0.8;
+  return total >= 500;
+}

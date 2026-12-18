@@ -18,6 +18,15 @@ Fornecedor brasileiro único do catálogo atual.
 - Na C7 Drop cada variação vem 3 vezes (uma por faixa), cada linha com id próprio; o diagnóstico mostra qual bate com a API.
 - O scraper reescreve o JSON `variants` inteiro: ele preserva o `c7_variation_id` (`preservarIdsDeVariacao`).
 - `c7-api-diagnostico` (admin ou service role, só leitura): cruza API × catálogo, simula a ligação, compara preço/estoque, conta anúncios órfãos e faz 3 cotações (não cobram). Guarda o relatório (inclusive erro) em `c7_sync_state.ultimo_diagnostico`. Disparo sem chave: `SELECT public.c7_novo_token_diagnostico();` + `net.http_post` com a anon key e o cabeçalho `x-c7-diagnostico-token` lido da tabela; a função apaga o token ao aceitar (uso único, vale 1 h).
+- **Sync (`c7-sync-catalogo`, rodada B, 18/12/2026):** incremental a cada 10 min (`atualizado_desde`, 5 min de folga) e completo diário (e sozinho se nunca rodou ou passou de 30 h). Regras em `_shared/c7Sync.ts` (testes `c7Sync.test.ts`):
+  - grava só ligações `gtin`/`gtin_sku`/`sku`; o resto fica `revisao` e segue 100% no scraper. Produto da API disputado por dois produtos Velo → revisão.
+  - custo = preço da API (faixa GRUPO_VIP do plano do dono, que vence em 14/01/2027). Com variações: `variants[].cost_price` de cada uma e custo do produto = o **maior**; o `ml-sync-stock` usa o custo da variação nos anúncios-irmãos.
+  - custo >30% diferente: não atualiza, grava `c7_preco_revisao` e avisa os admins (notificação no app). Aprovar: `c7_preco_revisao || '{"aprovar": true}'`.
+  - trava em massa: ≥30 produtos e ≥15% da rodada mudando 8–30% → segura todos os custos e avisa; vale só para produtos cujo custo já veio da API (a 1ª sincronização, DROPSHIPPING → VIP, não trava). Liberar: `precos_liberados_ate = now() + interval '1 day'`.
+  - PAUSADO/ESGOTADO = estoque 0; INATIVO/RASCUNHO = `is_active=false`; ligado que sumiu da listagem completa (≥80% do total anterior) → `is_active=false` + `c7_ausente_desde`.
+  - produtos que mudaram vão para o `ml-sync-stock` (`{ externalIds }`, sem a guarda dos 20%). A conferência completa do ML continua sendo o cron de hora em hora do `ml-sync-stock` (600 por vez, ~14 mil por dia), agora com o prazo contando do início da chamada.
+  - reserva: 3 falhas seguidas → `reserva_ativa`, aviso; o scraper atualiza só estoque/status dos ligados (custo fica o da API). No modo normal o scraper pula os ligados.
+  - trava de execução atômica em `c7_sync_state.rodando_ate` (não usar `job_locks`).
 - Anatel da API não é usado (bloqueio atual continua). GTIN pode ser gerado: só liga quando é único dos dois lados.
 
 ## Compra (dropshipping)

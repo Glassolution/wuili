@@ -21,6 +21,11 @@
 //  • Cron / service role (sem body): percorre todos os usuários.
 //  • Autenticado (JWT) ou { userId }: sincroniza apenas aquele usuário.
 //  • { dryRun: true }: só relata o que faria, sem tocar no ML.
+//  • { externalIds: [...] }: só os anúncios desses produtos do catálogo
+//    (chamado pela c7-sync-catalogo depois de cada rodada da API da C7).
+//  • Anúncio-irmão de variação usa o custo daquela variação (gravado pela sync
+//    da C7), não o custo do produto: evita vender a variação cara com o custo
+//    da barata.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { mlFetch } from "../_shared/mlClient.ts";
 import { ordenarPorPrioridade, prioridadeDaPublicacao } from "./priority.ts";
@@ -42,7 +47,9 @@ const QUANTITY_REFRESH_DAYS = 1; // toda publicação é reenviada ao menos 1x/d
 // Lote por execução: garante que cada rodada termine dentro do orçamento de
 // tempo e que a próxima continue de onde parou (ordenação por stock_synced_at).
 const DEFAULT_BATCH_LIMIT = 600;
-const TIME_BUDGET_MS = 110_000; // a runtime encerra a invocação bem antes disso
+// Conta a partir do início da chamada (antes contava só depois de carregar os
+// ~13 mil anúncios, e a runtime podia encerrar antes de gravar o progresso).
+const TIME_BUDGET_MS = 110_000;
 
 // Status nossos que representam anúncio no ar / pausado por nós.
 const SYNCABLE_STATUSES = ["active", "published", "paused"];
@@ -107,6 +114,27 @@ function estoqueDaVariante(variantsRaw: unknown, value: string): number | null {
     encontrado = Math.max(encontrado ?? 0, st);
   }
   return encontrado;
+}
+
+/**
+ * Custo de uma variação, quando a sync da C7 gravou (variação ligada e com
+ * estoque real). Sem isso devolve null e vale o custo do produto.
+ */
+function custoDaVariante(variantsRaw: unknown, value: string): number | null {
+  let parsed: unknown = variantsRaw;
+  if (typeof parsed === "string") {
+    try { parsed = JSON.parse(parsed); } catch { return null; }
+  }
+  if (!Array.isArray(parsed)) return null;
+  const alvo = norm(value);
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as { value?: unknown; cost_price?: unknown; c7_variation_id?: unknown };
+    if (norm(row.value) !== alvo || !row.c7_variation_id) continue;
+    const c = Number(row.cost_price);
+    if (Number.isFinite(c) && c > 0) return c;
+  }
+  return null;
 }
 
 async function getFreshToken(supabase: Supa, userId: string): Promise<string | null> {
@@ -324,7 +352,8 @@ async function syncUser(
     // O custo local só avança depois que o ML confirma o novo preço. Assim,
     // uma falha permanece elegível para nova tentativa na próxima rodada.
     const oldCost = Number(pub.cost_price ?? 0);
-    const newCost = Number(product.cost_price ?? 0);
+    const custoVariante = pub.variation_value ? custoDaVariante(product.variants, pub.variation_value) : null;
+    const newCost = Number(custoVariante ?? product.cost_price ?? 0);
     const oldPrice = Number(pub.price ?? 0);
     if (oldCost > 0 && newCost > oldCost && oldPrice > 0) {
       const newPrice = Math.round((oldPrice * newCost / oldCost) * 100) / 100;
@@ -509,6 +538,7 @@ async function syncUser(
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
+  const inicio = Date.now();
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
@@ -533,26 +563,40 @@ Deno.serve(async (req) => {
       if (userRes?.user) targetUserId = userRes.user.id;
     }
     if (!targetUserId && typeof body?.userId === "string") targetUserId = body.userId as string;
+    const externalIds = Array.isArray(body?.externalIds)
+      ? Array.from(new Set((body.externalIds as unknown[]).filter((v): v is string => typeof v === "string" && v.length > 0)))
+      : null;
 
     // ---- Publicações rastreáveis (paginado: o PostgREST corta em 1000 linhas)
     const pubs: Pub[] = [];
     const PAGE = 1000;
-    for (let from = 0; from < 20_000; from += PAGE) {
-      let pubQuery = supabase
-        .from("user_publications")
-        .select("id,user_id,ml_item_id,status,catalog_product_id,paused_reason,stock_synced_at,variation_value,variation_group_id,price,cost_price")
-        .not("catalog_product_id", "is", null)
-        .in("status", SYNCABLE_STATUSES)
-        .order("stock_synced_at", { ascending: true, nullsFirst: true })
-        .order("id", { ascending: true })
-        .range(from, from + PAGE - 1);
-      if (targetUserId) pubQuery = pubQuery.eq("user_id", targetUserId);
+    // Com externalIds, lê só os anúncios desses produtos (em fatias de 200 ids).
+    const fatias: Array<string[] | null> = externalIds
+      ? Array.from({ length: Math.ceil(externalIds.length / 200) }, (_, i) => externalIds.slice(i * 200, i * 200 + 200))
+      : [null];
+    for (const fatia of fatias) {
+      for (let from = 0; from < 20_000; from += PAGE) {
+        let pubQuery = supabase
+          .from("user_publications")
+          .select("id,user_id,ml_item_id,status,catalog_product_id,paused_reason,stock_synced_at,variation_value,variation_group_id,price,cost_price")
+          .not("catalog_product_id", "is", null)
+          .in("status", SYNCABLE_STATUSES)
+          .order("stock_synced_at", { ascending: true, nullsFirst: true })
+          .order("id", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (targetUserId) pubQuery = pubQuery.eq("user_id", targetUserId);
+        if (fatia) pubQuery = pubQuery.in("catalog_product_id", fatia);
 
-      const { data: page, error: pubErr } = await pubQuery;
-      if (pubErr) throw pubErr;
-      const rows = (page ?? []) as Pub[];
-      pubs.push(...rows);
-      if (rows.length < PAGE) break;
+        const { data: page, error: pubErr } = await pubQuery;
+        if (pubErr) throw pubErr;
+        const rows = (page ?? []) as Pub[];
+        pubs.push(...rows);
+        if (rows.length < PAGE) break;
+      }
+    }
+    if (externalIds) {
+      // As fatias vêm ordenadas cada uma: reordena o conjunto pelo mais antigo.
+      pubs.sort((a, b) => String(a.stock_synced_at ?? "").localeCompare(String(b.stock_synced_at ?? "")) || a.id.localeCompare(b.id));
     }
 
 
@@ -582,7 +626,9 @@ Deno.serve(async (req) => {
       (p) => p.is_active === false || Number(p.stock_quantity ?? 0) <= 0,
     ).length;
     const ratio = tracked.length > 0 ? outOfStock / tracked.length : 0;
-    if (!force && !dryRun && ratio > OUT_OF_STOCK_ABORT_RATIO) {
+    // Com externalIds a proporção seria só dos produtos que mudaram (quase todos
+    // podem ter zerado de verdade): a guarda vale para as rodadas completas.
+    if (!force && !dryRun && !externalIds && ratio > OUT_OF_STOCK_ABORT_RATIO) {
       console.error(
         `[ml-sync-stock] ABORTADO: ${outOfStock}/${tracked.length} produtos indisponíveis (${(ratio * 100).toFixed(1)}%) — possível falha do scraper.`,
       );
@@ -627,7 +673,7 @@ Deno.serve(async (req) => {
 
     const perUser: Record<string, unknown> = {};
     let checked = 0, paused = 0, reactivated = 0, quantityFixed = 0, pricesUpdated = 0, priceFailuresPaused = 0, errors = 0, deadListings = 0;
-    const deadline = Date.now() + TIME_BUDGET_MS;
+    const deadline = inicio + TIME_BUDGET_MS;
     let timedOut = false;
 
     for (const [userId, list] of byUser) {
@@ -664,6 +710,7 @@ Deno.serve(async (req) => {
             deadListings,
             timedOut,
             batchLimit,
+            externalIds: externalIds?.length ?? null,
             pendentesProximaRodada: restantes,
           },
           perUser,

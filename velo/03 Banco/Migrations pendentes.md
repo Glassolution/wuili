@@ -7,7 +7,9 @@ Migrations que estão no repositório e **ainda não foram aplicadas** no Supaba
 
 **Como a Lovable aplica (18/12/2026):** a ferramenta dela não roda um arquivo pronto; ela cria a própria migration com o mesmo SQL e, ao aplicar, registra sozinha a entrada no `meta/_journal.json` e o `meta/00xx_snapshot.json` (foi assim na 0091 e na 0092). Por isso: commitar só o `.sql`, **sem** mexer no journal, e no prompt autorizar que ela crie a migration própria com o SQL do arquivo, mantendo o mesmo nome. A Lovable também não tem a service role: para ela disparar uma function por SQL (`net.http_post`), use a anon key que os crons usam + um token de uso único guardado no banco (exemplo: `c7_novo_token_diagnostico()`).
 
-- `drizzle/migrations/0094_c7_sku_ligacao.sql` (18/12/2026): coluna `c7_sku` em `catalog_products` e métodos `gtin`/`sku`/`gtin_sku`/`manual` em `c7_link_method` → [[C7Drop]]. **Aplicar antes de publicar o novo `scrape-c7drop`** (ele grava `c7_sku`).
+- `drizzle/migrations/0095_c7_sync.sql` (18/12/2026): sync da API da C7. Colunas `c7_preco_revisao`, `c7_sincronizado_em` e `c7_ausente_desde` em `catalog_products`; colunas de estado em `c7_sync_state` (completo diário, trava de preços, avisos, `rodando_ate`); token `c7-sync-catalogo` em `cron_tokens` → [[C7Drop]].
+
+**Já aplicada (Lovable, 18/12, commit `2a96b916`):** `0094_c7_sku_ligacao.sql` (coluna `c7_sku` e métodos `gtin`/`sku`/`gtin_sku`/`manual`).
 
 **Já aplicada (Lovable, 18/12, commit `cfd8411e`):** a migration da API da C7, que a Lovable registrou como `0093_c7_api_catalogo.sql` (o arquivo era `0094_c7_api_catalogo.sql`; ela renumerou para o próximo número do journal **do GitHub**). Colunas de ligação, `c7_sync_state` com GRANTs e o token do diagnóstico. **Lição:** numerar a migration nova com o próximo número do journal no GitHub, não o do repositório local.
 

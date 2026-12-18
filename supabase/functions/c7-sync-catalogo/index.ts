@@ -1,0 +1,413 @@
+// c7-sync-catalogo
+// ----------------
+// Sincroniza o catálogo Velo com a API da C7 Integra (rodada B, 18/12/2026).
+//
+// Modos (body { modo }):
+//  • incremental (cron a cada 10 min): só produtos alterados desde a última
+//    rodada (`atualizado_desde`, com 5 min de folga).
+//  • completo (cron diário de madrugada, e sozinho se nunca rodou ou se o
+//    último tem mais de 30 h): lista a API inteira, liga os produtos novos
+//    (só gtin / gtin_sku / sku; o resto fica em revisão e segue no scraper),
+//    atualiza todos os ligados e tira do ar (is_active = false) os ligados que
+//    sumiram da API — só quando a listagem é completa e confiável.
+//
+// O que é gravado em cada produto ligado: regras em _shared/c7Sync.ts (custo =
+// preço da API, preço por variação, revisão acima de 30%, trava de preços em
+// massa, PAUSADO/ESGOTADO = estoque zero). Depois, os produtos que mudaram vão
+// para o ml-sync-stock, que repassa ao Mercado Livre.
+//
+// Reserva: 3 falhas seguidas da API → c7_sync_state.reserva_ativa = true e
+// aviso ao admin; o scraper volta a atualizar estoque dos ligados. A primeira
+// rodada boa desliga a reserva e avisa.
+//
+// Quem pode chamar: cron (x-cron-secret de cron_tokens 'c7-sync-catalogo' ou
+// LOVABLE_CRON_SECRET), service role, ou admin logado.
+// Na API da C7 só faz GET /produtos. Nunca compra nem gera PIX.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
+import { C7SemChave, listarProdutosC7 } from "../_shared/c7Api.ts";
+import {
+  type C7Produto,
+  ehVariacaoDeFaixa,
+  indexarC7,
+  ligarProduto,
+  ligarVariacoes,
+  type ProdutoVeloParaLigar,
+  repetidosNaVelo,
+  type VarianteVelo,
+} from "../_shared/c7Link.ts";
+import { calcularAtualizacao, type LinhaCatalogo, listagemConfiavel, travaEmMassa } from "../_shared/c7Sync.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body, null, 2), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+const FOLGA_CURSOR_MS = 5 * 60_000;
+const COMPLETO_VENCIDO_MS = 30 * 3600_000;
+const ORCAMENTO_MS = 115_000;
+const TRAVA_EXECUCAO_MS = 3 * 60_000;
+const FALHAS_PARA_RESERVA = 3;
+const CONCORRENCIA_ESCRITA = 8;
+const METODOS_GRAVAVEIS = new Set(["gtin", "gtin_sku", "sku"]);
+
+// deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
+type Supa = any;
+
+type Linha = LinhaCatalogo & {
+  title: string | null;
+  gtin: string | null;
+  c7_sku: string | null;
+  c7_product_id: string | null;
+  c7_link_status: string | null;
+  c7_sincronizado_em: string | null;
+};
+type Estado = {
+  cursor_atualizado_desde: string | null;
+  falhas_seguidas: number;
+  reserva_ativa: boolean;
+  ultimo_completo_em: string | null;
+  total_api_ultimo_completo: number | null;
+  precos_liberados_ate: string | null;
+  trava_precos_desde: string | null;
+  alertas_enviados: Record<string, string> | null;
+};
+
+const COLUNAS_LINHA =
+  "external_id,title,cost_price,stock_quantity,is_active,variants,gtin,c7_sku,c7_product_id,c7_link_status,c7_preco_revisao,c7_ausente_desde,c7_sincronizado_em";
+
+function lerVariantes(raw: unknown): VarianteVelo[] {
+  let v: unknown = raw;
+  if (typeof v === "string") {
+    try { v = JSON.parse(v); } catch { return []; }
+  }
+  return Array.isArray(v) ? (v as VarianteVelo[]) : [];
+}
+
+async function emLotes<T>(itens: T[], limite: number, fn: (t: T) => Promise<void>, prazo: number): Promise<boolean> {
+  let i = 0;
+  let semTempo = false;
+  await Promise.all(Array.from({ length: Math.min(limite, itens.length) }, async () => {
+    while (i < itens.length) {
+      if (Date.now() > prazo) { semTempo = true; return; }
+      await fn(itens[i++]);
+    }
+  }));
+  return !semTempo;
+}
+
+async function lerTudo<T>(montar: (from: number, to: number) => Promise<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; from < 50_000; from += 1000) {
+    const { data, error } = await montar(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data ?? []));
+    if ((data?.length ?? 0) < 1000) break;
+  }
+  return out;
+}
+
+async function autorizado(req: Request, supa: Supa): Promise<boolean> {
+  const segredo = (req.headers.get("x-cron-secret") ?? "").trim();
+  if (segredo) {
+    const { data } = await supa.from("cron_tokens").select("token").eq("name", "c7-sync-catalogo").maybeSingle();
+    if (data?.token && data.token === segredo) return true;
+  }
+  try {
+    if (Deno.env.get("LOVABLE_CRON_SECRET") && authenticateCronRequest(req) === null) return true;
+  } catch { /* sem segredo de cron configurado */ }
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return false;
+  if (token === Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) return true;
+  const { data } = await supa.auth.getUser(token);
+  if (!data?.user?.id) return false;
+  const { data: isAdmin } = await supa.rpc("is_admin", { _user_id: data.user.id });
+  return isAdmin === true;
+}
+
+/** Aviso dentro do app para todos os admins, no máximo 1 vez a cada `horas` por chave. */
+async function avisarAdmins(supa: Supa, estado: Estado, chave: string, horas: number, titulo: string, mensagem: string) {
+  const enviados = { ...(estado.alertas_enviados ?? {}) };
+  const ultimo = enviados[chave] ? Date.parse(enviados[chave]) : 0;
+  if (Date.now() - ultimo < horas * 3600_000) return;
+  const { data: admins } = await supa.from("profiles").select("user_id").eq("is_admin", true);
+  const linhas = (admins ?? []).map((a: { user_id: string }) => ({
+    user_id: a.user_id,
+    title: titulo,
+    message: mensagem,
+    type: "warning",
+    metadata: { origem: "c7-sync-catalogo", chave },
+  }));
+  if (linhas.length > 0) {
+    const { error } = await supa.from("notifications").insert(linhas);
+    if (error) console.error("[c7-sync] aviso ao admin falhou:", error.message);
+  }
+  enviados[chave] = new Date().toISOString();
+  estado.alertas_enviados = enviados;
+  await supa.from("c7_sync_state").update({ alertas_enviados: enviados }).eq("id", 1);
+}
+
+function emSegundoPlano(tarefa: Promise<unknown>) {
+  const seguro = tarefa.catch((e) => console.error("[c7-sync] tarefa em segundo plano falhou:", e));
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (runtime?.waitUntil) runtime.waitUntil(seguro);
+}
+
+/** Repassa ao Mercado Livre só os anúncios dos produtos que mudaram. */
+function acionarSyncDeEstoque(externalIds: string[]) {
+  if (externalIds.length === 0) return;
+  const url = `${Deno.env.get("SUPABASE_URL")}/functions/v1/ml-sync-stock`;
+  const chave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  emSegundoPlano(fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ externalIds }),
+  }).then((r) => r.text()));
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const inicio = Date.now();
+  const prazo = inicio + ORCAMENTO_MS;
+  const agora = new Date(inicio).toISOString();
+  const supa: Supa = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { persistSession: false },
+  });
+  if (!(await autorizado(req, supa))) return json({ error: "Acesso restrito" }, 403);
+  const body = (await req.json().catch(() => ({}))) as { modo?: string };
+
+  // ---- Trava de execução (UPDATE atômico: só um passa)
+  const { data: travou } = await supa.from("c7_sync_state")
+    .update({ rodando_ate: new Date(inicio + TRAVA_EXECUCAO_MS).toISOString() })
+    .eq("id", 1)
+    .or(`rodando_ate.is.null,rodando_ate.lt."${agora}"`)
+    .select("id");
+  if (!Array.isArray(travou) || travou.length !== 1) return json({ ok: true, pulado: "outra rodada em andamento" });
+
+  const resumo: Record<string, unknown> = { inicio: agora };
+  try {
+    const { data: est, error: estErr } = await supa.from("c7_sync_state")
+      .select("cursor_atualizado_desde,falhas_seguidas,reserva_ativa,ultimo_completo_em,total_api_ultimo_completo,precos_liberados_ate,trava_precos_desde,alertas_enviados")
+      .eq("id", 1).single();
+    if (estErr) throw new Error(`c7_sync_state: ${estErr.message}`);
+    const estado = est as Estado;
+
+    const completoVencido = !estado.ultimo_completo_em || Date.now() - Date.parse(estado.ultimo_completo_em) > COMPLETO_VENCIDO_MS;
+    const completo = body.modo === "completo" || completoVencido || !estado.cursor_atualizado_desde;
+    resumo.modo = completo ? "completo" : "incremental";
+
+    // ---- 1. Leitura da API
+    const desde = completo ? undefined : new Date(Date.parse(estado.cursor_atualizado_desde!) - FOLGA_CURSOR_MS).toISOString();
+    const lista = await listarProdutosC7(desde ? { atualizadoDesde: desde } : {});
+    if (!lista.completa) {
+      const falhas = (estado.falhas_seguidas ?? 0) + 1;
+      const erro = `${lista.erro?.codigo ?? "listagem_incompleta"}: ${lista.erro?.mensagem ?? `${lista.produtos.length}/${lista.total}`}`;
+      const entrarReserva = falhas >= FALHAS_PARA_RESERVA && !estado.reserva_ativa;
+      await supa.from("c7_sync_state").update({
+        falhas_seguidas: falhas,
+        ultimo_erro: erro,
+        ultimo_erro_em: agora,
+        ...(entrarReserva ? { reserva_ativa: true, reserva_desde: agora } : {}),
+        updated_at: agora,
+      }).eq("id", 1);
+      if (entrarReserva) {
+        await avisarAdmins(supa, estado, "reserva_ligada", 1, "API da C7 fora: reserva ligada",
+          `A API da C7 falhou ${falhas} vezes seguidas (${erro}). O scraper voltou a atualizar o estoque dos produtos ligados até a API voltar.`);
+      }
+      return json({ ok: false, falhas_seguidas: falhas, reserva: entrarReserva || estado.reserva_ativa, erro }, 200);
+    }
+    if (estado.reserva_ativa) {
+      await avisarAdmins(supa, estado, "reserva_desligada", 1, "API da C7 voltou",
+        "A API da C7 voltou a responder. A reserva (scraper) foi desligada e a sincronização voltou ao normal.");
+    }
+    const idx = indexarC7(lista.produtos);
+    resumo.api_lidos = lista.produtos.length;
+
+    // ---- 2. Linhas do catálogo envolvidas
+    let linhas: Linha[];
+    if (completo) {
+      linhas = await lerTudo<Linha>((from, to) =>
+        supa.from("catalog_products").select(COLUNAS_LINHA).eq("source", "c7drop").order("external_id").range(from, to)
+      );
+    } else {
+      const ids = lista.produtos.map((p) => p.id);
+      linhas = [];
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data, error } = await supa.from("catalog_products").select(COLUNAS_LINHA)
+          .eq("source", "c7drop").eq("c7_link_status", "ligado").in("c7_product_id", ids.slice(i, i + 200));
+        if (error) throw new Error(error.message);
+        linhas.push(...((data ?? []) as Linha[]));
+      }
+    }
+
+    // ---- 3. Ligação dos produtos novos (só no completo)
+    let novosLigados = 0, novosRevisao = 0;
+    const variacoesNovas = new Set<string>();
+    if (completo) {
+      const entrada = (l: Linha): ProdutoVeloParaLigar => ({
+        external_id: l.external_id,
+        gtin: l.gtin,
+        sku: l.c7_sku,
+        skus_variacoes: lerVariantes(l.variants).filter((v) => !ehVariacaoDeFaixa(v.name, v.value))
+          .map((v) => (typeof v.sku === "string" ? v.sku : null)),
+      });
+      const repetidos = repetidosNaVelo(linhas.map(entrada));
+      const usados = new Set(linhas.filter((l) => l.c7_link_status === "ligado" && l.c7_product_id).map((l) => l.c7_product_id!));
+      const candidatos = new Map<string, Array<{ l: Linha; metodo: string }>>();
+      const paraRevisao: Linha[] = [];
+      for (const l of linhas) {
+        if (l.c7_link_status === "ligado") continue;
+        const r = ligarProduto(entrada(l), idx, repetidos);
+        if (r.status === "ligado" && METODOS_GRAVAVEIS.has(r.metodo) && !usados.has(r.c7_product_id)) {
+          const lista2 = candidatos.get(r.c7_product_id) ?? [];
+          lista2.push({ l, metodo: r.metodo });
+          candidatos.set(r.c7_product_id, lista2);
+        } else if (l.c7_link_status !== "revisao") {
+          paraRevisao.push(l);
+        }
+      }
+      const gravar: Array<{ l: Linha; apiId: string; metodo: string }> = [];
+      for (const [apiId, lista2] of candidatos) {
+        if (lista2.length === 1) gravar.push({ l: lista2[0].l, apiId, metodo: lista2[0].metodo });
+        else for (const c of lista2) if (c.l.c7_link_status !== "revisao") paraRevisao.push(c.l);
+      }
+      await emLotes(gravar, CONCORRENCIA_ESCRITA, async ({ l, apiId, metodo }) => {
+        const api = idx.porId.get(apiId)!;
+        const vs = lerVariantes(l.variants);
+        const lig = ligarVariacoes(vs, api);
+        const variants = vs.map((v, i) => (lig[i]?.c7_variation_id ? { ...v, c7_variation_id: lig[i].c7_variation_id } : v));
+        const { error } = await supa.from("catalog_products").update({
+          c7_product_id: apiId, c7_link_status: "ligado", c7_link_method: metodo, c7_linked_at: agora, variants,
+        }).eq("source", "c7drop").eq("external_id", l.external_id).neq("c7_link_status", "ligado");
+        if (error) { console.error(`[c7-sync] ligação ${l.external_id}: ${error.message}`); return; }
+        l.c7_product_id = apiId;
+        l.c7_link_status = "ligado";
+        l.variants = variants;
+        novosLigados++;
+      }, prazo);
+      await emLotes(paraRevisao, CONCORRENCIA_ESCRITA, async (l) => {
+        const { error } = await supa.from("catalog_products").update({ c7_link_status: "revisao" })
+          .eq("source", "c7drop").eq("external_id", l.external_id).is("c7_product_id", null);
+        if (!error) novosRevisao++;
+      }, prazo);
+      // Ligados antigos com variação ainda sem id: tenta ligar a variação.
+      for (const l of linhas) {
+        if (l.c7_link_status !== "ligado" || !l.c7_product_id) continue;
+        const antes = JSON.stringify(l.variants ?? null);
+        const api = idx.porId.get(l.c7_product_id);
+        if (!api) continue;
+        const vs = lerVariantes(l.variants);
+        if (!vs.some((v) => !v.c7_variation_id && !ehVariacaoDeFaixa(v.name, v.value))) continue;
+        const lig = ligarVariacoes(vs, api);
+        l.variants = vs.map((v, i) => (!v.c7_variation_id && lig[i]?.c7_variation_id ? { ...v, c7_variation_id: lig[i].c7_variation_id } : v));
+        if (JSON.stringify(l.variants) !== antes) variacoesNovas.add(l.external_id);
+      }
+    }
+    resumo.novos_ligados = novosLigados;
+    resumo.novos_em_revisao = novosRevisao;
+
+    // ---- 4. Atualização dos ligados presentes na API
+    const ligados = linhas.filter((l) => l.c7_link_status === "ligado" && l.c7_product_id && idx.porId.has(l.c7_product_id));
+    // A trava em massa só olha produtos cujo custo já veio da API: na primeira
+    // sincronização o custo sai da faixa DROPSHIPPING (scraper) para a do plano,
+    // e isso é esperado, não é "preço mudando de uma vez".
+    const jaSincronizado = (l: Linha) => !!l.c7_sincronizado_em;
+    const variacoes = ligados.filter(jaSincronizado)
+      .map((l) => calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, { travaPrecos: false, agora }).variacaoCusto);
+    const massa = travaEmMassa(variacoes);
+    const liberado = estado.precos_liberados_ate ? Date.parse(estado.precos_liberados_ate) > Date.now() : false;
+    const travaPrecos = massa.travar && !liberado;
+    resumo.trava_precos = { ligada: travaPrecos, mudando: massa.mudando, avaliados: massa.avaliados, liberado };
+
+    const mudaram = new Set<string>();
+    const revisoesNovas: Array<{ produto: string; titulo: string | null; custo_atual: number; custo_api: number }> = [];
+    let gravados = 0, custosSegurados = 0, emRevisao = 0, comPrecoPorVariacao = 0;
+    const atualizacoes = ligados.map((l) => {
+      const a = calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, { travaPrecos: travaPrecos && jaSincronizado(l), agora });
+      // Id de variação recém-ligado precisa ser gravado mesmo sem outra mudança.
+      if (variacoesNovas.has(l.external_id) && !("variants" in a.patch)) a.patch.variants = l.variants;
+      return { l, a };
+    });
+    for (const { l, a } of atualizacoes) {
+      if (a.custoSegurado) custosSegurados++;
+      if (a.precoPorVariacao) comPrecoPorVariacao++;
+      if (a.revisao) {
+        emRevisao++;
+        if (a.revisao.detectado_em === agora) revisoesNovas.push({ produto: l.external_id, titulo: l.title, custo_atual: a.revisao.custo_atual, custo_api: a.revisao.custo_api });
+      }
+    }
+    const comMudanca = atualizacoes.filter(({ a }) => Object.keys(a.patch).length > 0);
+    const terminou = await emLotes(comMudanca, CONCORRENCIA_ESCRITA, async ({ l, a }) => {
+      const { error } = await supa.from("catalog_products").update({ ...a.patch, c7_sincronizado_em: agora, updated_at: agora })
+        .eq("source", "c7drop").eq("external_id", l.external_id);
+      if (error) { console.error(`[c7-sync] atualização ${l.external_id}: ${error.message}`); return; }
+      gravados++;
+      if (a.mudouParaMl) mudaram.add(l.external_id);
+    }, prazo);
+
+    // ---- 5. Ligados que sumiram da API (só no completo, com listagem confiável)
+    let tiradosDoAr = 0;
+    const confiavel = completo && listagemConfiavel(lista.total, lista.completa, estado.total_api_ultimo_completo);
+    if (confiavel && terminou) {
+      const sumidos = linhas.filter((l) => l.c7_link_status === "ligado" && l.c7_product_id && !idx.porId.has(l.c7_product_id) && !l.c7_ausente_desde);
+      await emLotes(sumidos, CONCORRENCIA_ESCRITA, async (l) => {
+        const { error } = await supa.from("catalog_products").update({ is_active: false, c7_ausente_desde: agora, updated_at: agora })
+          .eq("source", "c7drop").eq("external_id", l.external_id);
+        if (!error) { tiradosDoAr++; mudaram.add(l.external_id); }
+      }, prazo);
+    }
+
+    // ---- 6. Avisos ao admin
+    if (revisoesNovas.length > 0) {
+      const lista3 = revisoesNovas.slice(0, 10).map((r) => `• ${r.titulo ?? r.produto}: custo atual R$ ${r.custo_atual.toFixed(2)} × API R$ ${r.custo_api.toFixed(2)}`).join("\n");
+      await avisarAdmins(supa, estado, "revisao_preco", 0, `C7: ${revisoesNovas.length} custo(s) com diferença acima de 30%`,
+        `Estes custos NÃO foram atualizados e estão em revisão:\n${lista3}${revisoesNovas.length > 10 ? `\n… e mais ${revisoesNovas.length - 10}.` : ""}\nPara aprovar um produto, peça à Lovable: marcar c7_preco_revisao com "aprovar": true.`);
+    }
+    if (travaPrecos) {
+      await avisarAdmins(supa, estado, "trava_precos", 6, "C7: muitos preços mudaram de uma vez",
+        `${massa.mudando} de ${massa.avaliados} produtos mudaram de custo mais de ${Math.round(0.08 * 100)}% na mesma rodada (fim do plano VIP?). Nenhum custo foi atualizado; o estoque segue normal. Para aceitar os preços novos, peça à Lovable: UPDATE c7_sync_state SET precos_liberados_ate = now() + interval '1 day'.`);
+    }
+
+    // ---- 7. Estado e repasse ao Mercado Livre
+    const maiorAtualizado = lista.produtos.reduce<string | null>((m, p) => (p.atualizado_em && (!m || p.atualizado_em > m) ? p.atualizado_em : m), null);
+    const novoCursor = completo
+      ? (terminou ? agora : estado.cursor_atualizado_desde)
+      : (terminou ? (maiorAtualizado && maiorAtualizado > (estado.cursor_atualizado_desde ?? "") ? maiorAtualizado : estado.cursor_atualizado_desde) : estado.cursor_atualizado_desde);
+    Object.assign(resumo, {
+      ligados_na_rodada: ligados.length,
+      gravados,
+      em_revisao_de_preco: emRevisao,
+      revisoes_novas: revisoesNovas.length,
+      custos_segurados: custosSegurados,
+      com_preco_por_variacao: comPrecoPorVariacao,
+      tirados_do_ar: tiradosDoAr,
+      listagem_confiavel: confiavel,
+      terminou,
+      enviados_ao_ml_sync_stock: mudaram.size,
+      duracao_s: Math.round((Date.now() - inicio) / 1000),
+    });
+    await supa.from("c7_sync_state").update({
+      falhas_seguidas: 0,
+      ...(estado.reserva_ativa ? { reserva_ativa: false, reserva_desde: null } : {}),
+      cursor_atualizado_desde: novoCursor,
+      ultimo_sucesso_em: agora,
+      trava_precos_desde: travaPrecos ? (estado.trava_precos_desde ?? agora) : null,
+      ...(completo && terminou ? { ultimo_completo_em: agora, total_api_ultimo_completo: lista.total } : {}),
+      ultimo_resumo: resumo,
+      updated_at: agora,
+    }).eq("id", 1);
+
+    acionarSyncDeEstoque([...mudaram]);
+    console.log("[c7-sync]", JSON.stringify(resumo));
+    return json({ ok: true, resumo });
+  } catch (e) {
+    const erro = e instanceof C7SemChave ? "C7_API_KEY não configurada" : e instanceof Error ? e.message : String(e);
+    console.error("[c7-sync] erro:", erro);
+    await supa.from("c7_sync_state").update({ ultimo_erro: erro, ultimo_erro_em: agora, ultimo_resumo: { ...resumo, erro } }).eq("id", 1);
+    return json({ ok: false, erro }, 500);
+  } finally {
+    await supa.from("c7_sync_state").update({ rodando_ate: null }).eq("id", 1);
+  }
+});
