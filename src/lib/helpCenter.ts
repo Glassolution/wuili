@@ -84,6 +84,13 @@ export async function saveHelpCategory(input: HelpCategoryInput, id?: string) {
   if (error) throw error;
 }
 
+/** Cria uma categoria e devolve o id (envio do FAQ inteiro com área nova). */
+export async function createHelpCategory(input: HelpCategoryInput): Promise<string> {
+  const { data, error } = await sb.from("help_categories").insert(input).select("id").single();
+  if (error) throw error;
+  return (data as { id: string }).id;
+}
+
 export async function deleteHelpCategory(id: string) {
   const { error } = await sb.from("help_categories").delete().eq("id", id);
   if (error) throw error;

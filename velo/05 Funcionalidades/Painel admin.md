@@ -1,6 +1,6 @@
 ---
 atualizado: 2026-12-24
-fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx, src/components/admin/AdminAtelier.tsx]
+fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx, src/components/admin/AdminAtelier.tsx, src/pages/admin/AdminBlankPageOld.tsx, supabase/functions/admin-wallet-finance/index.ts]
 ---
 # Painel admin
 
@@ -72,3 +72,9 @@ fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx
 - Na leitura: RPC `admin_rastreio_visitas(p_from, p_to)` (só admin) devolve as visitas classificadas. Vale também para o histórico: é automático o acesso de computador, sem origem, cujo visitante só tem aquela visita e que chega a até 60 s de outro igual (rajada); é interno o que tem referrer de localhost/preview.
 - Ainda não separado: aba Funil e demais abas do Rastreio (RPCs de coorte), que seguem contando todos os eventos.
 - Migration `0109_landing_trafego_tipo.sql`.
+
+## Painel clássico — Carteira e Usuários (11/12/2026)
+- **Carteira** (`AdminBlankPageOld.tsx`): seletor de período com Hoje / Semanal / Mensal / **Personalizado** (De/Até, datas de Belém, até 1 ano, sem datas futuras). O intervalo vai no próprio valor do período (`custom:AAAA-MM-DD:AAAA-MM-DD`, salvo em `velo:admin-wallet-period`); um dia só mostra o gráfico hora a hora.
+- `admin-wallet-finance` passou a aceitar `week` (últimos 7 dias) e `custom` (`start`/`end`). A versão antiga tratava qualquer coisa fora de `day`/`month` como **ano inteiro** — por isso os cards do "Semanal" podiam mostrar o ano. A tela agora só usa as métricas da function quando o `period` devolvido é o mesmo pedido; senão calcula com os dados do banco (o saldo continua vindo da function).
+- **Usuários** e o painel de detalhes do usuário têm estilo próprio (`data-admin-native`), iguais nos dois estilos do painel. Antes, no clássico, os cards ficavam sem estilo e o detalhe abria com cards pretos e texto invisível (dependia do CSS da casca nova).
+- **IA do suporte** (`/admin/ia-suporte`, `AdminAiSupportPage.tsx`, em Controle no clássico e Ferramentas no novo): situação e gasto da `support-assistant` (só leitura) e envio de FAQ, que publica na Central de Ajuda → [[Suporte com IA]].

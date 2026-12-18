@@ -35,8 +35,8 @@ atualizado: 2026-12-24
 - [ ] Na primeira publicação real elegível, conferir no log o modelo, créditos, reutilização em nova tentativa e aprovação visual da foto antes de ampliar; não repetir resultado incerto.
 
 ## Pixel da Meta no BM 2 (05/12)
-- [ ] Salvar o secret `META_CAPI_ACCESS_TOKEN_BM2` (token gerado no PX Velo BM 2) pela Lovable, publicar o código na `main` e reimplantar `validapay-webhook` e `meta-capi-test` pela Lovable. Sem isso o BM 2 recebe o Purchase só pelo navegador. Ver [[Pixels e medição]].
-- [ ] Mandar o agente de usuário (`client_user_agent`) no Purchase pelo servidor: guardar o navegador da pessoa no checkout. A Meta marca como obrigatório para eventos de site; hoje não vai.
+- [x] (05/12/2026, feito: secret salvo, commit `7fb745ef`, deploy confirmado pela Lovable) Salvar o secret `META_CAPI_ACCESS_TOKEN_BM2` (token gerado no PX Velo BM 2) pela Lovable, publicar o código na `main` e reimplantar `validapay-webhook` e `meta-capi-test` pela Lovable. Sem isso o BM 2 recebe o Purchase só pelo navegador. Ver [[Pixels e medição]].
+- [x] (05/12/2026, feito: lido de `user_sessions`, sem mudar o checkout; falta deploy do `validapay-webhook` e `meta-capi-test` pela Lovable) Mandar o agente de usuário (`client_user_agent`) no Purchase pelo servidor: guardar o navegador da pessoa no checkout. A Meta marca como obrigatório para eventos de site; hoje não vai.
 
 ## Fluxo da página de vendas no Rastreio (03/12)
 - [x] (03/12/2026, feito) Lovable liberar `vender_etapa`, `vender_vsl` e `vender_plano` na lista de eventos da `rpc_signup_track` (sem isso a aba "Página de vendas" fica zerada).
@@ -168,3 +168,10 @@ atualizado: 2026-12-24
 - **Editar a loja criada pelo Atlas** (26/11/2026): a Vitrine moda/editorial já fica salva em Projetos e reabre como foi montada (`EditorDoProjeto`), mas só para ver; trocar texto, foto e preço dela no editor (e publicar) ainda não existe — o `GeneratedStoreEditorPage` só conhece os templates loja-1/loja-2.
 
 - Valores/vouchers citados na nota histórica da v2 no topo foram substituídos pela decisão de 03/12: novas compras mensais Base R$39,90 e Pro R$79,90, sem descontos.
+
+## Carteira com período personalizado (11/12)
+- [ ] Pedir à Lovable o deploy de `admin-wallet-finance` (aceita `week` e `custom`). Até lá a Carteira do painel clássico usa o cálculo local para Semanal e Personalizado — números corretos, sem o extrato da ValidaPay nesses períodos. Ver [[Painel admin]].
+
+## Página IA do suporte (11/12)
+- [ ] Pedir à Lovable: aplicar `drizzle/migrations/0093_support_ai_usage.sql` e fazer deploy da `support-assistant` (só para medir o gasto; o FAQ já funciona sem isso). Ver [[Suporte com IA]].
+- [ ] Janeiro/2027: conferir o preço do `gemini-3.8-flash` e atualizar `PRICE_*` em `AdminAiSupportPage.tsx` (as fontes divergem sobre o preço depois de 31/12/2026).

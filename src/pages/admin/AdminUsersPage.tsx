@@ -2,24 +2,25 @@ import { useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import {
+  BadgeCheck,
   Bell,
+  Clock3,
   RefreshCw,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Download,
-  Filter,
-  Grid3x3,
+  LayoutGrid,
   List,
   Loader2,
-  Plus,
+  Radio,
   Search,
-  Store,
+  UserX,
+  Users,
+  type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdminPolling } from "@/components/admin/adminLayoutContext";
-import { AdminKPIStat } from "@/components/admin/AdminPrimitives";
 import { AdminUserDetailModal } from "@/components/admin/AdminUserDetailModal";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -49,13 +50,21 @@ const isOnline = (lastSeenAt?: string | null) => {
 };
 
 type UserStatusFilter = "ativos" | "risco" | "vencida" | "sem_plano" | "todos";
-const statusFilters: Array<{ key: UserStatusFilter; label: string }> = [
-  { key: "ativos", label: "Ativos" },
-  { key: "risco", label: "Em risco" },
-  { key: "vencida", label: "Assinatura vencida" },
-  { key: "sem_plano", label: "Sem plano" },
-  { key: "todos", label: "Todos" },
+const statusFilters: Array<{ key: UserStatusFilter; label: string; dot: string }> = [
+  { key: "ativos", label: "Ativos", dot: "bg-[#22C55E]" },
+  { key: "risco", label: "Em risco", dot: "bg-[#F59E0B]" },
+  { key: "vencida", label: "Assinatura vencida", dot: "bg-[#EF4444]" },
+  { key: "sem_plano", label: "Sem plano", dot: "bg-[#94A3B8]" },
+  { key: "todos", label: "Todos", dot: "bg-[#2563EB]" },
 ];
+
+type StatTone = "blue" | "green" | "indigo" | "slate";
+const statToneStyle: Record<StatTone, string> = {
+  blue: "bg-[#EEF4FF] text-[#2563EB] ring-[#DCE7FF]",
+  green: "bg-[#ECFDF3] text-[#16A34A] ring-[#CDEFD9]",
+  indigo: "bg-[#EEF2FF] text-[#1E3A8A] ring-[#DCE2FB]",
+  slate: "bg-[#F1F5F9] text-[#64748B] ring-[#E2E8F0]",
+};
 type UserPage = { users: AdminUserRow[]; total: number; page: number; size: number };
 type UserCounts = Record<UserStatusFilter | "online", number>;
 const fetchAdminUsers = async (page = 1, size = 25, search = "", tab: UserStatusFilter = "ativos"): Promise<UserPage> => {
@@ -129,6 +138,38 @@ const tempStyle: Record<LeadTemp, string> = {
   cold: "bg-[#EEF6FF] text-[#2563EB] border border-[#CFE0FF]",
 };
 
+/** Selo de status da linha: segmento do banco (admin_user_segment) quando foge do normal, senão a temperatura. */
+const statusBadge = (u: AdminUserRow): { label: string; className: string; title: string } => {
+  if (u.segment === "risco") {
+    return {
+      label: "Em risco",
+      className: "bg-[#FFF7E6] text-[#B45309] border border-[#FDE7B2]",
+      title: "Paga, mas a conexão com o Mercado Livre caiu: a Velo não consegue publicar nem sincronizar até ele reconectar.",
+    };
+  }
+  if (u.segment === "vencida") {
+    return {
+      label: "Assinatura vencida",
+      className: "bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]",
+      title: "A assinatura passou do prazo e não foi renovada.",
+    };
+  }
+  const temp = leadTemperature(u);
+  const titles: Record<LeadTemp, string> = {
+    hot: "Assinatura ativa e conexão com o Mercado Livre funcionando.",
+    warm: "Sem plano, mas já conectou o Mercado Livre ou tem pedidos.",
+    cold: "Sem plano e sem uso ainda.",
+  };
+  return { label: tempLabel[temp], className: tempStyle[temp], title: titles[temp] };
+};
+
+const statusFilterTitle: Partial<Record<UserStatusFilter, string>> = {
+  ativos: "Assinatura ativa (inclui os em risco)",
+  risco: "Pagam, mas a conexão com o Mercado Livre caiu",
+  vencida: "Assinatura passou do prazo",
+  sem_plano: "Nunca assinaram ou não estão com plano ativo",
+};
+
 const PAGE_SIZE_OPTIONS = [10, 25, 50];
 
 export const prefetchAdminData = (queryClient: QueryClient) =>
@@ -163,11 +204,11 @@ const AdminUsersPage = () => {
   const pagedUsers = data?.users ?? [];
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const stats = [
-    { label: "Total", value: counts.data?.todos },
-    { label: "Online", value: counts.data?.online },
-    { label: "Ativos", value: counts.data?.ativos },
-    { label: "Sem plano", value: counts.data?.sem_plano },
+  const stats: Array<{ label: string; hint: string; value?: number; icon: LucideIcon; tone: StatTone; live?: boolean }> = [
+    { label: "Total", hint: "Contas criadas", value: counts.data?.todos, icon: Users, tone: "blue" },
+    { label: "Online", hint: "Nos últimos 2 minutos", value: counts.data?.online, icon: Radio, tone: "green", live: true },
+    { label: "Ativos", hint: "Com assinatura ativa", value: counts.data?.ativos, icon: BadgeCheck, tone: "indigo" },
+    { label: "Sem plano", hint: "Nunca assinaram", value: counts.data?.sem_plano, icon: UserX, tone: "slate" },
   ];
 
   if (loading) {
@@ -202,10 +243,11 @@ const AdminUsersPage = () => {
         </>
       }
     >
-      <div className="space-y-5 text-[#171715]">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {/* data-admin-native: a página tem estilo próprio e fica igual nos dois estilos do painel */}
+      <div className="space-y-5 text-[#171715]" data-admin-native>
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           {stats.map((item) => (
-            <AdminKPIStat key={item.label} label={item.label} value={<span className="admin-kpi-value">{item.value ?? "—"}</span>} />
+            <UserStatCard key={item.label} {...item} />
           ))}
         </div>
 
@@ -213,37 +255,60 @@ const AdminUsersPage = () => {
           <div className="border-b border-[#EEF1F6] bg-[#F8FAFC] px-5 py-4">
             {/* Toolbar */}
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <div className="admin-segmented">
-                {(["list", "grid"] as const).map((v) => (
-                  <button
-                    key={v}
-                    onClick={() => setView(v)}
-                    aria-pressed={view === v}
-                    data-active={view === v}
-                  >
-                    {v === "list" ? <List size={13} strokeWidth={1.5} /> : <Grid3x3 size={13} strokeWidth={1.5} />}
-                    {v === "list" ? "Lista" : "Grade"}
-                  </button>
-                ))}
+              <div className="inline-flex w-fit gap-0.5 rounded-[10px] bg-[#EEF1F6] p-[3px]">
+                {(["list", "grid"] as const).map((v) => {
+                  const Icon = v === "list" ? List : LayoutGrid;
+                  return (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setView(v)}
+                      aria-pressed={view === v}
+                      className={cn(
+                        "inline-flex h-8 items-center gap-1.5 rounded-[7px] px-3 text-[13px] transition",
+                        view === v
+                          ? "bg-white font-medium text-[#171715] shadow-[0_1px_3px_rgba(15,23,42,0.08)]"
+                          : "text-[#64748B] hover:text-[#171715]"
+                      )}
+                    >
+                      <Icon size={15} strokeWidth={1.8} className={view === v ? "text-[#2563EB]" : undefined} />
+                      {v === "list" ? "Lista" : "Grade"}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="admin-segmented">
-                  {statusFilters.map((s) => (
-                    <Button variant="ghost" size="sm"
-                      key={s.key}
-                      onClick={() => {
-                        setFilter(s.key);
-                        setPage(1);
-                      }}
-                      aria-pressed={filter === s.key}
-                      data-active={filter === s.key}
-                    >
-                      {s.label} {counts.data?.[s.key] ?? "—"}
-                    </Button>
-                  ))}
+                <div className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] md:flex-wrap md:overflow-visible">
+                  {statusFilters.map((s) => {
+                    const active = filter === s.key;
+                    return (
+                      <button
+                        key={s.key}
+                        type="button"
+                        onClick={() => {
+                          setFilter(s.key);
+                          setPage(1);
+                        }}
+                        aria-pressed={active}
+                        title={statusFilterTitle[s.key]}
+                        className={cn(
+                          "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[12.5px] transition",
+                          active
+                            ? "border-[#C7D7FE] bg-white font-medium text-[#171715] shadow-[0_1px_3px_rgba(15,23,42,0.08)]"
+                            : "border-transparent text-[#64748B] hover:bg-white hover:text-[#171715]"
+                        )}
+                      >
+                        <span className={cn("h-1.5 w-1.5 rounded-full", s.dot)} />
+                        {s.label}
+                        <span className={cn("tabular-nums", active ? "text-[#2563EB]" : "text-[#A0A7B4]")}>
+                          {counts.data?.[s.key] ?? "—"}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <Button variant="outline" size="sm" disabled={isFetching} onClick={() => { void refetch(); void counts.refetch(); }} aria-label="Atualizar usuários">
+                <Button variant="outline" size="sm" className="h-8 rounded-full" disabled={isFetching} onClick={() => { void refetch(); void counts.refetch(); }} aria-label="Atualizar usuários">
                   <RefreshCw size={14} className={isFetching ? "animate-spin" : ""} /> Atualizar
                 </Button>
               </div>
@@ -333,6 +398,40 @@ const AdminUsersPage = () => {
   );
 };
 
+const UserStatCard = ({
+  label,
+  hint,
+  value,
+  icon: Icon,
+  tone,
+  live,
+}: {
+  label: string;
+  hint: string;
+  value?: number;
+  icon: LucideIcon;
+  tone: StatTone;
+  live?: boolean;
+}) => (
+  <article className="flex items-center gap-3 rounded-[16px] border border-[#E6EAF2] bg-white p-3.5 shadow-[0_8px_24px_rgba(15,23,42,0.04)] sm:p-4">
+    <span className={cn("relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] ring-1", statToneStyle[tone])}>
+      <Icon size={19} strokeWidth={1.9} aria-hidden="true" />
+      {live ? (
+        <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#22C55E] opacity-60" />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full border-2 border-white bg-[#22C55E]" />
+        </span>
+      ) : null}
+    </span>
+    <div className="min-w-0">
+      <p className="truncate text-[12.5px] font-medium text-[#64748B]" title={hint}>{label}</p>
+      <p className="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-[#171715] tabular-nums">
+        {typeof value === "number" ? value.toLocaleString("pt-BR") : "—"}
+      </p>
+    </div>
+  </article>
+);
+
 const Th = ({ children, first }: { children: React.ReactNode; first?: boolean }) => (
   <th className={cn("py-3 font-medium", first ? "pl-2 pr-4" : "px-4")}>
     <span className="inline-flex items-center gap-1">
@@ -343,8 +442,10 @@ const Th = ({ children, first }: { children: React.ReactNode; first?: boolean })
 );
 
 const UserRow = ({ user, onClick }: { user: AdminUserRow; onClick?: () => void }) => {
-  const temp = leadTemperature(user);
+  const badge = statusBadge(user);
   const online = isOnline(user.last_seen_at);
+  // Alerta (em risco / vencida) vale mais que "Online" na coluna de status.
+  const showOnline = online && user.segment !== "risco" && user.segment !== "vencida";
   return (
     <tr onClick={onClick} className="group cursor-pointer border-t border-[#EEF1F6] transition hover:bg-[#F8FAFC]">
       <td className="py-3.5 pl-2 pr-4">
@@ -365,19 +466,19 @@ const UserRow = ({ user, onClick }: { user: AdminUserRow; onClick?: () => void }
           </span>
         ) : (
           <span className="inline-flex items-center gap-1.5">
-            <Store size={12} className="text-[#A0A7B4]" />
+            <Clock3 size={13} className="text-[#A0A7B4]" />
             {user.last_seen_at ? relativeTime(user.last_seen_at) : "—"}
           </span>
         )}
       </td>
       <td className="px-4 py-3.5">
-        {online ? (
+        {showOnline ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1 text-[11px] font-semibold text-[#087443]">
             Online
           </span>
         ) : (
-          <span className={cn("inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium", tempStyle[temp])}>
-            {user.segment === "risco" ? "Em risco" : user.segment === "vencida" ? "Assinatura vencida" : tempLabel[temp]}
+          <span title={badge.title} className={cn("inline-flex cursor-help whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium", badge.className)}>
+            {badge.label}
           </span>
         )}
       </td>
@@ -390,8 +491,9 @@ const UserRow = ({ user, onClick }: { user: AdminUserRow; onClick?: () => void }
 };
 
 const UserCard = ({ user, onClick }: { user: AdminUserRow; onClick?: () => void }) => {
-  const temp = leadTemperature(user);
+  const badge = statusBadge(user);
   const online = isOnline(user.last_seen_at);
+  const showOnline = online && user.segment !== "risco" && user.segment !== "vencida";
   return (
     <div onClick={onClick} className="cursor-pointer rounded-[14px] border border-[#E6EAF2] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#C7D7FE] hover:shadow-[0_12px_28px_rgba(15,23,42,0.06)]">
       <div className="flex items-center gap-3">
@@ -402,13 +504,13 @@ const UserCard = ({ user, onClick }: { user: AdminUserRow; onClick?: () => void 
         </div>
       </div>
       <div className="mt-4 flex items-center justify-between">
-        {online ? (
+        {showOnline ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1 text-[11px] font-semibold text-[#087443]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" /> Online
           </span>
         ) : (
-          <span className={cn("inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium", tempStyle[temp])}>
-            {user.segment === "risco" ? "Em risco" : user.segment === "vencida" ? "Assinatura vencida" : tempLabel[temp]}
+          <span title={badge.title} className={cn("inline-flex cursor-help whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium", badge.className)}>
+            {badge.label}
           </span>
         )}
         <span className="text-[11px] text-[#8A8F9B]">{relativeTime(user.created_at)}</span>

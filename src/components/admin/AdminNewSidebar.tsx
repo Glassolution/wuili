@@ -253,6 +253,7 @@ export const AdminNewSidebar = ({
       icon: LayoutGrid,
       children: [
         { label: "Consulta", to: "/admin/consulta" },
+        { label: "IA do suporte", to: "/admin/ia-suporte" },
         { label: "Central de ajuda", to: "/admin/central-de-ajuda" },
       ],
     },

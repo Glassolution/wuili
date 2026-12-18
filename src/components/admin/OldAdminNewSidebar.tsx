@@ -14,6 +14,7 @@ import {
   Minus,
   PackageSearch,
   Link2,
+  Sparkles,
   Plus,
   RefreshCcw,
   Search,
@@ -195,6 +196,7 @@ export const OldAdminNewSidebar = () => {
       indicator: "plus",
       items: [
         { label: "Evidências", icon: FileSearch, to: "/admin/evidencias" },
+        { label: "IA do suporte", icon: Sparkles, to: "/admin/ia-suporte" },
         { label: "Central de ajuda", icon: LifeBuoy, to: "/admin/central-de-ajuda" },
         { label: "AliExpress", icon: PackageSearch, to: "/admin/aliexpress" },
         { label: "Ligação C7", icon: Link2, to: "/admin/catalogo-c7" },

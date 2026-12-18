@@ -5,7 +5,20 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-type Period = "day" | "month" | "year";
+type Period = "day" | "week" | "month" | "year" | "custom";
+
+/** Intervalo do período "custom": datas AAAA-MM-DD no fuso de Belém, inclusivas. */
+type CustomRange = { start: string; end: string };
+
+const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_CUSTOM_DAYS = 366;
+
+const parseCustomRange = (start: unknown, end: unknown): CustomRange | null => {
+  if (typeof start !== "string" || typeof end !== "string") return null;
+  if (!DATE_KEY_PATTERN.test(start) || !DATE_KEY_PATTERN.test(end) || start > end) return null;
+  const days = (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000 + 1;
+  return Number.isFinite(days) && days <= MAX_CUSTOM_DAYS ? { start, end } : null;
+};
 
 type ValidaPayTransaction = {
   id?: string | null;
@@ -81,9 +94,19 @@ const getBelemParts = (date: Date) => {
   return { year: part("year"), month: part("month"), day: part("day") };
 };
 
-const getPeriodBounds = (period: Period) => {
+const getPeriodBounds = (period: Period, custom: CustomRange | null) => {
   const now = new Date();
+  if (period === "custom" && custom) {
+    const end = new Date(`${custom.end}T23:59:59.999-03:00`);
+    return { start: new Date(`${custom.start}T00:00:00-03:00`), end: end < now ? end : now };
+  }
   const { year, month, day } = getBelemParts(now);
+  if (period === "week") {
+    // Últimos 7 dias contando hoje, como na tela.
+    const start = new Date(`${year}-${month}-${day}T00:00:00-03:00`);
+    start.setUTCDate(start.getUTCDate() - 6);
+    return { start, end: now };
+  }
   const start = period === "year"
     ? `${year}-01-01T00:00:00-03:00`
     : period === "month"
@@ -110,7 +133,7 @@ const getBucketKey = (value: string, period: Period) => {
   }).formatToParts(date);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
   if (period === "year") return `${part("year")}-${part("month")}`;
-  if (period === "month") return `${part("year")}-${part("month")}-${part("day")}`;
+  if (period !== "day") return `${part("year")}-${part("month")}-${part("day")}`;
   return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}`;
 };
 
@@ -319,9 +342,15 @@ Deno.serve(async (req) => {
     if (userError || !userData.user) return json({ error: "Token inválido" }, 401);
     if (!(await isAdmin(adminClient, userData.user.id))) return json({ error: "Acesso restrito" }, 403);
 
-    const body = await req.json().catch(() => ({})) as { period?: Period };
-    const period: Period = body.period === "day" || body.period === "month" ? body.period : "year";
-    const { start, end } = getPeriodBounds(period);
+    const body = await req.json().catch(() => ({})) as { period?: Period; start?: unknown; end?: unknown };
+    const custom = body.period === "custom" ? parseCustomRange(body.start, body.end) : null;
+    if (body.period === "custom" && !custom) {
+      return json({ error: "Período personalizado inválido (use AAAA-MM-DD, até 1 ano)." }, 400);
+    }
+    const period: Period = body.period === "day" || body.period === "week" || body.period === "month" || body.period === "custom"
+      ? body.period
+      : "year";
+    const { start, end } = getPeriodBounds(period, custom);
 
     const [validaPay, balance] = await Promise.all([
       fetchValidaPayTransactions(start, end),

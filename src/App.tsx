@@ -20,6 +20,7 @@ import AdminRoute from "@/components/AdminRoute";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import {
   AdminAiEscalationsPage,
+  AdminAiSupportPage,
   AdminAliExpressPage,
   AdminC7LinkPage,
   AdminC7WalletPage,
@@ -399,6 +400,7 @@ const App = () => (
                 <Route path="/admin/work/reunioes" element={<AdminWorkMeetingsPage />} />
                 <Route path="/admin/work/atualizacoes" element={<AdminWorkUpdatesPage />} />
                 <Route path="/admin/work/notas" element={<AdminWorkNotesPage />} />
+                <Route path="/admin/ia-suporte" element={<AdminAiSupportPage />} />
               </Route>
               <Route path="/aliexpress/callback" element={<AliExpressCallbackPage />} />
               <Route path="/mercadopago/callback" element={<MercadoPagoCallbackPage />} />

@@ -24,6 +24,7 @@ Migrations que estão no repositório e **ainda não foram aplicadas** no Supaba
 **Já aplicada (Lovable, 18/12, commit `2a96b916`):** `0094_c7_sku_ligacao.sql` (coluna `c7_sku` e métodos `gtin`/`sku`/`gtin_sku`/`manual`).
 
 **Já aplicada (Lovable, 18/12, commit `cfd8411e`):** a migration da API da C7, que a Lovable registrou como `0093_c7_api_catalogo.sql` (o arquivo era `0094_c7_api_catalogo.sql`; ela renumerou para o próximo número do journal **do GitHub**). Colunas de ligação, `c7_sync_state` com GRANTs e o token do diagnóstico. **Lição:** numerar a migration nova com o próximo número do journal no GitHub, não o do repositório local.
+- `drizzle/migrations/0093_support_ai_usage.sql` (11/12/2026, renumerada de 0085 em 13/12 porque a 0085–0092 são do modo Work): tabela de gasto da página IA do suporte → [[Tabelas - Suporte e Central de Ajuda]]. Aplicar junto com o deploy da `support-assistant`.
 
 **Já aplicadas (Lovable, 12/12, commits `39c597532` e `db9935cc8`):** `0091_admin_work_notes_drawing.sql` (coluna `drawing jsonb` em `admin_work_notes`, CHECK de formato, `GRANT UPDATE (drawing)`; `types.ts` regenerado e o código já grava pelo cliente tipado) e `0092_admin_work_notes_live.sql` (policies `admin_work_note_live_read`/`_write` em `realtime.messages` para o canal privado `admin-work-note:<id>`). Conferido em 12/12 só com leitura: a coluna responde, o canal da nota do dono abre e o de uma nota que não existe é recusado.
 

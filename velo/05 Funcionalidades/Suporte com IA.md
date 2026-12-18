@@ -1,6 +1,6 @@
 ---
 atualizado: 2026-12-17
-fontes: [AGENTS.md, supabase/functions/AGENTS.md]
+fontes: [AGENTS.md, supabase/functions/AGENTS.md, src/pages/admin/AdminAiSupportPage.tsx]
 ---
 # Suporte com IA
 
@@ -13,6 +13,9 @@ fontes: [AGENTS.md, supabase/functions/AGENTS.md]
   2. **Configurações › Suporte** (`SupportTab`, `/dashboard/configuracoes?tab=Suporte`, constante `ROTA_DO_SUPORTE`). O botão "Suporte" da barra do topo em Projetos leva para lá. Desde 30/11/2026 a aba é simples (pedido do dono): à esquerda "Fale com o time da Velo" com três linhas de como funciona; à direita um formulário cinza com "Sobre o quê?" (categoria) e "Sua dúvida" e o botão preto "Enviar" (Cmd/Ctrl+Enter). O assunto do ticket sai da primeira linha da dúvida (`assuntoDaDuvida`, até 80 caracteres). Ao enviar, o chat do atendimento abre ali mesmo, dentro do modal das Configurações (`ConversaDoAtendimento`, com "Voltar"); abaixo do formulário fica a lista "Seus atendimentos". Saíram o FAQ, a busca, a exportação e o modal de chat separado.
 - Aviso de resposta do time: `AvisoDeRespostaDoSuporte.tsx` (no `DashboardLayout`, sem tela) escuta o atendimento ativo, toca o som e mostra um aviso com "Ver"; não avisa na própria aba Suporte. Ticket fechado limpa o atendimento ativo.
 - Gatilho no banco aciona `support-assistant` (Gemini com function calling).
+- **Página `/admin/ia-suporte` (Controle › IA do suporte), só para ver:** situação da IA (alerta quando falha por crédito: 402, ou 429 RESOURCE_EXHAUSTED), respostas e gasto de hoje, do mês e dos últimos 14 dias (tokens de cada chamada em `support_ai_usage`, a preço fixo no código de US$ 0,75/3,75 por 1M tokens do `gemini-3.8-flash`, válido até 31/12/2026, × 5). Não há campo de saldo nem de preço: o saldo real é visto no AI Studio pelo botão da página (o Google não expõe saldo por API).
+- **FAQ = Central de Ajuda (12–13/12/2026):** enviar o FAQ inteiro (o `central-de-ajuda.md`, com `## Categoria: … (slug: …)` e `### Título (slug: … — status: …)`) compara com `help_articles` (`src/lib/helpCenterImport.ts`): artigo novo entra, diferente é atualizado (casado pelo slug, ou pelo título), igual não muda, e o que não está no arquivo fica como está. Antes de aplicar há prévia com Novos/Alterados/Iguais, a comparação lado a lado com as linhas que mudaram destacadas e uma caixa para desmarcar cada artigo. Links `#slug` viram `/ajuda/<área>/<slug>`; área nova é criada. Texto solto (sem `###`) vira um artigo só, novo ou substituindo outro.
+- **Cuidado com arquivo velho:** o `central-de-ajuda (5).md` (05/11) desfaria 15 artigos corrigidos em 09/11. A prévia mostra isso, mas o certo é sempre partir do FAQ mais recente. É uma fonte só: o cliente vê em `/ajuda` e a IA acha pela `buscar_central_de_ajuda`. Não existe FAQ separado só para a IA.
 - Respostas **fixas** para cancelamento (`ORIENTAR_CANCELAMENTO`) e reembolso dentro do prazo (`ORIENTAR_REEMBOLSO`); o chat não faz nem nega reembolso → [[Reembolso só pela Central de Ajuda]].
 - Navegação: mapa verificado de páginas públicas (`_shared/supportNavigation.ts`) — perguntas só de "onde fica" não pedem diagnóstico nem humano.
 - Escalonamento humano: `needs_human`; admin responde em `/admin/suporte` (`admin_reply`). Avisos internos: `support_messages.internal`.

@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import {
   BarChart3,
+  CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -106,6 +107,8 @@ type FinanceData = {
     costs: Array<{ key: string; value: number }>;
   };
   activities?: FinanceActivity[];
+  /** Período que a function realmente usou (versões antigas tratavam "week" como ano). */
+  period?: string;
 };
 
 const EMPTY_DATA: WalletData = {
@@ -115,7 +118,44 @@ const EMPTY_DATA: WalletData = {
   validapayAvailable: false,
 };
 
-type Period = "week" | "month" | "day";
+/**
+ * "custom:AAAA-MM-DD:AAAA-MM-DD" carrega o intervalo escolhido (datas de Belém)
+ * dentro do próprio valor, então tudo que recalcula quando o período muda já
+ * acompanha a troca de datas.
+ */
+type CustomPeriod = `custom:${string}:${string}`;
+type Period = "week" | "month" | "day" | CustomPeriod;
+type DateRange = { from: string; to: string };
+
+const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_CUSTOM_DAYS = 366;
+
+const makeCustomPeriod = (from: string, to: string): CustomPeriod =>
+  from <= to ? `custom:${from}:${to}` : `custom:${to}:${from}`;
+
+const parseCustomPeriod = (period: string): DateRange | null => {
+  const [kind, from, to] = period.split(":");
+  if (kind !== "custom" || !DATE_KEY_PATTERN.test(from ?? "") || !DATE_KEY_PATTERN.test(to ?? "") || from > to) return null;
+  return { from, to };
+};
+
+/** Dias de calendário de from até to (inclusive), sem depender do fuso do navegador. */
+const listDateKeys = (from: string, to: string) => {
+  const keys: string[] = [];
+  const cursor = new Date(`${from}T12:00:00Z`);
+  while (keys.length < MAX_CUSTOM_DAYS) {
+    const key = cursor.toISOString().slice(0, 10);
+    if (key > to) break;
+    keys.push(key);
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return keys;
+};
+
+const formatDateKey = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
+
+const formatRangeLabel = ({ from, to }: DateRange) =>
+  from === to ? formatDateKey(from) : `${formatDateKey(from)} – ${formatDateKey(to)}`;
 
 const PERIOD_STORAGE_KEY = "velo:admin-wallet-period";
 const DEFAULT_PERIOD: Period = "day";
@@ -257,6 +297,12 @@ const isValidaPaySubscription = (subscription: SubscriptionRow) => {
 
 const getPeriodContext = (period: Period) => {
   const now = new Date();
+  const custom = parseCustomPeriod(period);
+  if (custom) {
+    return custom.from === custom.to
+      ? `em ${formatDateKey(custom.from)}`
+      : `de ${formatDateKey(custom.from)} a ${formatDateKey(custom.to)}`;
+  }
   if (period === "day") return "hoje";
   if (period === "week") return "na semana";
   if (period === "month") {
@@ -269,7 +315,9 @@ const getPeriodContext = (period: Period) => {
 const getStoredPeriod = (): Period => {
   if (typeof window === "undefined") return DEFAULT_PERIOD;
   const stored = window.localStorage.getItem(PERIOD_STORAGE_KEY);
-  return stored === "day" || stored === "month" || stored === "week" ? stored : DEFAULT_PERIOD;
+  if (stored === "day" || stored === "month" || stored === "week") return stored;
+  const custom = stored ? parseCustomPeriod(stored) : null;
+  return custom ? makeCustomPeriod(custom.from, custom.to) : DEFAULT_PERIOD;
 };
 
 const getBelemDateKey = (value: string | Date) => {
@@ -294,6 +342,8 @@ const getBelemHour = (value: string | Date) =>
 const isInPeriod = (value: string | null, period: Period) => {
   if (!value) return false;
   const valueKey = getBelemDateKey(value);
+  const custom = parseCustomPeriod(period);
+  if (custom) return valueKey >= custom.from && valueKey <= custom.to;
   const todayKey = getBelemDateKey(new Date());
   if (period === "day") return valueKey === todayKey;
   if (period === "week") {
@@ -371,8 +421,9 @@ const fetchWalletData = async (): Promise<WalletData> => {
 
 
 const fetchFinanceData = async (period: Period): Promise<FinanceData> => {
+  const custom = parseCustomPeriod(period);
   const { data, error } = await supabase.functions.invoke("admin-wallet-finance", {
-    body: { period },
+    body: custom ? { period: "custom", start: custom.from, end: custom.to } : { period },
   });
   if (error) throw error;
   if (!data?.metrics || !data?.series) throw new Error("Resposta financeira incompleta");
@@ -732,17 +783,23 @@ const AdminPainelPage = () => {
   // A ValidaPay às vezes responde sem métricas (sem conexão / período ainda não
   // consolidado). Nesse caso os cards ficavam zerados mesmo com transações na
   // lista — por isso caímos para o cálculo local quando o provedor vem vazio.
+  // Só vale o que a function calculou para o MESMO período pedido: a versão
+  // antiga trata "week" e "custom" como o ano inteiro.
+  const periodFinance =
+    providerFinance && providerFinance.period === (parseCustomPeriod(period) ? "custom" : period)
+      ? providerFinance
+      : undefined;
   const providerHasMetrics =
-    !!providerFinance &&
-    (Number(providerFinance.metrics?.gross_revenue ?? 0) > 0 ||
-      Number(providerFinance.metrics?.approved_sales ?? 0) > 0 ||
-      Number(providerFinance.metrics?.refunds ?? 0) > 0 ||
-      Number(providerFinance.metrics?.withdrawals ?? 0) > 0);
+    !!periodFinance &&
+    (Number(periodFinance.metrics?.gross_revenue ?? 0) > 0 ||
+      Number(periodFinance.metrics?.approved_sales ?? 0) > 0 ||
+      Number(periodFinance.metrics?.refunds ?? 0) > 0 ||
+      Number(periodFinance.metrics?.withdrawals ?? 0) > 0);
   const localHasMetrics =
     localFinance.metrics.gross_revenue > 0 ||
     localFinance.metrics.approved_sales > 0 ||
     localFinance.metrics.refunds > 0;
-  const finance = providerHasMetrics || !localHasMetrics ? (providerFinance ?? localFinance) : localFinance;
+  const finance = providerHasMetrics || !localHasMetrics ? (periodFinance ?? localFinance) : localFinance;
   const eventWalletBalance = useMemo(
     () => getBalanceFromValidaPayEvents(data.validapayEvents),
     [data.validapayEvents],
@@ -872,6 +929,10 @@ const AdminPainelPage = () => {
 
   // Um ponto por dia, só dentro do período: semana = últimos 7 dias, mês = do dia 1 até hoje.
   const chartBuckets = useMemo(() => {
+    const custom = parseCustomPeriod(period);
+    if (custom) {
+      return listDateKeys(custom.from, custom.to).map((key) => ({ key, label: formatDateKey(key) }));
+    }
     const now = new Date();
     const todayKey = getBelemDateKey(now);
     const length = period === "month" ? Number(todayKey.slice(8, 10)) : period === "week" ? 7 : 1;
@@ -914,12 +975,17 @@ const AdminPainelPage = () => {
     );
   }, [chartBuckets, validapayActivities]);
 
+  const hourlyDayKey = useMemo(() => {
+    if (period === "day") return getBelemDateKey(new Date());
+    const custom = parseCustomPeriod(period);
+    return custom && custom.from === custom.to ? custom.from : null;
+  }, [period]);
+
   const salesChartData = useMemo(() => {
-    if (period === "day") {
-      // "Hoje" mostra só o dia atual, hora a hora, em vez dos últimos 14 dias.
-      const todayKey = getBelemDateKey(new Date());
+    if (hourlyDayKey) {
+      // Um dia só ("Hoje" ou personalizado de um dia) aparece hora a hora.
       const isTodayAt = (value: string | null | undefined, hour: number) =>
-        Boolean(value) && getBelemDateKey(value as string) === todayKey && getBelemHour(value as string) === hour;
+        Boolean(value) && getBelemDateKey(value as string) === hourlyDayKey && getBelemHour(value as string) === hour;
       return Array.from({ length: 24 }, (_, hour) => {
         const receita = approvedValidaPayActivities.reduce(
           (sum, item) => (isTodayAt(item.created_at, hour) ? sum + item.amount : sum),
@@ -957,8 +1023,8 @@ const AdminPainelPage = () => {
     localCostSeries,
     localRevenueSeries,
     localSalesCountSeries,
+    hourlyDayKey,
     paidSubscriptionsInPeriod,
-    period,
     validapayActivities,
   ]);
 
@@ -971,8 +1037,8 @@ const AdminPainelPage = () => {
       averageTicket: sales > 0 ? revenue / sales : 0,
     };
   }, [salesChartData]);
-  const revenueSparklineValues = providerFinance?.series.revenue.map((item) => item.value) ?? localRevenueSeries;
-  const costSparklineValues = providerFinance?.series.costs.map((item) => item.value) ?? localCostSeries;
+  const revenueSparklineValues = periodFinance?.series.revenue.map((item) => item.value) ?? localRevenueSeries;
+  const costSparklineValues = periodFinance?.series.costs.map((item) => item.value) ?? localCostSeries;
 
   const downloadReport = () => {
     const activityRows = usePaymentActivities
@@ -1086,7 +1152,7 @@ const AdminPainelPage = () => {
               data={salesChartData}
               loading={financialDataLoading}
               periodLabel={periodContext}
-              hourly={period === "day"}
+              hourly={hourlyDayKey !== null}
               totals={salesChartTotals}
               onClose={() => setSalesChartOpen(false)}
             />
@@ -1860,21 +1926,213 @@ const ActivityPagination = ({
   );
 };
 
-const PERIOD_FILTER_OPTIONS: Array<{ value: Period; label: string }> = [
+const PERIOD_FILTER_OPTIONS: Array<{ value: "day" | "week" | "month"; label: string }> = [
   { value: "day", label: "Hoje" },
   { value: "week", label: "Semanal" },
   { value: "month", label: "Mensal" },
 ];
 
+const shiftDateKey = (key: string, days: number) => {
+  const date = new Date(`${key}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+/** Hoje / Semanal / Mensal + Personalizado, em que se escolhe "de" e "até". */
 const PeriodFilter = ({
   value,
   onChange,
 }: {
   value: Period;
   onChange: (value: Period) => void;
-}) => (
-  <DropdownFilter value={value} onChange={onChange} options={PERIOD_FILTER_OPTIONS} ariaLabel="Selecionar período" />
-);
+}) => {
+  const [open, setOpen] = useState(false);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [alignLeft, setAlignLeft] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const todayKey = getBelemDateKey(new Date());
+  const custom = parseCustomPeriod(value);
+  const [from, setFrom] = useState(custom?.from ?? shiftDateKey(todayKey, -6));
+  const [to, setTo] = useState(custom?.to ?? todayKey);
+
+  const rangeDays = from && to ? listDateKeys(from <= to ? from : to, from <= to ? to : from).length : 0;
+  const rangeError = !from || !to
+    ? "Escolha as duas datas."
+    : to > todayKey || from > todayKey
+    ? "Não dá para escolher datas futuras."
+    : from > to
+    ? "A data inicial vem antes da final."
+    : rangeDays >= MAX_CUSTOM_DAYS
+    ? "Escolha no máximo 1 ano."
+    : null;
+
+  useEffect(() => {
+    if (!open) return;
+    // Sem espaço à esquerda (barra lateral ou borda do celular), o menu abre para a direita.
+    const root = rootRef.current;
+    const rect = root?.getBoundingClientRect();
+    const areaLeft = root?.closest("main")?.getBoundingClientRect().left ?? 0;
+    setAlignLeft(!!rect && rect.right - (customOpen ? 256 : 160) < areaLeft + 8);
+  }, [open, customOpen]);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutside = (event: MouseEvent | TouchEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutside);
+    document.addEventListener("touchstart", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutside);
+      document.removeEventListener("touchstart", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
+
+  const openMenu = () => {
+    if (!open) {
+      const current = parseCustomPeriod(value);
+      setCustomOpen(!!current);
+      if (current) {
+        setFrom(current.from);
+        setTo(current.to);
+      }
+    }
+    setOpen(!open);
+  };
+
+  const applyCustom = () => {
+    if (rangeError) return;
+    onChange(makeCustomPeriod(from, to));
+    setOpen(false);
+  };
+
+  const triggerLabel = custom
+    ? formatRangeLabel(custom)
+    : PERIOD_FILTER_OPTIONS.find((option) => option.value === value)?.label ?? "Hoje";
+
+  const dateInputClass =
+    "h-9 w-full min-w-0 rounded-[10px] border border-[#dfe5f2] bg-white px-2.5 text-[12.5px] font-medium text-[#20201e] outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563eb]/15";
+
+  return (
+    <div ref={rootRef} className="relative inline-flex">
+      <motion.button
+        type="button"
+        onClick={openMenu}
+        className="inline-flex h-8 min-w-[86px] items-center justify-between gap-2 rounded-full px-3 text-[12px] font-semibold text-[#5f5f59] outline-none transition hover:bg-[#f5f5f3] focus-visible:ring-2 focus-visible:ring-[#2563eb]/25"
+        whileTap={{ scale: 0.97 }}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Selecionar período"
+      >
+        {custom ? <CalendarDays size={13} className="shrink-0 text-[#2563EB]" /> : null}
+        <span className="truncate whitespace-nowrap">{triggerLabel}</span>
+        <ChevronDown size={12} className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+      </motion.button>
+
+      <AnimatePresence>
+        {open ? (
+          <motion.div
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.12 }}
+            className={`absolute top-[calc(100%+8px)] z-50 overflow-hidden rounded-[14px] border border-[#dfe5f2] bg-white p-1.5 shadow-[0_18px_38px_rgba(15,23,42,0.14)] ${
+              alignLeft ? "left-0" : "right-0"
+            } ${customOpen ? "w-[256px]" : "w-[160px]"}`}
+            role="listbox"
+          >
+            {PERIOD_FILTER_OPTIONS.map((option) => {
+              const selected = option.value === value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                  className={`flex h-9 w-full items-center justify-between rounded-[10px] px-3 text-left text-[12px] font-semibold transition ${
+                    selected ? "bg-[#eef4ff] text-[#2563EB]" : "text-[#565650] hover:bg-[#f7f8fb] hover:text-[#20201e]"
+                  }`}
+                  role="option"
+                  aria-selected={selected}
+                >
+                  <span>{option.label}</span>
+                  {selected ? <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" /> : null}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setCustomOpen((state) => !state)}
+              className={`flex h-9 w-full items-center justify-between gap-2 rounded-[10px] px-3 text-left text-[12px] font-semibold transition ${
+                custom || customOpen ? "bg-[#eef4ff] text-[#2563EB]" : "text-[#565650] hover:bg-[#f7f8fb] hover:text-[#20201e]"
+              }`}
+              role="option"
+              aria-selected={!!custom}
+              aria-expanded={customOpen}
+            >
+              <span className="inline-flex items-center gap-2">
+                <CalendarDays size={13} />
+                Personalizado
+              </span>
+              {custom ? (
+                <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" />
+              ) : (
+                <ChevronDown size={12} className={`transition-transform ${customOpen ? "rotate-180" : ""}`} />
+              )}
+            </button>
+
+            {customOpen ? (
+              <div className="mt-1.5 border-t border-[#eef0f5] px-1.5 pb-1 pt-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="min-w-0 space-y-1">
+                    <span className="block text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8a8a84]">De</span>
+                    <input
+                      type="date"
+                      value={from}
+                      max={to || todayKey}
+                      onChange={(event) => setFrom(event.target.value)}
+                      className={dateInputClass}
+                    />
+                  </label>
+                  <label className="min-w-0 space-y-1">
+                    <span className="block text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8a8a84]">Até</span>
+                    <input
+                      type="date"
+                      value={to}
+                      min={from || undefined}
+                      max={todayKey}
+                      onChange={(event) => setTo(event.target.value)}
+                      className={dateInputClass}
+                    />
+                  </label>
+                </div>
+                <p className={`mt-2 min-h-[16px] text-[11px] ${rangeError ? "text-[#c2410c]" : "text-[#8a8a84]"}`}>
+                  {rangeError ?? `${rangeDays} ${rangeDays === 1 ? "dia" : "dias"}`}
+                </p>
+                <button
+                  type="button"
+                  onClick={applyCustom}
+                  disabled={!!rangeError}
+                  className="mt-2 h-9 w-full rounded-[10px] bg-[#2563EB] text-[12.5px] font-semibold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:bg-[#c7d2fe]"
+                >
+                  Aplicar
+                </button>
+              </div>
+            ) : null}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+};
 
 type ActivityStatusFilter = "all" | "paid" | "pending" | "refunded";
 

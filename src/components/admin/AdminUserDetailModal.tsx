@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useAdminPolling } from "@/components/admin/adminLayoutContext";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -8,12 +8,14 @@ import {
   MapPin,
   Package,
   Phone,
+  Receipt,
   ShoppingCart,
   Store,
   type LucideIcon,
   X,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { cn } from "@/lib/utils";
 
 type Props = { userId: string | null; onClose: () => void };
 
@@ -84,10 +86,39 @@ const relative = (iso: string | null) => {
   return `${d}d atrás`;
 };
 
+const getInitials = (name?: string | null, email?: string | null) =>
+  (name || email || "?")
+    .split(/[\s._@-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase();
+
+const formatPlan = (plan?: string | null) => {
+  if (!plan) return "—";
+  return plan.charAt(0).toUpperCase() + plan.slice(1);
+};
+
+const subscriptionStatus: Record<string, { label: string; className: string }> = {
+  active: { label: "Ativa", className: "bg-[#ECFDF3] text-[#087443]" },
+  pending: { label: "Pendente", className: "bg-[#FFF7E6] text-[#B7791F]" },
+  past_due: { label: "Atrasada", className: "bg-[#FFF7E6] text-[#B7791F]" },
+  expired: { label: "Vencida", className: "bg-[#FEF2F2] text-[#B91C1C]" },
+  cancelled: { label: "Cancelada", className: "bg-[#F1F5F9] text-[#475569]" },
+  canceled: { label: "Cancelada", className: "bg-[#F1F5F9] text-[#475569]" },
+  refunded: { label: "Reembolsada", className: "bg-[#F1F5F9] text-[#475569]" },
+};
+
+const StatusPill = ({ status }: { status: string | null }) => {
+  if (!status) return <>—</>;
+  const s = subscriptionStatus[status] ?? { label: status, className: "bg-[#F1F5F9] text-[#475569]" };
+  return <span className={cn("rounded-full px-2 py-0.5 text-[11.5px] font-medium", s.className)}>{s.label}</span>;
+};
+
 export const AdminUserDetailModal = ({ userId, onClose }: Props) => {
   const polling15s = useAdminPolling(15_000);
   const open = !!userId;
-  const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -115,186 +146,174 @@ export const AdminUserDetailModal = ({ userId, onClose }: Props) => {
 
   if (!open) return null;
 
+  const ml = data?.integrations.find((i) => i.platform === "mercadolivre");
+  const sub = data?.subscriptions[0];
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-[#0F172A]/40 backdrop-blur-[2px]" onClick={onClose}>
+      {/* data-admin-native: estilo próprio, igual nos dois estilos do painel */}
       <div
+        data-admin-native
+        role="dialog"
+        aria-modal="true"
+        aria-label="Detalhes do usuário"
         onClick={(e) => e.stopPropagation()}
-        ref={scrollRef}
-        className="admin-detail-modal h-full w-full max-w-[720px] overflow-y-auto border-l bg-[#fffdf9] text-[#1c1918] shadow-[0_0_60px_rgba(48,38,44,0.2)]"
+        className="h-full w-full max-w-[640px] overflow-y-auto bg-[#F8FAFC] text-[#171715] shadow-[0_0_60px_rgba(15,23,42,0.18)]"
       >
-        {/* Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-[#fffdf9]/95 px-6 py-4 backdrop-blur">
-          <button
-            onClick={onClose}
-            className="flex items-center gap-2 text-[12px] text-white/60 hover:text-white"
-          >
-            <X size={14} /> Fechar
-          </button>
-          {data?.activity.is_online && (
-            <span className="flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11px] font-medium text-white">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
+        {/* Barra de cima */}
+        <div className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-[#E6EAF2] bg-white/95 px-4 backdrop-blur sm:px-6">
+          {data?.activity.is_online ? (
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1 text-[11.5px] font-semibold text-[#087443]">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#22C55E] opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#22C55E]" />
               </span>
               Online agora
             </span>
+          ) : (
+            <span className="text-[13px] font-medium text-[#64748B]">Detalhes do usuário</span>
           )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-[#64748B] transition hover:bg-[#F1F5F9] hover:text-[#171715]"
+          >
+            <X size={18} />
+          </button>
         </div>
 
         {isLoading ? (
           <div className="flex min-h-[400px] items-center justify-center">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/20 border-t-white" />
+            <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#DCE7FF] border-t-[#2563EB]" />
           </div>
         ) : isError ? (
-          <div className="p-8 text-center text-[13px] text-white/60">
+          <div className="p-8 text-center text-[13px] text-[#64748B]">
             Não foi possível carregar o perfil. {error instanceof Error ? error.message : ""}
           </div>
         ) : data ? (
-          <div className="space-y-6 px-6 py-6">
-            {/* Identity */}
-            <section className="flex items-start gap-4">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white/[0.08] text-[18px] font-semibold">
-                {data.user.avatar_url ? (
-                  <img src={data.user.avatar_url} alt={data.user.name ?? ""} className="h-full w-full object-cover" />
-                ) : (
-                  (data.user.name ?? data.user.email ?? "?")
-                    .split(/[\s._@-]+/)
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .map((p) => p[0])
-                    .join("")
-                    .toUpperCase()
-                )}
-              </div>
+          <div className="space-y-4 px-4 py-5 sm:px-6">
+            {/* Identidade */}
+            <section className="flex items-start gap-3.5">
+              <UserAvatar url={data.user.avatar_url} name={data.user.name} email={data.user.email} />
               <div className="min-w-0 flex-1">
-                <h2 className="truncate text-[22px] font-semibold tracking-[-0.02em]">
+                <h2 className="truncate text-[19px] font-semibold tracking-[-0.015em]">
                   {data.user.name || "Usuário sem nome"}
                 </h2>
-                <p className="mt-1 text-[13px] text-white/50">
-                  Cadastrado em {formatWhen(data.user.created_at)} · Último login {relative(data.user.last_sign_in_at)}
+                <p className="mt-0.5 text-[12.5px] text-[#64748B]">
+                  Cadastro {formatWhen(data.user.created_at)} · Último login {relative(data.user.last_sign_in_at)}
                 </p>
-                <div className="mt-3 flex flex-wrap gap-2 text-[12px]">
-                  <InfoChip icon={Mail} value={data.user.email ?? "Sem email"} />
-                  <InfoChip icon={Phone} value={data.user.phone ?? "Sem telefone"} />
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  <InfoChip icon={Mail} value={data.user.email || "Sem e-mail"} muted={!data.user.email} />
+                  <InfoChip icon={Phone} value={data.user.phone || "Sem telefone"} muted={!data.user.phone} />
                 </div>
               </div>
             </section>
 
-            {/* Overview cards */}
-            <section className="grid gap-3 sm:grid-cols-3">
+            {/* Números */}
+            <section className="grid grid-cols-3 gap-2 sm:gap-3">
               <StatCard label="Tempo online" value={formatDuration(data.activity.total_online_seconds)} hint={`${data.activity.sessions_count} sessões`} />
-              <StatCard label="Produtos clicados" value={String(data.product_clicks_total)} hint={`${data.product_clicks.length} únicos`} />
+              <StatCard label="Cliques" value={String(data.product_clicks_total)} hint={`${data.product_clicks.length} produtos`} />
               <StatCard label="Receita" value={formatBRL(data.orders_summary.revenue)} hint={`${data.orders_summary.count} pedidos`} />
             </section>
 
-            {/* Integrations & subscription */}
-            <section className="grid gap-3 lg:grid-cols-2">
+            {/* Mercado Livre e assinatura */}
+            <section className="grid gap-3 sm:grid-cols-2">
               <Panel title="Mercado Livre" icon={Store}>
-                {data.integrations.find((i) => i.platform === "mercadolivre") ? (
-                  <div className="space-y-2 text-[13px]">
-                    <Row label="Status" value={<span className="text-white">Conectado</span>} />
-                    <Row label="ID ML" value={data.integrations.find((i) => i.platform === "mercadolivre")?.ml_user_id ?? "—"} />
-                    <Row
-                      label="Desde"
-                      value={formatWhen(data.integrations.find((i) => i.platform === "mercadolivre")?.created_at ?? null)}
-                    />
+                {ml ? (
+                  <div className="space-y-2">
+                    <Row label="Status" value={<span className="rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11.5px] font-medium text-[#087443]">Conectado</span>} />
+                    <Row label="ID ML" value={ml.ml_user_id ?? "—"} />
+                    <Row label="Desde" value={formatWhen(ml.created_at ?? null)} />
                   </div>
                 ) : (
-                  <p className="text-[13px] text-white/50">Não conectado ao Mercado Livre.</p>
+                  <Empty>Não conectou o Mercado Livre.</Empty>
                 )}
               </Panel>
 
-              <Panel title="Assinatura" icon={ShoppingCart}>
-                {data.subscriptions[0] ? (
-                  <div className="space-y-2 text-[13px]">
-                    <Row label="Plano" value={data.subscriptions[0].plan ?? "—"} />
-                    <Row label="Status" value={data.subscriptions[0].status ?? "—"} />
-                    <Row
-                      label="Valor"
-                      value={data.subscriptions[0].amount ? formatBRL(Number(data.subscriptions[0].amount)) : "—"}
-                    />
-                    <Row label="Atualizado" value={formatWhen(data.subscriptions[0].updated_at ?? null)} />
+              <Panel title="Assinatura" icon={Receipt}>
+                {sub ? (
+                  <div className="space-y-2">
+                    <Row label="Plano" value={`${formatPlan(sub.plan)}${sub.is_trial ? " (teste)" : ""}`} />
+                    <Row label="Status" value={<StatusPill status={sub.status} />} />
+                    <Row label="Valor" value={sub.amount ? formatBRL(Number(sub.amount)) : "—"} />
+                    <Row label="Atualizado" value={formatWhen(sub.updated_at ?? null)} />
                   </div>
                 ) : (
-                  <p className="text-[13px] text-white/50">Sem assinatura.</p>
+                  <Empty>Sem assinatura.</Empty>
                 )}
               </Panel>
             </section>
 
-            {/* Last page */}
-            <Panel title="Última página visitada" icon={MapPin}>
+            {/* Última página */}
+            <Panel title="Última página" icon={MapPin}>
               {data.last_page ? (
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-medium">{data.last_page.title || data.last_page.path}</p>
-                    <p className="mt-1 truncate font-mono text-[11px] text-white/45">{data.last_page.path}</p>
-                  </div>
-                  <span className="shrink-0 text-[11px] text-white/45">{relative(data.last_page.viewed_at)}</span>
-                </div>
+                <ListItem
+                  title={data.last_page.title || data.last_page.path}
+                  sub={data.last_page.path}
+                  right={relative(data.last_page.viewed_at)}
+                />
               ) : (
-                <p className="text-[13px] text-white/50">Sem histórico ainda.</p>
+                <Empty>Sem histórico ainda.</Empty>
               )}
             </Panel>
 
-            {/* Product clicks */}
-            <Panel title="Produtos que ele clicou" icon={Package}>
+            {/* Produtos clicados */}
+            <Panel title="Produtos clicados" icon={Package}>
               {data.product_clicks.length === 0 ? (
-                <p className="text-[13px] text-white/50">Nenhum produto clicado.</p>
+                <Empty>Nenhum produto clicado.</Empty>
               ) : (
-                <ul className="divide-y divide-white/[0.05]">
+                <ul className="-my-1 divide-y divide-[#EEF1F6]">
                   {data.product_clicks.map((p) => (
-                    <li key={p.product_id} className="flex items-center justify-between gap-3 py-2.5">
-                      <div className="min-w-0">
-                        <p className="truncate text-[13px]">{p.product_title || p.product_id}</p>
-                        <p className="mt-0.5 font-mono text-[11px] text-white/40">{p.product_id}</p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <span className="text-[11px] text-white/45">{relative(p.last_at)}</span>
-                        <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium">
-                          {p.count}×
-                        </span>
-                      </div>
+                    <li key={p.product_id}>
+                      <ListItem
+                        title={p.product_title || "Produto sem nome"}
+                        sub={p.product_title ? undefined : p.product_id}
+                        right={
+                          <>
+                            {relative(p.last_at)}
+                            <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 font-medium text-[#475569]">{p.count}×</span>
+                          </>
+                        }
+                      />
                     </li>
                   ))}
                 </ul>
               )}
             </Panel>
 
-            {/* Recent activity */}
+            {/* Histórico */}
             <Panel title="Histórico de navegação" icon={Activity}>
               {data.page_views.length === 0 ? (
-                <p className="text-[13px] text-white/50">Sem histórico registrado.</p>
+                <Empty>Sem histórico registrado.</Empty>
               ) : (
-                <ul className="divide-y divide-white/[0.05]">
+                <ul className="-my-1 divide-y divide-[#EEF1F6]">
                   {data.page_views.map((v, i) => (
-                    <li key={i} className="flex items-center justify-between gap-3 py-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-[12.5px]">{v.title || v.path}</p>
-                        <p className="mt-0.5 truncate font-mono text-[11px] text-white/40">{v.path}</p>
-                      </div>
-                      <span className="shrink-0 text-[11px] text-white/45">{formatWhen(v.viewed_at)}</span>
+                    <li key={i}>
+                      <ListItem title={v.title || v.path} sub={v.title ? v.path : undefined} right={formatWhen(v.viewed_at)} />
                     </li>
                   ))}
                 </ul>
               )}
             </Panel>
 
-            {/* Sessions */}
+            {/* Sessões */}
             <Panel title="Sessões" icon={Clock}>
               {data.activity.sessions.length === 0 ? (
-                <p className="text-[13px] text-white/50">Nenhuma sessão registrada ainda.</p>
+                <Empty>Nenhuma sessão registrada ainda.</Empty>
               ) : (
-                <ul className="divide-y divide-white/[0.05]">
+                <ul className="-my-1 divide-y divide-[#EEF1F6]">
                   {data.activity.sessions.map((s, i) => {
                     const dur = Math.max(
                       0,
                       Math.floor((new Date(s.last_seen_at).getTime() - new Date(s.started_at).getTime()) / 1000)
                     );
                     return (
-                      <li key={i} className="flex items-center justify-between gap-3 py-2 text-[12px]">
-                        <span className="text-white/70">{formatWhen(s.started_at)}</span>
-                        <span className="text-white/40">→ {formatWhen(s.last_seen_at)}</span>
-                        <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px]">
+                      <li key={i} className="flex items-center justify-between gap-3 py-2.5 text-[12.5px]">
+                        <span className="text-[#334155]">
+                          {formatWhen(s.started_at)} <span className="text-[#A0A7B4]">→ {formatWhen(s.last_seen_at)}</span>
+                        </span>
+                        <span className="shrink-0 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11.5px] font-medium text-[#475569]">
                           {formatDuration(dur)}
                         </span>
                       </li>
@@ -304,17 +323,17 @@ export const AdminUserDetailModal = ({ userId, onClose }: Props) => {
               )}
             </Panel>
 
-            {/* Orders */}
+            {/* Pedidos */}
             {data.orders.length > 0 && (
               <Panel title="Pedidos recentes" icon={ShoppingCart}>
-                <ul className="divide-y divide-white/[0.05]">
+                <ul className="-my-1 divide-y divide-[#EEF1F6]">
                   {data.orders.map((o) => (
-                    <li key={o.id} className="flex items-center justify-between gap-3 py-2 text-[12.5px]">
-                      <span className="truncate">{o.product_title || o.id.slice(0, 8)}</span>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <span className="text-white/50">{formatWhen(o.created_at)}</span>
-                        <span className="font-medium">{formatBRL(Number(o.sale_price ?? 0))}</span>
-                      </div>
+                    <li key={o.id}>
+                      <ListItem
+                        title={o.product_title || o.id.slice(0, 8)}
+                        sub={formatWhen(o.created_at)}
+                        right={<span className="font-semibold text-[#171715]">{formatBRL(Number(o.sale_price ?? 0))}</span>}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -327,43 +346,65 @@ export const AdminUserDetailModal = ({ userId, onClose }: Props) => {
   );
 };
 
+const UserAvatar = ({ url, name, email }: { url: string | null; name: string | null; email: string | null }) => {
+  const [broken, setBroken] = useState(false);
+  return (
+    <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EEF4FF] text-[16px] font-semibold text-[#2563EB] ring-1 ring-[#DDE7FF]">
+      {url && !broken ? (
+        <img src={url} alt="" className="h-full w-full object-cover" onError={() => setBroken(true)} />
+      ) : (
+        getInitials(name, email)
+      )}
+    </span>
+  );
+};
+
 const StatCard = ({ label, value, hint }: { label: string; value: string; hint?: string }) => (
-  <div className="rounded-2xl border border-white/[0.06] bg-[#161617] p-4">
-    <p className="text-[11px] uppercase tracking-[0.12em] text-white/40">{label}</p>
-    <p className="mt-2 text-[22px] font-semibold tracking-[-0.02em]">{value}</p>
-    {hint && <p className="mt-1 text-[11px] text-white/45">{hint}</p>}
+  <div className="min-w-0 rounded-[14px] border border-[#E6EAF2] bg-white p-3 sm:p-4">
+    <p className="truncate text-[11.5px] font-medium text-[#64748B] sm:text-[12.5px]">{label}</p>
+    <p className="mt-1 truncate text-[17px] font-semibold tracking-[-0.02em] tabular-nums sm:text-[20px]">{value}</p>
+    {hint && <p className="mt-0.5 truncate text-[11px] text-[#94A3B8]">{hint}</p>}
   </div>
 );
 
-const Panel = ({
-  title,
-  icon: Icon,
-  children,
-}: {
-  title: string;
-  icon: LucideIcon;
-  children: React.ReactNode;
-}) => (
-  <section className="rounded-2xl border border-white/[0.06] bg-[#161617] p-5">
-    <header className="mb-3 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-white/50">
-      <Icon size={13} className="text-white/40" />
+const Panel = ({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: React.ReactNode }) => (
+  <section className="rounded-[14px] border border-[#E6EAF2] bg-white p-4">
+    <header className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-[#171715]">
+      <Icon size={15} strokeWidth={1.9} className="text-[#2563EB]" />
       {title}
     </header>
-    {children}
+    <div className="text-[13px]">{children}</div>
   </section>
 );
 
-const InfoChip = ({ icon: Icon, value }: { icon: LucideIcon; value: string }) => (
-  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#161617] px-2.5 py-1 text-white/70">
-    <Icon size={12} className="text-white/40" />
-    {value}
+const ListItem = ({ title, sub, right }: { title: string; sub?: string; right?: React.ReactNode }) => (
+  <div className="flex items-center justify-between gap-3 py-2.5">
+    <div className="min-w-0">
+      <p className="truncate text-[13px] text-[#171715]">{title}</p>
+      {sub ? <p className="mt-0.5 truncate font-mono text-[11px] text-[#94A3B8]">{sub}</p> : null}
+    </div>
+    {right ? <div className="flex shrink-0 items-center gap-2 text-[11.5px] text-[#94A3B8]">{right}</div> : null}
+  </div>
+);
+
+const Empty = ({ children }: { children: React.ReactNode }) => <p className="text-[13px] text-[#94A3B8]">{children}</p>;
+
+const InfoChip = ({ icon: Icon, value, muted }: { icon: LucideIcon; value: string; muted?: boolean }) => (
+  <span
+    className={cn(
+      "inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#E6EAF2] bg-white px-2.5 py-1 text-[12px]",
+      muted ? "text-[#A0A7B4]" : "text-[#334155]"
+    )}
+  >
+    <Icon size={13} className="shrink-0 text-[#94A3B8]" />
+    <span className="truncate">{value}</span>
   </span>
 );
 
 const Row = ({ label, value }: { label: string; value: React.ReactNode }) => (
   <div className="flex items-center justify-between gap-3">
-    <span className="text-white/45">{label}</span>
-    <span className="text-right font-medium">{value}</span>
+    <span className="text-[#64748B]">{label}</span>
+    <span className="truncate text-right font-medium text-[#171715]">{value}</span>
   </div>
 );
 

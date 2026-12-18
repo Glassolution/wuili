@@ -245,12 +245,46 @@ async function escalar(admin: SupabaseClient, userId: string, motivo: string, re
 type Part = { text?: string; functionCall?: { name: string; args?: Record<string, unknown> }; functionResponse?: unknown; thoughtSignature?: string };
 type Content = { role: "user" | "model"; parts: Part[] };
 
-async function chamarGemini(key: string, contents: Content[], system = montarSystem(false), soTexto = false) {
+type Uso = { admin: SupabaseClient; origem: "ticket" | "widget" };
+
+/**
+ * Grava o gasto de cada chamada em support_ai_usage (página /admin/ia-suporte).
+ * Nunca derruba a resposta: falha ao gravar só vai para o log.
+ */
+async function registrarUso(uso: Uso | undefined, r: Response) {
+  if (!uso) return;
+  try {
+    let meta: Record<string, number> = {};
+    let erro: string | null = null;
+    if (r.ok) {
+      const d = await r.clone().json().catch(() => null);
+      meta = (d?.usageMetadata ?? {}) as Record<string, number>;
+    } else {
+      erro = (await r.clone().text().catch(() => "")).slice(0, 500) || `HTTP ${r.status}`;
+    }
+    const { error } = await uso.admin.from("support_ai_usage").insert({
+      origem: uso.origem,
+      model: MODEL,
+      http_status: r.status,
+      prompt_tokens: Number(meta.promptTokenCount ?? 0),
+      output_tokens: Number(meta.candidatesTokenCount ?? 0),
+      thinking_tokens: Number(meta.thoughtsTokenCount ?? 0),
+      total_tokens: Number(meta.totalTokenCount ?? 0),
+      error: erro,
+    });
+    if (error) console.error("support_ai_usage", error.message);
+  } catch (e) {
+    console.error("support_ai_usage", e instanceof Error ? e.message : e);
+  }
+}
+
+async function chamarGemini(key: string, contents: Content[], system = montarSystem(false), soTexto = false, uso?: Uso) {
   // Até 2 tentativas, só para 429/5xx (sobrecarga passageira).
   let r: Response | null = null;
   for (let t = 0; t < 2; t++) {
     if (t) await new Promise((ok) => setTimeout(ok, 2000 + Math.random() * 500));
     r = await chamarGeminiUmaVez(key, contents, system, soTexto);
+    await registrarUso(uso, r);
     if (r.ok || (r.status !== 429 && r.status < 500)) return r;
   }
   return r!;
@@ -351,8 +385,9 @@ Deno.serve(async (req) => {
     let escalou = false;
     let reply = "";
 
+    const systemWidget = `${montarSystem(fluxoApi)}\n\n${montarRegraReembolso(fluxoApi)}\n\n${SUPPORT_CONTINUITY_PROMPT}`;
     for (let i = 0; i < 4; i++) {
-      const r = await chamarGemini(GEMINI_API_KEY, contents, `${montarSystem(fluxoApi)}\n\n${montarRegraReembolso(fluxoApi)}\n\n${SUPPORT_CONTINUITY_PROMPT}`, i === 3);
+      const r = await chamarGemini(GEMINI_API_KEY, contents, systemWidget, i === 3, { admin, origem: "widget" });
       if (!r.ok) {
         const t = await r.text();
         console.error("gemini", r.status, t.slice(0, 500));
@@ -620,7 +655,7 @@ async function responderTicket(admin: SupabaseClient, req: Request, token: strin
   const systemTicket = `${montarSystemTicket(fluxoApi)}\n\nAtendimento humano ${ticket.needs_human ? "JÁ SOLICITADO, mas ninguém assumiu: não repita o encaminhamento nem o aviso de espera; continue ajudando em dúvidas novas." : "ainda não solicitado."}\nContexto da assinatura deste usuário: ${assinatura?.created_at ? `assinatura paga em ${new Date(assinatura.created_at).toLocaleDateString("pt-BR")} — ${dentroDoPrazoReembolso ? "DENTRO" : "FORA"} do prazo de 7 dias para reembolso.` : "nenhuma assinatura paga encontrada — FORA do prazo de reembolso."}`;
 
   for (let i = 0; i < 4; i++) {
-    const r = await chamarGemini(GEMINI_API_KEY, contents, systemTicket, i === 3);
+    const r = await chamarGemini(GEMINI_API_KEY, contents, systemTicket, i === 3, { admin, origem: "ticket" });
     if (!r.ok) {
       console.error("gemini ticket", r.status, (await r.text()).slice(0, 300));
       break;

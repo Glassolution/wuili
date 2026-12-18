@@ -27,6 +27,7 @@ export const adminPageLoaders = {
   "/admin/work/reunioes": () => import("./AdminWorkMeetingsPage"),
   "/admin/work/atualizacoes": () => import("./AdminWorkUpdatesPage"),
   "/admin/work/notas": () => import("./AdminWorkNotesPage"),
+  "/admin/ia-suporte": () => import("./AdminAiSupportPage"),
 } as const;
 
 type AdminPath = keyof typeof adminPageLoaders;
@@ -62,6 +63,7 @@ const PRELOAD_ORDER: AdminPath[] = [
   "/admin/work/tarefas",
   "/admin/work/reunioes",
   "/admin/work/atualizacoes",
+  "/admin/ia-suporte",
 ];
 
 /**
@@ -114,3 +116,4 @@ export const AdminWorkTasksPage = lazy(adminPageLoaders["/admin/work/tarefas"]);
 export const AdminWorkMeetingsPage = lazy(adminPageLoaders["/admin/work/reunioes"]);
 export const AdminWorkUpdatesPage = lazy(adminPageLoaders["/admin/work/atualizacoes"]);
 export const AdminWorkNotesPage = lazy(adminPageLoaders["/admin/work/notas"]);
+export const AdminAiSupportPage = lazy(adminPageLoaders["/admin/ia-suporte"]);
