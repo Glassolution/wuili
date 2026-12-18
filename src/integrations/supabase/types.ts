@@ -1086,6 +1086,7 @@ export type Database = {
           c7_link_status: string | null
           c7_linked_at: string | null
           c7_product_id: string | null
+          c7_sku: string | null
           c7drop_id: string | null
           category: string | null
           cost_price: number
@@ -1137,6 +1138,7 @@ export type Database = {
           c7_link_status?: string | null
           c7_linked_at?: string | null
           c7_product_id?: string | null
+          c7_sku?: string | null
           c7drop_id?: string | null
           category?: string | null
           cost_price: number
@@ -1187,6 +1189,7 @@ export type Database = {
           c7_link_status?: string | null
           c7_linked_at?: string | null
           c7_product_id?: string | null
+          c7_sku?: string | null
           c7drop_id?: string | null
           category?: string | null
           cost_price?: number
