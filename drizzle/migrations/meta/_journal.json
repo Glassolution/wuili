@@ -680,6 +680,13 @@
       "when": 1797579906618,
       "tag": "0096_c7_preco_vip",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797581445490,
+      "tag": "0097_c7_ligacao_foto",
+      "breakpoints": true
     }
   ]
 }
