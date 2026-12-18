@@ -5,7 +5,7 @@ fontes: [src/integrations/supabase/types.ts]
 # Tabelas — Catálogo
 
 - **`catalog_products`** — catálogo Velo, vindo **só** do scraping [[C7Drop]]. Colunas-chave: `title`, `cost_price`, `suggested_price`, `margin_percent`, `stock_quantity` (0 = nunca mostrar), `is_active`, `is_blocked`, `images`, `variants` (`variants[].sku` = SKU real na C7), `external_id` (slug na C7), `product_url`, `source`, categoria ML (`ml_category_id`, `ml_category_status`), conformidade (`ml_compliance_*`, `ml_vision_*`). Ligação com a API da C7 (drizzle `0094`): `c7drop_id`, `c7_product_id` (único), `c7_link_status` (`ligado`/`revisao`), `c7_link_method` (`id`/`gtin`/`nome_preco`), `c7_linked_at`, `gtin`, `ncm`; `variants[].c7_variation_id` → [[C7Drop]].
-- **`c7_sync_state`** (drizzle `0094`, 1 linha): cursor `atualizado_desde`, falhas seguidas, reserva (scraper) ligada, último sucesso/erro e último diagnóstico. RLS: admin só lê; só service role grava.
+- **`c7_sync_state`** (drizzle `0094`, 1 linha): cursor `atualizado_desde`, falhas seguidas, reserva (scraper) ligada, último sucesso/erro, último diagnóstico e token de uso único do diagnóstico. RLS: admin só lê, e por GRANT de coluna não vê o token (no front, listar colunas; `select('*')` falha); só service role grava.
 - **`catalog_image_analysis_results`** — evidência append-only da análise de imagens (respostas brutas e falhas técnicas); gravar antes de avançar o lote → [[Validação de imagens do catálogo]]. (Criada em drizzle `0048`, pode não estar no `types.ts` local.)
 - `category_mapping` — categoria → categoria ML.
 - `collections`, `collection_products` — coleções curadas (`/colecoes`).

@@ -51,6 +51,10 @@ CREATE TABLE IF NOT EXISTS public.c7_sync_state (
   ultimo_erro_em timestamptz,
   ultimo_diagnostico jsonb,
   ultimo_diagnostico_em timestamptz,
+  -- Token de uso único para disparar o c7-api-diagnostico por SQL (net.http_post)
+  -- sem expor a service role. Só service role / postgres leem estas colunas.
+  diagnostico_token text,
+  diagnostico_token_expira_em timestamptz,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO public.c7_sync_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
@@ -61,4 +65,29 @@ CREATE POLICY "Admins leem o estado da sync C7"
   ON public.c7_sync_state FOR SELECT TO authenticated
   USING (public.is_admin(auth.uid()));
 -- Sem policy de escrita: só as functions (service role) gravam.
-REVOKE ALL ON public.c7_sync_state FROM anon;
+
+-- GRANTs explícitos (mesmo padrão da 0085/0088). O admin lê tudo, MENOS o token.
+REVOKE ALL ON TABLE public.c7_sync_state FROM PUBLIC, anon, authenticated;
+GRANT SELECT (
+  id, cursor_atualizado_desde, falhas_seguidas, reserva_ativa, reserva_desde,
+  ultimo_sucesso_em, ultimo_erro, ultimo_erro_em, ultimo_diagnostico,
+  ultimo_diagnostico_em, updated_at
+) ON TABLE public.c7_sync_state TO authenticated;
+GRANT ALL ON TABLE public.c7_sync_state TO service_role;
+
+-- Gera um token novo para o diagnóstico (vale 1 hora, serve uma vez só: a
+-- função apaga o token ao aceitar). Só service role / postgres executam.
+CREATE OR REPLACE FUNCTION public.c7_novo_token_diagnostico()
+RETURNS void
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  UPDATE public.c7_sync_state
+     SET diagnostico_token = replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''),
+         diagnostico_token_expira_em = now() + interval '1 hour',
+         updated_at = now()
+   WHERE id = 1;
+$$;
+REVOKE ALL ON FUNCTION public.c7_novo_token_diagnostico() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.c7_novo_token_diagnostico() TO service_role;

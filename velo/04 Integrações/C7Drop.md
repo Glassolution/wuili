@@ -17,7 +17,7 @@ Fornecedor brasileiro único do catálogo atual.
 - Ligação produto Velo ↔ API sem recriar produto (anúncio aponta para o `external_id`): `c7drop_id` (id do site da C7 Drop, gravado pelo scraper) → `c7_product_id` (id da API, só pela ligação validada). Ordem: id → GTIN único → nome + preço (±25%) → revisão. Variação: `variants[].c7_variation_id` (SKU único, depois dimensão + valor). **Variações falsas de faixa de preço ("Compra: Atacado/Dropshipping/Grupo Vip") nunca entram na ligação.**
 - Na C7 Drop cada variação vem 3 vezes (uma por faixa), cada linha com id próprio; o diagnóstico mostra qual bate com a API.
 - O scraper reescreve o JSON `variants` inteiro: ele preserva o `c7_variation_id` (`preservarIdsDeVariacao`).
-- `c7-api-diagnostico` (admin ou service role, só leitura): cruza API × catálogo, simula a ligação, compara preço/estoque, conta anúncios órfãos e faz 3 cotações (não cobram). Guarda o relatório em `c7_sync_state.ultimo_diagnostico`.
+- `c7-api-diagnostico` (admin ou service role, só leitura): cruza API × catálogo, simula a ligação, compara preço/estoque, conta anúncios órfãos e faz 3 cotações (não cobram). Guarda o relatório (inclusive erro) em `c7_sync_state.ultimo_diagnostico`. Disparo sem chave: `SELECT public.c7_novo_token_diagnostico();` + `net.http_post` com a anon key e o cabeçalho `x-c7-diagnostico-token` lido da tabela; a função apaga o token ao aceitar (uso único, vale 1 h).
 - Anatel da API não é usado (bloqueio atual continua). GTIN pode ser gerado: só liga quando é único dos dois lados.
 
 ## Compra (dropshipping)

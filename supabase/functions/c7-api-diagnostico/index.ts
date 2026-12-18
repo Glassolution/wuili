@@ -8,7 +8,14 @@
 // (a cotação não cobra). NUNCA chama POST /pedidos nem /carteira/recargas:
 // o cliente _shared/c7Api.ts nem expõe essas chamadas.
 //
-// Quem pode chamar: admin logado ou service role (Lovable).
+// Quem pode chamar:
+//   • admin logado (JWT) ou service role;
+//   • ou o cabeçalho `x-c7-diagnostico-token` com o token de uso único de
+//     c7_sync_state (gerado por SELECT public.c7_novo_token_diagnostico(),
+//     vale 1 h). A função apaga o token ao aceitar, então ele serve uma vez só.
+//     É assim que a Lovable dispara por SQL (net.http_post) sem ver chave nenhuma.
+// Como quem dispara por SQL não lê a resposta, o resultado (inclusive erro)
+// fica sempre em c7_sync_state.ultimo_diagnostico.
 // Body opcional: { order_id?: uuid de dropship_orders para as cotações,
 //                  pular_cotacao?: boolean }
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
@@ -140,7 +147,29 @@ function mediana(v: number[]): number | null {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
+/** Consome o token de uso único: confere e apaga numa operação só. */
+async function consumirTokenDiagnostico(supa: Supa, token: string): Promise<boolean> {
+  if (!/^[a-f0-9]{64}$/.test(token)) return false;
+  const { data, error } = await supa.from("c7_sync_state")
+    .update({ diagnostico_token: null, diagnostico_token_expira_em: null, updated_at: new Date().toISOString() })
+    .eq("id", 1)
+    .eq("diagnostico_token", token)
+    .gt("diagnostico_token_expira_em", new Date().toISOString())
+    .select("id");
+  return !error && Array.isArray(data) && data.length === 1;
+}
+
+async function salvarRelatorio(supa: Supa, relatorio: Record<string, unknown>) {
+  const agora = new Date().toISOString();
+  const { error } = await supa.from("c7_sync_state")
+    .update({ ultimo_diagnostico: relatorio, ultimo_diagnostico_em: agora, updated_at: agora })
+    .eq("id", 1);
+  return error?.message ?? null;
+}
+
 async function autorizado(req: Request, supa: Supa): Promise<boolean> {
+  const tokenUnico = (req.headers.get("x-c7-diagnostico-token") ?? "").trim();
+  if (tokenUnico) return consumirTokenDiagnostico(supa, tokenUnico);
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) return false;
   if (token === Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) return true;
@@ -167,7 +196,9 @@ Deno.serve(async (req) => {
     // ---- 1. Carteira (só leitura)
     const carteira = await c7Fetch<Record<string, unknown>>("/carteira");
     if (!carteira.ok && (carteira.status === 401 || carteira.status === 403)) {
-      return json({ ok: false, etapa: "chave", status: carteira.status, erro: carteira.erro }, 200);
+      const falha = { ok: false, gerado_em: new Date().toISOString(), etapa: "chave", status: carteira.status, erro: carteira.erro };
+      await salvarRelatorio(supa, falha);
+      return json(falha, 200);
     }
 
     // ---- 2. Catálogo inteiro da API
@@ -429,17 +460,18 @@ Deno.serve(async (req) => {
       cotacoes,
     };
 
-    const { error: salvarErr } = await supa.from("c7_sync_state")
-      .update({ ultimo_diagnostico: relatorio, ultimo_diagnostico_em: relatorio.gerado_em, updated_at: relatorio.gerado_em })
-      .eq("id", 1);
-    if (salvarErr) relatorio.avisos.push(`Relatório não foi salvo em c7_sync_state: ${salvarErr.message}`);
+    const salvarErr = await salvarRelatorio(supa, relatorio);
+    if (salvarErr) relatorio.avisos.push(`Relatório não foi salvo em c7_sync_state: ${salvarErr}`);
 
     console.log("[c7-api-diagnostico]", JSON.stringify({ ligacao: relatorio.ligacao.por_metodo, preco: relatorio.preco.faixas, duracao_s: relatorio.duracao_s }));
     return json(relatorio);
   } catch (e) {
-    if (e instanceof C7SemChave) return json({ ok: false, etapa: "chave", erro: "C7_API_KEY não configurada" }, 200);
-    console.error("[c7-api-diagnostico] erro:", e instanceof Error ? e.message : e);
-    return json({ ok: false, erro: e instanceof Error ? e.message : String(e), avisos }, 500);
+    const falha = e instanceof C7SemChave
+      ? { ok: false, gerado_em: new Date().toISOString(), etapa: "chave", erro: "C7_API_KEY não configurada", avisos }
+      : { ok: false, gerado_em: new Date().toISOString(), erro: e instanceof Error ? e.message : String(e), avisos };
+    console.error("[c7-api-diagnostico] erro:", falha.erro);
+    await salvarRelatorio(supa, falha).catch(() => null);
+    return json(falha, e instanceof C7SemChave ? 200 : 500);
   }
 });
 

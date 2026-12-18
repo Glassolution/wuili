@@ -5,8 +5,9 @@ atualizado: 2026-12-18
 
 Migrations que estão no repositório e **ainda não foram aplicadas** no Supabase. Quem aplica é a Lovable, pela pasta `drizzle/migrations/`.
 
+**Como a Lovable aplica (18/12/2026):** a ferramenta dela não roda um arquivo pronto; ela cria a própria migration com o mesmo SQL e, ao aplicar, registra sozinha a entrada no `meta/_journal.json` e o `meta/00xx_snapshot.json` (foi assim na 0091 e na 0092). Por isso: commitar só o `.sql`, **sem** mexer no journal, e no prompt autorizar que ela crie a migration própria com o SQL do arquivo, mantendo o mesmo nome. A Lovable também não tem a service role: para ela disparar uma function por SQL (`net.http_post`), use a anon key que os crons usam + um token de uso único guardado no banco (exemplo: `c7_novo_token_diagnostico()`).
 
-- `drizzle/migrations/0094_c7_api_catalogo.sql` (18/12/2026): colunas de ligação com a API da C7 em `catalog_products` e tabela `c7_sync_state` → [[Tabelas - Catálogo]]. **Aplicar antes de publicar o novo `scrape-c7drop`** (ele grava `c7drop_id`/`gtin`/`ncm`).
+- `drizzle/migrations/0094_c7_api_catalogo.sql` (18/12/2026): colunas de ligação com a API da C7 em `catalog_products` e tabela `c7_sync_state` (GRANTs explícitos; token de uso único do diagnóstico, que o admin não lê; função `c7_novo_token_diagnostico()` só para service role) → [[Tabelas - Catálogo]]. **Aplicar antes de publicar o novo `scrape-c7drop`** (ele grava `c7drop_id`/`gtin`/`ncm`).
 
 **Já aplicadas (Lovable, 12/12, commits `39c597532` e `db9935cc8`):** `0091_admin_work_notes_drawing.sql` (coluna `drawing jsonb` em `admin_work_notes`, CHECK de formato, `GRANT UPDATE (drawing)`; `types.ts` regenerado e o código já grava pelo cliente tipado) e `0092_admin_work_notes_live.sql` (policies `admin_work_note_live_read`/`_write` em `realtime.messages` para o canal privado `admin-work-note:<id>`). Conferido em 12/12 só com leitura: a coluna responde, o canal da nota do dono abre e o de uma nota que não existe é recusado.
 
