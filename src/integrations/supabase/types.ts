@@ -914,48 +914,75 @@ export type Database = {
       }
       c7_sync_state: {
         Row: {
+          alertas_enviados: NonNullable<Json>
           cursor_atualizado_desde: string | null
           diagnostico_token: string | null
           diagnostico_token_expira_em: string | null
+          estoque_liberado_ate: string | null
           falhas_seguidas: number
           id: number
+          precos_liberados_ate: string | null
           reserva_ativa: boolean
           reserva_desde: string | null
+          rodando_ate: string | null
+          total_api_ultimo_completo: number | null
+          trava_estoque_desde: string | null
+          trava_precos_desde: string | null
+          ultimo_completo_em: string | null
           ultimo_diagnostico: Json | null
           ultimo_diagnostico_em: string | null
           ultimo_erro: string | null
           ultimo_erro_em: string | null
+          ultimo_resumo: Json | null
           ultimo_sucesso_em: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          alertas_enviados?: NonNullable<Json>
           cursor_atualizado_desde?: string | null
           diagnostico_token?: string | null
           diagnostico_token_expira_em?: string | null
+          estoque_liberado_ate?: string | null
           falhas_seguidas?: number
           id?: number
+          precos_liberados_ate?: string | null
           reserva_ativa?: boolean
           reserva_desde?: string | null
+          rodando_ate?: string | null
+          total_api_ultimo_completo?: number | null
+          trava_estoque_desde?: string | null
+          trava_precos_desde?: string | null
+          ultimo_completo_em?: string | null
           ultimo_diagnostico?: Json | null
           ultimo_diagnostico_em?: string | null
           ultimo_erro?: string | null
           ultimo_erro_em?: string | null
+          ultimo_resumo?: Json | null
           ultimo_sucesso_em?: string | null
           updated_at?: string
         }
         Update: {
+          alertas_enviados?: NonNullable<Json>
           cursor_atualizado_desde?: string | null
           diagnostico_token?: string | null
           diagnostico_token_expira_em?: string | null
+          estoque_liberado_ate?: string | null
           falhas_seguidas?: number
           id?: number
+          precos_liberados_ate?: string | null
           reserva_ativa?: boolean
           reserva_desde?: string | null
+          rodando_ate?: string | null
+          total_api_ultimo_completo?: number | null
+          trava_estoque_desde?: string | null
+          trava_precos_desde?: string | null
+          ultimo_completo_em?: string | null
           ultimo_diagnostico?: Json | null
           ultimo_diagnostico_em?: string | null
           ultimo_erro?: string | null
           ultimo_erro_em?: string | null
+          ultimo_resumo?: Json | null
           ultimo_sucesso_em?: string | null
           updated_at?: string
         }
@@ -1082,10 +1109,13 @@ export type Database = {
           aliexpress_category_id: string | null
           block_reasons: Json | null
           brand: string | null
+          c7_ausente_desde: string | null
           c7_link_method: string | null
           c7_link_status: string | null
           c7_linked_at: string | null
+          c7_preco_revisao: Json | null
           c7_product_id: string | null
+          c7_sincronizado_em: string | null
           c7_sku: string | null
           c7drop_id: string | null
           category: string | null
@@ -1134,10 +1164,13 @@ export type Database = {
           aliexpress_category_id?: string | null
           block_reasons?: Json | null
           brand?: string | null
+          c7_ausente_desde?: string | null
           c7_link_method?: string | null
           c7_link_status?: string | null
           c7_linked_at?: string | null
+          c7_preco_revisao?: Json | null
           c7_product_id?: string | null
+          c7_sincronizado_em?: string | null
           c7_sku?: string | null
           c7drop_id?: string | null
           category?: string | null
@@ -1185,10 +1218,13 @@ export type Database = {
           aliexpress_category_id?: string | null
           block_reasons?: Json | null
           brand?: string | null
+          c7_ausente_desde?: string | null
           c7_link_method?: string | null
           c7_link_status?: string | null
           c7_linked_at?: string | null
+          c7_preco_revisao?: Json | null
           c7_product_id?: string | null
+          c7_sincronizado_em?: string | null
           c7_sku?: string | null
           c7drop_id?: string | null
           category?: string | null

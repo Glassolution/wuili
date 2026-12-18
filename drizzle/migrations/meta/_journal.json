@@ -666,6 +666,13 @@
       "when": 1797574493672,
       "tag": "0094_c7_sku_ligacao",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797576221187,
+      "tag": "0095_c7_sync",
+      "breakpoints": true
     }
   ]
 }
