@@ -15,6 +15,10 @@
 // preço da API, preço por variação, revisão acima de 30%, trava de preços em
 // massa, PAUSADO/ESGOTADO = estoque zero).
 //
+// Preço: só com c7_sync_state.usar_preco_vip ligado (Etapa 2). Desligado
+// (padrão), a sync cuida só de estoque, ativo/inativo e ligação; o custo é o
+// DROPSHIPPING que o scraper grava.
+//
 // Trava de estoque em massa: se mais de 100 ligados, ou mais de 15% deles,
 // passam de "com estoque" para zero (ou saem do ar) na mesma rodada, é tratado
 // como erro da C7: esses estoques ficam como estavam, não vão ao ml-sync-stock
@@ -210,6 +214,12 @@ Deno.serve(async (req) => {
     if (estErr) throw new Error(`c7_sync_state: ${estErr.message}`);
     const estado = est as Estado;
 
+    // Interruptor do custo VIP (0096). Sem a coluna, ou com erro, vale desligado:
+    // a API não mexe em preço.
+    const { data: chave, error: chaveErr } = await supa.from("c7_sync_state").select("usar_preco_vip").eq("id", 1).maybeSingle();
+    const usarPrecoApi = !chaveErr && (chave as { usar_preco_vip?: boolean } | null)?.usar_preco_vip === true;
+    resumo.usar_preco_vip = usarPrecoApi;
+
     const completoVencido = !estado.ultimo_completo_em || Date.now() - Date.parse(estado.ultimo_completo_em) > COMPLETO_VENCIDO_MS;
     const completo = body.modo === "completo" || completoVencido || !estado.cursor_atualizado_desde;
     resumo.modo = completo ? "completo" : "incremental";
@@ -341,7 +351,7 @@ Deno.serve(async (req) => {
     // carimbou c7_sincronizado_em em produtos que não ficaram ligados).
     const jaSincronizado = (l: Linha) => !!l.c7_sincronizado_em && !recemLigados.has(l.external_id);
     const variacoes = ligados.filter(jaSincronizado)
-      .map((l) => calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, { travaPrecos: false, agora }).variacaoCusto);
+      .map((l) => calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, { travaPrecos: false, agora, usarPrecoApi }).variacaoCusto);
     const massa = travaEmMassa(variacoes);
     const liberado = estado.precos_liberados_ate ? Date.parse(estado.precos_liberados_ate) > Date.now() : false;
     const travaPrecos = massa.travar && !liberado;
@@ -354,7 +364,7 @@ Deno.serve(async (req) => {
       ? linhas.filter((l) => l.c7_link_status === "ligado" && l.c7_product_id && !idx.porId.has(l.c7_product_id) && !l.c7_ausente_desde)
       : [];
     const zerando = ligados.filter(jaSincronizado)
-      .filter((l) => calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, { travaPrecos: false, agora }).zerou).length
+      .filter((l) => calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, { travaPrecos: false, agora, usarPrecoApi }).zerou).length
       + sumidosCandidatos.filter((l) => jaSincronizado(l) && tinhaEstoque(l)).length;
     let totalLigados = linhas.filter((l) => l.c7_link_status === "ligado").length;
     if (!completo) {
@@ -372,6 +382,7 @@ Deno.serve(async (req) => {
     const atualizacoes = ligados.map((l) => {
       const a = calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, {
         travaPrecos: travaPrecos && jaSincronizado(l),
+        usarPrecoApi,
         travaEstoque: travaEstoque && jaSincronizado(l),
         agora,
       });

@@ -1,7 +1,10 @@
 // Regras puras da sincronização do catálogo pela API da C7 (rodada B).
 // Sem I/O: usadas pela função c7-sync-catalogo. Decisões do fundador (18/12/2026):
 //  • só produtos ligados por gtin / gtin_sku / sku são atualizados pela API;
-//  • custo = preço da API (faixa do plano do dono, hoje GRUPO_VIP);
+//  • custo = preço da API (faixa do plano do dono, hoje GRUPO_VIP) — SÓ com o
+//    interruptor c7_sync_state.usar_preco_vip ligado (Etapa 2). Desligado
+//    (padrão, 18/12/2026), a API não mexe em custo, preço sugerido nem preço de
+//    variação e não cria revisão de preço: o custo é o DROPSHIPPING do scraper;
 //  • produto com variações usa o preço de cada variação; o custo do produto
 //    é o MAIOR preço entre as variações (nunca vender a mais cara com o custo
 //    da mais barata, como no caso do SanDisk);
@@ -115,10 +118,13 @@ export function variacaoRelativa(atual: number | null, novo: number | null): num
 export function calcularAtualizacao(
   linha: LinhaCatalogo,
   api: C7Produto,
-  opts: { travaPrecos: boolean; travaEstoque?: boolean; agora: string },
+  opts: { travaPrecos: boolean; travaEstoque?: boolean; agora: string; usarPrecoApi?: boolean },
 ): Atualizacao {
+  const usarPreco = opts.usarPrecoApi !== false;
   const variantes = lerVariantes(linha.variants);
-  const { custo: custoApi, porVariacao } = custoDaApi(api, variantes);
+  const { custo: custoApiBruto, porVariacao } = custoDaApi(api, variantes);
+  // Interruptor desligado: para o resto da função é como se a API não tivesse preço.
+  const custoApi = usarPreco ? custoApiBruto : null;
   const variacao = variacaoRelativa(linha.cost_price, custoApi);
   const aprovado = linha.c7_preco_revisao?.aprovar === true;
   const custoAtual = Number(linha.cost_price ?? 0);
@@ -173,7 +179,8 @@ export function calcularAtualizacao(
   }
   if (revisao) {
     if (JSON.stringify(linha.c7_preco_revisao ?? null) !== JSON.stringify(revisao)) patch.c7_preco_revisao = revisao;
-  } else if (linha.c7_preco_revisao && aplicarCusto) {
+  } else if (linha.c7_preco_revisao && (aplicarCusto || !usarPreco)) {
+    // Com o interruptor desligado, revisão de preço da API não vale.
     patch.c7_preco_revisao = null;
   }
 
@@ -195,6 +202,34 @@ export function travaEmMassa(variacoes: Array<number | null>): { travar: boolean
 /** Trava de estoque em massa: muitos ligados indo de "com estoque" para zero na mesma rodada. */
 export function travaEstoqueEmMassa(zerando: number, totalLigados: number): boolean {
   return zerando > TRAVA_ESTOQUE_MAX_PRODUTOS || (totalLigados > 0 && zerando > totalLigados * TRAVA_ESTOQUE_FRACAO);
+}
+
+/**
+ * Preço DROPSHIPPING do scraper nas variações que já existem (com o estoque e o
+ * id de variação da API): só troca `cost_price`. Casa por id da variação, SKU
+ * único ou nome|valor. Variação sem par fica como está.
+ */
+export function precosDoScraperNasVariantes(existentesRaw: unknown, doScraper: VarianteVelo[]): VarianteVelo[] {
+  const existentes = lerVariantes(existentesRaw);
+  const norm = (v: unknown) => String(v ?? "").trim().toLowerCase();
+  const porId = new Map<string, VarianteVelo>();
+  const porSku = new Map<string, VarianteVelo[]>();
+  const porNome = new Map<string, VarianteVelo>();
+  for (const s of doScraper) {
+    if (typeof s.c7_variation_id === "string" && s.c7_variation_id) porId.set(s.c7_variation_id, s);
+    const sku = norm(s.sku);
+    if (sku) porSku.set(sku, [...(porSku.get(sku) ?? []), s]);
+    porNome.set(`${norm(s.name)}|${norm(s.value)}`, s);
+  }
+  return existentes.map((e) => {
+    const id = typeof e.c7_variation_id === "string" ? e.c7_variation_id : null;
+    const sku = norm(e.sku);
+    const s = (id ? porId.get(id) : undefined)
+      ?? (sku && porSku.get(sku)?.length === 1 ? porSku.get(sku)![0] : undefined)
+      ?? porNome.get(`${norm(e.name)}|${norm(e.value)}`);
+    const preco = num(s?.cost_price);
+    return preco !== null && preco > 0 ? { ...e, cost_price: preco } : e;
+  });
 }
 
 /**

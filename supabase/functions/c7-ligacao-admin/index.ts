@@ -10,8 +10,8 @@
 //    e a lista dos produtos da API que nenhuma linha usa (para a busca da tela).
 //  • { acao: "ligar", external_id, c7_product_id } → grava a ligação com o
 //    método 'manual', liga as variações e já aplica o produto da API com as
-//    mesmas regras da sync (custo >30% vai para revisão de preço, PAUSADO/
-//    ESGOTADO = estoque zero). Depois repassa ao ml-sync-stock.
+//    mesmas regras da sync (estoque; preço só com usar_preco_vip ligado,
+//    e aí custo >30% vai para revisão de preço; PAUSADO/ESGOTADO = estoque zero). Depois repassa ao ml-sync-stock.
 //
 // Na API da C7 só faz GET /produtos. Nunca compra nem gera PIX.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
@@ -181,7 +181,10 @@ async function ligar(supa: Supa, adminId: string, externalId: string, apiId: str
   console.log(`[c7-ligacao-admin] ${externalId} → ${apiId} (manual, admin ${adminId})`);
 
   // Aplica já o produto da API, com as mesmas regras da sync.
-  const a = calcularAtualizacao({ ...linha, variants }, api, { travaPrecos: false, agora });
+  // Interruptor do custo VIP (0096): desligado (ou sem a coluna), a API não mexe em preço.
+  const { data: chave, error: chaveErr } = await supa.from("c7_sync_state").select("usar_preco_vip").eq("id", 1).maybeSingle();
+  const usarPrecoApi = !chaveErr && (chave as { usar_preco_vip?: boolean } | null)?.usar_preco_vip === true;
+  const a = calcularAtualizacao({ ...linha, variants }, api, { travaPrecos: false, agora, usarPrecoApi });
   if (Object.keys(a.patch).length > 0) {
     await supa.from("catalog_products").update({ ...a.patch, c7_sincronizado_em: agora, updated_at: agora })
       .eq("source", "c7drop").eq("external_id", externalId);

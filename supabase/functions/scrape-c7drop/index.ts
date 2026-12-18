@@ -24,6 +24,10 @@
 // API). Com a reserva ligada (c7_sync_state.reserva_ativa, API fora), o scraper
 // atualiza só estoque e status deles, sem trocar o custo do plano da C7 pelo
 // da faixa DROPSHIPPING. Os produtos em revisão seguem 100% no scraper.
+// Preço (18/12/2026): com c7_sync_state.usar_preco_vip DESLIGADO (padrão, até
+// a Etapa 2), o scraper grava custo, preço sugerido e preço das variações
+// (DROPSHIPPING) também nos ligados; o estoque deles continua vindo só da API
+// (fora da reserva). Ligado, o preço dos ligados é da API e o scraper não toca.
 //   • `backfill_images`  — só atualiza `images` das linhas c7drop existentes,
 //                          preservando preço/título/link/estoque/etc. Usa
 //                          o mesmo endpoint por slug (nossa `external_id`).
@@ -38,7 +42,8 @@ import {
   hasEnoughImages,
 } from "../_shared/catalog-filters.ts";
 import { autoFixProduct, complianceColumns, precheckProduct } from "../_shared/ml-compliance-precheck.ts";
-import { gtinValido, preservarIdsDeVariacao } from "../_shared/c7Link.ts";
+import { gtinValido, preservarIdsDeVariacao, type VarianteVelo } from "../_shared/c7Link.ts";
+import { precosDoScraperNasVariantes } from "../_shared/c7Sync.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -330,6 +335,11 @@ Deno.serve(async (req) => {
     const { data: estadoC7, error: estadoErr } = await supabase
       .from("c7_sync_state").select("reserva_ativa").eq("id", 1).maybeSingle();
     const reservaC7 = estadoErr || !estadoC7 ? true : estadoC7.reserva_ativa === true;
+    // Interruptor do custo VIP (0096). Sem a coluna, ou com erro, vale desligado:
+    // o preço DROPSHIPPING do scraper continua valendo para todos.
+    const { data: chaveVip, error: chaveVipErr } = await supabase
+      .from("c7_sync_state").select("usar_preco_vip").eq("id", 1).maybeSingle();
+    const usarPrecoVip = !chaveVipErr && (chaveVip as { usar_preco_vip?: boolean } | null)?.usar_preco_vip === true;
 
     // ------------------------------------------------------------------
     // Modo backfill_images: só atualiza a coluna `images` das linhas
@@ -551,16 +561,32 @@ Deno.serve(async (req) => {
     }
 
 
-    // Ligados à API da C7: fora do upsert. Na reserva, só estoque e status.
+    // Ligados à API da C7: fora do upsert. Na reserva, estoque e status; com o
+    // interruptor VIP desligado, também o preço DROPSHIPPING (custo, sugerido e
+    // variações), mantendo o estoque e os ids de variação que vieram da API.
     const ligadosC7 = rows.filter((r) => anteriores.get(r.external_id as string)?.c7_link_status === "ligado");
     const ligadosSet = new Set(ligadosC7.map((r) => r.external_id as string));
     let reservaAtualizados = 0;
-    if (reservaC7 && ligadosC7.length > 0) {
+    let precosDropLigados = 0;
+    if (ligadosC7.length > 0 && (reservaC7 || !usarPrecoVip)) {
       await mapPool(ligadosC7, CONCURRENCY, async (r) => {
-        const { error } = await supabase.from("catalog_products")
-          .update({ stock_quantity: r.stock_quantity, is_active: r.is_active, scraped_at: now, updated_at: now })
-          .eq("source", SOURCE).eq("external_id", r.external_id as string);
-        if (!error) reservaAtualizados++;
+        const id = r.external_id as string;
+        const patch: Record<string, unknown> = { scraped_at: now, updated_at: now };
+        if (reservaC7) {
+          patch.stock_quantity = r.stock_quantity;
+          patch.is_active = r.is_active;
+        }
+        if (!usarPrecoVip) {
+          patch.cost_price = r.cost_price;
+          patch.suggested_price = r.suggested_price;
+          if ("original_price" in r) patch.original_price = r.original_price;
+          patch.variants = precosDoScraperNasVariantes(anteriores.get(id)?.variants, (r.variants ?? []) as VarianteVelo[]);
+        }
+        const { error } = await supabase.from("catalog_products").update(patch)
+          .eq("source", SOURCE).eq("external_id", id);
+        if (error) { console.error(`[scrape-c7drop] ligado ${id}: ${error.message}`); return; }
+        if (reservaC7) reservaAtualizados++;
+        if (!usarPrecoVip) precosDropLigados++;
       });
     }
     rows.splice(0, rows.length, ...rows.filter((r) => !ligadosSet.has(r.external_id as string)));
@@ -597,7 +623,9 @@ Deno.serve(async (req) => {
       skipped_fake_ads: skippedFakeAds,
       no_detail: noDetail,
       fora_das_diretrizes_ml: naoConformes,
-      ligados_api_c7_pulados: reservaC7 ? 0 : ligadosC7.length,
+      ligados_api_c7_pulados: reservaC7 || !usarPrecoVip ? 0 : ligadosC7.length,
+      ligados_api_c7_preco_dropshipping: precosDropLigados,
+      usar_preco_vip: usarPrecoVip,
       ligados_api_c7_reserva: reservaAtualizados,
       reserva_c7: reservaC7,
       ran_at: new Date().toISOString(),

@@ -14,6 +14,7 @@ atualizado: 2026-12-18
 - [ ] Rodada C (código pronto em 18/12): Lovable publicar `c7-api-diagnostico` e `c7-ligacao-admin` e rodar o diagnóstico `{"modo":"fotos"}` (quantos dos 235 ativos em revisão ligariam por foto + nome). Depois, ligar à mão na tela **Catálogo → Ligação C7** (`/admin/catalogo-c7`).
 - [ ] Se o diagnóstico de fotos for bom: decidir se a sync passa a ligar sozinha por foto + nome (precisaria do método `foto` no CHECK de `c7_link_method`) ou se fica só como sugestão na tela.
 - [ ] **API como fonte de produtos novos** (pedido do dono, 18/12/2026): na sync completa, criar em `catalog_products` os produtos da API que a Velo não tem, já ligados (method `id`), com as mesmas checagens do scraper (bloqueio por palavra, Anatel/celular, anúncio falso, ≥3 fotos, `autoFixProduct`/`complianceColumns`); depois o scraper para de criar e fica só de reserva. **Bloqueado até confirmar** com `perfil_para_criar` do diagnóstico se a API traz fotos (≥3), descrição, categoria, marca e peso/medidas. Em aberto: `external_id` (a API não tem slug; ele é a chave de `user_publications.catalog_product_id`) e `product_url`.
+- [ ] Ligar `c7_sync_state.usar_preco_vip` só quando a Etapa 2 (pagar dentro da Velo) estiver pronta → [[Custo DROPSHIPPING até a Etapa 2]].
 - [ ] O scraper grava a variação falsa de faixa ("Compra: Atacado…") quando a C7 cadastra assim; conferir se isso chega ao ML como variação.
 
 ## Fotos principais e títulos variados (09/12)

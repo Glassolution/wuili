@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { afetouUmaLinha, ativoNaApi, calcularAtualizacao, FILTRO_NAO_LIGADO, custoDaApi, estoqueDaApi, listagemConfiavel, travaEmMassa, travaEstoqueEmMassa } from "./c7Sync";
+import { afetouUmaLinha, ativoNaApi, calcularAtualizacao, precosDoScraperNasVariantes, FILTRO_NAO_LIGADO, custoDaApi, estoqueDaApi, listagemConfiavel, travaEmMassa, travaEstoqueEmMassa } from "./c7Sync";
 import type { C7Produto } from "./c7Link";
 
 const agora = "2026-12-18T12:00:00.000Z";
@@ -166,5 +166,49 @@ describe("filtro da ligação e NULL (bug da 1ª sync completa)", () => {
     expect(afetouUmaLinha([])).toBe(false);
     expect(afetouUmaLinha(null)).toBe(false);
     expect(afetouUmaLinha([{}, {}])).toBe(false);
+  });
+});
+
+describe("interruptor usar_preco_vip desligado (custo DROPSHIPPING do scraper)", () => {
+  const off = { travaPrecos: false, agora, usarPrecoApi: false };
+  it("não grava custo, preço sugerido nem preço de variação; estoque continua", () => {
+    const variants = [{ name: "Cor", value: "Azul", c7_variation_id: "o1", cost_price: 30, stock: 5, stock_managed: true }];
+    const api = prod({ preco: 25, estoque: { disponivel: true, quantidade: 3 }, variacoes: [{ nome: "Cor", opcoes: [{ id: "o1", nome: "Azul", preco: 25, estoque: 2 }] }] });
+    const r = calcularAtualizacao(linha({ cost_price: 30, stock_quantity: 10, variants }), api, off);
+    expect(r.patch.cost_price).toBeUndefined();
+    expect(r.patch.suggested_price).toBeUndefined();
+    expect(r.patch.stock_quantity).toBe(3);
+    expect(r.patch.variants).toEqual([{ ...variants[0], stock: 2 }]);
+    expect(r.variacaoCusto).toBeNull();
+  });
+  it("não cria revisão de preço e limpa a que existia", () => {
+    const r = calcularAtualizacao(linha({ cost_price: 69.99, c7_preco_revisao: { custo_api: 27.5, custo_atual: 69.99 } }), prod({ preco: 27.5 }), off);
+    expect(r.revisao).toBeNull();
+    expect(r.patch.c7_preco_revisao).toBeNull();
+    expect(r.patch.cost_price).toBeUndefined();
+  });
+  it("a trava de preço nunca segura nada", () => {
+    const r = calcularAtualizacao(linha({ cost_price: 17.5 }), prod({ preco: 14.5 }), { ...off, travaPrecos: true });
+    expect(r.custoSegurado).toBe(false);
+    expect(r.patch).toEqual({});
+  });
+});
+
+describe("preço DROPSHIPPING do scraper nas variações ligadas", () => {
+  it("troca só o cost_price e mantém estoque e id da API", () => {
+    const existentes = [
+      { name: "Cor", value: "Dourado", stock: 40, stock_managed: true, cost_price: 30.5, c7_variation_id: "v-d" },
+      { name: "Cor", value: "Prata", stock: 0, stock_managed: true, cost_price: 24.5, c7_variation_id: "v-p" },
+      { name: "Cor", value: "Roxo", stock: 3, cost_price: 20 },
+    ];
+    const doScraper = [
+      { name: "Cor", value: "Dourado", stock: 999, cost_price: 33, c7_variation_id: "v-d" },
+      { name: "cor", value: "prata", stock: 999, cost_price: 27 },
+    ];
+    expect(precosDoScraperNasVariantes(existentes, doScraper)).toEqual([
+      { ...existentes[0], cost_price: 33 },
+      { ...existentes[1], cost_price: 27 },
+      existentes[2],
+    ]);
   });
 });
