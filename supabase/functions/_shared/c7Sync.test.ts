@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { afetouUmaLinha, ativoNaApi, calcularAtualizacao, precosDoScraperNasVariantes, FILTRO_NAO_LIGADO, custoDaApi, estoqueDaApi, listagemConfiavel, travaEmMassa, travaEstoqueEmMassa } from "./c7Sync";
+import { afetouUmaLinha, ativoNaApi, calcularAtualizacao, calcularAtualizacaoPorVariacao, precosDoScraperNasVariantes, FILTRO_NAO_LIGADO, custoDaApi, estoqueDaApi, listagemConfiavel, travaEmMassa, travaEstoqueEmMassa } from "./c7Sync";
 import type { C7Produto } from "./c7Link";
 
 const agora = "2026-12-18T12:00:00.000Z";
@@ -210,5 +210,61 @@ describe("preço DROPSHIPPING do scraper nas variações ligadas", () => {
       { ...existentes[1], cost_price: 27 },
       existentes[2],
     ]);
+  });
+});
+
+describe("produto ligado por variação (um produto da API por variação)", () => {
+  const off = { travaPrecos: false, agora, usarPrecoApi: false };
+  const variants = [
+    { name: "Compra", value: "Atacado", stock: 5 },
+    { name: "Tamanho", value: "1TB", c7_product_id: "a1", stock: 9, stock_managed: false },
+    { name: "Tamanho", value: "2TB", c7_product_id: "a2", stock: 9, stock_managed: false },
+    { name: "Tamanho", value: "16GB", stock: 9 },
+  ];
+  const apis = new Map([
+    ["a1", prod({ id: "a1", estoque: { disponivel: true, quantidade: 4 } })],
+    ["a2", prod({ id: "a2", status: "ESGOTADO", estoque: { disponivel: true, quantidade: 7 } })],
+  ]);
+  it("estoque de cada variação vem do seu produto; sem par = 0; produto = soma", () => {
+    const r = calcularAtualizacaoPorVariacao(linha({ stock_quantity: 27, variants }), apis, off);
+    expect(r.patch.stock_quantity).toBe(4);
+    expect(r.patch.is_active).toBeUndefined();
+    expect(r.patch.variants).toEqual([
+      variants[0],
+      { ...variants[1], stock: 4, stock_managed: true },
+      { ...variants[2], stock: 0, stock_managed: true },
+      { ...variants[3], stock: 0, stock_managed: true },
+    ]);
+    expect(r.mudouParaMl).toBe(true);
+  });
+  it("uma variação esgotada não tira o produto do ar; todas fora do ar tira", () => {
+    const fora = new Map([
+      ["a1", prod({ id: "a1", status: "INATIVO" })],
+      ["a2", prod({ id: "a2", status: "INATIVO" })],
+    ]);
+    expect(calcularAtualizacaoPorVariacao(linha({ variants }), apis, off).patch.is_active).toBeUndefined();
+    expect(calcularAtualizacaoPorVariacao(linha({ variants }), fora, off).patch.is_active).toBe(false);
+  });
+  it("mantém o c7_variation_id real quando a variação é uma opção dentro do produto da API", () => {
+    const vs = [
+      { name: "Cor", value: "Azul", c7_product_id: "p1", c7_variation_id: "op-az", stock: 0, stock_managed: true },
+      { name: "Cor", value: "Rosa", c7_product_id: "p2", stock: 0, stock_managed: true },
+    ];
+    const m = new Map([
+      ["p1", prod({ id: "p1", variacoes: [{ nome: "Cor", opcoes: [{ id: "op-az", nome: "Azul", estoque: 3 }] }] })],
+      ["p2", prod({ id: "p2", estoque: { disponivel: true, quantidade: 2 } })],
+    ]);
+    const r = calcularAtualizacaoPorVariacao(linha({ stock_quantity: 0, variants: vs }), m, off);
+    expect(r.patch.stock_quantity).toBe(5);
+    expect(r.patch.variants).toEqual([{ ...vs[0], stock: 3 }, { ...vs[1], stock: 2 }]);
+  });
+  it("sem mudança não grava variants nem vai ao ML", () => {
+    const vs = [
+      { name: "Tamanho", value: "1TB", c7_product_id: "a1", stock: 4, stock_managed: true },
+      { name: "Tamanho", value: "2TB", c7_product_id: "a2", stock: 0, stock_managed: true },
+    ];
+    const r = calcularAtualizacaoPorVariacao(linha({ stock_quantity: 4, variants: vs }), apis, off);
+    expect(r.patch).toEqual({});
+    expect(r.mudouParaMl).toBe(false);
   });
 });

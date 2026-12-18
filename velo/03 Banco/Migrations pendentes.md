@@ -9,7 +9,8 @@ Migrations que estão no repositório e **ainda não foram aplicadas** no Supaba
 
 - `drizzle/migrations/0095_c7_sync.sql` (18/12/2026): sync da API da C7. Colunas `c7_preco_revisao`, `c7_sincronizado_em` e `c7_ausente_desde` em `catalog_products`; colunas de estado em `c7_sync_state` (completo diário, travas de preço e de estoque, avisos, `rodando_ate`); token `c7-sync-catalogo` em `cron_tokens` → [[C7Drop]].
 - `drizzle/migrations/0096_c7_preco_vip.sql` (18/12/2026): interruptor `c7_sync_state.usar_preco_vip` (padrão false) → [[Custo DROPSHIPPING até a Etapa 2]]. 
-- `drizzle/migrations/0097_c7_ligacao_foto.sql` (18/12/2026): método `foto` no CHECK de `c7_link_method` → [[C7Drop]]. A migration do Painel admin (`support_ai_usage`) passa para 0098.
+- `drizzle/migrations/0097_c7_ligacao_foto.sql` (18/12/2026): método `foto` no CHECK de `c7_link_method` → [[C7Drop]]. 
+- `drizzle/migrations/0098_c7_variacao.sql` (18/12/2026): coluna `c7_product_ids text[]` (GIN, preenchida com o `c7_product_id` atual) e método `variacao` no CHECK → [[C7Drop]]. A migration do Painel admin (`support_ai_usage`) passa para 0099.
 
 **Já aplicada (Lovable, 18/12, commit `2a96b916`):** `0094_c7_sku_ligacao.sql` (coluna `c7_sku` e métodos `gtin`/`sku`/`gtin_sku`/`manual`).
 

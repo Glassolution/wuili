@@ -16,7 +16,11 @@
 //  3. um produto da API que casa com duas variações fica com a mais específica
 //     ("Azul Claro" ganha de "Azul"); empate é disputa;
 //  4. cada variação precisa de exatamente 1 candidato e cada candidato serve
-//     uma variação só.
+//     uma variação só;
+//  5. variação sem par na API (ex.: SanDisk 16GB que a C7 não vende): se a
+//     MAIORIA casou (e com 2+ produtos da API), liga as que casaram e a sem par
+//     fica sem ligação, com estoque 0. Variação com 2+ candidatos é sempre
+//     disputa (vai para a tela).
 import { type C7Produto, ehVariacaoDeFaixa, gtinValido, ligarVariacoes, normTexto, type VarianteVelo } from "./c7Link.ts";
 import { fotosQueBatem, type HashesDeImagem, indexarFotos, similaridadeNome } from "./c7Foto.ts";
 
@@ -44,7 +48,9 @@ function tokensBase(texto: unknown): string[] {
       out.push(p);
     }
   }
-  return out;
+  // "8G" = "8GB" (memória/armazenamento). Vale dos dois lados, então "500g" vira
+  // "500gb" no valor e no nome igualmente e continua casando.
+  return out.map((t) => t.replace(/^(\d+)g$/, "$1gb"));
 }
 
 /** Tokens do valor da variação (o que precisa aparecer no nome do produto da API). */
@@ -96,7 +102,7 @@ export type LigacaoDeVariacao = {
   por: "opcao" | "nome";
 };
 export type ResultadoVariacao =
-  | { status: "ligaria"; variacoes: LigacaoDeVariacao[]; produtos_api: number; familia: string[] }
+  | { status: "ligaria"; variacoes: LigacaoDeVariacao[]; produtos_api: number; familia: string[]; sem_par: Array<{ indice: number; valor: string }> }
   | { status: "um_produto_com_opcoes"; c7_product_id: string; variacoes: LigacaoDeVariacao[] }
   | {
     status: "nao";
@@ -177,10 +183,13 @@ export function ligarPorVariacao(
   const naoLiga = (motivo: Extract<ResultadoVariacao, { status: "nao" }>["motivo"]): ResultadoVariacao =>
     ({ status: "nao", motivo, familia: idsFamilia, candidatos });
 
-  if (reais.some((r) => cands.get(r.indice)!.length === 0)) return naoLiga("variacao_sem_candidato");
   if (reais.some((r) => cands.get(r.indice)!.length > 1)) return naoLiga("variacao_com_varios_candidatos");
+  const comPar = reais.filter((r) => cands.get(r.indice)!.length === 1);
+  const semPar = reais.filter((r) => cands.get(r.indice)!.length === 0);
+  // Sem par só é aceito se a maioria casou; o resto da conferência (2+ produtos) vem abaixo.
+  if (semPar.length > 0 && comPar.length * 2 <= reais.length) return naoLiga("variacao_sem_candidato");
 
-  const escolhas: LigacaoDeVariacao[] = reais.map((r) => {
+  const escolhas: LigacaoDeVariacao[] = comPar.map((r) => {
     const c = cands.get(r.indice)![0];
     return { indice: r.indice, valor: r.value, c7_product_id: c.id, c7_variation_id: c.opcao, por: c.por };
   });
@@ -193,8 +202,15 @@ export function ligarPorVariacao(
     return naoLiga("produto_api_em_duas_variacoes");
   }
   const produtos = new Set(escolhas.map((e) => e.c7_product_id));
-  if (produtos.size === 1) return { status: "um_produto_com_opcoes", c7_product_id: escolhas[0].c7_product_id, variacoes: escolhas };
-  return { status: "ligaria", variacoes: escolhas, produtos_api: produtos.size, familia: idsFamilia };
+  if (produtos.size === 1) {
+    // Tudo num produto só: com sem par, não há ligação por variação a fazer.
+    if (semPar.length > 0) return naoLiga("variacao_sem_candidato");
+    return { status: "um_produto_com_opcoes", c7_product_id: escolhas[0].c7_product_id, variacoes: escolhas };
+  }
+  return {
+    status: "ligaria", variacoes: escolhas, produtos_api: produtos.size, familia: idsFamilia,
+    sem_par: semPar.map((r) => ({ indice: r.indice, valor: r.value })),
+  };
 }
 
 /**
@@ -222,4 +238,32 @@ export function idsApiDoProduto(c7ProductId: unknown, variantsRaw: unknown): str
     for (const x of v as VarianteVelo[]) if (typeof x?.c7_product_id === "string" && x.c7_product_id) ids.add(x.c7_product_id);
   }
   return [...ids];
+}
+
+/**
+ * Grava a escolha nas variações: cada variação real recebe o c7_product_id (e
+ * o c7_variation_id quando houver) da escolha; variação real sem escolha fica
+ * sem ligação (sem par → estoque 0 na sync). Variações de faixa não mudam.
+ */
+export function aplicarEscolhas(
+  variants: VarianteVelo[],
+  escolhas: Array<{ indice: number; c7_product_id: string; c7_variation_id: string | null }>,
+): VarianteVelo[] {
+  const porIndice = new Map(escolhas.map((e) => [e.indice, e]));
+  return variants.map((v, i) => {
+    if (ehVariacaoDeFaixa(v.name, v.value)) return v;
+    const { c7_product_id: _p, c7_variation_id: _v, ...resto } = v;
+    const e = porIndice.get(i);
+    if (!e) return resto;
+    return { ...resto, c7_product_id: e.c7_product_id, ...(e.c7_variation_id ? { c7_variation_id: e.c7_variation_id } : {}) };
+  });
+}
+
+/** O produto está ligado por variação (alguma variação tem o seu c7_product_id)? */
+export function ligadoPorVariacao(variantsRaw: unknown): boolean {
+  let v: unknown = variantsRaw;
+  if (typeof v === "string") {
+    try { v = JSON.parse(v); } catch { return false; }
+  }
+  return Array.isArray(v) && (v as VarianteVelo[]).some((x) => typeof x?.c7_product_id === "string" && !!x.c7_product_id);
 }

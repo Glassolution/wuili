@@ -13,7 +13,7 @@ fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx
 | `reembolsos` | Pedidos de reembolso → [[Cancelamento e reembolso]] |
 | `vendas`, `rastreio`, `automacao-bot` | Pedidos e bot → [[Pedidos e dropshipping]] |
 | `comissoes` | Afiliados → [[Afiliados]] |
-| `catalogo-c7` | **Ligação C7** (pasta Catálogo na sidebar nova; Controle no clássico; Mais no celular): produtos ativos em revisão lado a lado com candidatos da API (foto, nome, preço, SKU), filtros, busca e botão Ligar com confirmação → [[C7Drop]] |
+| `catalogo-c7` | **Ligação C7** (pasta Catálogo na sidebar nova; Controle no clássico; Mais no celular): produtos ativos em revisão lado a lado com candidatos da API (foto, nome, preço, SKU), filtros, busca e botão Ligar com confirmação; ligação por variação (um produto da C7 por variação, "sem par" = estoque 0), aba "Escolher por variação" e aba "Ligados" com Desligar → [[C7Drop]] |
 | `central-de-ajuda` | Artigos → [[Central de Ajuda]] |
 | `assistente-ia`, `evidencias`, `consulta`, `painel`, `dashboard`, `reporting` | Diagnóstico, evidências, métricas |
 

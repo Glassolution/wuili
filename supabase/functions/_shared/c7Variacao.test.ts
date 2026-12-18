@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { C7Produto } from "./c7Link";
 import {
+  aplicarEscolhas,
   type ApiParaVariacao,
   idsApiDoProduto,
+  ligadoPorVariacao,
   ligarPorVariacao,
   principalDe,
   tokensDoNome,
@@ -105,5 +107,43 @@ describe("ids da API de um produto", () => {
   it("junta o principal e os das variações", () => {
     expect(idsApiDoProduto("p", [{ c7_product_id: "a" }, { c7_product_id: "p" }, {}]).sort()).toEqual(["a", "p"]);
     expect(idsApiDoProduto(null, '[{"c7_product_id":"z"}]')).toEqual(["z"]);
+  });
+});
+
+describe("ajustes de 18/12", () => {
+  it("8G = 8GB", () => {
+    expect(tokensDoValor("8G")).toEqual(["8gb"]);
+    expect(tokensDoNome("Cartão SanDisk 8 GB").has("8gb")).toBe(true);
+  });
+  it("maioria casou: liga as que casaram e a sem par fica de fora", () => {
+    const v = velo("Cartão de memória SanDisk", ["16GB", "32GB", "64G", "128GB"]);
+    const r = ligarPorVariacao(v, [
+      api("s32", "Cartão de memória SanDisk 32GB"),
+      api("s64", "Cartão de memória SanDisk 64GB"),
+      api("s128", "Cartão de memória SanDisk 128GB"),
+    ]);
+    expect(r.status).toBe("ligaria");
+    if (r.status !== "ligaria") return;
+    expect(r.variacoes.map((x) => x.c7_product_id)).toEqual(["s32", "s64", "s128"]);
+    expect(r.sem_par).toEqual([{ indice: 0, valor: "16GB" }]);
+  });
+  it("metade sem par não liga", () => {
+    const v = velo("Cartão SanDisk", ["16GB", "32GB", "64GB", "128GB"]);
+    const r = ligarPorVariacao(v, [api("a", "Cartão SanDisk 32GB"), api("b", "Cartão SanDisk 64GB")]);
+    expect(r).toMatchObject({ status: "nao", motivo: "variacao_sem_candidato" });
+  });
+  it("aplicarEscolhas grava por variação, limpa a ligação antiga e mantém a faixa", () => {
+    const vs = [
+      { name: "Compra", value: "Atacado" },
+      { name: "Cor", value: "Azul", c7_variation_id: "velho", stock: 1 },
+      { name: "Cor", value: "Rosa", c7_product_id: "velho", stock: 2 },
+    ];
+    expect(aplicarEscolhas(vs, [{ indice: 1, c7_product_id: "p1", c7_variation_id: null }])).toEqual([
+      { name: "Compra", value: "Atacado" },
+      { name: "Cor", value: "Azul", stock: 1, c7_product_id: "p1" },
+      { name: "Cor", value: "Rosa", stock: 2 },
+    ]);
+    expect(ligadoPorVariacao([{ c7_product_id: "x" }])).toBe(true);
+    expect(ligadoPorVariacao([{ c7_variation_id: "x" }])).toBe(false);
   });
 });

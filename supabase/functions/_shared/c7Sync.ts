@@ -205,6 +205,73 @@ export function travaEstoqueEmMassa(zerando: number, totalLigados: number): bool
 }
 
 /**
+ * Produto ligado POR VARIAÇÃO (um produto da API por variação, 18/12/2026).
+ * Monta um produto "virtual" com uma opção por variação real, cada uma com o
+ * estoque e o preço do seu produto da API (ou da opção dele), e aplica a mesma
+ * regra de calcularAtualizacao. Assim:
+ *  • estoque da variação = o do seu produto da API (0 se ele está fora do ar,
+ *    sumiu da API ou se a variação não tem par);
+ *  • estoque do produto = a soma; o produto só sai do ar se TODAS zerarem;
+ *  • custo (só com usar_preco_vip) = o maior entre as variações.
+ * Produto da API ausente do mapa conta como estoque 0: quem chama precisa pôr
+ * no mapa todos os produtos das variações (na sync incremental, buscando os que
+ * não vieram na listagem).
+ */
+export function calcularAtualizacaoPorVariacao(
+  linha: LinhaCatalogo,
+  apis: Map<string, C7Produto>,
+  opts: { travaPrecos: boolean; travaEstoque?: boolean; agora: string; usarPrecoApi?: boolean },
+): Atualizacao {
+  const originais = lerVariantes(linha.variants);
+  const opcoes: Array<{ id: string; nome: string; estoque: number; preco: number | null }> = [];
+  let soma = 0;
+  let algumAtivo = false;
+  const virtuais = originais.map((v, i) => {
+    if (ehVariacaoDeFaixa(v.name, v.value)) return v;
+    const pid = typeof v.c7_product_id === "string" && v.c7_product_id ? v.c7_product_id : null;
+    const p = pid ? apis.get(pid) : undefined;
+    let estoque = 0;
+    let preco: number | null = null;
+    if (p) {
+      const ativo = ativoNaApi(p);
+      if (ativo) algumAtivo = true;
+      const base = estoqueDaApi(p);
+      const opId = typeof v.c7_variation_id === "string" && v.c7_variation_id ? v.c7_variation_id : null;
+      const o = opId ? opcoesReais(p).find((x) => x.id === opId) : undefined;
+      estoque = !ativo || base === 0 ? 0 : o ? Math.max(0, Math.floor(num(o.estoque) ?? 0)) : base;
+      preco = num(o?.preco) ?? num(p.preco);
+    }
+    soma += estoque;
+    const id = `variacao-${i}`;
+    opcoes.push({ id, nome: String(v.value ?? ""), estoque, preco });
+    return { ...v, c7_variation_id: id };
+  });
+  const precos = opcoes.map((o) => o.preco).filter((x): x is number => x !== null && x > 0);
+  const virtual: C7Produto = {
+    id: "virtual",
+    nome: "",
+    status: algumAtivo ? "ATIVO" : "INATIVO",
+    estoque: { disponivel: soma > 0, quantidade: soma },
+    preco: precos.length > 0 ? Math.max(...precos) : null,
+    variacoes: [{ nome: "Variação", opcoes }],
+  };
+  const a = calcularAtualizacao({ ...linha, variants: virtuais }, virtual, opts);
+  // Devolve os ids de verdade nas variações.
+  if (Array.isArray(a.patch.variants)) {
+    const novas = (a.patch.variants as VarianteVelo[]).map((v, i) => {
+      const { c7_variation_id: _virtual, ...resto } = v;
+      const real = originais[i]?.c7_variation_id;
+      return real === undefined ? resto : { ...resto, c7_variation_id: real };
+    });
+    if (JSON.stringify(novas) === JSON.stringify(originais)) delete a.patch.variants;
+    else a.patch.variants = novas;
+  }
+  a.mudouParaMl = !a.estoqueSegurado &&
+    ("stock_quantity" in a.patch || "is_active" in a.patch || "cost_price" in a.patch || "variants" in a.patch);
+  return a;
+}
+
+/**
  * Preço DROPSHIPPING do scraper nas variações que já existem (com o estoque e o
  * id de variação da API): só troca `cost_price`. Casa por id da variação, SKU
  * único ou nome|valor. Variação sem par fica como está.

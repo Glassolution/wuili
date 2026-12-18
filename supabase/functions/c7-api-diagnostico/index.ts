@@ -323,11 +323,19 @@ async function etapaVariacoes(velo: VeloProduto[], apiProdutos: C7Produto[], pra
       ligariam: revisaoFinais.filter((x) => x.r.status === "ligaria").map(detalhe),
       exemplos_nao: revisaoFinais.filter((x) => x.r.status !== "ligaria" && variacoesReais(variantesDe(x.p.variants)).length >= 2).slice(0, 20).map(detalhe),
     },
+    // Ligado a um produto só cuja API também tem um produto só (ex.: "Cor Sortida")
+    // está certo (decisão do dono, 18/12): conta, mas não entra na lista.
     ligados_com_variacoes_sem_ligacao: {
       total: ligadosSemVar.length,
       por_metodo: porMetodo,
-      resultado: resumir(ligadosFinais),
-      lista: ligadosFinais.slice(0, 80).map(detalhe),
+      resultado: Object.entries(resumir(ligadosFinais)).reduce<Record<string, number>>((m, [k, n]) => {
+        const chave = k === "nao:variacao_sem_candidato" || k === "nao:sem_familia" ? "um_produto_so_na_api_ok" : k;
+        m[chave] = (m[chave] ?? 0) + n;
+        return m;
+      }, {}),
+      lista: ligadosFinais.filter((x) => x.r.status === "ligaria" || (x.r.status === "nao" && [
+        "produto_api_em_duas_variacoes", "variacao_com_varios_candidatos", "produto_api_disputado",
+      ].includes((x.r as { motivo: string }).motivo))).slice(0, 80).map(detalhe),
     },
   };
 }

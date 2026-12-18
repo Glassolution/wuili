@@ -1,24 +1,47 @@
 // c7-ligacao-admin
 // ----------------
 // Tela de admin "Ligação C7" (rodada C, 18/12/2026): liga à mão os produtos da
-// Velo que GTIN e SKU não ligaram (c7_link_status = 'revisao') a um produto da
+// Velo que GTIN e SKU não ligaram (c7_link_status = 'revisao') a produtos da
 // API da C7. Só admin logado.
 //
 // Body:
 //  • { acao: "listar" } → produtos ativos em revisão, cada um com até 4
-//    candidatos (foto igual pelo nome do arquivo, nome parecido, preço perto),
-//    e a lista dos produtos da API que nenhuma linha usa (para a busca da tela).
-//  • { acao: "ligar", external_id, c7_product_id } → grava a ligação com o
-//    método 'manual', liga as variações e já aplica o produto da API com as
-//    mesmas regras da sync (estoque; preço só com usar_preco_vip ligado,
-//    e aí custo >30% vai para revisão de preço; PAUSADO/ESGOTADO = estoque zero). Depois repassa ao ml-sync-stock.
+//    candidatos (foto igual pelo nome do arquivo, nome parecido, preço perto)
+//    e, se tiver 2+ variações reais, o candidato de cada variação; os ligados
+//    a um produto só cujas variações estão em produtos separados na API com
+//    disputa (para escolher por variação); e os produtos da API que nenhuma
+//    linha usa (para a busca da tela).
+//  • { acao: "ligar", external_id, c7_product_id } → liga o produto inteiro a
+//    um produto da API (método 'manual'), liga as variações por dentro e já
+//    aplica o produto da API com as regras da sync.
+//  • { acao: "ligar_variacoes", external_id, escolhas: [{ indice, c7_product_id,
+//    c7_variation_id? }] } → liga POR VARIAÇÃO (método 'manual'): cada variação
+//    real ao seu produto da API; variação real sem escolha fica sem par (estoque
+//    0). Vale para produto em revisão ou já ligado.
+//  • { acao: "desligar", external_id } → tira a ligação e volta para revisão.
+//  • { acao: "buscar_ligados", texto } → ligados pelo nome, com a ligação de
+//    cada variação (para conferir, desligar ou refazer por variação).
 //
 // Na API da C7 só faz GET /produtos. Nunca compra nem gera PIX.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { C7SemChave, c7Fetch, listarProdutosC7 } from "../_shared/c7Api.ts";
-import { type C7Produto, ligarVariacoes, type VarianteVelo } from "../_shared/c7Link.ts";
+import { type C7Produto, ehVariacaoDeFaixa, ligarVariacoes, opcoesReais, type VarianteVelo } from "../_shared/c7Link.ts";
 import { type ApiParaFoto, candidatosPara, imagensDaApi, indexarFotos } from "../_shared/c7Foto.ts";
-import { afetouUmaLinha, calcularAtualizacao, estoqueDaApi, FILTRO_NAO_LIGADO } from "../_shared/c7Sync.ts";
+import {
+  afetouUmaLinha,
+  calcularAtualizacao,
+  calcularAtualizacaoPorVariacao,
+  estoqueDaApi,
+  FILTRO_NAO_LIGADO,
+} from "../_shared/c7Sync.ts";
+import {
+  type ApiParaVariacao,
+  aplicarEscolhas,
+  idsApiDoProduto,
+  ligadoPorVariacao,
+  ligarPorVariacao,
+  variacoesReais,
+} from "../_shared/c7Variacao.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -31,15 +54,22 @@ const json = (body: unknown, status = 200) =>
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
 type Supa = any;
 
-type LinhaRevisao = {
+type LinhaTela = {
   external_id: string;
   title: string | null;
   images: unknown;
   cost_price: number | null;
   stock_quantity: number | null;
+  is_active: boolean | null;
+  variants: unknown;
   c7_sku: string | null;
   gtin: string | null;
+  c7_link_status: string | null;
+  c7_link_method: string | null;
+  c7_product_id: string | null;
 };
+const COLUNAS_TELA = "external_id,title,images,cost_price,stock_quantity,is_active,variants,c7_sku,gtin,c7_link_status,c7_link_method,c7_product_id";
+const COLUNAS_ATUALIZAR = "external_id,title,cost_price,stock_quantity,is_active,variants,c7_link_status,c7_product_id,c7_preco_revisao,c7_ausente_desde";
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -60,6 +90,7 @@ const lerVariantes = (raw: unknown): VarianteVelo[] => {
   }
   return Array.isArray(v) ? (v as VarianteVelo[]) : [];
 };
+const texto = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 
 async function adminLogado(req: Request, supa: Supa): Promise<string | null> {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -82,8 +113,19 @@ async function lerTudo<T>(montar: (from: number, to: number) => Promise<{ data: 
   return out;
 }
 
+/** Dono de cada produto da API (o principal e os das variações) entre os produtos ligados ou em revisão. */
+async function donos(supa: Supa): Promise<{ linhas: LinhaTela[]; dono: Map<string, string> }> {
+  const linhas = await lerTudo<LinhaTela>((from, to) =>
+    supa.from("catalog_products").select(COLUNAS_TELA).eq("source", "c7drop").not("c7_link_status", "is", null)
+      .order("external_id").range(from, to)
+  );
+  const dono = new Map<string, string>();
+  for (const l of linhas) for (const id of idsApiDoProduto(l.c7_product_id, l.variants)) dono.set(id, l.external_id);
+  return { linhas, dono };
+}
+
 /** Forma compacta do produto da API para a tela. */
-function resumoApi(p: C7Produto) {
+function resumoApi(p: C7Produto, livre: boolean) {
   const im = imagensDaApi(p).urls;
   return {
     id: p.id,
@@ -94,41 +136,98 @@ function resumoApi(p: C7Produto) {
     imagem: im[0] ?? null,
     estoque: estoqueDaApi(p),
     status: p.status ?? null,
+    livre,
+    opcoes: opcoesReais(p).map((o) => ({ id: o.id, nome: o.nome })),
+  };
+}
+
+/** Variações reais do produto, com a ligação atual e os candidatos da API para cada uma. */
+function variacoesDaTela(l: LinhaTela, apis: ApiParaVariacao[]) {
+  const vs = lerVariantes(l.variants);
+  const reais = variacoesReais(vs);
+  if (reais.length < 2) return null;
+  const r = ligarPorVariacao(
+    { external_id: l.external_id, title: l.title, gtin: l.gtin, images: listaDeUrls(l.images), variants: vs },
+    apis,
+  );
+  const sugestao = new Map<number, { id: string; opcao: string | null }>();
+  if (r.status === "ligaria" || r.status === "um_produto_com_opcoes") {
+    for (const v of r.variacoes) sugestao.set(v.indice, { id: v.c7_product_id, opcao: v.c7_variation_id });
+  }
+  const candidatosNao = r.status === "nao" ? r.candidatos : [];
+  return {
+    status: r.status,
+    motivo: r.status === "nao" ? r.motivo : null,
+    familia: r.status === "nao" || r.status === "ligaria" ? r.familia : [],
+    itens: reais.map((x, i) => ({
+      indice: x.indice,
+      nome: x.name,
+      valor: x.value,
+      estoque: num(vs[x.indice]?.stock),
+      ligado_a: texto(vs[x.indice]?.c7_product_id),
+      opcao_ligada: texto(vs[x.indice]?.c7_variation_id),
+      sugerido: sugestao.get(x.indice)?.id ?? null,
+      opcao_sugerida: sugestao.get(x.indice)?.opcao ?? null,
+      candidatos: sugestao.has(x.indice) ? [sugestao.get(x.indice)!.id] : candidatosNao[i]?.ids ?? [],
+    })),
+  };
+}
+
+function cartao<T extends object>(l: LinhaTela, extras: T) {
+  return {
+    external_id: l.external_id,
+    titulo: l.title,
+    imagens: listaDeUrls(l.images).slice(0, 4),
+    custo: num(l.cost_price),
+    estoque: num(l.stock_quantity),
+    sku: l.c7_sku,
+    gtin: l.gtin,
+    metodo: l.c7_link_method,
+    ...extras,
   };
 }
 
 async function listar(supa: Supa) {
-  const [revisao, usados, lista] = await Promise.all([
-    lerTudo<LinhaRevisao>((from, to) =>
-      supa.from("catalog_products").select("external_id,title,images,cost_price,stock_quantity,c7_sku,gtin")
-        .eq("source", "c7drop").eq("c7_link_status", "revisao").eq("is_active", true)
-        .order("title").range(from, to)
-    ),
-    lerTudo<{ c7_product_id: string }>((from, to) =>
-      supa.from("catalog_products").select("c7_product_id").not("c7_product_id", "is", null).range(from, to)
-    ),
-    listarProdutosC7(),
-  ]);
-  const idsUsados = new Set(usados.map((u) => u.c7_product_id));
-  const livres = lista.produtos.filter((p) => !idsUsados.has(p.id));
+  const [{ linhas, dono }, lista] = await Promise.all([donos(supa), listarProdutosC7()]);
+  const porId = new Map(lista.produtos.map((p) => [p.id, p]));
+  const livres = lista.produtos.filter((p) => !dono.has(p.id));
   const apisFoto: ApiParaFoto[] = livres.map((p) => ({ id: p.id, nome: p.nome, imagens: imagensDaApi(p).urls, preco: num(p.preco) }));
   const idx = indexarFotos(apisFoto);
-  const produtos = revisao.map((r) => {
-    const images = listaDeUrls(r.images);
-    const candidatos = candidatosPara({ external_id: r.external_id, title: r.title, images, cost_price: r.cost_price }, apisFoto, idx, 4);
-    return {
-      external_id: r.external_id,
-      titulo: r.title,
-      imagens: images.slice(0, 4),
-      custo: num(r.cost_price),
-      estoque: num(r.stock_quantity),
-      sku: r.c7_sku,
-      gtin: r.gtin,
+  const livresVar: ApiParaVariacao[] = livres.map((p) => ({ produto: p, imagens: imagensDaApi(p).urls }));
+  const proprios = (l: LinhaTela): ApiParaVariacao[] =>
+    idsApiDoProduto(l.c7_product_id, l.variants).map((id) => porId.get(id)).filter((p): p is C7Produto => !!p)
+      .map((p) => ({ produto: p, imagens: imagensDaApi(p).urls }));
+
+  const revisao = linhas.filter((l) => l.c7_link_status === "revisao" && l.is_active === true)
+    .sort((a, b) => String(a.title ?? "").localeCompare(String(b.title ?? "")));
+  const produtos = revisao.map((l) => {
+    const images = listaDeUrls(l.images);
+    const candidatos = candidatosPara({ external_id: l.external_id, title: l.title, images, cost_price: l.cost_price }, apisFoto, idx, 4);
+    return cartao(l, {
       candidatos: candidatos.map((c) => ({ id: c.id, foto_bate: c.foto_bate, nome: c.nome, preco_proximo: c.preco_proximo })),
-    };
+      variacoes: variacoesDaTela(l, livresVar),
+    });
   });
   // Os com foto igual primeiro: são os mais rápidos de conferir.
   produtos.sort((a, b) => Number(!!b.candidatos[0]?.foto_bate) - Number(!!a.candidatos[0]?.foto_bate));
+
+  // Ligados a um produto só, sem variação ligada, cujas variações parecem estar em
+  // produtos separados na API mas com disputa: o admin escolhe por variação.
+  const extrasApi = new Set<string>();
+  const porVariacao = linhas
+    .filter((l) => l.c7_link_status === "ligado" && !ligadoPorVariacao(l.variants))
+    .filter((l) => {
+      const vs = lerVariantes(l.variants);
+      const reais = variacoesReais(vs);
+      return reais.length >= 2 && reais.every((r) => !vs[r.indice].c7_variation_id);
+    })
+    .map((l) => ({ l, v: variacoesDaTela(l, [...livresVar, ...proprios(l)]) }))
+    .filter(({ v }) => v && v.status === "nao" && (v.motivo === "produto_api_em_duas_variacoes" || v.motivo === "variacao_com_varios_candidatos"))
+    .map(({ l, v }) => {
+      for (const id of idsApiDoProduto(l.c7_product_id, l.variants)) extrasApi.add(id);
+      return cartao(l, { ligado_a: idsApiDoProduto(l.c7_product_id, l.variants), variacoes: v });
+    });
+
   return {
     ok: true,
     api_completa: lista.completa,
@@ -137,9 +236,44 @@ async function listar(supa: Supa) {
       em_revisao: produtos.length,
       com_foto_igual: produtos.filter((p) => p.candidatos.some((c) => c.foto_bate)).length,
       api_sem_ligacao: livres.length,
+      por_variacao_para_escolher: porVariacao.length,
     },
     produtos,
-    api: livres.map(resumoApi),
+    por_variacao: porVariacao,
+    api: [
+      ...livres.map((p) => resumoApi(p, true)),
+      ...[...extrasApi].map((id) => porId.get(id)).filter((p): p is C7Produto => !!p).map((p) => resumoApi(p, false)),
+    ],
+  };
+}
+
+async function buscarLigados(supa: Supa, termo: string) {
+  const t = termo.trim().replace(/[%,()]/g, " ").slice(0, 60);
+  if (t.length < 2) return { ok: true, produtos: [], api: [] };
+  const { data, error } = await supa.from("catalog_products").select(COLUNAS_TELA)
+    .eq("source", "c7drop").eq("c7_link_status", "ligado").ilike("title", `%${t}%`).order("title").limit(20);
+  if (error) throw new Error(error.message);
+  const linhas = (data ?? []) as LinhaTela[];
+  if (linhas.length === 0) return { ok: true, produtos: [], api: [] };
+  const [{ dono }, lista] = await Promise.all([donos(supa), listarProdutosC7()]);
+  const porId = new Map(lista.produtos.map((p) => [p.id, p]));
+  const livres = lista.produtos.filter((p) => !dono.has(p.id));
+  const livresVar: ApiParaVariacao[] = livres.map((p) => ({ produto: p, imagens: imagensDaApi(p).urls }));
+  const ids = new Set<string>();
+  const produtos = linhas.map((l) => {
+    const meus = idsApiDoProduto(l.c7_product_id, l.variants);
+    meus.forEach((id) => ids.add(id));
+    const proprios = meus.map((id) => porId.get(id)).filter((p): p is C7Produto => !!p)
+      .map((p) => ({ produto: p, imagens: imagensDaApi(p).urls }));
+    return cartao(l, { ligado_a: meus, variacoes: variacoesDaTela(l, [...livresVar, ...proprios]) });
+  });
+  return {
+    ok: true,
+    produtos,
+    api: [
+      ...[...ids].map((id) => porId.get(id)).filter((p): p is C7Produto => !!p).map((p) => resumoApi(p, false)),
+      ...livres.map((p) => resumoApi(p, true)),
+    ],
   };
 }
 
@@ -151,17 +285,32 @@ async function buscarProdutoApi(id: string): Promise<C7Produto | null> {
   return lista.produtos.find((p) => p.id === id) ?? null;
 }
 
+async function usarPrecoVip(supa: Supa): Promise<boolean> {
+  // Interruptor do custo VIP (0096): desligado (ou sem a coluna), a API não mexe em preço.
+  const { data, error } = await supa.from("c7_sync_state").select("usar_preco_vip").eq("id", 1).maybeSingle();
+  return !error && (data as { usar_preco_vip?: boolean } | null)?.usar_preco_vip === true;
+}
+
+function repassarAoMl(externalId: string) {
+  const tarefa = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/ml-sync-stock`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ externalIds: [externalId] }),
+  }).then((r) => r.text()).catch((e) => console.error("[c7-ligacao-admin] ml-sync-stock:", e));
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  runtime?.waitUntil?.(tarefa);
+}
+
 async function ligar(supa: Supa, adminId: string, externalId: string, apiId: string) {
-  const { data: linha, error: lErr } = await supa.from("catalog_products")
-    .select("external_id,title,cost_price,stock_quantity,is_active,variants,c7_link_status,c7_product_id,c7_preco_revisao,c7_ausente_desde")
+  const { data: linha, error: lErr } = await supa.from("catalog_products").select(COLUNAS_ATUALIZAR)
     .eq("source", "c7drop").eq("external_id", externalId).maybeSingle();
   if (lErr) return json({ error: lErr.message }, 500);
   if (!linha) return json({ error: "Produto não encontrado no catálogo." }, 404);
   if (linha.c7_link_status === "ligado") return json({ error: "Este produto já está ligado." }, 409);
 
-  const { data: outro } = await supa.from("catalog_products").select("external_id,title")
-    .eq("c7_product_id", apiId).limit(1).maybeSingle();
-  if (outro) return json({ error: `Esse produto da C7 já está ligado a "${outro.title ?? outro.external_id}".` }, 409);
+  const { dono } = await donos(supa);
+  const outroId = dono.get(apiId);
+  if (outroId && outroId !== externalId) return json({ error: `Esse produto da C7 já está ligado a outro produto da Velo (${outroId}).` }, 409);
 
   const api = await buscarProdutoApi(apiId);
   if (!api) return json({ error: "Produto não encontrado na API da C7." }, 404);
@@ -171,7 +320,7 @@ async function ligar(supa: Supa, adminId: string, externalId: string, apiId: str
   const lig = ligarVariacoes(vs, api);
   const variants = vs.map((v, i) => (lig[i]?.c7_variation_id ? { ...v, c7_variation_id: lig[i].c7_variation_id } : v));
   const { data: gravou, error: gErr } = await supa.from("catalog_products").update({
-    c7_product_id: apiId, c7_link_status: "ligado", c7_link_method: "manual", c7_linked_at: agora, variants,
+    c7_product_id: apiId, c7_product_ids: [apiId], c7_link_status: "ligado", c7_link_method: "manual", c7_linked_at: agora, variants,
   }).eq("source", "c7drop").eq("external_id", externalId).or(FILTRO_NAO_LIGADO).select("external_id");
   if (gErr) {
     const duplicado = /duplicate|unique/i.test(gErr.message);
@@ -181,31 +330,107 @@ async function ligar(supa: Supa, adminId: string, externalId: string, apiId: str
   console.log(`[c7-ligacao-admin] ${externalId} → ${apiId} (manual, admin ${adminId})`);
 
   // Aplica já o produto da API, com as mesmas regras da sync.
-  // Interruptor do custo VIP (0096): desligado (ou sem a coluna), a API não mexe em preço.
-  const { data: chave, error: chaveErr } = await supa.from("c7_sync_state").select("usar_preco_vip").eq("id", 1).maybeSingle();
-  const usarPrecoApi = !chaveErr && (chave as { usar_preco_vip?: boolean } | null)?.usar_preco_vip === true;
-  const a = calcularAtualizacao({ ...linha, variants }, api, { travaPrecos: false, agora, usarPrecoApi });
-  if (Object.keys(a.patch).length > 0) {
-    await supa.from("catalog_products").update({ ...a.patch, c7_sincronizado_em: agora, updated_at: agora })
-      .eq("source", "c7drop").eq("external_id", externalId);
-  } else {
-    await supa.from("catalog_products").update({ c7_sincronizado_em: agora }).eq("source", "c7drop").eq("external_id", externalId);
-  }
-  if (a.mudouParaMl) {
-    const tarefa = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/ml-sync-stock`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ externalIds: [externalId] }),
-    }).then((r) => r.text()).catch((e) => console.error("[c7-ligacao-admin] ml-sync-stock:", e));
-    const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
-    runtime?.waitUntil?.(tarefa);
-  }
+  const a = calcularAtualizacao({ ...linha, variants }, api, { travaPrecos: false, agora, usarPrecoApi: await usarPrecoVip(supa) });
+  await supa.from("catalog_products").update({ ...a.patch, c7_sincronizado_em: agora, updated_at: agora })
+    .eq("source", "c7drop").eq("external_id", externalId);
+  if (a.mudouParaMl) repassarAoMl(externalId);
   return json({
     ok: true,
     variacoes_ligadas: lig.filter((x) => x?.c7_variation_id).length,
     custo_em_revisao: a.revisao ? { custo_atual: a.revisao.custo_atual, custo_api: a.revisao.custo_api } : null,
     estoque: estoqueDaApi(api),
   });
+}
+
+type Escolha = { indice: number; c7_product_id: string; c7_variation_id: string | null };
+
+async function ligarVariacoesManual(supa: Supa, adminId: string, externalId: string, escolhasRaw: unknown) {
+  if (!Array.isArray(escolhasRaw) || escolhasRaw.length === 0) return json({ error: "Escolha o produto da C7 de pelo menos uma variação." }, 400);
+  const escolhas: Escolha[] = [];
+  for (const e of escolhasRaw as Array<Record<string, unknown>>) {
+    const indice = Number(e?.indice);
+    const pid = texto(e?.c7_product_id);
+    if (!Number.isInteger(indice) || !pid) return json({ error: "Escolha inválida." }, 400);
+    escolhas.push({ indice, c7_product_id: pid, c7_variation_id: texto(e?.c7_variation_id) });
+  }
+
+  const { data: linha, error: lErr } = await supa.from("catalog_products").select(COLUNAS_ATUALIZAR)
+    .eq("source", "c7drop").eq("external_id", externalId).maybeSingle();
+  if (lErr) return json({ error: lErr.message }, 500);
+  if (!linha) return json({ error: "Produto não encontrado no catálogo." }, 404);
+  if (linha.c7_link_status !== "ligado" && linha.c7_link_status !== "revisao") return json({ error: "Produto fora da ligação C7." }, 409);
+
+  const vs = lerVariantes(linha.variants);
+  const reais = new Set(variacoesReais(vs).map((r) => r.indice));
+  if (escolhas.some((e) => !reais.has(e.indice))) return json({ error: "Variação inválida. Atualize a lista." }, 409);
+  if (new Set(escolhas.map((e) => e.indice)).size !== escolhas.length) return json({ error: "Variação repetida." }, 400);
+  // Cada produto da API (sem opção) serve uma variação; com opção, cada opção uma só.
+  const chaves = escolhas.map((e) => `${e.c7_product_id}|${e.c7_variation_id ?? ""}`);
+  if (new Set(chaves).size !== chaves.length) return json({ error: "O mesmo produto da C7 foi escolhido para duas variações." }, 400);
+  const semOpcao = new Set(escolhas.filter((e) => !e.c7_variation_id).map((e) => e.c7_product_id));
+  if (escolhas.some((e) => e.c7_variation_id && semOpcao.has(e.c7_product_id))) {
+    return json({ error: "Um produto da C7 foi usado inteiro numa variação e por opção em outra." }, 400);
+  }
+
+  const ids = [...new Set(escolhas.map((e) => e.c7_product_id))];
+  const { dono } = await donos(supa);
+  const ocupado = ids.find((id) => dono.has(id) && dono.get(id) !== externalId);
+  if (ocupado) return json({ error: `Um dos produtos da C7 já está ligado a outro produto da Velo (${dono.get(ocupado)}).` }, 409);
+
+  const lista = await listarProdutosC7();
+  if (!lista.completa) return json({ error: "A API da C7 não devolveu a lista inteira agora. Tente de novo em alguns minutos." }, 503);
+  const porId = new Map(lista.produtos.map((p) => [p.id, p]));
+  for (const e of escolhas) {
+    const p = porId.get(e.c7_product_id);
+    if (!p) return json({ error: "Produto não encontrado na API da C7." }, 404);
+    if (e.c7_variation_id && !opcoesReais(p).some((o) => o.id === e.c7_variation_id)) return json({ error: "Opção não encontrada no produto da C7." }, 404);
+  }
+
+  const variants = aplicarEscolhas(vs, escolhas);
+  const principal = [...escolhas].sort((a, b) => a.indice - b.indice)[0].c7_product_id;
+  const agora = new Date().toISOString();
+  const a = calcularAtualizacaoPorVariacao({ ...linha, variants }, porId, { travaPrecos: false, agora, usarPrecoApi: await usarPrecoVip(supa) });
+  let q = supa.from("catalog_products").update({
+    variants,
+    ...a.patch,
+    c7_product_id: principal, c7_product_ids: ids, c7_link_status: "ligado", c7_link_method: "manual", c7_linked_at: agora,
+    c7_sincronizado_em: agora, updated_at: agora,
+  }).eq("source", "c7drop").eq("external_id", externalId);
+  // Só grava se o produto ainda está como foi lido.
+  q = linha.c7_link_status === "ligado" ? q.eq("c7_link_status", "ligado").eq("c7_product_id", linha.c7_product_id) : q.or(FILTRO_NAO_LIGADO);
+  const { data: gravou, error: gErr } = await q.select("external_id");
+  if (gErr) {
+    const duplicado = /duplicate|unique/i.test(gErr.message);
+    return json({ error: duplicado ? "Esse produto da C7 acabou de ser ligado a outro produto." : gErr.message }, duplicado ? 409 : 500);
+  }
+  if (!afetouUmaLinha(gravou)) return json({ error: "Nada foi gravado: o produto mudou de situação. Atualize a lista." }, 409);
+  console.log(`[c7-ligacao-admin] ${externalId} → por variação ${ids.join(",")} (manual, admin ${adminId})`);
+  repassarAoMl(externalId);
+  const semPar = [...reais].filter((i) => !escolhas.some((e) => e.indice === i)).map((i) => String(vs[i]?.value ?? ""));
+  return json({ ok: true, variacoes_ligadas: escolhas.length, produtos_c7: ids.length, sem_par: semPar, estoque: a.patch.stock_quantity ?? linha.stock_quantity });
+}
+
+async function desligar(supa: Supa, adminId: string, externalId: string) {
+  const { data: linha, error: lErr } = await supa.from("catalog_products").select("external_id,variants,c7_link_status,c7_product_id")
+    .eq("source", "c7drop").eq("external_id", externalId).maybeSingle();
+  if (lErr) return json({ error: lErr.message }, 500);
+  if (!linha) return json({ error: "Produto não encontrado no catálogo." }, 404);
+  if (linha.c7_link_status !== "ligado") return json({ error: "Este produto não está ligado." }, 409);
+  // Tira os ids da API das variações; estoque e preço ficam como estão até o scraper atualizar.
+  const variants = lerVariantes(linha.variants).map((v) => {
+    if (ehVariacaoDeFaixa(v.name, v.value)) return v;
+    const { c7_product_id: _p, c7_variation_id: _v, ...resto } = v;
+    return resto;
+  });
+  const { data: gravou, error } = await supa.from("catalog_products").update({
+    variants,
+    c7_link_status: "revisao", c7_product_id: null, c7_product_ids: null, c7_link_method: null, c7_linked_at: null,
+    c7_sincronizado_em: null, c7_preco_revisao: null, c7_ausente_desde: null, updated_at: new Date().toISOString(),
+  }).eq("source", "c7drop").eq("external_id", externalId).eq("c7_link_status", "ligado").select("external_id");
+  if (error) return json({ error: error.message }, 500);
+  if (!afetouUmaLinha(gravou)) return json({ error: "Nada foi gravado: o produto mudou de situação. Atualize a lista." }, 409);
+  console.log(`[c7-ligacao-admin] ${externalId} desligado (era ${linha.c7_product_id}, admin ${adminId})`);
+  return json({ ok: true });
 }
 
 Deno.serve(async (req) => {
@@ -215,13 +440,23 @@ Deno.serve(async (req) => {
   });
   const adminId = await adminLogado(req, supa);
   if (!adminId) return json({ error: "Acesso restrito" }, 403);
-  const body = (await req.json().catch(() => ({}))) as { acao?: string; external_id?: string; c7_product_id?: string };
+  const body = (await req.json().catch(() => ({}))) as {
+    acao?: string;
+    external_id?: string;
+    c7_product_id?: string;
+    escolhas?: unknown;
+    texto?: string;
+  };
   try {
     if (body.acao === "listar") return json(await listar(supa));
+    if (body.acao === "buscar_ligados") return json(await buscarLigados(supa, String(body.texto ?? "")));
+    if (!body.external_id) return json({ error: "Informe o produto da Velo." }, 400);
     if (body.acao === "ligar") {
-      if (!body.external_id || !body.c7_product_id) return json({ error: "Informe o produto da Velo e o da C7." }, 400);
+      if (!body.c7_product_id) return json({ error: "Informe o produto da C7." }, 400);
       return await ligar(supa, adminId, body.external_id, body.c7_product_id);
     }
+    if (body.acao === "ligar_variacoes") return await ligarVariacoesManual(supa, adminId, body.external_id, body.escolhas);
+    if (body.acao === "desligar") return await desligar(supa, adminId, body.external_id);
     return json({ error: "Ação desconhecida" }, 400);
   } catch (e) {
     const msg = e instanceof C7SemChave ? "C7_API_KEY não configurada" : e instanceof Error ? e.message : String(e);

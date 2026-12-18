@@ -37,12 +37,20 @@
 // tenta na próxima). Grava c7_link_method = 'foto' (migration 0097) e aplica o
 // produto da API com as mesmas regras da sync.
 //
+// Ligação por variação (18/12/2026): um produto Velo pode estar ligado a
+// vários produtos da API, um por variação (variants[].c7_product_id; o
+// c7_product_id do produto é o da 1ª variação e c7_product_ids tem todos). O
+// estoque de cada variação vem do seu produto, o do produto é a soma, e ele só
+// sai do ar quando todas saem. O modo "fotos" também liga por variação (método
+// 'variacao') quando todas as variações casam 1 para 1, ou a maioria casa e o
+// resto não existe na API (essas ficam com estoque 0).
+//
 // Quem pode chamar: cron (x-cron-secret de cron_tokens 'c7-sync-catalogo' ou
 // LOVABLE_CRON_SECRET), service role, ou admin logado.
 // Na API da C7 só faz GET /produtos. Nunca compra nem gera PIX.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
-import { C7SemChave, listarProdutosC7 } from "../_shared/c7Api.ts";
+import { C7SemChave, c7Fetch, listarProdutosC7 } from "../_shared/c7Api.ts";
 import {
   type C7Produto,
   ehVariacaoDeFaixa,
@@ -55,13 +63,25 @@ import {
 } from "../_shared/c7Link.ts";
 import {
   afetouUmaLinha,
+  type Atualizacao,
   calcularAtualizacao,
+  calcularAtualizacaoPorVariacao,
   FILTRO_NAO_LIGADO,
   type LinhaCatalogo,
   listagemConfiavel,
   travaEmMassa,
   travaEstoqueEmMassa,
 } from "../_shared/c7Sync.ts";
+import {
+  type ApiParaVariacao,
+  aplicarEscolhas,
+  idsApiDoProduto,
+  ligadoPorVariacao,
+  ligarPorVariacao,
+  principalDe,
+  type ResultadoVariacao,
+  variacoesReais,
+} from "../_shared/c7Variacao.ts";
 import { type ApiParaFoto, hashesDasFotos, imagensDaApi, imagensVelo, ligarPorFoto, urlsParaHash, type VeloParaFoto } from "../_shared/c7Foto.ts";
 
 const corsHeaders = {
@@ -76,6 +96,8 @@ const COMPLETO_VENCIDO_MS = 30 * 3600_000;
 const ORCAMENTO_MS = 115_000;
 /** Modo fotos: baixa ~1.000 imagens; usa quase todo o limite da Edge Function. */
 const ORCAMENTO_FOTOS_MS = 135_000;
+/** Na incremental, no máximo isto de GET /produtos/{id} avulsos por rodada. */
+const MAX_BUSCAS_AVULSAS = 40;
 const TRAVA_EXECUCAO_MS = 3 * 60_000;
 const FALHAS_PARA_RESERVA = 3;
 const CONCORRENCIA_ESCRITA = 8;
@@ -198,41 +220,82 @@ function acionarSyncDeEstoque(externalIds: string[]) {
   }).then((r) => r.text()));
 }
 
+type OptsAtualizacao = { travaPrecos: boolean; travaEstoque?: boolean; agora: string; usarPrecoApi?: boolean };
+
+/** Atualização de um ligado: por variação (vários produtos da API) ou pelo produto único. */
+function atualizarLinha(l: Linha, apis: Map<string, C7Produto>, opts: OptsAtualizacao): Atualizacao {
+  if (ligadoPorVariacao(l.variants)) return calcularAtualizacaoPorVariacao(l, apis, opts);
+  return calcularAtualizacao(l, apis.get(l.c7_product_id!)!, opts);
+}
+
+/** Variações reais (2+) e nenhuma delas ligada: candidato à ligação por variação. */
+function semLigacaoDeVariacao(variantsRaw: unknown): boolean {
+  const vs = lerVariantes(variantsRaw);
+  const reais = variacoesReais(vs);
+  return reais.length >= 2 && reais.every((r) => !vs[r.indice].c7_variation_id && !vs[r.indice].c7_product_id);
+}
+
+/** Busca na API os produtos que não vieram na listagem (sync incremental de quem é ligado por variação). */
+async function buscarFaltantes(ids: string[], destino: Map<string, C7Produto>, prazo: number): Promise<Set<string>> {
+  const falhou = new Set<string>();
+  for (const id of ids.slice(0, MAX_BUSCAS_AVULSAS)) {
+    if (Date.now() > prazo) { falhou.add(id); continue; }
+    const r = await c7Fetch<C7Produto>(`/produtos/${encodeURIComponent(id)}`);
+    if (r.ok && r.dados && (r.dados as C7Produto).id === id) destino.set(id, r.dados as C7Produto);
+    else falhou.add(id);
+  }
+  for (const id of ids.slice(MAX_BUSCAS_AVULSAS)) falhou.add(id);
+  return falhou;
+}
+
 /** Modo "fotos": ver o cabeçalho. Não mexe em falhas/reserva/cursor. */
 async function ligarPorFotos(supa: Supa, agora: string, prazo: number, usarPrecoApi: boolean): Promise<Record<string, unknown>> {
   const lista = await listarProdutosC7({});
   if (!lista.completa) return { ok: false, erro: "listagem da API incompleta; nada ligado" };
   const idx = indexarC7(lista.produtos);
 
-  const usadas = await lerTudo<{ c7_product_id: string }>((from, to) =>
-    supa.from("catalog_products").select("c7_product_id").not("c7_product_id", "is", null).order("external_id").range(from, to)
-  );
-  const usados = new Set(usadas.map((u) => u.c7_product_id));
-  const revisao = await lerTudo<Linha & { images: unknown }>((from, to) =>
+  type LinhaFoto = Linha & { images: unknown };
+  const todos = await lerTudo<LinhaFoto>((from, to) =>
     supa.from("catalog_products").select(`${COLUNAS_LINHA},images`)
-      .eq("source", "c7drop").eq("c7_link_status", "revisao").eq("is_active", true).is("c7_product_id", null)
-      .order("external_id").range(from, to)
+      .eq("source", "c7drop").not("c7_link_status", "is", null).order("external_id").range(from, to)
   );
+  // Dono de cada produto da API (o principal e os das variações).
+  const dono = new Map<string, string>();
+  for (const l of todos) for (const id of idsApiDoProduto(l.c7_product_id, l.variants)) dono.set(id, l.external_id);
+  const revisao = todos.filter((l) => l.c7_link_status === "revisao" && l.is_active === true && !l.c7_product_id);
+  const ligadosSemVar = todos.filter((l) => l.c7_link_status === "ligado" && semLigacaoDeVariacao(l.variants));
+
   const velos: VeloParaFoto[] = revisao.map((l) => ({ external_id: l.external_id, title: l.title, images: imagensVelo(l.images), cost_price: l.cost_price }));
-  const apis: ApiParaFoto[] = lista.produtos.filter((p) => !usados.has(p.id))
+  const livresDe = () => lista.produtos.filter((p) => !dono.has(p.id));
+  const apis: ApiParaFoto[] = livresDe()
     .map((p) => ({ id: p.id, nome: p.nome, imagens: imagensDaApi(p).urls, preco: typeof p.preco === "number" ? p.preco : null }));
 
-  const urls = urlsParaHash(velos, apis);
-  const h = await hashesDasFotos(urls, prazo - 25_000);
+  // Hash das fotos de todos os envolvidos (foto e variação usam o mesmo cálculo).
+  const urls = new Set(urlsParaHash(velos, apis));
+  for (const l of ligadosSemVar) {
+    imagensVelo(l.images).slice(0, 2).forEach((u) => urls.add(u));
+    for (const id of idsApiDoProduto(l.c7_product_id, l.variants)) {
+      const p = idx.porId.get(id);
+      if (p) imagensDaApi(p).urls.slice(0, 2).forEach((u) => urls.add(u));
+    }
+  }
+  const h = await hashesDasFotos([...urls], prazo - 30_000);
   const resumo: Record<string, unknown> = {
-    modo: "fotos", revisao_ativos: velos.length, api_sem_ligacao: apis.length,
-    imagens: urls.length, hashes: h.hashes.size, falhas_hash: h.falhas, comparacao_completa: h.completo,
+    modo: "fotos", revisao_ativos: velos.length, api_sem_ligacao: apis.length, ligados_com_variacoes_sem_ligacao: ligadosSemVar.length,
+    imagens: urls.size, hashes: h.hashes.size, falhas_hash: h.falhas, comparacao_completa: h.completo,
   };
-  if (!h.completo) return { ok: true, ...resumo, ligados: 0, aviso: "nem todas as fotos foram comparadas no prazo; nada ligado" };
+  if (!h.completo) return { ok: true, ...resumo, ligados: 0, ligados_por_variacao: 0, aviso: "nem todas as fotos foram comparadas no prazo; nada ligado" };
 
+  // ---- a) foto + nome (produto inteiro)
   const r = ligarPorFoto(velos, apis, h.hashes);
   const porId = new Map(revisao.map((l) => [l.external_id, l]));
   const mudaram: string[] = [];
+  const jaLigados = new Set<string>();
   let ligados = 0, naoGravados = 0;
   await emLotes(r.ligados, CONCORRENCIA_ESCRITA, async (lig) => {
     const l = porId.get(lig.external_id);
     const api = idx.porId.get(lig.c7_product_id);
-    if (!l || !api || usados.has(api.id)) { naoGravados++; return; }
+    if (!l || !api || dono.has(api.id)) { naoGravados++; return; }
     const vs = lerVariantes(l.variants);
     const lv = ligarVariacoes(vs, api);
     const variants = vs.map((v, i) => (lv[i]?.c7_variation_id ? { ...v, c7_variation_id: lv[i].c7_variation_id } : v));
@@ -240,7 +303,7 @@ async function ligarPorFotos(supa: Supa, agora: string, prazo: number, usarPreco
     const { data, error } = await supa.from("catalog_products").update({
       variants,
       ...a.patch,
-      c7_product_id: api.id, c7_link_status: "ligado", c7_link_method: "foto", c7_linked_at: agora,
+      c7_product_id: api.id, c7_product_ids: [api.id], c7_link_status: "ligado", c7_link_method: "foto", c7_linked_at: agora,
       c7_sincronizado_em: agora, updated_at: agora,
     }).eq("source", "c7drop").eq("external_id", l.external_id).or(FILTRO_NAO_LIGADO).select("external_id");
     if (error || !afetouUmaLinha(data)) {
@@ -248,14 +311,74 @@ async function ligarPorFotos(supa: Supa, agora: string, prazo: number, usarPreco
       console.error(`[c7-sync fotos] ${l.external_id} não gravado: ${error?.message ?? "0 linhas"}`);
       return;
     }
-    usados.add(api.id);
+    dono.set(api.id, l.external_id);
+    jaLigados.add(l.external_id);
     ligados++;
     if (a.mudouParaMl) mudaram.push(l.external_id);
   }, prazo);
+
+  // ---- b) por variação: em revisão com 2+ variações reais e ligados a um produto só sem variação ligada.
+  const livresVar: ApiParaVariacao[] = livresDe().map((p) => ({ produto: p, imagens: imagensDaApi(p).urls }));
+  const alvos = [
+    ...revisao.filter((l) => !jaLigados.has(l.external_id) && variacoesReais(lerVariantes(l.variants)).length >= 2),
+    ...ligadosSemVar,
+  ];
+  const resultados = alvos.map((l) => {
+    const proprios = idsApiDoProduto(l.c7_product_id, l.variants).map((id) => idx.porId.get(id))
+      .filter((p): p is C7Produto => !!p).map((p) => ({ produto: p, imagens: imagensDaApi(p).urls }));
+    const res: ResultadoVariacao = ligarPorVariacao(
+      { external_id: l.external_id, title: l.title, gtin: l.gtin, images: imagensVelo(l.images), variants: lerVariantes(l.variants) },
+      [...livresVar, ...proprios],
+      h.hashes,
+    );
+    return { l, res };
+  });
+  // Produto da API pedido por dois produtos Velo: nenhum dos dois liga.
+  const pedidos = new Map<string, number>();
+  for (const { res } of resultados) {
+    if (res.status === "ligaria") for (const id of new Set(res.variacoes.map((v) => v.c7_product_id))) pedidos.set(id, (pedidos.get(id) ?? 0) + 1);
+  }
+  const motivosVar: Record<string, number> = {};
+  const aGravar: Array<{ l: LinhaFoto; res: Extract<ResultadoVariacao, { status: "ligaria" }> }> = [];
+  for (const { l, res } of resultados) {
+    let motivo: string | null = null;
+    if (res.status !== "ligaria") motivo = res.status === "nao" ? res.motivo : res.status;
+    else if (res.variacoes.some((v) => (pedidos.get(v.c7_product_id) ?? 0) > 1)) motivo = "produto_api_disputado";
+    if (motivo) motivosVar[motivo] = (motivosVar[motivo] ?? 0) + 1;
+    else aGravar.push({ l, res: res as Extract<ResultadoVariacao, { status: "ligaria" }> });
+  }
+  let ligadosPorVariacao = 0, comSemPar = 0;
+  await emLotes(aGravar, CONCORRENCIA_ESCRITA, async ({ l, res }) => {
+    const ids = [...new Set(res.variacoes.map((v) => v.c7_product_id))];
+    if (ids.some((id) => dono.has(id) && dono.get(id) !== l.external_id)) { naoGravados++; return; }
+    const variants = aplicarEscolhas(lerVariantes(l.variants), res.variacoes);
+    const principal = principalDe(res.variacoes)!;
+    const a = calcularAtualizacaoPorVariacao({ ...l, variants }, idx.porId, { travaPrecos: false, agora, usarPrecoApi });
+    let q = supa.from("catalog_products").update({
+      variants,
+      ...a.patch,
+      c7_product_id: principal, c7_product_ids: ids, c7_link_status: "ligado", c7_link_method: "variacao", c7_linked_at: agora,
+      c7_sincronizado_em: agora, updated_at: agora,
+    }).eq("source", "c7drop").eq("external_id", l.external_id);
+    // Só grava se o produto ainda está como foi lido.
+    q = l.c7_link_status === "ligado" ? q.eq("c7_link_status", "ligado").eq("c7_product_id", l.c7_product_id) : q.or(FILTRO_NAO_LIGADO);
+    const { data, error } = await q.select("external_id");
+    if (error || !afetouUmaLinha(data)) {
+      naoGravados++;
+      console.error(`[c7-sync variação] ${l.external_id} não gravado: ${error?.message ?? "0 linhas"}`);
+      return;
+    }
+    for (const id of ids) dono.set(id, l.external_id);
+    ligadosPorVariacao++;
+    if (res.sem_par.length > 0) comSemPar++;
+    mudaram.push(l.external_id);
+  }, prazo);
+
   acionarSyncDeEstoque(mudaram);
   return {
     ok: true, ...resumo, ligados, nao_gravados: naoGravados, nao_ligados: r.motivos,
     por_caminho: r.ligados.reduce<Record<string, number>>((m, x) => ({ ...m, [x.por]: (m[x.por] ?? 0) + 1 }), {}),
+    variacao: { avaliados: alvos.length, ligados: ligadosPorVariacao, com_variacao_sem_par: comSemPar, nao_ligados: motivosVar },
     enviados_ao_ml_sync_stock: mudaram.length,
   };
 }
@@ -338,14 +461,45 @@ Deno.serve(async (req) => {
       );
     } else {
       const ids = lista.produtos.map((p) => p.id);
-      linhas = [];
+      const porExt = new Map<string, Linha>();
       for (let i = 0; i < ids.length; i += 200) {
-        const { data, error } = await supa.from("catalog_products").select(COLUNAS_LINHA)
-          .eq("source", "c7drop").eq("c7_link_status", "ligado").in("c7_product_id", ids.slice(i, i + 200));
+        const fatia = ids.slice(i, i + 200);
+        // c7_product_ids (0098) acha também quem é ligado por variação; sem a coluna, só pelo principal.
+        let { data, error } = await supa.from("catalog_products").select(COLUNAS_LINHA)
+          .eq("source", "c7drop").eq("c7_link_status", "ligado").overlaps("c7_product_ids", fatia);
+        if (error && /c7_product_ids/.test(error.message)) {
+          ({ data, error } = await supa.from("catalog_products").select(COLUNAS_LINHA)
+            .eq("source", "c7drop").eq("c7_link_status", "ligado").in("c7_product_id", fatia));
+        }
         if (error) throw new Error(error.message);
-        linhas.push(...((data ?? []) as Linha[]));
+        for (const l of (data ?? []) as Linha[]) porExt.set(l.external_id, l);
       }
+      linhas = [...porExt.values()];
     }
+
+    // Produtos da API de quem é ligado por variação: na incremental, os que não
+    // vieram na listagem são buscados um a um; se falhar, o produto fica para a
+    // próxima rodada (nunca zera estoque por falta de leitura).
+    const mapaApi = new Map(idx.porId);
+    const adiados = new Set<string>();
+    if (!completo) {
+      const faltam = new Set<string>();
+      for (const l of linhas) {
+        if (!ligadoPorVariacao(l.variants)) continue;
+        for (const id of idsApiDoProduto(l.c7_product_id, l.variants)) if (!mapaApi.has(id)) faltam.add(id);
+      }
+      const falhou = await buscarFaltantes([...faltam], mapaApi, prazo - 40_000);
+      for (const l of linhas) {
+        if (ligadoPorVariacao(l.variants) && idsApiDoProduto(l.c7_product_id, l.variants).some((id) => falhou.has(id))) adiados.add(l.external_id);
+      }
+      resumo.buscas_avulsas = { pedidas: faltam.size, falharam: falhou.size, produtos_adiados: adiados.size };
+    }
+    // Presente na API: produto único → o seu; por variação → pelo menos um (completo) ou todos lidos (incremental).
+    const presente = (l: Linha) => {
+      if (!ligadoPorVariacao(l.variants)) return !!l.c7_product_id && idx.porId.has(l.c7_product_id);
+      if (adiados.has(l.external_id)) return false;
+      return idsApiDoProduto(l.c7_product_id, l.variants).some((id) => mapaApi.has(id));
+    };
 
     // ---- 3. Ligação dos produtos novos (só no completo)
     let novosLigados = 0, novosRevisao = 0, ligacoesNaoGravadas = 0;
@@ -360,7 +514,7 @@ Deno.serve(async (req) => {
           .map((v) => (typeof v.sku === "string" ? v.sku : null)),
       });
       const repetidos = repetidosNaVelo(linhas.map(entrada));
-      const usados = new Set(linhas.filter((l) => l.c7_link_status === "ligado" && l.c7_product_id).map((l) => l.c7_product_id!));
+      const usados = new Set(linhas.filter((l) => l.c7_link_status === "ligado").flatMap((l) => idsApiDoProduto(l.c7_product_id, l.variants)));
       const candidatos = new Map<string, Array<{ l: Linha; metodo: string }>>();
       const paraRevisao: Linha[] = [];
       for (const l of linhas) {
@@ -386,7 +540,7 @@ Deno.serve(async (req) => {
         const variants = vs.map((v, i) => (lig[i]?.c7_variation_id ? { ...v, c7_variation_id: lig[i].c7_variation_id } : v));
         // Casa NULL e 'revisao' (ver FILTRO_NAO_LIGADO) e só conta se gravou de verdade.
         const { data, error } = await supa.from("catalog_products").update({
-          c7_product_id: apiId, c7_link_status: "ligado", c7_link_method: metodo, c7_linked_at: agora, variants,
+          c7_product_id: apiId, c7_product_ids: [apiId], c7_link_status: "ligado", c7_link_method: metodo, c7_linked_at: agora, variants,
         }).eq("source", "c7drop").eq("external_id", l.external_id).or(FILTRO_NAO_LIGADO).select("external_id");
         if (error || !afetouUmaLinha(data)) {
           ligacoesNaoGravadas++;
@@ -406,7 +560,7 @@ Deno.serve(async (req) => {
       }, prazo);
       // Ligados antigos com variação ainda sem id: tenta ligar a variação.
       for (const l of linhas) {
-        if (l.c7_link_status !== "ligado" || !l.c7_product_id) continue;
+        if (l.c7_link_status !== "ligado" || !l.c7_product_id || ligadoPorVariacao(l.variants)) continue;
         const antes = JSON.stringify(l.variants ?? null);
         const api = idx.porId.get(l.c7_product_id);
         if (!api) continue;
@@ -422,7 +576,7 @@ Deno.serve(async (req) => {
     resumo.ligacoes_nao_gravadas = ligacoesNaoGravadas;
 
     // ---- 4. Atualização dos ligados presentes na API
-    const ligados = linhas.filter((l) => l.c7_link_status === "ligado" && l.c7_product_id && idx.porId.has(l.c7_product_id));
+    const ligados = linhas.filter((l) => l.c7_link_status === "ligado" && presente(l));
     // A trava em massa só olha produtos cujo custo já veio da API: na primeira
     // sincronização o custo sai da faixa DROPSHIPPING (scraper) para a do plano,
     // e isso é esperado, não é "preço mudando de uma vez".
@@ -430,7 +584,7 @@ Deno.serve(async (req) => {
     // carimbou c7_sincronizado_em em produtos que não ficaram ligados).
     const jaSincronizado = (l: Linha) => !!l.c7_sincronizado_em && !recemLigados.has(l.external_id);
     const variacoes = ligados.filter(jaSincronizado)
-      .map((l) => calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, { travaPrecos: false, agora, usarPrecoApi }).variacaoCusto);
+      .map((l) => atualizarLinha(l, mapaApi, { travaPrecos: false, agora, usarPrecoApi }).variacaoCusto);
     const massa = travaEmMassa(variacoes);
     const liberado = estado.precos_liberados_ate ? Date.parse(estado.precos_liberados_ate) > Date.now() : false;
     const travaPrecos = massa.travar && !liberado;
@@ -440,10 +594,11 @@ Deno.serve(async (req) => {
     // ar, mais (no completo) os que sumiram da API ainda com estoque.
     const tinhaEstoque = (l: Linha) => Number(l.stock_quantity ?? 0) > 0 && l.is_active !== false;
     const sumidosCandidatos = completo
-      ? linhas.filter((l) => l.c7_link_status === "ligado" && l.c7_product_id && !idx.porId.has(l.c7_product_id) && !l.c7_ausente_desde)
+      ? linhas.filter((l) => l.c7_link_status === "ligado" && l.c7_product_id && !l.c7_ausente_desde &&
+        !idsApiDoProduto(l.c7_product_id, l.variants).some((id) => idx.porId.has(id)))
       : [];
     const zerando = ligados.filter(jaSincronizado)
-      .filter((l) => calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, { travaPrecos: false, agora, usarPrecoApi }).zerou).length
+      .filter((l) => atualizarLinha(l, mapaApi, { travaPrecos: false, agora, usarPrecoApi }).zerou).length
       + sumidosCandidatos.filter((l) => jaSincronizado(l) && tinhaEstoque(l)).length;
     let totalLigados = linhas.filter((l) => l.c7_link_status === "ligado").length;
     if (!completo) {
@@ -459,7 +614,7 @@ Deno.serve(async (req) => {
     const revisoesNovas: Array<{ produto: string; titulo: string | null; custo_atual: number; custo_api: number }> = [];
     let gravados = 0, custosSegurados = 0, emRevisao = 0, comPrecoPorVariacao = 0, estoquesSegurados = 0;
     const atualizacoes = ligados.map((l) => {
-      const a = calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, {
+      const a = atualizarLinha(l, mapaApi, {
         travaPrecos: travaPrecos && jaSincronizado(l),
         usarPrecoApi,
         travaEstoque: travaEstoque && jaSincronizado(l),

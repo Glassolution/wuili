@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ImageOff, Link2, Loader2, RefreshCw, Search } from "lucide-react";
+import { CheckCircle2, ImageOff, Layers, Link2, Loader2, RefreshCw, Search, Unlink } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -11,6 +11,10 @@ import { veloToast } from "@/components/ui/velo-toast";
  * ligaram à API da C7. A tela mostra o produto da Velo e os candidatos da API
  * lado a lado (foto, nome, preço, SKU) e grava a ligação com o método "manual"
  * pela função c7-ligacao-admin.
+ *
+ * Ligação por variação (18/12/2026): produto com variações reais pode ligar
+ * cada variação a um produto (ou opção) diferente da C7; variação sem par fica
+ * com estoque 0. Ligados podem ser desligados (voltam para revisão).
  */
 
 type ApiItem = {
@@ -22,7 +26,21 @@ type ApiItem = {
   imagem: string | null;
   estoque: number;
   status: string | null;
+  livre: boolean;
+  opcoes: Array<{ id: string; nome: string }>;
 };
+type ItemVariacao = {
+  indice: number;
+  nome: string;
+  valor: string;
+  estoque: number | null;
+  ligado_a: string | null;
+  opcao_ligada: string | null;
+  sugerido: string | null;
+  opcao_sugerida: string | null;
+  candidatos: string[];
+};
+type Variacoes = { status: string; motivo: string | null; familia: string[]; itens: ItemVariacao[] };
 type Candidato = { id: string; foto_bate: "arquivo" | "hash" | null; nome: number; preco_proximo: boolean };
 type ProdutoRevisao = {
   external_id: string;
@@ -32,21 +50,37 @@ type ProdutoRevisao = {
   estoque: number | null;
   sku: string | null;
   gtin: string | null;
-  candidatos: Candidato[];
+  metodo?: string | null;
+  candidatos?: Candidato[];
+  variacoes?: Variacoes | null;
+  ligado_a?: string[];
 };
 type Lista = {
   ok: boolean;
   api_completa: boolean;
   api_total: number;
-  resumo: { em_revisao: number; com_foto_igual: number; api_sem_ligacao: number };
+  resumo: { em_revisao: number; com_foto_igual: number; api_sem_ligacao: number; por_variacao_para_escolher: number };
   produtos: ProdutoRevisao[];
+  por_variacao: ProdutoRevisao[];
   api: ApiItem[];
 };
+type ListaLigados = { ok: boolean; produtos: ProdutoRevisao[]; api: ApiItem[] };
 type RespostaLigar = {
   ok?: boolean;
   error?: string;
   variacoes_ligadas?: number;
   custo_em_revisao?: { custo_atual: number; custo_api: number } | null;
+  sem_par?: string[];
+};
+
+const METODOS: Record<string, string> = {
+  gtin: "GTIN", gtin_sku: "GTIN + SKU", sku: "SKU", manual: "ligação à mão", foto: "foto", variacao: "variação", id: "id",
+};
+const MOTIVOS: Record<string, string> = {
+  produto_api_em_duas_variacoes: "Um produto da C7 serve a duas variações",
+  variacao_com_varios_candidatos: "Variação com mais de um candidato",
+  variacao_sem_candidato: "Variação sem produto na C7",
+  sem_familia: "Nenhum produto parecido na C7",
 };
 
 const CHAVE = ["admin-c7-ligacao"];
@@ -203,7 +237,8 @@ function CartaoProduto({
     else setConfirmar(apiId);
   };
 
-  const candidatos = produto.candidatos
+  const [porVariacao, setPorVariacao] = useState(false);
+  const candidatos = (produto.candidatos ?? [])
     .map((c) => ({ c, api: apiPorId.get(c.id) }))
     .filter((x): x is { c: Candidato; api: ApiItem } => !!x.api);
   const resultadosBusca = useMemo(() => {
@@ -283,17 +318,351 @@ function CartaoProduto({
               <Search size={13} /> Procurar outro produto na C7
             </button>
           )}
+
+          {produto.variacoes && (
+            porVariacao ? (
+              <div className="mt-4 border-t pt-4">
+                <PainelVariacoes
+                  produto={produto}
+                  variacoes={produto.variacoes}
+                  apiPorId={apiPorId}
+                  apiLivres={apiLivres}
+                  onFeito={() => onLigado(produto.external_id, "")}
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPorVariacao(true)}
+                className="mt-3 ml-0 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#827a75] hover:text-[#1c1918] sm:ml-4"
+              >
+                <Layers size={13} /> Ligar por variação ({produto.variacoes.itens.length} variações)
+                {produto.variacoes.status === "ligaria" ? " · sugestão pronta" : ""}
+              </button>
+            )
+          )}
         </div>
       </div>
     </article>
   );
 }
 
+/** Valor do seletor: "produto|opção" (opção vazia = produto inteiro); "" = sem par. */
+const chaveEscolha = (id: string | null, opcao: string | null) => (id ? `${id}|${opcao ?? ""}` : "");
+
+function PainelVariacoes({
+  produto,
+  variacoes,
+  apiPorId,
+  apiLivres,
+  onFeito,
+}: {
+  produto: ProdutoRevisao;
+  variacoes: Variacoes;
+  apiPorId: Map<string, ApiItem>;
+  apiLivres: ApiItem[];
+  onFeito: () => void;
+}) {
+  const inicial = () => Object.fromEntries(variacoes.itens.map((i) => [
+    i.indice,
+    i.ligado_a ? chaveEscolha(i.ligado_a, i.opcao_ligada) : chaveEscolha(i.sugerido, i.opcao_sugerida),
+  ]));
+  const [escolha, setEscolha] = useState<Record<number, string>>(inicial);
+  const [extras, setExtras] = useState<string[]>([]);
+  const [busca, setBusca] = useState("");
+  const [confirmando, setConfirmando] = useState(false);
+
+  // Produtos que entram nos seletores: candidatos, família, os já ligados e os achados na busca.
+  const ids = useMemo(() => {
+    const s = new Set<string>();
+    for (const i of variacoes.itens) {
+      i.candidatos.forEach((c) => s.add(c));
+      if (i.ligado_a) s.add(i.ligado_a);
+      if (i.sugerido) s.add(i.sugerido);
+    }
+    variacoes.familia.forEach((f) => s.add(f));
+    (produto.ligado_a ?? []).forEach((f) => s.add(f));
+    extras.forEach((e) => s.add(e));
+    return [...s].filter((id) => apiPorId.has(id));
+  }, [variacoes, produto.ligado_a, extras, apiPorId]);
+
+  const opcoes = useMemo(() => ids.flatMap((id) => {
+    const a = apiPorId.get(id)!;
+    const base = [{ valor: chaveEscolha(id, null), rotulo: `${a.nome} · ${brl(a.preco)} · est. ${a.estoque}` }];
+    return [...base, ...a.opcoes.map((o) => ({ valor: chaveEscolha(id, o.id), rotulo: `${a.nome} → ${o.nome}` }))];
+  }), [ids, apiPorId]);
+
+  const resultados = useMemo(() => {
+    const termo = normalizar(busca.trim());
+    if (termo.length < 2) return [];
+    return apiLivres.filter((a) => !ids.includes(a.id) && (normalizar(a.nome).includes(termo) || normalizar(a.sku).includes(termo))).slice(0, 5);
+  }, [busca, apiLivres, ids]);
+
+  const escolhas = variacoes.itens
+    .map((i) => ({ i, v: escolha[i.indice] ?? "" }))
+    .filter(({ v }) => v)
+    .map(({ i, v }) => {
+      const [pid, opcao] = v.split("|");
+      return { indice: i.indice, c7_product_id: pid, c7_variation_id: opcao || null };
+    });
+  const semPar = variacoes.itens.length - escolhas.length;
+  const repetido = new Set(escolhas.map((e) => `${e.c7_product_id}|${e.c7_variation_id ?? ""}`)).size !== escolhas.length;
+
+  const ligar = useMutation({
+    mutationFn: () => chamar<RespostaLigar>({ acao: "ligar_variacoes", external_id: produto.external_id, escolhas }),
+    onSuccess: (r) => {
+      const extra = r.sem_par && r.sem_par.length > 0 ? ` Sem par na C7 (estoque 0): ${r.sem_par.join(", ")}.` : "";
+      veloToast.success(`Ligado por variação.${extra}`);
+      onFeito();
+    },
+    onError: (e: Error) => {
+      veloToast.error(e.message);
+      setConfirmando(false);
+    },
+  });
+
+  return (
+    <div>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#aaa19b]">Ligação por variação</p>
+      {variacoes.motivo && (
+        <p className="mt-1 text-[12px] text-[#827a75]">{MOTIVOS[variacoes.motivo] ?? variacoes.motivo}. Escolha o produto da C7 de cada variação.</p>
+      )}
+      <div className="mt-2 space-y-2">
+        {variacoes.itens.map((i) => {
+          const v = escolha[i.indice] ?? "";
+          return (
+            <div key={i.indice} className="grid gap-1.5 sm:grid-cols-[150px_minmax(0,1fr)] sm:items-center">
+              <p className="text-[13px] font-medium text-[#1c1918]">
+                <span className="text-[#aaa19b]">{i.nome}:</span> {i.valor}
+              </p>
+              <select
+                value={v}
+                onChange={(e) => { setEscolha((a) => ({ ...a, [i.indice]: e.target.value })); setConfirmando(false); }}
+                className="admin-control h-9 w-full min-w-0 text-[13px]"
+              >
+                <option value="">Sem par na C7 (estoque 0)</option>
+                {opcoes.map((o) => (
+                  <option key={o.valor} value={o.valor}>{o.rotulo}</option>
+                ))}
+              </select>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-3">
+        <CampoBusca valor={busca} onChange={setBusca} placeholder="Adicionar outro produto da C7 às opções" />
+        {resultados.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {resultados.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => { setExtras((x) => [...x, a.id]); setBusca(""); }}
+                className="admin-pill max-w-full truncate px-3 text-[12px]"
+              >
+                + {a.nome}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {confirmando ? (
+          <>
+            <button
+              type="button"
+              onClick={() => ligar.mutate()}
+              disabled={ligar.isPending}
+              className="admin-btn-primary inline-flex items-center justify-center disabled:opacity-60"
+            >
+              {ligar.isPending ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />}
+              {ligar.isPending ? "Ligando..." : "Confirmar"}
+            </button>
+            <button type="button" onClick={() => setConfirmando(false)} disabled={ligar.isPending} className="admin-pill px-3">
+              Cancelar
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmando(true)}
+            disabled={escolhas.length === 0 || repetido}
+            className="admin-pill inline-flex items-center justify-center disabled:opacity-50"
+          >
+            <Layers size={14} /> Ligar por variação
+          </button>
+        )}
+        <p className="text-[12px] text-[#827a75]">
+          {repetido
+            ? "O mesmo produto da C7 está em duas variações."
+            : semPar > 0
+            ? `${semPar} sem par na C7: fica${semPar > 1 ? "m" : ""} com estoque 0.`
+            : "Todas as variações com par."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function BotaoDesligar({ externalId, onFeito }: { externalId: string; onFeito: () => void }) {
+  const [confirmando, setConfirmando] = useState(false);
+  const desligar = useMutation({
+    mutationFn: () => chamar<{ ok?: boolean }>({ acao: "desligar", external_id: externalId }),
+    onSuccess: () => {
+      veloToast.success("Produto desligado. Ele voltou para a revisão.");
+      onFeito();
+    },
+    onError: (e: Error) => {
+      veloToast.error(e.message);
+      setConfirmando(false);
+    },
+  });
+  if (!confirmando) {
+    return (
+      <button type="button" onClick={() => setConfirmando(true)} className="admin-pill inline-flex items-center gap-1.5 px-3 text-[12px]">
+        <Unlink size={13} /> Desligar
+      </button>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={() => desligar.mutate()}
+        disabled={desligar.isPending}
+        className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#c85c6d] px-3 text-[12px] font-semibold text-white disabled:opacity-60"
+      >
+        {desligar.isPending ? <Loader2 size={13} className="animate-spin" /> : <Unlink size={13} />}
+        {desligar.isPending ? "Desligando..." : "Confirmar desligar"}
+      </button>
+      <button type="button" onClick={() => setConfirmando(false)} disabled={desligar.isPending} className="admin-pill px-3 text-[12px]">
+        Cancelar
+      </button>
+    </div>
+  );
+}
+
+/** Produto já ligado: mostra a ligação de cada variação, deixa desligar e refazer por variação. */
+function CartaoLigado({
+  produto,
+  apiPorId,
+  apiLivres,
+  abrirVariacoes = false,
+  onMudou,
+}: {
+  produto: ProdutoRevisao;
+  apiPorId: Map<string, ApiItem>;
+  apiLivres: ApiItem[];
+  abrirVariacoes?: boolean;
+  onMudou: () => void;
+}) {
+  const [porVariacao, setPorVariacao] = useState(abrirVariacoes);
+  const itens = produto.variacoes?.itens ?? [];
+  const porVar = itens.some((i) => i.ligado_a);
+  return (
+    <article className="admin-card p-4">
+      <div className="flex gap-3">
+        <Foto src={produto.imagens[0]} alt={produto.titulo ?? produto.external_id} tamanho="h-16 w-16" />
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 text-[14px] font-semibold text-[#1c1918]">{produto.titulo ?? produto.external_id}</p>
+          <p className="mt-1 text-[12px] text-[#827a75]">
+            Custo {brl(produto.custo)} · estoque {produto.estoque ?? "—"}
+            {produto.metodo ? ` · ligado por ${METODOS[produto.metodo] ?? produto.metodo}` : ""}
+          </p>
+          {!porVar && (produto.ligado_a ?? []).map((id) => (
+            <p key={id} className="mt-0.5 truncate text-[12px] text-[#1c1918]">C7: {apiPorId.get(id)?.nome ?? id}</p>
+          ))}
+        </div>
+      </div>
+
+      {porVar && (
+        <div className="mt-3 space-y-1">
+          {itens.map((i) => (
+            <div key={i.indice} className="flex flex-wrap items-center gap-x-2 text-[12px]">
+              <span className="font-medium text-[#1c1918]">{i.valor}</span>
+              <span className="text-[#aaa19b]">→</span>
+              {i.ligado_a ? (
+                <span className="min-w-0 truncate text-[#827a75]">{apiPorId.get(i.ligado_a)?.nome ?? i.ligado_a} · est. {i.estoque ?? 0}</span>
+              ) : (
+                <Selo>Sem par na C7 · estoque 0</Selo>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <BotaoDesligar externalId={produto.external_id} onFeito={onMudou} />
+        {produto.variacoes && !porVariacao && (
+          <button type="button" onClick={() => setPorVariacao(true)} className="admin-pill inline-flex items-center gap-1.5 px-3 text-[12px]">
+            <Layers size={13} /> {porVar ? "Refazer por variação" : "Ligar por variação"}
+          </button>
+        )}
+      </div>
+
+      {produto.variacoes && porVariacao && (
+        <div className="mt-4 border-t pt-4">
+          <PainelVariacoes produto={produto} variacoes={produto.variacoes} apiPorId={apiPorId} apiLivres={apiLivres} onFeito={onMudou} />
+        </div>
+      )}
+    </article>
+  );
+}
+
+function AbaLigados() {
+  const [texto, setTexto] = useState("");
+  const [termo, setTermo] = useState("");
+  const { data, isFetching, error, refetch } = useQuery({
+    queryKey: ["admin-c7-ligados", termo],
+    queryFn: () => chamar<ListaLigados>({ acao: "buscar_ligados", texto: termo }),
+    enabled: termo.length >= 2,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+  const apiPorId = useMemo(() => new Map((data?.api ?? []).map((a) => [a.id, a])), [data?.api]);
+  const apiLivres = useMemo(() => (data?.api ?? []).filter((a) => a.livre), [data?.api]);
+  const buscar = () => setTermo(texto.trim());
+  return (
+    <div className="space-y-3">
+      <form
+        onSubmit={(e) => { e.preventDefault(); buscar(); }}
+        className="flex gap-2"
+      >
+        <div className="min-w-0 flex-1">
+          <CampoBusca valor={texto} onChange={setTexto} placeholder="Nome do produto ligado" />
+        </div>
+        <button type="submit" disabled={texto.trim().length < 2} className="admin-btn-primary inline-flex shrink-0 items-center disabled:opacity-60">
+          Buscar
+        </button>
+      </form>
+      {termo.length < 2 ? (
+        <div className="admin-card p-8 text-center text-[13px] text-[#827a75]">Busque um produto ligado para conferir, desligar ou ligar por variação.</div>
+      ) : isFetching && !data ? (
+        <div className="admin-card flex items-center justify-center gap-2 p-8 text-[13px] text-[#827a75]">
+          <Loader2 size={16} className="animate-spin" /> Buscando...
+        </div>
+      ) : error ? (
+        <div className="admin-card p-6 text-[13px] text-[#c85c6d]">Não deu para buscar: {error instanceof Error ? error.message : String(error)}</div>
+      ) : (data?.produtos.length ?? 0) === 0 ? (
+        <div className="admin-card p-8 text-center text-[13px] text-[#827a75]">Nenhum produto ligado com esse nome.</div>
+      ) : (
+        data!.produtos.map((p) => (
+          <CartaoLigado key={p.external_id} produto={p} apiPorId={apiPorId} apiLivres={apiLivres} onMudou={() => refetch()} />
+        ))
+      )}
+    </div>
+  );
+}
+
+type Aba = "revisao" | "variacao" | "ligados";
 type Filtro = "todos" | "foto" | "sem";
 
 export default function AdminC7LinkPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [aba, setAba] = useState<Aba>("revisao");
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [texto, setTexto] = useState("");
 
@@ -309,8 +678,9 @@ export default function AdminC7LinkPage() {
   const visiveis = useMemo(() => {
     const termo = normalizar(texto.trim());
     return (data?.produtos ?? []).filter((p) => {
-      if (filtro === "foto" && !p.candidatos.some((c) => c.foto_bate)) return false;
-      if (filtro === "sem" && p.candidatos.length > 0) return false;
+      const cands = p.candidatos ?? [];
+      if (filtro === "foto" && !cands.some((c) => c.foto_bate)) return false;
+      if (filtro === "sem" && cands.length > 0) return false;
       if (termo && !normalizar(p.titulo).includes(termo) && !normalizar(p.sku).includes(termo)) return false;
       return true;
     });
@@ -318,19 +688,30 @@ export default function AdminC7LinkPage() {
 
   // Tira da tela o produto ligado e o produto da C7 que ele usou.
   const aoLigar = (externalId: string, apiId: string) => {
+    // Ligação por variação: vários produtos da C7 mudam de dono; relê a lista.
+    if (!apiId) {
+      queryClient.setQueryData<Lista>(CHAVE, (antes) => antes && {
+        ...antes,
+        produtos: antes.produtos.filter((p) => p.external_id !== externalId),
+        por_variacao: antes.por_variacao.filter((p) => p.external_id !== externalId),
+      });
+      queryClient.invalidateQueries({ queryKey: CHAVE });
+      return;
+    }
     queryClient.setQueryData<Lista>(CHAVE, (antes) => {
       if (!antes) return antes;
       const produtos = antes.produtos
         .filter((p) => p.external_id !== externalId)
-        .map((p) => ({ ...p, candidatos: p.candidatos.filter((c) => c.id !== apiId) }));
+        .map((p) => ({ ...p, candidatos: (p.candidatos ?? []).filter((c) => c.id !== apiId) }));
       return {
         ...antes,
         produtos,
         api: antes.api.filter((a) => a.id !== apiId),
         resumo: {
           em_revisao: produtos.length,
-          com_foto_igual: produtos.filter((p) => p.candidatos.some((c) => c.foto_bate)).length,
+          com_foto_igual: produtos.filter((p) => (p.candidatos ?? []).some((c) => c.foto_bate)).length,
           api_sem_ligacao: antes.resumo.api_sem_ligacao - 1,
+          por_variacao_para_escolher: antes.resumo.por_variacao_para_escolher,
         },
       };
     });
@@ -348,7 +729,7 @@ export default function AdminC7LinkPage() {
       active="settings"
       userId={user?.id ?? ""}
       title="Ligação C7"
-      subtitle="Produtos que o GTIN e o SKU não ligaram à API da C7. Confira foto, nome, preço e SKU e ligue à mão."
+      subtitle="Produtos que o GTIN e o SKU não ligaram à API da C7. Confira foto, nome, preço e SKU e ligue à mão, inteiro ou por variação."
       actions={
         <button
           type="button"
@@ -362,6 +743,49 @@ export default function AdminC7LinkPage() {
       }
     >
       <div className="space-y-4">
+        <div className="flex gap-1.5 overflow-x-auto">
+          {([
+            { id: "revisao", label: "Em revisão", n: resumo?.em_revisao },
+            { id: "variacao", label: "Escolher por variação", n: resumo?.por_variacao_para_escolher },
+            { id: "ligados", label: "Ligados", n: undefined },
+          ] as Array<{ id: Aba; label: string; n: number | undefined }>).map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => setAba(a.id)}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
+                aba === a.id ? "bg-[#1c1918] text-white" : "bg-[#f3eee8] text-[#827a75] hover:text-[#1c1918]"
+              }`}
+            >
+              {a.label}{a.n !== undefined ? <span> · {a.n}</span> : null}
+            </button>
+          ))}
+        </div>
+
+        {aba === "ligados" ? <AbaLigados /> : aba === "variacao" ? (
+          isLoading ? (
+            <div className="admin-card flex items-center justify-center gap-2 p-10 text-[13px] text-[#827a75]">
+              <Loader2 size={16} className="animate-spin" /> Lendo o catálogo da C7 (pode levar uns segundos)...
+            </div>
+          ) : (data?.por_variacao.length ?? 0) === 0 ? (
+            <div className="admin-card p-10 text-center text-[13px] text-[#827a75]">
+              Nenhum produto ligado esperando escolha por variação.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {data!.por_variacao.map((p) => (
+                <CartaoLigado
+                  key={p.external_id}
+                  produto={p}
+                  apiPorId={apiPorId}
+                  apiLivres={(data?.api ?? []).filter((a) => a.livre)}
+                  abrirVariacoes
+                  onMudou={() => aoLigar(p.external_id, "")}
+                />
+              ))}
+            </div>
+          )
+        ) : (<>
         <section className="grid grid-cols-3 gap-2 sm:gap-3">
           <Numero label="Em revisão" valor={resumo?.em_revisao} />
           <Numero label="Com foto igual" valor={resumo?.com_foto_igual} />
@@ -409,10 +833,11 @@ export default function AdminC7LinkPage() {
         ) : (
           <div className="space-y-3">
             {visiveis.map((p) => (
-              <CartaoProduto key={p.external_id} produto={p} apiPorId={apiPorId} apiLivres={data?.api ?? []} onLigado={aoLigar} />
+              <CartaoProduto key={p.external_id} produto={p} apiPorId={apiPorId} apiLivres={(data?.api ?? []).filter((a) => a.livre)} onLigado={aoLigar} />
             ))}
           </div>
         )}
+        </>)}
       </div>
     </AdminShell>
   );
