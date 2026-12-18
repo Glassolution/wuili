@@ -673,6 +673,13 @@
       "when": 1797576221187,
       "tag": "0095_c7_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797579906618,
+      "tag": "0096_c7_preco_vip",
+      "breakpoints": true
     }
   ]
 }

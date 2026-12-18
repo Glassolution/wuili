@@ -936,6 +936,7 @@ export type Database = {
           ultimo_resumo: Json | null
           ultimo_sucesso_em: string | null
           updated_at: string
+          usar_preco_vip: boolean
         }
         ComputedFields: never
         Insert: {
@@ -961,6 +962,7 @@ export type Database = {
           ultimo_resumo?: Json | null
           ultimo_sucesso_em?: string | null
           updated_at?: string
+          usar_preco_vip?: boolean
         }
         Update: {
           alertas_enviados?: NonNullable<Json>
@@ -985,6 +987,7 @@ export type Database = {
           ultimo_resumo?: Json | null
           ultimo_sucesso_em?: string | null
           updated_at?: string
+          usar_preco_vip?: boolean
         }
         Relationships: []
       }
