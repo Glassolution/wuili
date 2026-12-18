@@ -652,6 +652,13 @@
       "when": 1797063352629,
       "tag": "0092_admin_work_notes_live",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797568381075,
+      "tag": "0093_c7_api_catalogo",
+      "breakpoints": true
     }
   ]
 }

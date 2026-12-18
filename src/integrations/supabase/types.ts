@@ -912,6 +912,55 @@ export type Database = {
         }
         Relationships: []
       }
+      c7_sync_state: {
+        Row: {
+          cursor_atualizado_desde: string | null
+          diagnostico_token: string | null
+          diagnostico_token_expira_em: string | null
+          falhas_seguidas: number
+          id: number
+          reserva_ativa: boolean
+          reserva_desde: string | null
+          ultimo_diagnostico: Json | null
+          ultimo_diagnostico_em: string | null
+          ultimo_erro: string | null
+          ultimo_erro_em: string | null
+          ultimo_sucesso_em: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cursor_atualizado_desde?: string | null
+          diagnostico_token?: string | null
+          diagnostico_token_expira_em?: string | null
+          falhas_seguidas?: number
+          id?: number
+          reserva_ativa?: boolean
+          reserva_desde?: string | null
+          ultimo_diagnostico?: Json | null
+          ultimo_diagnostico_em?: string | null
+          ultimo_erro?: string | null
+          ultimo_erro_em?: string | null
+          ultimo_sucesso_em?: string | null
+          updated_at?: string
+        }
+        Update: {
+          cursor_atualizado_desde?: string | null
+          diagnostico_token?: string | null
+          diagnostico_token_expira_em?: string | null
+          falhas_seguidas?: number
+          id?: number
+          reserva_ativa?: boolean
+          reserva_desde?: string | null
+          ultimo_diagnostico?: Json | null
+          ultimo_diagnostico_em?: string | null
+          ultimo_erro?: string | null
+          ultimo_erro_em?: string | null
+          ultimo_sucesso_em?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       c7drop_user_accounts: {
         Row: {
           connected_at: string | null
@@ -1033,12 +1082,18 @@ export type Database = {
           aliexpress_category_id: string | null
           block_reasons: Json | null
           brand: string | null
+          c7_link_method: string | null
+          c7_link_status: string | null
+          c7_linked_at: string | null
+          c7_product_id: string | null
+          c7drop_id: string | null
           category: string | null
           cost_price: number
           created_at: string | null
           description: string | null
           external_id: string
           gallery_urls_hash: string | null
+          gtin: string | null
           id: string
           images: Json | null
           in_top_50: boolean
@@ -1056,6 +1111,7 @@ export type Database = {
           ml_vision_clean_count: number | null
           ml_vision_clean_images: NonNullable<Json>
           model: string | null
+          ncm: string | null
           orders_count: number | null
           original_price: number | null
           product_url: string | null
@@ -1077,12 +1133,18 @@ export type Database = {
           aliexpress_category_id?: string | null
           block_reasons?: Json | null
           brand?: string | null
+          c7_link_method?: string | null
+          c7_link_status?: string | null
+          c7_linked_at?: string | null
+          c7_product_id?: string | null
+          c7drop_id?: string | null
           category?: string | null
           cost_price: number
           created_at?: string | null
           description?: string | null
           external_id: string
           gallery_urls_hash?: string | null
+          gtin?: string | null
           id?: string
           images?: Json | null
           in_top_50?: boolean
@@ -1100,6 +1162,7 @@ export type Database = {
           ml_vision_clean_count?: number | null
           ml_vision_clean_images?: NonNullable<Json>
           model?: string | null
+          ncm?: string | null
           orders_count?: number | null
           original_price?: number | null
           product_url?: string | null
@@ -1120,12 +1183,18 @@ export type Database = {
           aliexpress_category_id?: string | null
           block_reasons?: Json | null
           brand?: string | null
+          c7_link_method?: string | null
+          c7_link_status?: string | null
+          c7_linked_at?: string | null
+          c7_product_id?: string | null
+          c7drop_id?: string | null
           category?: string | null
           cost_price?: number
           created_at?: string | null
           description?: string | null
           external_id?: string
           gallery_urls_hash?: string | null
+          gtin?: string | null
           id?: string
           images?: Json | null
           in_top_50?: boolean
@@ -1143,6 +1212,7 @@ export type Database = {
           ml_vision_clean_count?: number | null
           ml_vision_clean_images?: NonNullable<Json>
           model?: string | null
+          ncm?: string | null
           orders_count?: number | null
           original_price?: number | null
           product_url?: string | null
@@ -5948,6 +6018,10 @@ export type Database = {
       }
       apply_visitor_origin: { Args: { p_visitor_id: string }; Returns: boolean }
       auth_email_exists: { Args: { p_email: string }; Returns: boolean }
+      c7_novo_token_diagnostico: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       catalog_gallery_urls_hash: { Args: { p_images: Json }; Returns: string }
       catalog_payload_access_allowed: {
         Args: {
