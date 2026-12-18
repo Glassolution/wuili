@@ -8,7 +8,8 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.{test,spec}.{ts,tsx}", "supabase/functions/_shared/subscriptionLifecycle*.test.ts", "supabase/functions/_shared/c7Link.test.ts", "supabase/functions/_shared/c7Sync.test.ts", "supabase/functions/_shared/c7Foto.test.ts", "supabase/functions/_shared/c7Perfil.test.ts"],
+    include: ["src/**/*.{test,spec}.{ts,tsx}", "supabase/functions/_shared/subscriptionLifecycle*.test.ts", "supabase/functions/_shared/c7Link.test.ts", "supabase/functions/_shared/c7Sync.test.ts", "supabase/functions/_shared/c7Foto.test.ts",
+      "supabase/functions/_shared/c7Variacao.test.ts", "supabase/functions/_shared/c7Perfil.test.ts", "supabase/functions/_shared/c7Variacao.test.ts"],
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },

@@ -20,7 +20,9 @@
 //                  pular_cotacao?: boolean,
 //                  modo?: "fotos" → só a ligação por GTIN/SKU, a ligação por
 //                         foto + nome dos que sobraram (rodada C) e o perfil
-//                         dos campos para criar produto pela API, mais rápido }
+//                         dos campos para criar produto pela API, mais rápido;
+//                  modo?: "variacoes" → só a simulação da ligação por variação
+//                         (um produto Velo ligado a vários produtos da API) }
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { C7SemChave, c7Fetch, cotarPedidoC7, listarProdutosC7, type C7NovoPedido } from "../_shared/c7Api.ts";
 import {
@@ -39,7 +41,15 @@ import {
   type VarianteVelo,
 } from "../_shared/c7Link.ts";
 import { perfilParaCriar } from "../_shared/c7Perfil.ts";
-import { type ApiParaFoto, type HashesDeImagem, hashDaImagem, imagensDaApi, imagensVelo, ligarPorFoto, type VeloParaFoto } from "../_shared/c7Foto.ts";
+import {
+  type ApiParaVariacao,
+  idsApiDoProduto,
+  ligarPorVariacao,
+  type ResultadoVariacao,
+  variacoesReais,
+  type VeloParaVariacao,
+} from "../_shared/c7Variacao.ts";
+import { type ApiParaFoto, type HashesDeImagem, hashDaImagem, hashesDasFotos, imagensDaApi, imagensVelo, ligarPorFoto, type VeloParaFoto } from "../_shared/c7Foto.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -77,6 +87,7 @@ type VeloProduto = {
   images?: unknown;
   c7_link_status?: string | null;
   c7_product_id?: string | null;
+  c7_link_method?: string | null;
 };
 
 const num = (v: unknown): number | null => {
@@ -220,6 +231,107 @@ async function consumirTokenDiagnostico(supa: Supa, token: string): Promise<bool
   return !error && Array.isArray(data) && data.length === 1;
 }
 
+/**
+ * Ligação por variação (só simula, nada é gravado). Avalia os produtos em
+ * revisão (ativos) e os ligados que têm 2+ variações reais sem nenhuma ligação
+ * de variação (ex.: ligados à mão a um produto só). Candidatos: produtos da API
+ * que ninguém usa + os que já são do próprio produto.
+ */
+async function etapaVariacoes(velo: VeloProduto[], apiProdutos: C7Produto[], prazo: number) {
+  const dono = new Map<string, string>();
+  for (const p of velo) for (const id of idsApiDoProduto(p.c7_product_id, p.variants)) dono.set(id, p.external_id);
+  const semLigacaoDeVariacao = (p: VeloProduto) => {
+    const vs = variantesDe(p.variants);
+    const reais = variacoesReais(vs);
+    return reais.length >= 2 && reais.every((r) => !vs[r.indice].c7_variation_id && !vs[r.indice].c7_product_id);
+  };
+  const revisao = velo.filter((p) => p.is_active !== false && p.c7_link_status === "revisao");
+  const ligadosSemVar = velo.filter((p) => p.c7_link_status === "ligado" && semLigacaoDeVariacao(p));
+  const alvos = [...revisao, ...ligadosSemVar];
+
+  const apis = new Map<string, ApiParaVariacao>(apiProdutos.map((p) => [p.id, { produto: p, imagens: imagensDaApi(p).urls }]));
+  const livres = [...apis.values()].filter((a) => !dono.has(a.produto.id));
+  const paraVelo = (p: VeloProduto): VeloParaVariacao => ({
+    external_id: p.external_id, title: p.title, gtin: p.gtin, images: imagensVelo(p.images), variants: variantesDe(p.variants),
+  });
+  const candidatosDe = (p: VeloProduto) => [
+    ...livres,
+    ...[...dono].filter(([, ext]) => ext === p.external_id).map(([id]) => apis.get(id)).filter((a): a is ApiParaVariacao => !!a),
+  ];
+
+  // Hash das 2 primeiras fotos de cada lado (a foto é um dos jeitos de achar a família).
+  const urls = new Set<string>();
+  for (const p of alvos) imagensVelo(p.images).slice(0, 2).forEach((u) => urls.add(u));
+  for (const a of livres) a.imagens.slice(0, 2).forEach((u) => urls.add(u));
+  for (const p of ligadosSemVar) for (const id of idsApiDoProduto(p.c7_product_id, p.variants)) apis.get(id)?.imagens.slice(0, 2).forEach((u) => urls.add(u));
+  const h = await hashesDasFotos([...urls], prazo);
+
+  const resultados = alvos.map((p) => ({ p, r: ligarPorVariacao(paraVelo(p), candidatosDe(p), h.hashes) }));
+  // Um produto da API reivindicado por dois produtos Velo: nenhum dos dois liga.
+  const uso = new Map<string, number>();
+  for (const { r } of resultados) {
+    if (r.status === "ligaria") for (const id of new Set(r.variacoes.map((v) => v.c7_product_id))) uso.set(id, (uso.get(id) ?? 0) + 1);
+  }
+  const finais = resultados.map(({ p, r }) => {
+    if (r.status === "ligaria" && r.variacoes.some((v) => (uso.get(v.c7_product_id) ?? 0) > 1)) {
+      return { p, r: { status: "nao", motivo: "produto_api_disputado", familia: r.familia, candidatos: [] } as unknown as ResultadoVariacao };
+    }
+    return { p, r };
+  });
+
+  const nomeApi = (id: string) => apis.get(id)?.produto.nome ?? id;
+  const precoApi = (id: string) => num(apis.get(id)?.produto.preco);
+  const resumir = (lista: typeof finais) => {
+    const porResultado: Record<string, number> = {};
+    for (const { r } of lista) {
+      const k = r.status === "nao" ? `nao:${(r as { motivo: string }).motivo}` : r.status;
+      porResultado[k] = (porResultado[k] ?? 0) + 1;
+    }
+    return porResultado;
+  };
+  const detalhe = ({ p, r }: (typeof finais)[number]) => {
+    const vs = variantesDe(p.variants);
+    const base = { produto: p.external_id, titulo: p.title, metodo: p.c7_link_method ?? null, status: r.status };
+    if (r.status === "ligaria" || r.status === "um_produto_com_opcoes") {
+      return {
+        ...base,
+        variacoes: r.variacoes.map((v) => ({
+          valor: v.valor, api_id: v.c7_product_id, api_nome: nomeApi(v.c7_product_id), opcao: v.c7_variation_id, por: v.por,
+          custo_velo: num(vs[v.indice]?.cost_price), preco_api: precoApi(v.c7_product_id),
+        })),
+      };
+    }
+    const n = r as Extract<ResultadoVariacao, { status: "nao" }>;
+    return {
+      ...base, motivo: n.motivo,
+      variacoes: variacoesReais(vs).map((x) => x.value),
+      candidatos: (n.candidatos ?? []).map((c) => ({ valor: c.valor, api: c.ids.slice(0, 3).map(nomeApi) })),
+      familia: (n.familia ?? []).slice(0, 5).map(nomeApi),
+    };
+  };
+  const revisaoFinais = finais.slice(0, revisao.length);
+  const ligadosFinais = finais.slice(revisao.length);
+  const porMetodo: Record<string, number> = {};
+  for (const p of ligadosSemVar) porMetodo[p.c7_link_method ?? "?"] = (porMetodo[p.c7_link_method ?? "?"] ?? 0) + 1;
+  return {
+    hash: { imagens: urls.size, calculados: h.hashes.size, falhas: h.falhas, completo: h.completo },
+    api_livres: livres.length,
+    revisao: {
+      ativos: revisao.length,
+      com_variacoes_reais: revisao.filter((p) => variacoesReais(variantesDe(p.variants)).length >= 2).length,
+      resultado: resumir(revisaoFinais),
+      ligariam: revisaoFinais.filter((x) => x.r.status === "ligaria").map(detalhe),
+      exemplos_nao: revisaoFinais.filter((x) => x.r.status !== "ligaria" && variacoesReais(variantesDe(x.p.variants)).length >= 2).slice(0, 20).map(detalhe),
+    },
+    ligados_com_variacoes_sem_ligacao: {
+      total: ligadosSemVar.length,
+      por_metodo: porMetodo,
+      resultado: resumir(ligadosFinais),
+      lista: ligadosFinais.slice(0, 80).map(detalhe),
+    },
+  };
+}
+
 async function salvarRelatorio(supa: Supa, relatorio: Record<string, unknown>) {
   const agora = new Date().toISOString();
   const { error } = await supa.from("c7_sync_state")
@@ -251,12 +363,13 @@ Deno.serve(async (req) => {
 
   const body = (await req.json().catch(() => ({}))) as { order_id?: string; pular_cotacao?: boolean; modo?: string };
   const soFotos = body.modo === "fotos";
+  const soVariacoes = body.modo === "variacoes";
   const avisos: string[] = [];
   const semTempo = () => Date.now() - inicio > ORCAMENTO_MS;
 
   try {
     // ---- 1. Carteira (só leitura)
-    const carteira = soFotos ? { ok: true as const, status: 200, dados: null, erro: undefined } : await c7Fetch<Record<string, unknown>>("/carteira");
+    const carteira = soFotos || soVariacoes ? { ok: true as const, status: 200, dados: null, erro: undefined } : await c7Fetch<Record<string, unknown>>("/carteira");
     if (!carteira.ok && (carteira.status === 401 || carteira.status === 403)) {
       const falha = { ok: false, gerado_em: new Date().toISOString(), etapa: "chave", status: carteira.status, erro: carteira.erro };
       await salvarRelatorio(supa, falha);
@@ -269,7 +382,7 @@ Deno.serve(async (req) => {
     const idx = indexarC7(api.produtos);
 
     // ---- 3. Lista pública da C7 Drop (nome e preço por slug, só para sugestão na revisão)
-    const drop = await listaC7Drop();
+    const drop = soVariacoes ? { porSlug: new Map<string, DropLista>(), completa: true } : await listaC7Drop();
     if (!drop.completa) avisos.push("Lista pública da C7 Drop incompleta");
 
     // ---- 4. Catálogo Velo (c7drop), com o GTIN e o SKU gravados pelo scraper
@@ -278,7 +391,7 @@ Deno.serve(async (req) => {
     let velo: VeloProduto[];
     try {
       velo = await lerTudo<VeloProduto>(supa, (from, to) =>
-        supa.from("catalog_products").select(colunasBase + ",c7_sku,c7_link_status,c7_product_id")
+        supa.from("catalog_products").select(colunasBase + ",c7_sku,c7_link_status,c7_product_id,c7_link_method")
           .eq("source", "c7drop").order("external_id").range(from, to)
       );
     } catch (e) {
@@ -292,6 +405,22 @@ Deno.serve(async (req) => {
       );
     }
     const veloAtivos = velo.filter((p) => p.is_active !== false);
+    if (soVariacoes) {
+      const variacoes = await etapaVariacoes(velo, api.produtos, inicio + ORCAMENTO_MS - 10_000);
+      const curto = {
+        ok: true,
+        modo: "variacoes",
+        gerado_em: new Date().toISOString(),
+        duracao_s: Math.round((Date.now() - inicio) / 1000),
+        avisos,
+        api: { total: api.total, lidos: api.produtos.length, completa: api.completa },
+        ligacao_por_variacao: variacoes,
+      };
+      const err = await salvarRelatorio(supa, curto);
+      if (err) curto.avisos.push(`Relatório não foi salvo em c7_sync_state: ${err}`);
+      console.log("[c7-api-diagnostico] variacoes", JSON.stringify({ revisao: variacoes.revisao.resultado, ligados: variacoes.ligados_com_variacoes_sem_ligacao.resultado }));
+      return json(curto);
+    }
     const paraLigar = (p: VeloProduto): ProdutoVeloParaLigar => ({
       external_id: p.external_id,
       gtin: p.gtin,
