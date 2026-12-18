@@ -42,7 +42,15 @@ import {
   repetidosNaVelo,
   type VarianteVelo,
 } from "../_shared/c7Link.ts";
-import { calcularAtualizacao, type LinhaCatalogo, listagemConfiavel, travaEmMassa, travaEstoqueEmMassa } from "../_shared/c7Sync.ts";
+import {
+  afetouUmaLinha,
+  calcularAtualizacao,
+  FILTRO_NAO_LIGADO,
+  type LinhaCatalogo,
+  listagemConfiavel,
+  travaEmMassa,
+  travaEstoqueEmMassa,
+} from "../_shared/c7Sync.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -251,7 +259,8 @@ Deno.serve(async (req) => {
     }
 
     // ---- 3. Ligação dos produtos novos (só no completo)
-    let novosLigados = 0, novosRevisao = 0;
+    let novosLigados = 0, novosRevisao = 0, ligacoesNaoGravadas = 0;
+    const recemLigados = new Set<string>();
     const variacoesNovas = new Set<string>();
     if (completo) {
       const entrada = (l: Linha): ProdutoVeloParaLigar => ({
@@ -286,19 +295,25 @@ Deno.serve(async (req) => {
         const vs = lerVariantes(l.variants);
         const lig = ligarVariacoes(vs, api);
         const variants = vs.map((v, i) => (lig[i]?.c7_variation_id ? { ...v, c7_variation_id: lig[i].c7_variation_id } : v));
-        const { error } = await supa.from("catalog_products").update({
+        // Casa NULL e 'revisao' (ver FILTRO_NAO_LIGADO) e só conta se gravou de verdade.
+        const { data, error } = await supa.from("catalog_products").update({
           c7_product_id: apiId, c7_link_status: "ligado", c7_link_method: metodo, c7_linked_at: agora, variants,
-        }).eq("source", "c7drop").eq("external_id", l.external_id).neq("c7_link_status", "ligado");
-        if (error) { console.error(`[c7-sync] ligação ${l.external_id}: ${error.message}`); return; }
+        }).eq("source", "c7drop").eq("external_id", l.external_id).or(FILTRO_NAO_LIGADO).select("external_id");
+        if (error || !afetouUmaLinha(data)) {
+          ligacoesNaoGravadas++;
+          console.error(`[c7-sync] ligação ${l.external_id} não gravada: ${error?.message ?? "0 linhas"}`);
+          return;
+        }
+        recemLigados.add(l.external_id);
         l.c7_product_id = apiId;
         l.c7_link_status = "ligado";
         l.variants = variants;
         novosLigados++;
       }, prazo);
       await emLotes(paraRevisao, CONCORRENCIA_ESCRITA, async (l) => {
-        const { error } = await supa.from("catalog_products").update({ c7_link_status: "revisao" })
-          .eq("source", "c7drop").eq("external_id", l.external_id).is("c7_product_id", null);
-        if (!error) novosRevisao++;
+        const { data, error } = await supa.from("catalog_products").update({ c7_link_status: "revisao" })
+          .eq("source", "c7drop").eq("external_id", l.external_id).is("c7_product_id", null).select("external_id");
+        if (!error && afetouUmaLinha(data)) novosRevisao++;
       }, prazo);
       // Ligados antigos com variação ainda sem id: tenta ligar a variação.
       for (const l of linhas) {
@@ -315,13 +330,16 @@ Deno.serve(async (req) => {
     }
     resumo.novos_ligados = novosLigados;
     resumo.novos_em_revisao = novosRevisao;
+    resumo.ligacoes_nao_gravadas = ligacoesNaoGravadas;
 
     // ---- 4. Atualização dos ligados presentes na API
     const ligados = linhas.filter((l) => l.c7_link_status === "ligado" && l.c7_product_id && idx.porId.has(l.c7_product_id));
     // A trava em massa só olha produtos cujo custo já veio da API: na primeira
     // sincronização o custo sai da faixa DROPSHIPPING (scraper) para a do plano,
     // e isso é esperado, não é "preço mudando de uma vez".
-    const jaSincronizado = (l: Linha) => !!l.c7_sincronizado_em;
+    // Recém-ligado nesta rodada nunca conta como já sincronizado (a 1ª sync com bug
+    // carimbou c7_sincronizado_em em produtos que não ficaram ligados).
+    const jaSincronizado = (l: Linha) => !!l.c7_sincronizado_em && !recemLigados.has(l.external_id);
     const variacoes = ligados.filter(jaSincronizado)
       .map((l) => calcularAtualizacao(l, idx.porId.get(l.c7_product_id!)!, { travaPrecos: false, agora }).variacaoCusto);
     const massa = travaEmMassa(variacoes);

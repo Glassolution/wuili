@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ativoNaApi, calcularAtualizacao, custoDaApi, estoqueDaApi, listagemConfiavel, travaEmMassa, travaEstoqueEmMassa } from "./c7Sync";
+import { afetouUmaLinha, ativoNaApi, calcularAtualizacao, FILTRO_NAO_LIGADO, custoDaApi, estoqueDaApi, listagemConfiavel, travaEmMassa, travaEstoqueEmMassa } from "./c7Sync";
 import type { C7Produto } from "./c7Link";
 
 const agora = "2026-12-18T12:00:00.000Z";
@@ -137,5 +137,34 @@ describe("listagem confiável para pausar quem sumiu", () => {
     expect(listagemConfiavel(1000, true, 1400)).toBe(false);
     expect(listagemConfiavel(1400, false, 1400)).toBe(false);
     expect(listagemConfiavel(300, true, null)).toBe(false);
+  });
+});
+
+// Lógica de três valores do SQL, como o PostgREST aplica: NULL comparado com
+// qualquer coisa dá "desconhecido", e o WHERE só pega o que dá verdadeiro.
+type Sql = boolean | null;
+const neq = (col: string | null, v: string): Sql => (col === null ? null : col !== v);
+const isNull = (col: string | null): Sql => col === null;
+const or = (...xs: Sql[]): Sql => (xs.some((x) => x === true) ? true : xs.some((x) => x === null) ? null : false);
+const pega = (r: Sql) => r === true;
+const avaliarFiltroNaoLigado = (col: string | null): Sql => {
+  // FILTRO_NAO_LIGADO = "c7_link_status.is.null,c7_link_status.neq.ligado"
+  const partes = FILTRO_NAO_LIGADO.split(",").map((t) => t.replace(/^c7_link_status\./, ""));
+  return or(...partes.map((t) => (t === "is.null" ? isNull(col) : neq(col, t.replace(/^neq\./, "")))));
+};
+
+describe("filtro da ligação e NULL (bug da 1ª sync completa)", () => {
+  const status = [null, "revisao", "ligado"];
+  it(".neq('ligado') sozinho NÃO pega NULL — por isso nenhuma ligação foi gravada", () => {
+    expect(status.filter((s) => pega(neq(s, "ligado")))).toEqual(["revisao"]);
+  });
+  it("o filtro novo pega NULL e 'revisao', e nunca regrava 'ligado'", () => {
+    expect(status.filter((s) => pega(avaliarFiltroNaoLigado(s)))).toEqual([null, "revisao"]);
+  });
+  it("só conta como gravado quando o update devolve exatamente 1 linha", () => {
+    expect(afetouUmaLinha([{ external_id: "x" }])).toBe(true);
+    expect(afetouUmaLinha([])).toBe(false);
+    expect(afetouUmaLinha(null)).toBe(false);
+    expect(afetouUmaLinha([{}, {}])).toBe(false);
   });
 });

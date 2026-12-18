@@ -197,6 +197,18 @@ export function travaEstoqueEmMassa(zerando: number, totalLigados: number): bool
   return zerando > TRAVA_ESTOQUE_MAX_PRODUTOS || (totalLigados > 0 && zerando > totalLigados * TRAVA_ESTOQUE_FRACAO);
 }
 
+/**
+ * Filtro PostgREST "ainda não ligado". ATENÇÃO: .neq("c7_link_status", "ligado")
+ * NÃO casa linhas com NULL (no SQL, NULL <> 'ligado' dá NULL, não verdadeiro);
+ * foi o bug da 1ª sync completa (18/12/2026), que não gravou nenhuma ligação.
+ */
+export const FILTRO_NAO_LIGADO = "c7_link_status.is.null,c7_link_status.neq.ligado";
+
+/** O update afetou exatamente uma linha? (use com .select() no update; update sem linha não dá erro) */
+export function afetouUmaLinha(data: unknown): boolean {
+  return Array.isArray(data) && data.length === 1;
+}
+
 /** Produtos ligados que sumiram da listagem completa só contam se a listagem é confiável. */
 export function listagemConfiavel(total: number, completa: boolean, totalAnterior: number | null): boolean {
   if (!completa || total <= 0) return false;

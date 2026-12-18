@@ -28,6 +28,7 @@ Fornecedor brasileiro único do catálogo atual.
   - produtos que mudaram vão para o `ml-sync-stock` (`{ externalIds }`, sem a guarda dos 20%). A conferência completa do ML continua sendo o cron de hora em hora do `ml-sync-stock` (600 por vez, ~14 mil por dia), agora com o prazo contando do início da chamada.
   - reserva: 3 falhas seguidas → `reserva_ativa`, aviso; o scraper atualiza só estoque/status dos ligados (custo fica o da API). No modo normal o scraper pula os ligados.
   - trava de execução atômica em `c7_sync_state.rodando_ate` (não usar `job_locks`).
+  - updates contam só o que gravaram (`.select()` + `afetouUmaLinha`); `ultimo_resumo.ligacoes_nao_gravadas` mostra ligação que não entrou. Filtro de "não ligado" = `FILTRO_NAO_LIGADO` (NULL não casa com `neq`; bug da 1ª sync, 18/12 → [[Bugs conhecidos]]).
 - Anatel da API não é usado (bloqueio atual continua). GTIN pode ser gerado: só liga quando é único dos dois lados.
 
 ## Compra (dropshipping)
