@@ -15,6 +15,7 @@ import {
   type LucideIcon,
   MessagesSquare,
   PackageSearch,
+  Link2,
   RefreshCcw,
   ShoppingBag,
   Stethoscope,
@@ -49,6 +50,7 @@ const MAIS: Item[] = [
   { label: "Automação BOT", icon: Bot, to: "/admin/automacao-bot" },
   { label: "Central de ajuda", icon: LifeBuoy, to: "/admin/central-de-ajuda" },
   { label: "AliExpress", icon: PackageSearch, to: "/admin/aliexpress" },
+  { label: "Ligação C7", icon: Link2, to: "/admin/catalogo-c7" },
 ];
 
 /** Mesma chave da barra lateral: as duas leem do mesmo cache. */

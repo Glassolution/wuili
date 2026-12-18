@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Ellipsis,
   History,
+  Layers,
   LayoutGrid,
   type LucideIcon,
   type LucideProps,
@@ -227,6 +228,13 @@ export const AdminNewSidebar = ({
         { label: "Evidências", to: "/admin/evidencias" },
         { label: "AliExpress", to: "/admin/aliexpress" },
       ],
+    },
+    {
+      kind: "folder",
+      id: "catalogo",
+      label: "Catálogo",
+      icon: Layers,
+      children: [{ label: "Ligação C7", to: "/admin/catalogo-c7" }],
     },
     {
       kind: "folder",

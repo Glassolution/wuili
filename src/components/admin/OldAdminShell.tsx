@@ -10,6 +10,7 @@ import {
   Menu,
   MessagesSquare,
   PackageSearch,
+  Link2,
   RefreshCcw,
   ShoppingBag,
   type LucideIcon,
@@ -72,6 +73,7 @@ const MOBILE_NAV_ITEMS: Array<{ section: AdminSection; label: string; to: string
   { section: "automation", label: "Automação BOT", to: "/admin/automacao-bot", icon: Bot },
   { section: "helpCenter", label: "Central de ajuda", to: "/admin/central-de-ajuda", icon: LifeBuoy },
   { section: "settings", label: "AliExpress", to: "/admin/aliexpress", icon: PackageSearch },
+  { section: "settings", label: "Ligação C7", to: "/admin/catalogo-c7", icon: Link2 },
 ];
 
 const PageHeader = ({

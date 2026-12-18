@@ -11,7 +11,8 @@ atualizado: 2026-12-18
 - [ ] Rodada B (código pronto em 18/12): Lovable aplicar `0095_c7_sync`, publicar `c7-sync-catalogo`, `ml-sync-stock` e `scrape-c7drop`, criar os crons (10 min e completo diário). Conferir o `ultimo_resumo` da 1ª rodada completa (liga os 1.163 e manda ~66 custos para revisão).
 - [ ] Depois da 1ª semana: conferir se a hipótese do prazo do `ml-sync-stock` (contava só depois de carregar os anúncios) explica os 90% sem conferência há mais de 7 dias.
 - [ ] Tela admin para revisar custos >30% (hoje é por SQL, pedindo à Lovable).
-- [ ] Rodada C (depois da B rodando): ligar os 235 em revisão. 1) comparar fotos (nome do arquivo e, se precisar, hash) entre C7 Drop/Velo e API e ligar quando a foto bater e o nome for parecido; 2) o que sobrar numa tela de admin junto do catálogo, produto Velo × candidatos da API lado a lado (foto, nome, preço, SKU), botão "ligar" gravando o método `manual`.
+- [ ] Rodada C (código pronto em 18/12): Lovable publicar `c7-api-diagnostico` e `c7-ligacao-admin` e rodar o diagnóstico `{"modo":"fotos"}` (quantos dos 235 ativos em revisão ligariam por foto + nome). Depois, ligar à mão na tela **Catálogo → Ligação C7** (`/admin/catalogo-c7`).
+- [ ] Se o diagnóstico de fotos for bom: decidir se a sync passa a ligar sozinha por foto + nome (precisaria do método `foto` no CHECK de `c7_link_method`) ou se fica só como sugestão na tela.
 - [ ] O scraper grava a variação falsa de faixa ("Compra: Atacado…") quando a C7 cadastra assim; conferir se isso chega ao ML como variação.
 
 ## Fotos principais e títulos variados (09/12)

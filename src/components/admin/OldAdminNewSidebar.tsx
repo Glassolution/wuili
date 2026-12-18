@@ -14,6 +14,7 @@ import {
   MessagesSquare,
   Minus,
   PackageSearch,
+  Link2,
   Plus,
   RefreshCcw,
   Search,
@@ -196,6 +197,7 @@ export const OldAdminNewSidebar = () => {
         { label: "Automação BOT", icon: Bot, to: "/admin/automacao-bot" },
         { label: "Central de ajuda", icon: LifeBuoy, to: "/admin/central-de-ajuda" },
         { label: "AliExpress", icon: PackageSearch, to: "/admin/aliexpress" },
+        { label: "Ligação C7", icon: Link2, to: "/admin/catalogo-c7" },
       ],
     },
   ];

@@ -29,6 +29,9 @@ Fornecedor brasileiro único do catálogo atual.
   - reserva: 3 falhas seguidas → `reserva_ativa`, aviso; o scraper atualiza só estoque/status dos ligados (custo fica o da API). No modo normal o scraper pula os ligados.
   - trava de execução atômica em `c7_sync_state.rodando_ate` (não usar `job_locks`).
   - updates contam só o que gravaram (`.select()` + `afetouUmaLinha`); `ultimo_resumo.ligacoes_nao_gravadas` mostra ligação que não entrou. Filtro de "não ligado" = `FILTRO_NAO_LIGADO` (NULL não casa com `neq`; bug da 1ª sync, 18/12 → [[Bugs conhecidos]]).
+- **Ligação por foto + nome (rodada C, 18/12/2026):** para os em revisão (235 ativos; os 45 inativos não importam). Regras em `_shared/c7Foto.ts` (testes `c7Foto.test.ts`): foto bate pelo nome do arquivo (sem pasta/extensão, nomes genéricos ignorados) ou, se calculado, pelo SHA-256 do conteúdo; **e** nome parecido (Dice ≥ 0,5 sem palavras vazias). Foto igual com nome diferente, foto igual em vários produtos da API sem vencedor claro (folga 0,2) ou produto da API disputado → não liga. O campo de imagem da API não é documentado: `imagensDaApi` procura URLs de imagem no objeto e o diagnóstico mostra em que campos achou.
+  - Diagnóstico: `c7-api-diagnostico` com `{"modo":"fotos"}` (rápido) ou o completo trazem `ligacao_por_foto` (ligariam, por arquivo × hash, motivos, exemplos). Usa o banco (revisão ativa, API que nenhuma linha usa); só simula.
+  - Tela `/admin/catalogo-c7` + função `c7-ligacao-admin` (só admin): `listar` (candidatos por foto/nome/preço e todos os produtos da API sem ligação, para a busca) e `ligar` (método `manual`, liga variações, aplica o produto da API com as regras da sync — custo >30% vai para revisão de preço — e repassa ao `ml-sync-stock`). Recusa produto da API já usado por outra linha.
 - Anatel da API não é usado (bloqueio atual continua). GTIN pode ser gerado: só liga quando é único dos dois lados.
 
 ## Compra (dropshipping)

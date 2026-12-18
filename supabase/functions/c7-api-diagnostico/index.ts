@@ -17,7 +17,9 @@
 // Como quem dispara por SQL não lê a resposta, o resultado (inclusive erro)
 // fica sempre em c7_sync_state.ultimo_diagnostico.
 // Body opcional: { order_id?: uuid de dropship_orders para as cotações,
-//                  pular_cotacao?: boolean }
+//                  pular_cotacao?: boolean,
+//                  modo?: "fotos" → só a ligação por GTIN/SKU e a ligação por
+//                         foto + nome dos que sobraram (rodada C), mais rápido }
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { C7SemChave, c7Fetch, cotarPedidoC7, listarProdutosC7, type C7NovoPedido } from "../_shared/c7Api.ts";
 import {
@@ -35,6 +37,7 @@ import {
   sugerirPorNome,
   type VarianteVelo,
 } from "../_shared/c7Link.ts";
+import { type ApiParaFoto, type HashesDeImagem, imagensDaApi, ligarPorFoto, type VeloParaFoto } from "../_shared/c7Foto.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -68,6 +71,9 @@ type VeloProduto = {
   c7drop_id?: string | null;
   gtin?: string | null;
   c7_sku?: string | null;
+  images?: unknown;
+  c7_link_status?: string | null;
+  c7_product_id?: string | null;
 };
 
 const num = (v: unknown): number | null => {
@@ -78,6 +84,85 @@ const num = (v: unknown): number | null => {
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 : 0);
 const sufixo = (s: string | null | undefined, n = 6) => (s ? `…${String(s).slice(-n)}` : null);
+const imagensVelo = (raw: unknown): string[] => {
+  let v: unknown = raw;
+  if (typeof v === "string") {
+    try { v = JSON.parse(v); } catch { return []; }
+  }
+  return Array.isArray(v) ? v.filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u)) : [];
+};
+
+/** SHA-256 do conteúdo da imagem (até 6 MB), ou null se não baixou. */
+async function hashDaImagem(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) { await res.body?.cancel(); return null; }
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength === 0 || buf.byteLength > 6_000_000) return null;
+    const dig = await crypto.subtle.digest("SHA-256", buf);
+    return [...new Uint8Array(dig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Rodada C: liga por foto + nome os produtos em revisão contra os produtos da
+ * API que ninguém ligou. Primeiro pelo nome do arquivo; para o que sobrar,
+ * pelo hash do conteúdo das 2 primeiras fotos de cada lado, até o prazo.
+ * Só simula: nada é gravado.
+ */
+async function etapaFotos(revisao: VeloProduto[], apiLivres: C7Produto[], prazo: number) {
+  const velos: VeloParaFoto[] = revisao.map((p) => ({ external_id: p.external_id, title: p.title, images: imagensVelo(p.images), cost_price: p.cost_price }));
+  const campos = new Map<string, number>();
+  const apis: ApiParaFoto[] = apiLivres.map((p) => {
+    const im = imagensDaApi(p);
+    for (const c of im.campos) campos.set(c, (campos.get(c) ?? 0) + 1);
+    return { id: p.id, nome: p.nome, imagens: im.urls, preco: num(p.preco) };
+  });
+  const porArquivo = ligarPorFoto(velos, apis);
+
+  // Hash só do que o nome do arquivo não resolveu.
+  const ligadosVelo = new Set(porArquivo.ligados.map((l) => l.external_id));
+  const ligadosApi = new Set(porArquivo.ligados.map((l) => l.c7_product_id));
+  const urls = new Set<string>();
+  for (const v of velos) if (!ligadosVelo.has(v.external_id)) v.images.slice(0, 2).forEach((u) => urls.add(u));
+  for (const a of apis) if (!ligadosApi.has(a.id)) a.imagens.slice(0, 2).forEach((u) => urls.add(u));
+  const fila = [...urls];
+  const hashes: HashesDeImagem = new Map();
+  let falhas = 0, i = 0;
+  await Promise.all(Array.from({ length: 12 }, async () => {
+    while (i < fila.length && Date.now() < prazo) {
+      const u = fila[i++];
+      const h = await hashDaImagem(u);
+      if (h) hashes.set(u, h); else falhas++;
+    }
+  }));
+  const final = hashes.size > 0 ? ligarPorFoto(velos, apis, hashes) : porArquivo;
+  const nomeApi = new Map(apis.map((a) => [a.id, a.nome]));
+  const tituloVelo = new Map(velos.map((v) => [v.external_id, v.title]));
+  const porCaminho: Record<string, number> = {};
+  for (const l of final.ligados) porCaminho[l.por] = (porCaminho[l.por] ?? 0) + 1;
+  return {
+    revisao_avaliados: velos.length,
+    velo_com_foto: velos.filter((v) => v.images.length > 0).length,
+    api_sem_ligacao: apis.length,
+    api_com_foto: apis.filter((a) => a.imagens.length > 0).length,
+    campos_de_imagem_na_api: Object.fromEntries([...campos].sort((a, b) => b[1] - a[1]).slice(0, 10)),
+    ligariam: final.ligados.length,
+    ligariam_so_pelo_nome_do_arquivo: porArquivo.ligados.length,
+    por_caminho: porCaminho,
+    nao_ligariam: final.motivos,
+    hash: { imagens_na_fila: fila.length, calculados: hashes.size, falhas, completo: i >= fila.length },
+    exemplos_ligariam: final.ligados.slice(0, 15).map((l) => ({
+      produto: l.external_id, titulo: tituloVelo.get(l.external_id), api_id: l.c7_product_id, api_nome: nomeApi.get(l.c7_product_id), por: l.por, nome: l.nome,
+    })),
+    exemplos_nao_ligariam: final.naoLigados.filter((n) => n.candidatos.length > 0).slice(0, 10).map((n) => ({
+      produto: n.external_id, titulo: tituloVelo.get(n.external_id), motivo: n.motivo, candidatos: n.candidatos.slice(0, 3).map((id) => nomeApi.get(id)),
+    })),
+  };
+}
+
 const variantesDe = (raw: unknown): VarianteVelo[] => {
   let v: unknown = raw;
   if (typeof v === "string") {
@@ -183,13 +268,14 @@ Deno.serve(async (req) => {
   });
   if (!(await autorizado(req, supa))) return json({ error: "Acesso restrito" }, 403);
 
-  const body = (await req.json().catch(() => ({}))) as { order_id?: string; pular_cotacao?: boolean };
+  const body = (await req.json().catch(() => ({}))) as { order_id?: string; pular_cotacao?: boolean; modo?: string };
+  const soFotos = body.modo === "fotos";
   const avisos: string[] = [];
   const semTempo = () => Date.now() - inicio > ORCAMENTO_MS;
 
   try {
     // ---- 1. Carteira (só leitura)
-    const carteira = await c7Fetch<Record<string, unknown>>("/carteira");
+    const carteira = soFotos ? { ok: true as const, status: 200, dados: null, erro: undefined } : await c7Fetch<Record<string, unknown>>("/carteira");
     if (!carteira.ok && (carteira.status === 401 || carteira.status === 403)) {
       const falha = { ok: false, gerado_em: new Date().toISOString(), etapa: "chave", status: carteira.status, erro: carteira.erro };
       await salvarRelatorio(supa, falha);
@@ -207,11 +293,11 @@ Deno.serve(async (req) => {
 
     // ---- 4. Catálogo Velo (c7drop), com o GTIN e o SKU gravados pelo scraper
     let temColunaSku = true;
-    const colunasBase = "external_id,title,cost_price,stock_quantity,is_active,is_blocked,variants,c7drop_id,gtin";
+    const colunasBase = "external_id,title,cost_price,stock_quantity,is_active,is_blocked,variants,c7drop_id,gtin,images";
     let velo: VeloProduto[];
     try {
       velo = await lerTudo<VeloProduto>(supa, (from, to) =>
-        supa.from("catalog_products").select(colunasBase + ",c7_sku")
+        supa.from("catalog_products").select(colunasBase + ",c7_sku,c7_link_status,c7_product_id")
           .eq("source", "c7drop").order("external_id").range(from, to)
       );
     } catch (e) {
@@ -285,6 +371,42 @@ Deno.serve(async (req) => {
         produtos: entradas.filter((e) => gtinValido(e.gtin) === g).slice(0, 4).map((e) => e.external_id),
       })),
     };
+
+    // ---- 5c. Rodada C: ligação por foto + nome dos que ficaram em revisão
+    // Depois da rodada B a ligação está gravada: usa o banco (revisão = ativos com
+    // c7_link_status 'revisao'; API livre = produto que nenhuma linha usa, ativa
+    // ou não). Sem nada gravado, cai na simulação acima.
+    const temLigacaoGravada = velo.some((p) => p.c7_link_status === "ligado");
+    const revisaoFotos = temLigacaoGravada
+      ? veloAtivos.filter((p) => p.c7_link_status === "revisao")
+      : revisao.map((r) => r.p);
+    const idsApiUsados = temLigacaoGravada
+      ? new Set(velo.map((p) => p.c7_product_id).filter((id): id is string => !!id))
+      : new Set(ligados.map((l) => l.api.id));
+    const apiLivres = api.produtos.filter((p) => !idsApiUsados.has(p.id));
+    const prazoFotos = soFotos ? inicio + ORCAMENTO_MS : Math.min(inicio + ORCAMENTO_MS - 60_000, Date.now() + 25_000);
+    let ligacaoPorFoto: Record<string, unknown>;
+    try {
+      ligacaoPorFoto = { base: temLigacaoGravada ? "banco" : "simulacao", ...(await etapaFotos(revisaoFotos, apiLivres, prazoFotos)) };
+    } catch (e) {
+      ligacaoPorFoto = { erro: e instanceof Error ? e.message : String(e) };
+    }
+    if (soFotos) {
+      const curto = {
+        ok: true,
+        modo: "fotos",
+        gerado_em: new Date().toISOString(),
+        duracao_s: Math.round((Date.now() - inicio) / 1000),
+        avisos,
+        api: { total: api.total, lidos: api.produtos.length, completa: api.completa },
+        ligacao: { velo_ativos: veloAtivos.length, ligados: ligados.length, por_metodo: porMetodo, em_revisao: revisao.length, por_motivo: porMotivo, api_duplicada: apiDuplicada },
+        ligacao_por_foto: ligacaoPorFoto,
+      };
+      const err = await salvarRelatorio(supa, curto);
+      if (err) curto.avisos.push(`Relatório não foi salvo em c7_sync_state: ${err}`);
+      console.log("[c7-api-diagnostico] fotos", JSON.stringify({ ligariam: ligacaoPorFoto.ligariam, duracao_s: curto.duracao_s }));
+      return json(curto);
+    }
 
     // ---- 6. Variações
     const varStats = { velo_total: 0, faixa_ignoradas: 0, ligadas_por_sku: 0, ligadas_por_nome: 0, sem_ligacao: 0, produtos_api_com_variacao_de_faixa: 0 };
@@ -497,6 +619,7 @@ Deno.serve(async (req) => {
         maiores_diferencas: maioresDiferencas.slice(0, 10),
       },
       estoque: { ...estoque, exemplos_velo_com_estoque_api_zerado: exemplosEstoque },
+      ligacao_por_foto: ligacaoPorFoto,
       anuncios,
       cotacoes,
     };

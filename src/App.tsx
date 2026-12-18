@@ -22,6 +22,7 @@ import {
   AdminAiEscalationsPage,
   AdminAliExpressPage,
   AdminBotAutomationPage,
+  AdminC7LinkPage,
   AdminCommissionsPage,
   AdminDiagnosticsPage,
   AdminEvidencePage,
@@ -406,6 +407,7 @@ const App = () => (
                 <Route path="/admin/automacao-bot" element={<AdminBotAutomationPage />} />
                 <Route path="/admin/central-de-ajuda" element={<AdminHelpCenterPage />} />
                 <Route path="/admin/aliexpress" element={<AdminAliExpressPage />} />
+                <Route path="/admin/catalogo-c7" element={<AdminC7LinkPage />} />
                 <Route path="/admin/work" element={<AdminWorkHomePage />} />
                 <Route path="/admin/work/tarefas" element={<AdminWorkTasksPage />} />
                 <Route path="/admin/work/reunioes" element={<AdminWorkMeetingsPage />} />
