@@ -159,7 +159,7 @@ const AdminAiSupportPage = () => {
             <div>
               <p className="font-semibold">O gasto ainda não está sendo medido</p>
               <p className="mt-1 leading-5">
-                Peça à Lovable para aplicar a migration <code className="rounded bg-white/70 px-1">0096_support_ai_usage</code> e fazer o deploy da function{" "}
+                Peça à Lovable para aplicar a migration <code className="rounded bg-white/70 px-1">0097_support_ai_usage</code> e fazer o deploy da function{" "}
                 <code className="rounded bg-white/70 px-1">support-assistant</code>. O FAQ abaixo já funciona.
               </p>
             </div>
