@@ -125,6 +125,41 @@ const EsqueletoDoInicio = () => (
   </div>
 );
 
+/*
+  Escala dos cartões grandes e pequenos (19/12/2026). O Início foi montado numa tela de 375×812:
+  ali o primeiro banner começa em 115px, a barra de baixo tem 57px e sobram 640px para banners +
+  cartões pequenos. Num iPhone com o Safari aberto a altura útil cai para ~670px e os banners de
+  414px tomavam a tela inteira ("está gigante"). Agora essa faixa é reduzida por `zoom` na mesma
+  proporção da altura que falta: (altura − 172) / 640, entre 0,72 e 1. A busca, as pílulas e a
+  grade não mudam (o campo de busca fica em 16px, senão o iPhone dá zoom ao tocar nele).
+  A altura vem de `100svh` (com as barras do navegador à mostra), que não muda ao rolar.
+*/
+const ALTURA_DE_REFERENCIA = 640;
+const ACIMA_E_ABAIXO = 172;
+
+function useEscalaDaVitrine() {
+  const [escala, setEscala] = useState(1);
+  useEffect(() => {
+    const sonda = document.createElement("div");
+    sonda.style.cssText = "position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none;height:100vh;height:100svh;";
+    document.body.appendChild(sonda);
+    const medir = () => {
+      const altura = sonda.getBoundingClientRect().height || window.innerHeight;
+      const proporcao = (altura - ACIMA_E_ABAIXO) / ALTURA_DE_REFERENCIA;
+      setEscala(Math.round(Math.min(1, Math.max(0.72, proporcao)) * 1000) / 1000);
+    };
+    medir();
+    window.addEventListener("resize", medir);
+    window.addEventListener("orientationchange", medir);
+    return () => {
+      window.removeEventListener("resize", medir);
+      window.removeEventListener("orientationchange", medir);
+      sonda.remove();
+    };
+  }, []);
+  return escala;
+}
+
 const MobileInicioVitrine = () => {
   const navigate = useNavigate();
   const { favoritedIds, toggleFavorite } = useCatalogFavorites();
@@ -133,6 +168,7 @@ const MobileInicioVitrine = () => {
   const [erro, setErro] = useState(false);
   const [tentativa, setTentativa] = useState(0);
   const [busca, setBusca] = useState("");
+  const escala = useEscalaDaVitrine();
 
   useEffect(() => {
     let ativo = true;
@@ -252,6 +288,7 @@ const MobileInicioVitrine = () => {
           ))}
         </div>
 
+        <div style={{ zoom: escala }}>
         {carregando ? (
           <EsqueletoDoInicio />
         ) : (
@@ -335,6 +372,7 @@ const MobileInicioVitrine = () => {
             )}
           </>
         )}
+        </div>
       </div>
 
       <section className="px-3 pt-6">
