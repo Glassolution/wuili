@@ -3,6 +3,23 @@
   Fica fora do index.css de propósito: só é baixado quando a landing abre.
 */
 
+/*
+  Escala da colagem do topo: 1u = 1px na tela de 375×812 onde a composição foi desenhada.
+  O cartão branco e a barra do e-mail têm altura fixa (~420px somados, presos embaixo),
+  então o que se vê da colagem é a faixa acima deles: 812 − 420 = 392px. A escala segue
+  essa faixa (svh = altura útil com as barras do navegador à mostra), para um iPhone com o
+  Safari aberto (~660px) mostrar as mesmas fotos, só menores, em vez de blocos ampliados.
+*/
+.velo-cel-colagem {
+  --u: clamp(0.58px, calc((100vh - 420px) / 392), 1.15px);
+}
+
+@supports (height: 100svh) {
+  .velo-cel-colagem {
+    --u: clamp(0.58px, calc((100svh - 420px) / 392), 1.15px);
+  }
+}
+
 /* Colagem de fotos do topo: colunas que sobem e descem devagar, em sentidos alternados. */
 @keyframes velo-cel-sobe {
   0% { transform: translate3d(0, 0, 0); }

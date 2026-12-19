@@ -70,16 +70,28 @@ const COLUNAS: Foto[][] = [
   ],
 ];
 
+/*
+  Medidas em "u" (var --u do landingCelular.css): 1u = 1px na tela de 375×812 onde a
+  composição foi desenhada; acompanha o espaço livre acima do cartão em cada celular.
+  Assim um iPhone com o Safari aberto (~660px) mostra as mesmas fotos, só menores,
+  em vez de blocos "ampliados".
+*/
+const u = (n: number) => `calc(var(--u) * ${n})`;
+
 const LARGURA_DO_BLOCO = 250;
 const ALTURA_POR_FORMATO = { retrato: 312, quadrada: 250, paisagem: 188 } as const;
 
 function ColagemDoTopo() {
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden bg-[#1F2023]">
-      <div className="absolute left-1/2 top-1/2 flex -translate-x-[48%] -translate-y-1/2 rotate-[12deg] gap-4">
+    <div aria-hidden="true" className="velo-cel-colagem pointer-events-none absolute inset-0 overflow-hidden bg-[#1F2023]">
+      {/* Posição medida do alto da tela (406u), não do meio da seção: o recorte é o mesmo em todo celular. */}
+      <div
+        className="absolute left-1/2 flex -translate-x-[48%] -translate-y-1/2 rotate-[12deg]"
+        style={{ top: u(406), gap: u(16) }}
+      >
         {COLUNAS.map((fotos, coluna) => (
-          <div key={coluna} className="h-[1600px] shrink-0" style={{ width: LARGURA_DO_BLOCO }}>
-            <div className="velo-cel-coluna flex flex-col gap-4" data-sentido={coluna % 2 ? "desce" : "sobe"}>
+          <div key={coluna} className="shrink-0" style={{ width: u(LARGURA_DO_BLOCO), height: u(1600) }}>
+            <div className="velo-cel-coluna flex flex-col" style={{ gap: u(16) }} data-sentido={coluna % 2 ? "desce" : "sobe"}>
               {[...fotos, ...fotos, ...fotos, ...fotos].map((foto, i) => {
                 const altura = ALTURA_POR_FORMATO[foto.formato];
                 return (
@@ -92,8 +104,8 @@ function ColagemDoTopo() {
                     loading={i < fotos.length ? "eager" : "lazy"}
                     decoding="async"
                     draggable={false}
-                    style={{ height: altura }}
-                    className="block w-full select-none rounded-[20px] object-cover"
+                    style={{ height: u(altura), borderRadius: u(20) }}
+                    className="block w-full select-none object-cover"
                   />
                 );
               })}
