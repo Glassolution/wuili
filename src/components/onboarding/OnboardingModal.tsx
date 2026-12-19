@@ -3,26 +3,21 @@ import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
 import {
   ArrowLeft,
-  ArrowRight,
   BadgeCheck,
   Check,
+  ChevronsRight,
   CircleDashed,
   Cpu,
   ExternalLink,
   HeartPulse,
   Home,
-  LayoutGrid,
-  MessageCircle,
   MoreHorizontal,
-  Package,
   Shirt,
   ShoppingBag,
-  Smile,
   Sparkles,
   Store,
-  TrendingUp,
-  Truck,
   User,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -298,54 +293,7 @@ const SkyBackdrop = () => (
   </div>
 );
 
-/* ── Ilustração do celular ────────────────────────────────────────────────────
-   Anéis concêntricos com um cartão branco no centro e ícones flutuando em volta.
-   Os anéis são proporcionais à altura disponível: encolhem nas etapas com mais
-   conteúdo embaixo (guia do ML, nicho) sem empurrar nada para fora da tela. */
-type Bolha = { icon: LucideIcon; x: string; y: string };
-
-const BOLHAS_MOBILE: Record<string, Bolha[]> = {
-  welcome: [
-    { icon: ShoppingBag, x: "18%", y: "20%" },
-    { icon: Package, x: "82%", y: "16%" },
-    { icon: Sparkles, x: "88%", y: "66%" },
-    { icon: Store, x: "13%", y: "72%" },
-    { icon: TrendingUp, x: "56%", y: "92%" },
-  ],
-  nome: [
-    { icon: MessageCircle, x: "16%", y: "24%" },
-    { icon: Smile, x: "84%", y: "20%" },
-    { icon: Sparkles, x: "86%", y: "74%" },
-    { icon: User, x: "18%", y: "78%" },
-  ],
-  mercadoLivre: [
-    { icon: Store, x: "16%", y: "22%" },
-    { icon: Truck, x: "84%", y: "18%" },
-    { icon: BadgeCheck, x: "87%", y: "72%" },
-    { icon: Package, x: "14%", y: "74%" },
-  ],
-  "ml-guide": [
-    { icon: BadgeCheck, x: "16%", y: "24%" },
-    { icon: Store, x: "85%", y: "22%" },
-    { icon: Truck, x: "84%", y: "78%" },
-  ],
-  nicho: [
-    { icon: Sparkles, x: "16%", y: "20%" },
-    { icon: Shirt, x: "84%", y: "16%" },
-    { icon: Cpu, x: "88%", y: "70%" },
-    { icon: Home, x: "12%", y: "72%" },
-  ],
-};
-
-/* Prints reais da Velo (os mesmos da landing) para os cartões de trás do baralho. */
-const PRINTS_VELO = {
-  produto: { src: "/landing/prova-catalogo-640.webp", pos: "27% 50%" },
-  chat: { src: "/landing/barra-01-640.webp", pos: "50% 45%" },
-  home: { src: "/landing/barra-02-640.webp", pos: "30% 88%" },
-} as const;
-type PrintVelo = (typeof PRINTS_VELO)[keyof typeof PRINTS_VELO];
-
-// Cor do ícone de cada categoria na grade do celular. "geral" fica fora: vira o link "Ainda não sei".
+// Cor do ícone de cada nicho na grade do celular.
 const COR_NICHO: Record<string, string> = {
   beleza: "linear-gradient(135deg,#F472B6,#EC4899)",
   moda: "linear-gradient(135deg,#A78BFA,#7C3AED)",
@@ -354,68 +302,6 @@ const COR_NICHO: Record<string, string> = {
   saude: "linear-gradient(135deg,#34D399,#10B981)",
   outro: "linear-gradient(135deg,#94A3B8,#64748B)",
 };
-
-/*
-  Baralho: o cartão da etapa na frente e dois cartões menores atrás, um de cada
-  lado, como uma pilha aberta. Os de trás mostram prints de verdade da Velo.
-*/
-const Baralho = ({ atras, children }: { atras: [PrintVelo, PrintVelo]; children: React.ReactNode }) => (
-  <div className="relative w-[176px]">
-    {atras.map((print, i) => (
-      <div
-        key={print.src}
-        className={`absolute top-1/2 h-[80%] w-[150px] -translate-y-1/2 overflow-hidden rounded-[20px] border border-white/20 bg-white/80 shadow-[0_16px_36px_rgba(8,22,70,0.35)] ${
-          i === 0 ? "right-[52%]" : "left-[52%]"
-        }`}
-      >
-        <img src={print.src} alt="" className="h-full w-full object-cover opacity-75" style={{ objectPosition: print.pos }} />
-      </div>
-    ))}
-    <div className="relative overflow-hidden rounded-[22px] bg-white text-left shadow-[0_24px_50px_rgba(8,22,70,0.45)]">
-      {children}
-    </div>
-  </div>
-);
-
-const OrbitaMobile = ({
-  bolhas,
-  reduce,
-  children,
-}: {
-  bolhas: Bolha[];
-  reduce: boolean | null;
-  children: React.ReactNode;
-}) => (
-  <div className="relative flex w-full flex-1 items-center justify-center">
-    <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-      {[100, 74, 48].map((tamanho) => (
-        <span
-          key={tamanho}
-          className="absolute left-1/2 top-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/[0.12]"
-          style={{ height: `${tamanho}%` }}
-        />
-      ))}
-      <span className="absolute left-1/2 top-1/2 aspect-square h-[70%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(147,197,253,0.28),transparent)]" />
-    </div>
-    <div className="relative">{children}</div>
-    <div className="pointer-events-none absolute inset-0 z-10" aria-hidden="true">
-      {bolhas.map((bolha, i) => {
-        const Icon = bolha.icon;
-        return (
-          <span key={i} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: bolha.x, top: bolha.y }}>
-            <motion.span
-              className="grid h-11 w-11 place-items-center rounded-full bg-white text-[#0B1B3D] shadow-[0_8px_22px_rgba(2,8,23,0.35)]"
-              animate={reduce ? undefined : { y: [0, -6, 0] }}
-              transition={{ duration: 4 + i * 0.6, repeat: Infinity, ease: "easeInOut", delay: i * 0.35 }}
-            >
-              <Icon size={19} strokeWidth={1.9} />
-            </motion.span>
-          </span>
-        );
-      })}
-    </div>
-  </div>
-);
 
 /* ── Telas do fluxo ──────────────────────────────────────────────────────────
    welcome → nome → mercadoLivre → (guia do ML, só para quem respondeu "não")
@@ -651,14 +537,13 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
     </div>
   );
 
-  /* ── Celular ───────────────────────────────────────────────────────────────
-     Uma etapa por tela, no mesmo desenho: ilustração no alto (anéis, um cartão
-     e ícones em volta), bolinhas de progresso, título, a resposta e o botão
-     redondo de seguir. O cartão de cada etapa mostra o que aquela resposta muda
-     — na do nome, por exemplo, a saudação do painel já aparece com o nome. */
+  /* ── Celular ─────────────────────────────────────────────────────────────
+     Redesenho de 19/12/2026, na estrutura da referência de app de quiz que o dono
+     mandou (só estrutura, nada de nome, marca ou texto dela): fundo cinza-claro,
+     um cartão branco grande com título forte, subtítulo cinza e etiquetas; nas
+     boas-vindas, as 3 perguntas aparecem como cartões numerados; embaixo, um
+     botão azul largo com "»". Nas perguntas, o topo mostra voltar e "Pergunta N/3". */
   if (isMobile) {
-    const totalPassos = QUESTIONS.length + 1;
-    const passoMobile = screen.kind === "welcome" ? 0 : passoAtual + 1;
     const chaveTela =
       screen.kind === "welcome" ? "welcome" : screen.kind === "ml-guide" ? "ml-guide" : screen.question.id;
 
@@ -681,22 +566,26 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
         type="button"
         onClick={onClick}
         disabled={!enabled}
-        aria-label={rotulo}
-        whileTap={reduce || !enabled ? undefined : { scale: 0.94 }}
-        className={`mx-auto grid h-16 w-16 place-items-center rounded-full transition-colors duration-200 ${
-          enabled ? "bg-white text-[#0B1B3D]" : "bg-white/15 text-white/45"
+        whileTap={reduce || !enabled ? undefined : { scale: 0.98 }}
+        className={`flex h-[52px] w-full items-center justify-center gap-1.5 rounded-full text-[15.5px] font-semibold tracking-[-0.01em] transition-colors duration-200 ${
+          enabled ? "bg-[#2563EB] text-white active:bg-[#1D4ED8]" : "bg-[#CBD5E1] text-white"
         }`}
-        style={enabled ? { boxShadow: "0 0 0 9px rgba(255,255,255,0.1), 0 14px 34px rgba(8,22,70,0.35)" } : undefined}
       >
-        <ArrowRight size={24} strokeWidth={2.2} />
+        {rotulo}
+        <ChevronsRight size={18} strokeWidth={2.2} aria-hidden="true" />
       </motion.button>
     );
 
-    const nomeDigitado = nome.trim().split(/\s+/)[0] ?? "";
+    // Os três cartões numerados das boas-vindas: um por pergunta, com a etiqueta colorida da etapa.
+    const cartoesDasPerguntas = [
+      { tag: "Seu nome", cor: "#16A34A", Icon: User, lado: "direita" as const, recuo: "mr-6" },
+      { tag: "Mercado Livre", cor: "#2563EB", Icon: Store, lado: "direita" as const, recuo: "ml-4 mr-2" },
+      { tag: "O que vender", cor: "#F97316", Icon: ShoppingBag, lado: "esquerda" as const, recuo: "ml-7" },
+    ];
 
     return (
       <motion.div
-        className="fixed inset-0 z-[120] flex flex-col overflow-hidden"
+        className="fixed inset-0 z-[120] flex flex-col overflow-hidden bg-[#F2F3F5] text-[#0F1111]"
         role="dialog"
         aria-modal="true"
         aria-label="Boas-vindas da Velo"
@@ -704,11 +593,8 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
         initial={reduce ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0, transition: { duration: reduce ? 0.001 : ENTRADA_POS_ONBOARDING.modalExit, ease: "easeInOut" } }}
-        transition={{ duration: reduce ? 0.001 : 0.5, ease: "easeOut" }}
-        style={{
-          fontFamily: SANS,
-          background: "radial-gradient(130% 80% at 50% 30%, #2F5FD8 0%, #1C43A8 45%, #132F7D 100%)",
-        }}
+        transition={{ duration: reduce ? 0.001 : 0.4, ease: "easeOut" }}
+        style={{ fontFamily: SANS }}
       >
         <AnimatePresence mode="wait" custom={direction}>
           <motion.div
@@ -718,156 +604,170 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
             initial="initial"
             animate="animate"
             exit="exit"
-            className="relative z-10 flex min-h-0 flex-1 flex-col"
-            style={{ paddingBottom: "calc(max(20px, env(safe-area-inset-bottom)) + 44px)" }}
+            className="flex min-h-0 flex-1 flex-col"
+            style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}
           >
-            {/* Topo: "Sair" nas boas-vindas, voltar nas perguntas. */}
+            {/* Topo: logo e fechar nas boas-vindas; voltar e "Pergunta N/3" nas etapas. */}
             <div
-              className="flex h-14 shrink-0 items-center justify-between px-3"
+              className="relative flex h-[60px] shrink-0 items-center justify-between px-4"
               style={{ marginTop: "env(safe-area-inset-top)" }}
             >
               {screen.kind === "welcome" ? (
-                <span className="w-11" />
+                <>
+                  <span className="flex items-center gap-2">
+                    <img src={VELO_LOGO_SRC} alt="" className="h-7 w-7 object-contain" />
+                    <span className="text-[18px] font-bold tracking-[-0.03em]">Velo</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    aria-label="Sair da conta"
+                    className="grid h-10 w-10 place-items-center rounded-full bg-white text-[#0F1111] shadow-[0_1px_3px_rgba(15,23,42,0.08)] active:scale-95"
+                  >
+                    <X size={18} strokeWidth={2} />
+                  </button>
+                </>
               ) : (
-                <button
-                  type="button"
-                  onClick={handleBack}
-                  aria-label="Voltar"
-                  className="grid h-11 w-11 place-items-center rounded-full text-white/90 transition-colors active:bg-white/10"
-                >
-                  <ArrowLeft size={22} strokeWidth={2} />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleBack}
+                    aria-label="Voltar"
+                    className="grid h-10 w-10 place-items-center rounded-full bg-white text-[#0F1111] shadow-[0_1px_3px_rgba(15,23,42,0.08)] active:scale-95"
+                  >
+                    <ArrowLeft size={18} strokeWidth={2} />
+                  </button>
+                  <div className="pointer-events-none absolute inset-x-0 text-center">
+                    <p className="text-[11.5px] text-[#6B7280]">{screen.kind === "ml-guide" ? "Mercado Livre" : "Primeiros passos"}</p>
+                    <p className="text-[14px] font-semibold tracking-[-0.01em]">
+                      {screen.kind === "ml-guide" ? "Guia rápido" : `Pergunta ${passoAtual + 1}/${QUESTIONS.length}`}
+                    </p>
+                  </div>
+                  <span className="w-10" />
+                </>
               )}
-              {screen.kind === "welcome" ? (
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="px-3 py-2 text-[15px] font-medium text-white/70 transition-opacity active:opacity-60"
-                >
-                  Sair
-                </button>
-              ) : null}
             </div>
 
-            <div
-              className={`flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-                chaveTela === "nicho" ? "justify-center" : ""
-              }`}
-            >
-              {/* No nicho a ilustração repetia as mesmas categorias da grade logo abaixo. */}
-              {chaveTela !== "nicho" && (
-              <motion.div
-                variants={illustrationVariants}
-                className={`flex flex-1 ${screen.kind === "ml-guide" ? "min-h-[170px]" : "min-h-[210px]"}`}
+            {/* Cartão branco com o conteúdo da etapa. */}
+            <div className="mx-3 mt-1 flex min-h-0 flex-1 flex-col overflow-y-auto rounded-[28px] bg-white px-5 pb-6 pt-7 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <motion.h2
+                variants={itemVariants}
+                className="mx-auto max-w-[300px] text-center text-[24px] font-bold leading-[1.15] tracking-[-0.035em]"
               >
-                <OrbitaMobile bolhas={BOLHAS_MOBILE[chaveTela] ?? BOLHAS_MOBILE.welcome} reduce={reduce}>
-                  {screen.kind === "welcome" ? (
-                    <Baralho atras={[PRINTS_VELO.chat, PRINTS_VELO.home]}>
-                      <div className="relative h-[112px] overflow-hidden bg-white">
-                        <img src={PRINTS_VELO.produto.src} alt="" className="absolute left-[-22px] top-[-40px] h-[190px] w-auto max-w-none" />
-                        <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-white/95 py-1 pl-1 pr-2 text-[10px] font-bold text-[#0B1B3D] shadow-sm">
-                          <img src={VELO_LOGO_SRC} alt="" className="h-4 w-4 object-contain" />
-                          Catálogo
-                        </span>
-                      </div>
-                      <div className="px-3 pb-3 pt-2.5">
-                        <p className="text-[12.5px] font-semibold leading-tight text-[#0B1B3D]">Escolha, ajuste e publique</p>
-                        <p className="mt-0.5 text-[10.5px] text-[#64748B]">Tudo em um só lugar</p>
-                        <div className="mt-2.5 flex h-8 items-center justify-center gap-1.5 rounded-full bg-[#0B1B3D] text-[11px] font-semibold text-white">
-                          <img src="/brand/mercado-livre.png" alt="" className="h-4 w-4 rounded-full bg-white object-contain" />
-                          Publicar
-                        </div>
-                      </div>
-                    </Baralho>
-                  ) : chaveTela === "nome" ? (
-                    <Baralho atras={[PRINTS_VELO.produto, PRINTS_VELO.chat]}>
-                      <div className="relative flex h-[104px] items-center justify-center bg-[linear-gradient(135deg,#1D4ED8_0%,#3B82F6_55%,#93C5FD_100%)]">
-                        <span className="grid h-14 w-14 place-items-center rounded-full bg-white text-[24px] font-bold text-[#1D4ED8] shadow-[0_8px_20px_rgba(15,35,95,0.3)]">
-                          {nomeDigitado ? nomeDigitado[0].toUpperCase() : <User size={24} strokeWidth={2} />}
-                        </span>
-                      </div>
-                      <div className="px-3 pb-3.5 pt-2.5 text-center">
-                        <p className="truncate text-[14px] font-semibold leading-tight text-[#0B1B3D]">Olá, {nomeDigitado || "…"}!</p>
-                        <p className="mt-0.5 text-[10.5px] text-[#64748B]">É assim que a Velo vai te chamar</p>
-                        <div className="mx-auto mt-2.5 space-y-1.5">
-                          <span className="block h-1.5 w-full rounded-full bg-[#EEF2F7]" />
-                          <span className="mx-auto block h-1.5 w-2/3 rounded-full bg-[#EEF2F7]" />
-                        </div>
-                      </div>
-                    </Baralho>
-                  ) : chaveTela === "mercadoLivre" || chaveTela === "ml-guide" ? (
-                    <Baralho atras={[PRINTS_VELO.produto, PRINTS_VELO.home]}>
-                      <div className="flex h-[104px] items-center justify-center bg-[#FFE600]">
-                        {/* SVG com fundo transparente: as mãos continuam brancas sobre o amarelo. */}
-                        <img src="/brand/mercado-livre-handshake.svg" alt="" className="h-[64px] w-auto drop-shadow-[0_4px_10px_rgba(45,50,119,0.18)]" />
-                      </div>
-                      <div className="px-3 pb-3 pt-2.5 text-center">
-                        <p className="text-[13px] font-semibold leading-tight text-[#0B1B3D]">Mercado Livre</p>
-                        <p className="mt-0.5 text-[10.5px] text-[#64748B]">
-                          {chaveTela === "ml-guide" ? "Conta de vendedor" : "Onde seus anúncios aparecem"}
-                        </p>
-                        <div className="mt-2.5 flex h-8 items-center justify-center rounded-full bg-[#0B1B3D] text-[11px] font-semibold text-white">
-                          {chaveTela === "ml-guide" ? "Criar conta" : "Conectar conta"}
-                        </div>
-                      </div>
-                    </Baralho>
-                  ) : null}
-                </OrbitaMobile>
-              </motion.div>
-              )}
+                {titulo}
+              </motion.h2>
+              <motion.p variants={itemVariants} className="mx-auto mt-2 max-w-[290px] text-center text-[13px] leading-[1.45] text-[#6B7280]">
+                {subtitulo}
+              </motion.p>
 
-              <div className="shrink-0 px-6 pt-2 text-center">
-                <motion.div
-                  variants={itemVariants}
-                  className="flex items-center justify-center gap-1.5"
-                  aria-label={`Etapa ${passoMobile + 1} de ${totalPassos}`}
-                >
-                  {Array.from({ length: totalPassos }, (_, i) => (
-                    <span
-                      key={i}
-                      className="h-[5px] rounded-full transition-all duration-300"
-                      style={{
-                        width: i === passoMobile ? 22 : 6,
-                        background: i === passoMobile ? "#FFFFFF" : "rgba(255,255,255,0.3)",
-                      }}
-                    />
-                  ))}
-                </motion.div>
-
-                <motion.h2
-                  variants={itemVariants}
-                  className="mx-auto mt-6 max-w-[330px] text-[29px] font-medium leading-[1.14] text-white"
-                  style={{ letterSpacing: "-0.03em" }}
-                >
-                  {titulo}
-                </motion.h2>
-                <motion.p variants={itemVariants} className="mx-auto mt-2.5 max-w-[320px] text-[15px] leading-[1.5] text-white/75">
-                  {subtitulo}
-                </motion.p>
-
-                {/* Resposta de cada etapa */}
-                {screen.kind === "question" && screen.question.kind === "text" ? (
-                  <motion.div variants={itemVariants} className="mt-6">
-                    <input
-                      ref={nomeInputRef}
-                      value={nome}
-                      onChange={(e) => setNome(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && nome.trim()) confirmarNome();
-                      }}
-                      placeholder={screen.question.placeholder}
-                      autoComplete="given-name"
-                      autoCapitalize="words"
-                      enterKeyHint="next"
-                      maxLength={24}
-                      className="h-14 w-full rounded-[16px] border border-white/25 bg-white/[0.12] px-5 text-center text-[17px] text-white outline-none transition-colors placeholder:text-white/50 focus:border-white focus:bg-white/[0.16]"
-                    />
+              {screen.kind === "welcome" ? (
+                <>
+                  <motion.div variants={itemVariants} className="mt-4 flex justify-center gap-2">
+                    {["Menos de 1 minuto", `${QUESTIONS.length} perguntas`].map((etiqueta) => (
+                      <span key={etiqueta} className="rounded-full border border-[#E5E7EB] px-3.5 py-1.5 text-[11.5px] font-medium text-[#0F1111]">
+                        {etiqueta}
+                      </span>
+                    ))}
                   </motion.div>
-                ) : null}
 
-                {screen.kind === "question" && screen.question.kind === "choice" && !screen.question.optional ? (
-                  <div role="radiogroup" aria-label={screen.question.label} className="mt-6 flex flex-col gap-2.5">
-                    {screen.question.options.map((option) => {
+                  <div className="mt-8 flex flex-col gap-6 pb-2">
+                    {cartoesDasPerguntas.map((cartao, i) => {
+                      const { Icon } = cartao;
+                      return (
+                        <motion.div
+                          key={cartao.tag}
+                          variants={itemVariants}
+                          className={`relative rounded-[16px] bg-white px-3.5 pb-3.5 pt-3 shadow-[0_8px_24px_rgba(15,23,42,0.09)] ring-1 ring-black/[0.03] ${cartao.recuo}`}
+                        >
+                          <span
+                            className={`absolute -top-3 grid h-7 w-7 place-items-center rounded-full bg-[#0F1111] text-[12px] font-bold text-white ${
+                              cartao.lado === "direita" ? "-right-2" : "-left-3"
+                            }`}
+                          >
+                            {i + 1}
+                          </span>
+                          <div className="flex items-center justify-between gap-3">
+                            <span
+                              className="inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[10px] font-semibold text-white"
+                              style={{ background: cartao.cor }}
+                            >
+                              <Icon size={11} strokeWidth={2.4} />
+                              {cartao.tag}
+                            </span>
+                            <span className="flex flex-col items-end gap-1" aria-hidden="true">
+                              <span className="h-1.5 w-12 rounded-full bg-[#EEF0F3]" />
+                              <span className="h-1.5 w-8 rounded-full bg-[#EEF0F3]" />
+                            </span>
+                          </div>
+                          <p className="mt-2.5 text-[13px] font-medium leading-snug">{QUESTIONS[i]?.label}</p>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : null}
+
+              {/* Nome */}
+              {screen.kind === "question" && screen.question.kind === "text" ? (
+                <motion.div variants={itemVariants} className="mt-7">
+                  <input
+                    ref={nomeInputRef}
+                    value={nome}
+                    onChange={(e) => setNome(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && nome.trim()) confirmarNome();
+                    }}
+                    placeholder={screen.question.placeholder}
+                    autoComplete="given-name"
+                    autoCapitalize="words"
+                    enterKeyHint="next"
+                    maxLength={24}
+                    className="h-[54px] w-full rounded-[16px] border border-[#E5E7EB] bg-[#F9FAFB] px-5 text-center text-[17px] font-medium text-[#0F1111] outline-none transition-colors placeholder:font-normal placeholder:text-[#9CA3AF] focus:border-[#2563EB] focus:bg-white"
+                  />
+                </motion.div>
+              ) : null}
+
+              {/* Mercado Livre: escolha única, avança no toque. */}
+              {screen.kind === "question" && screen.question.kind === "choice" && !screen.question.optional ? (
+                <div role="radiogroup" aria-label={screen.question.label} className="mt-7 flex flex-col gap-3">
+                  {screen.question.options.map((option) => {
+                    const selected = answers[screen.question.id] === option.value;
+                    const Icon = option.icon;
+                    return (
+                      <motion.button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        variants={itemVariants}
+                        onClick={() => escolher(screen.question.id, option.value)}
+                        whileTap={reduce ? undefined : { scale: 0.985 }}
+                        className={`flex min-h-[68px] w-full items-center gap-3 rounded-[16px] border px-3.5 py-3 text-left shadow-[0_6px_18px_rgba(15,23,42,0.06)] transition-colors duration-200 ${
+                          selected ? "border-[#2563EB] bg-[#F5F8FF]" : "border-[#EEF0F3] bg-white"
+                        }`}
+                      >
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#EFF4FF] text-[#2563EB]">
+                          <Icon size={19} strokeWidth={1.9} />
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="text-[15px] font-semibold leading-tight">{option.label}</span>
+                          {option.description ? (
+                            <span className="mt-0.5 text-[12.5px] leading-snug text-[#6B7280]">{option.description}</span>
+                          ) : null}
+                        </span>
+                        {selected ? <Check size={18} strokeWidth={2.4} className="shrink-0 text-[#2563EB]" /> : null}
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {/* Nicho: grade 2×3. "Ainda não sei" fica no rodapé. */}
+              {screen.kind === "question" && screen.question.kind === "choice" && screen.question.optional ? (
+                <div role="radiogroup" aria-label={screen.question.label} className="mt-6 grid grid-cols-2 gap-2.5">
+                  {screen.question.options
+                    .filter((option) => option.value !== "geral")
+                    .map((option) => {
                       const selected = answers[screen.question.id] === option.value;
                       const Icon = option.icon;
                       return (
@@ -878,121 +778,56 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
                           aria-checked={selected}
                           variants={itemVariants}
                           onClick={() => escolher(screen.question.id, option.value)}
-                          whileTap={reduce ? undefined : { scale: 0.985 }}
-                          className={`flex min-h-[64px] w-full items-center gap-3 rounded-[18px] border px-4 py-3 text-left transition-colors duration-200 ${
-                            selected ? "border-white bg-white" : "border-white/20 bg-white/[0.1]"
+                          whileTap={reduce ? undefined : { scale: 0.97 }}
+                          className={`flex h-[92px] flex-col items-start justify-between rounded-[16px] border p-3 text-left shadow-[0_6px_18px_rgba(15,23,42,0.05)] transition-colors duration-200 ${
+                            selected ? "border-[#2563EB] bg-[#F5F8FF]" : "border-[#EEF0F3] bg-white"
                           }`}
                         >
-                          <span
-                            className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${
-                              selected ? "bg-[#2563EB] text-white" : "bg-white/10 text-white"
-                            }`}
-                          >
-                            <Icon size={19} strokeWidth={1.9} />
+                          <span className="grid h-8 w-8 place-items-center rounded-full text-white" style={{ background: COR_NICHO[option.value] }}>
+                            <Icon size={16} strokeWidth={2} />
                           </span>
-                          <span className="flex min-w-0 flex-1 flex-col">
-                            <span className={`text-[16px] font-semibold leading-tight ${selected ? "text-[#0B1B3D]" : "text-white"}`}>
-                              {option.label}
-                            </span>
-                            {option.description ? (
-                              <span className={`mt-0.5 text-[13px] leading-snug ${selected ? "text-[#64748B]" : "text-white/55"}`}>
-                                {option.description}
-                              </span>
-                            ) : null}
-                          </span>
+                          <span className="text-[13.5px] font-semibold leading-tight">{option.label}</span>
                         </motion.button>
                       );
                     })}
-                  </div>
-                ) : null}
+                </div>
+              ) : null}
 
-                {/* Nicho: grade 2×3 de cartões. "Ainda não sei" sai da grade e vira o link do rodapé. */}
-                {screen.kind === "question" && screen.question.kind === "choice" && screen.question.optional ? (
-                  <div role="radiogroup" aria-label={screen.question.label} className="mt-7 grid grid-cols-2 gap-2.5">
-                    {screen.question.options
-                      .filter((option) => option.value !== "geral")
-                      .map((option) => {
-                        const selected = answers[screen.question.id] === option.value;
-                        const Icon = option.icon;
-                        return (
-                          <motion.button
-                            key={option.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={selected}
-                            variants={itemVariants}
-                            onClick={() => escolher(screen.question.id, option.value)}
-                            whileTap={reduce ? undefined : { scale: 0.97 }}
-                            className={`flex h-[96px] flex-col items-start justify-between rounded-[20px] border p-3.5 text-left transition-colors duration-200 ${
-                              selected ? "border-white bg-white" : "border-white/15 bg-white/[0.08] active:bg-white/[0.14]"
-                            }`}
-                          >
-                            <span
-                              className="grid h-9 w-9 place-items-center rounded-full text-white"
-                              style={{ background: COR_NICHO[option.value] }}
-                            >
-                              <Icon size={18} strokeWidth={2} />
-                            </span>
-                            <span
-                              className={`text-[15px] font-semibold leading-tight ${selected ? "text-[#0B1B3D]" : "text-white"}`}
-                            >
-                              {option.label}
-                            </span>
-                          </motion.button>
-                        );
-                      })}
-                  </div>
-                ) : null}
-
-                {screen.kind === "ml-guide" ? (
-                  <div className="mt-5 flex flex-col gap-3 rounded-[18px] bg-white/[0.1] px-4 py-4 text-left">
-                    {PASSOS_MERCADO_LIVRE.map((passo, i) => (
-                      <motion.div key={passo} variants={itemVariants} className="flex items-start gap-3">
-                        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#2563EB] text-[12px] font-semibold text-white">
-                          {i + 1}
-                        </span>
-                        <span className="pt-[2px] text-[14px] leading-snug text-white/85">{passo}</span>
-                      </motion.div>
-                    ))}
-                    <motion.a
+              {/* Guia do Mercado Livre: passos numerados como os cartões das boas-vindas. */}
+              {screen.kind === "ml-guide" ? (
+                <div className="mt-7 flex flex-col gap-3">
+                  {PASSOS_MERCADO_LIVRE.map((passo, i) => (
+                    <motion.div
+                      key={passo}
                       variants={itemVariants}
-                      href="https://www.mercadolivre.com.br/registration"
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="-mb-1 flex items-center justify-center gap-2 pt-1 text-[15px] font-medium text-white underline decoration-white/40 underline-offset-4"
+                      className="flex items-start gap-3 rounded-[16px] bg-white px-3.5 py-3 shadow-[0_6px_18px_rgba(15,23,42,0.06)] ring-1 ring-black/[0.03]"
                     >
-                      Abrir o Mercado Livre
-                      <ExternalLink size={15} strokeWidth={2} />
-                    </motion.a>
-                  </div>
-                ) : null}
-              </div>
+                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#0F1111] text-[11.5px] font-bold text-white">
+                        {i + 1}
+                      </span>
+                      <span className="pt-[2px] text-[13.5px] leading-snug">{passo}</span>
+                    </motion.div>
+                  ))}
+                  <motion.a
+                    variants={itemVariants}
+                    href="https://www.mercadolivre.com.br/registration"
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="mt-1 flex items-center justify-center gap-1.5 text-[14px] font-semibold text-[#2563EB]"
+                  >
+                    Abrir o Mercado Livre
+                    <ExternalLink size={14} strokeWidth={2} />
+                  </motion.a>
+                </div>
+              ) : null}
             </div>
 
-            {/* Rodapé: botão redondo quando a etapa pede confirmação; escolha única avança sozinha. */}
-            {/* Escolha obrigatória (Mercado Livre) avança no toque: sem rodapé, as opções usam o espaço. */}
-            {screen.kind === "question" && screen.question.kind === "choice" && !screen.question.optional ? (
-              <div className="h-4 shrink-0" />
-            ) : (
-            <div className="flex shrink-0 items-center justify-center px-6 pt-8">
-              {/* pt-8: respiro entre o texto e o botão — o bloco inteiro (bolinhas, título,
-                  texto) sobe junto, em vez de o botão encostar no subtítulo. */}
+            {/* Rodapé: botão azul largo; a escolha do Mercado Livre avança sozinha, sem botão. */}
+            <div className="shrink-0 px-4 pt-3">
               {screen.kind === "welcome" ? (
-                <div className="flex flex-col items-center gap-4 text-primary-foreground">
-                  {botaoSeguir(handleStart, "Começar")}
-                  <motion.div variants={itemVariants}>
-                    <Button
-                      type="button"
-                      variant="link"
-                      onClick={handleSkipToCatalog}
-                      className="text-[15px] text-inherit underline underline-offset-4 active:opacity-60"
-                    >
-                      Ver o catálogo agora
-                    </Button>
-                  </motion.div>
-                </div>
+                botaoSeguir(handleStart, "Começar")
               ) : screen.kind === "ml-guide" ? (
-                botaoSeguir(sairDoGuia, "Ver o catálogo agora")
+                botaoSeguir(sairDoGuia, "Continuar")
               ) : screen.question.kind === "text" ? (
                 botaoSeguir(confirmarNome, "Continuar", nome.trim().length > 0)
               ) : screen.question.optional ? (
@@ -1000,13 +835,12 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
                   variants={itemVariants}
                   type="button"
                   onClick={() => escolher(screen.question.id, "geral")}
-                  className="h-12 px-4 text-[15px] font-medium text-white/75 underline decoration-white/35 underline-offset-[6px] transition-opacity active:opacity-60"
+                  className="flex h-[52px] w-full items-center justify-center rounded-full border border-[#E5E7EB] bg-white text-[15px] font-semibold text-[#0F1111] active:bg-[#F9FAFB]"
                 >
                   Ainda não sei
                 </motion.button>
               ) : null}
             </div>
-            )}
           </motion.div>
         </AnimatePresence>
       </motion.div>

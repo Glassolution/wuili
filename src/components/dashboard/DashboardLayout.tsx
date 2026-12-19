@@ -49,7 +49,6 @@ import { Image as ImageIcon,
   HelpCircle,
   Home,
   LogOut,
-  Search,
   Settings,
   ShieldCheck,
   UserPlus,
@@ -58,10 +57,10 @@ import { Image as ImageIcon,
 import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
 import { trackMobileHomeEvent } from "@/lib/mobileHomeTracking";
 import {
-  NavAccountIcon,
   NavAtlasIcon,
   NavCatalogIcon,
   NavHomeIcon,
+  NavMenuIcon,
   NavOrdersIcon,
   type MobileNavIconProps,
 } from "@/components/dashboard/MobileNavIcons";
@@ -168,9 +167,10 @@ class PageErrorBoundary extends Component<{ children: ReactNode }, EBState> {
 /**
  * Item da barra inferior do mobile.
  *
- * Só o ícone, no desenho de referência: a aba ativa é o ícone preenchido e as
- * outras ficam em contorno, as duas em tom escuro. O nome continua para leitor
- * de tela (sr-only) e no aria-label.
+ * 19/12/2026 (referência de app de compras mandada pelo dono): barra branca de
+ * ponta a ponta com um fio em cima, só ícones em contorno e um traço escuro
+ * em cima da aba ativa. O Tilo é o único colorido, como o ícone de IA da
+ * referência. O nome fica no aria-label, para leitor de tela.
  */
 const MobileBottomItem = ({
   to,
@@ -178,62 +178,37 @@ const MobileBottomItem = ({
   icon: Icon,
   active,
   onClick,
-  badge,
+  contador,
 }: {
-  to?: string;
+  to: string;
   label: string;
   icon: (props: MobileNavIconProps) => JSX.Element;
   active: boolean;
   onClick?: () => void;
-  badge?: number;
-}) => {
-  const className =
-    "flex h-14 min-w-0 flex-1 items-center justify-center transition-transform duration-200 active:scale-90";
-  const style = { color: active ? "#1A1A1A" : "#3A3A3A" };
-  const content = (
-    <span className="relative inline-flex">
-      <Icon active={active} size={26} />
-      {typeof badge === "number" && badge > 0 && (
-        <span className="absolute -right-2.5 -top-2.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#F04438] px-[5px] text-[10px] font-semibold leading-none text-white">
-          {badge > 99 ? "99+" : badge}
+  /** Número de pedidos, num selo no canto do ícone (some quando é zero). */
+  contador?: number;
+}) => (
+  <Link
+    to={to}
+    onClick={onClick}
+    aria-label={typeof contador === "number" ? `${label}: ${contador}` : label}
+    aria-current={active ? "page" : undefined}
+    className="relative flex h-[56px] min-w-0 flex-1 items-center justify-center text-[#0F1111] transition-transform duration-150 active:scale-90"
+  >
+    {active && (
+      <span className="absolute left-1/2 top-[-1px] h-[5px] w-[56px] -translate-x-1/2 rounded-b-[3px] bg-current" aria-hidden="true" />
+    )}
+    <span className="relative inline-flex shrink-0">
+      <Icon size={30} />
+      {typeof contador === "number" && contador > 0 && (
+        <span
+          className="absolute -right-2 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#0F1111] px-1 text-[11px] font-semibold leading-none text-white ring-2 ring-white"
+          aria-hidden="true"
+        >
+          {contador > 99 ? "99+" : contador}
         </span>
       )}
-      <span className="sr-only">{label}</span>
     </span>
-  );
-
-  if (to) {
-    return (
-      <Link to={to} onClick={onClick} className={className} style={style} aria-label={label} aria-current={active ? "page" : undefined}>
-        {content}
-      </Link>
-    );
-  }
-
-  return (
-    <button type="button" onClick={onClick} className={className} style={style} aria-label={label}>
-      {content}
-    </button>
-  );
-};
-
-/**
- * Botão central do Tilo.
- *
- * O círculo escuro da referência continua; o "+" virou um balão de conversa
- * porque o meio abre o chat, não uma ação de criar.
- */
-const MobileAtlasButton = ({ active }: { active: boolean }) => (
-  <Link
-    to="/dashboard/atlas"
-    aria-label="Abrir o Tilo"
-    aria-current={active ? "page" : undefined}
-    className="flex h-14 min-w-0 flex-1 items-center justify-center transition-transform duration-200 active:scale-90"
-  >
-    <span className="grid h-12 w-12 place-items-center rounded-full bg-[#2B2B2B] text-white">
-      <NavAtlasIcon size={20} />
-    </span>
-    <span className="sr-only">Tilo</span>
   </Link>
 );
 
@@ -541,54 +516,25 @@ const MobileDashboardChrome = ({ children }: { children: ReactNode }) => {
         marca com a logo e os ícones bare, como no cabeçalho da referência. Os ícones
         perderam a pastilha `bg-white/10` — sobre a cor cheia ela virava ruído.
       */}
-      {!isRootDashboard && !isAccountPage && !isModelsRoute && !isAtlasRoute && !isCatalogList && !isOrdersList && (
+      {/* A ficha do produto (19/12/2026) tem a própria faixa azul com voltar e busca (CatalogoProductDetailPage). */}
+      {!isRootDashboard && !isAccountPage && !isModelsRoute && !isAtlasRoute && !isCatalogList && !isCatalogProductDetail && !isOrdersList && (
         <header className={`sticky top-0 z-40 flex shrink-0 items-center justify-between px-4 ${isProjectsRoute ? "h-12 border-b border-[var(--projetos-line)] bg-[var(--projetos-surface)] text-[var(--projetos-text)]" : "h-16 bg-[#2563EB] text-white"}`}>
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            {isCatalogProductDetail ? (
-              /*
-                Na ficha do produto a barra mostra a marca, e não o título da rota: o nome
-                do produto já é o primeiro texto abaixo da foto, e repetir os dois deixava
-                a mesma frase duas vezes na mesma dobra. O "voltar" desta tela é o botão
-                flutuante sobre a foto — mesma divisão da referência.
-              */
-              <button
-                type="button"
-                onClick={() => navigate("/dashboard")}
-                className="flex items-center gap-2 transition-opacity active:opacity-70"
-                aria-label="Ir para o início"
-              >
-                <img src="/icones/velo-cesta-branca.png" alt="" aria-hidden="true" className="h-7 w-7 shrink-0 object-contain" />
-                <span className="text-[19px] font-bold leading-none tracking-[-0.05em] text-white">Velo</span>
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => navigate(-1)}
-                  className={`-ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-inherit transition-colors ${isProjectsRoute ? "active:bg-black/5" : "active:bg-white/15"}`}
-                  aria-label="Voltar"
-                >
-                  <ArrowLeft size={20} />
-                </button>
-                <div className="min-w-0">
-                  <p className="truncate text-[15px] font-semibold leading-5 tracking-[-0.02em]">{isProjectsRoute ? "Velo" : routeMeta.title}</p>
-                  {!isProjectsRoute && <p className="truncate text-[11px] font-medium text-white/70">Velo mobile</p>}
-                </div>
-              </>
-            )}
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className={`-ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-inherit transition-colors ${isProjectsRoute ? "active:bg-black/5" : "active:bg-white/15"}`}
+              aria-label="Voltar"
+            >
+              <ArrowLeft size={20} />
+            </button>
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-semibold leading-5 tracking-[-0.02em]">{isProjectsRoute ? "Velo" : routeMeta.title}</p>
+              {!isProjectsRoute && <p className="truncate text-[11px] font-medium text-white/70">Velo mobile</p>}
+            </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-0.5">
-            {isCatalogProductDetail && (
-              <button
-                type="button"
-                onClick={() => navigate("/dashboard/catalogo")}
-                className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors active:bg-white/15"
-                aria-label="Buscar no catálogo"
-              >
-                <Search size={20} strokeWidth={2} />
-              </button>
-            )}
             <div
               className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full [&_button]:!flex [&_button]:!h-10 [&_button]:!w-10 [&_button]:!items-center [&_button]:!justify-center [&_button]:!text-inherit [&_svg]:!h-[20px] [&_svg]:!w-[20px] [&_svg]:!text-inherit"
             >
@@ -602,7 +548,7 @@ const MobileDashboardChrome = ({ children }: { children: ReactNode }) => {
         className={`min-h-0 flex-1 overflow-x-hidden ${
           isAtlasRoute
             ? "flex h-full min-h-0 flex-col overflow-hidden p-0"
-            : `overflow-y-auto pb-[calc(108px+env(safe-area-inset-bottom))] ${isEdgeToEdgeMobile ? "px-0 pt-0" : "px-4 pt-4"}`
+            : `overflow-y-auto pb-[calc(72px+env(safe-area-inset-bottom))] ${isEdgeToEdgeMobile ? "px-0 pt-0" : "px-4 pt-4"}`
         }`}
         style={{ WebkitOverflowScrolling: "touch" }}
       >
@@ -625,18 +571,26 @@ const MobileDashboardChrome = ({ children }: { children: ReactNode }) => {
         </PageErrorBoundary>
       </main>
 
+      {/* Barra branca de ponta a ponta, presa embaixo (19/12/2026). */}
       <nav
         data-velo-flat-buttons
-        className={`fixed inset-x-0 bottom-0 z-40 border-t px-3 pb-[calc(18px+env(safe-area-inset-bottom))] pt-4 md:hidden ${isProjectsRoute ? "velo-projetos-mobile-nav border-[var(--projetos-line)] bg-[var(--projetos-surface)]" : "border-black/[0.06] bg-white"} ${
-          isAtlasRoute ? "hidden" : ""
-        }`}
+        className={`velo-fonte-jakarta fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] md:hidden ${
+          isProjectsRoute
+            ? "velo-projetos-mobile-nav border-[var(--projetos-line)] bg-[var(--projetos-surface)]"
+            : "border-[#D5D9D9] bg-white"
+        } ${isAtlasRoute ? "hidden" : ""}`}
       >
-        <div className="mx-auto flex max-w-[480px] items-center">
+        <div className="mx-auto flex max-w-[560px] items-stretch">
+          {/*
+            Ordem pedida pelo dono (19/12/2026): Início, Catálogo, Pedidos, Menu e Tilo. As três listras
+            abrem a Minha conta do celular (MobileAccountPage), que já é a lista das outras opções:
+            perfil, plano, Suporte, Publicações, Coleções, Configurações, Uso e Sair.
+          */}
           <MobileBottomItem to="/dashboard" label="Início" icon={NavHomeIcon} active={location.pathname === "/dashboard"} />
           <MobileBottomItem to="/dashboard/catalogo" label="Catálogo" icon={NavCatalogIcon} active={location.pathname.startsWith("/dashboard/catalogo") || location.pathname.startsWith("/catalogo")} />
-          <MobileAtlasButton active={location.pathname.startsWith("/dashboard/atlas")} />
-          <MobileBottomItem to="/dashboard/pedidos" label="Pedidos" icon={NavOrdersIcon} active={location.pathname.startsWith("/dashboard/pedidos")} badge={pedidosCount} />
-          <MobileBottomItem to="/dashboard/minha-conta" label="Minha Conta" icon={NavAccountIcon} active={isAccountPage || location.pathname === "/colecoes" || location.pathname.startsWith("/dashboard/configuracoes")} />
+          <MobileBottomItem to="/dashboard/pedidos" label="Pedidos" icon={NavOrdersIcon} active={location.pathname.startsWith("/dashboard/pedidos")} contador={pedidosCount} />
+          <MobileBottomItem to="/dashboard/minha-conta" label="Menu e outras opções" icon={NavMenuIcon} active={isAccountPage || location.pathname === "/colecoes" || location.pathname.startsWith("/dashboard/configuracoes")} />
+          <MobileBottomItem to="/dashboard/atlas" label="Tilo" icon={NavAtlasIcon} active={location.pathname.startsWith("/dashboard/atlas")} />
         </div>
       </nav>
 
@@ -748,7 +702,8 @@ const DashboardLayoutInner = () => {
     if (user?.id) markOnboardingDeferred(user.id);
     setShowOnboarding(false);
     setEntrada("idle");
-    navigate("/dashboard/catalogo");
+    // No celular volta ao Início (a vitrine); no computador segue para o catálogo.
+    navigate(isMobile ? "/dashboard" : "/dashboard/catalogo");
   };
 
   // Chamado ao concluir o onboarding.
@@ -793,9 +748,9 @@ const DashboardLayoutInner = () => {
     setShowOnboarding(false);
     setEntrada("play");
     entradaTimer.current = window.setTimeout(() => setEntrada("idle"), ENTRADA_POS_ONBOARDING.total * 1000);
-    // O onboarding termina no catálogo: o primeiro contato com a Velo tem que
-    // ser produto, não painel.
-    navigate("/dashboard/catalogo");
+    // O onboarding termina em produto: no celular, o Início é a vitrine dos mais
+    // vendidos (19/12/2026); no computador, o catálogo.
+    navigate(isMobile ? "/dashboard" : "/dashboard/catalogo");
   };
 
   // Tour do Tilo: primeira visita, começa no Início do desktop, só depois que o

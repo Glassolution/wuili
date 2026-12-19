@@ -17,6 +17,7 @@ import {
   Scale,
   ShieldCheck,
   Tag,
+  Search,
 } from "lucide-react";
 import { formatPrice } from "@/components/dashboard/ProductCard";
 import ImportProductModal from "@/components/dashboard/ImportProductModal";
@@ -82,6 +83,15 @@ type DetailedProduct = {
 };
 
 type CatalogProductRow = Database["public"]["Tables"]["catalog_products"]["Row"];
+
+/** Separa reais e centavos para o preço no formato "R$ 80⁰⁰" (centavos pequenos e altos). */
+const partesDoPreco = (valor: number) => {
+  const totalCentavos = Math.round(Number(valor || 0) * 100);
+  return {
+    reais: Math.floor(totalCentavos / 100).toLocaleString("pt-BR"),
+    centavos: String(totalCentavos % 100).padStart(2, "0"),
+  };
+};
 
 const FALLBACK_IMG =
   "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&h=800&fit=crop";
@@ -175,6 +185,8 @@ const CatalogoProductDetailPage = () => {
   const [error, setError] = useState<string | null>(null);
   const { favoritedIds, toggleFavorite } = useCatalogFavorites();
   const [relatedIndex, setRelatedIndex] = useState(0);
+  // Busca da faixa azul do topo da ficha no celular: leva ao catálogo com `?busca=`.
+  const [buscaDoTopo, setBuscaDoTopo] = useState("");
   const [rawProduct, setRawProduct] = useState<CatalogProductRow | null>(null);
   const opcoesDoProduto = useMemo(
     () => listarOpcoesDaFornecedora(rawProduct?.variants, rawProduct?.cost_price ?? 0),
@@ -451,39 +463,106 @@ const CatalogoProductDetailPage = () => {
         </div>
 
         {/* SEÇÃO PRINCIPAL (duas colunas) */}
-        <div className="-mx-5 -mt-6 pb-4 lg:hidden">
-          <section className="bg-white">
-            {/*
-              250px em vez de 290px: a foto do produto vem quase sempre com fundo branco e
-              muita margem própria, então a altura extra só empurrava o preço para fora da
-              primeira tela sem mostrar mais produto.
+        {/* -mt-5: com o -m-5 e o py-6 desta página e o respiro de 16px do painel, a faixa azul começa no topo da tela. */}
+        <div className="-mx-5 -mt-5 pb-4 lg:hidden">
+          {/*
+            Topo da ficha no celular (19/12/2026), na estrutura da referência de app de compras
+            que o dono mandou: faixa colorida com voltar e busca, um produto parecido logo abaixo,
+            a linha de "loja" e o título antes da foto grande. Sem nota nem número de avaliações:
+            o catálogo não tem avaliação real.
+          */}
+          {/* -top-4: o sticky conta o respiro de 16px do <main> do painel; assim a faixa gruda no topo de verdade. */}
+          <div className="sticky -top-4 z-30 flex items-center gap-1 bg-[#2563EB] pb-2.5 pl-1.5 pr-2 pt-2.5">
+            <button
+              type="button"
+              aria-label="Voltar"
+              onClick={() => navigate(-1)}
+              className="inline-flex h-10 w-9 shrink-0 items-center justify-center text-white active:opacity-60"
+            >
+              <ArrowLeft size={22} strokeWidth={1.9} />
+            </button>
+            <form
+              role="search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const termo = buscaDoTopo.trim();
+                navigate(termo ? `/dashboard/catalogo?busca=${encodeURIComponent(termo)}` : "/dashboard/catalogo");
+              }}
+              className="flex h-[40px] min-w-0 flex-1 items-center rounded-full border-2 border-black/[0.12] bg-white pl-3 pr-1"
+            >
+              <Search size={19} strokeWidth={2.4} className="pointer-events-none shrink-0 text-[#0F1111]" aria-hidden="true" />
+              <input
+                type="search"
+                enterKeyHint="search"
+                value={buscaDoTopo}
+                onChange={(event) => setBuscaDoTopo(event.target.value)}
+                placeholder="Buscar no catálogo"
+                aria-label="Buscar no catálogo"
+                className="h-full min-w-0 flex-1 bg-transparent pl-2 text-[16px] tracking-[-0.01em] text-[#0F1111] outline-none placeholder:text-[#565959]"
+              />
+              <button
+                type="button"
+                aria-label={favorited ? "Remover dos favoritos" : "Salvar para depois"}
+                aria-pressed={favorited}
+                onClick={handleToggleFavorite}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#0F1111] active:bg-black/[0.06]"
+              >
+                <Heart size={19} strokeWidth={2} className={favorited ? "fill-red-500 text-red-500" : ""} />
+              </button>
+            </form>
+          </div>
 
-              Fundo branco, igual ao das fotos do fornecedor. Cheguei a usar cinza claro
-              como na referência, mas ali a foto ocupa a moldura inteira; aqui ela é
-              `object-contain` sobre recorte branco, então o cinza aparecia só nas laterais
-              e a área ficava com duas cores de fundo em vez de uma.
-            */}
-            <div className="relative h-[250px] overflow-hidden bg-white">
-              <div className="absolute inset-x-4 top-4 z-10 flex items-center justify-between">
-                <button
-                  type="button"
-                  aria-label="Voltar"
-                  onClick={() => navigate(-1)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/80 text-[#111111] ring-1 ring-black/[0.06] backdrop-blur-sm transition-transform active:scale-95"
-                >
-                  <ArrowLeft size={18} strokeWidth={2} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={favorited ? "Remover dos favoritos" : "Salvar para depois"}
-                  aria-pressed={favorited}
-                  onClick={handleToggleFavorite}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/80 text-[#111111] ring-1 ring-black/[0.06] backdrop-blur-sm transition-transform active:scale-95"
-                >
-                  <Heart size={18} strokeWidth={2} className={favorited ? "fill-red-500 text-red-500" : ""} />
-                </button>
+          {related[0] ? (
+            <Link
+              to={`/dashboard/catalogo/${related[0].id}`}
+              className="mx-2 mt-3.5 flex h-[48px] items-center gap-2 overflow-hidden rounded-[8px] border border-[#D5D9D9] bg-[#F7F7F7] pr-2.5 active:bg-[#EFEFEF]"
+            >
+              <img
+                src={related[0].images[0] || FALLBACK_IMG}
+                alt=""
+                className="h-full w-[36px] shrink-0 bg-white object-cover"
+                referrerPolicy="no-referrer"
+                loading="lazy"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-semibold leading-[16px] tracking-[-0.03em] text-[#0F1111]">{related[0].title}</p>
+                {/* Preço no formato da referência: centavos pequenos e altos. */}
+                <div className="mt-0.5 flex items-end justify-between gap-2">
+                  <p className="velo-catalogo-preco flex items-start text-[#0F1111]">
+                    <span className="mt-[1px] text-[8.5px] leading-none">R$</span>
+                    <span className="ml-[1px] text-[14px] font-medium leading-[15px]">{partesDoPreco(related[0].price).reais}</span>
+                    <span className="mt-[1px] text-[8.5px] leading-none">{partesDoPreco(related[0].price).centavos}</span>
+                  </p>
+                  <span className="shrink-0 text-[12.5px] leading-[15px] text-[#0F1111]">Parecido</span>
+                </div>
               </div>
+            </Link>
+          ) : null}
 
+          <div className="mt-3 flex items-center gap-2.5 px-3.5">
+            <span className="grid h-[34px] w-[34px] shrink-0 place-items-center overflow-hidden rounded-full border border-black/[0.08] bg-white">
+              <img src="/logo.png" alt="" className="h-[22px] w-[22px] object-contain" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[14.5px] font-semibold leading-[18px] tracking-[-0.02em] text-[#0F1111]">Catálogo Velo</p>
+              <Link
+                to={`/dashboard/catalogo?categoria=${encodeURIComponent(product.category)}`}
+                className="block truncate text-[14.5px] leading-[18px] text-[#2563EB]"
+              >
+                Ver mais de {categoryLabel}
+              </Link>
+            </div>
+            {product.stockQuantity !== null && product.stockQuantity > 0 ? (
+              <span className="shrink-0 self-end text-[13.5px] leading-[18px] text-[#0F1111]">{product.stockQuantity} em estoque</span>
+            ) : null}
+          </div>
+
+          <h1 className="mt-2.5 px-3.5 text-[14.5px] font-normal leading-[17.5px] tracking-[-0.01em] text-[#565959]">
+            {product.title}
+          </h1>
+
+          <section className="mt-1.5 bg-white">
+            <div className="relative aspect-square w-full overflow-hidden bg-white">
               <img
                 src={gallery[activeImg] || gallery[0] || FALLBACK_IMG}
                 alt={product.title}
@@ -508,27 +587,12 @@ const CatalogoProductDetailPage = () => {
                     className="absolute inset-y-14 right-0 z-[1] w-1/2"
                   />
 
-                  <button
-                    type="button"
-                    aria-label="Imagem anterior"
-                    onClick={() => setActiveImg((current) => (current - 1 + gallery.length) % gallery.length)}
-                    className="absolute left-3 top-1/2 z-10 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 text-[#111111] ring-1 ring-black/[0.06] backdrop-blur-sm transition-transform active:scale-95"
-                  >
-                    <ChevronLeft size={20} strokeWidth={2} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Próxima imagem"
-                    onClick={() => setActiveImg((current) => (current + 1) % gallery.length)}
-                    className="absolute right-3 top-1/2 z-10 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 text-[#111111] ring-1 ring-black/[0.06] backdrop-blur-sm transition-transform active:scale-95"
-                  >
-                    <ChevronRight size={20} strokeWidth={2} />
-                  </button>
+                  {/* Sem setas visíveis, como na referência: tocar na metade da foto troca a imagem. */}
                 </>
               )}
 
               {gallery.length > 1 && (
-                <span className="absolute bottom-4 right-4 z-10 rounded-full bg-black/55 px-2.5 py-1 text-[12px] font-bold text-white">
+                <span className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-semibold text-white">
                   {activeImg + 1}/{gallery.length}
                 </span>
               )}
@@ -536,13 +600,6 @@ const CatalogoProductDetailPage = () => {
           </section>
 
           <section className="px-5 pt-4">
-            <span className="mb-3 inline-flex rounded-full bg-[#F3F3F2] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#52525B]">
-              {categoryLabel}
-            </span>
-
-            <h1 className="max-w-[340px] text-[16px] font-normal leading-[1.3] tracking-[-0.01em] text-[#111111]">
-              {product.title}
-            </h1>
 
             {/*
               Um preço só, e é o custo — o número que não muda e não depende de decisão
@@ -552,16 +609,16 @@ const CatalogoProductDetailPage = () => {
               foi para o modal de publicação, que é onde ele define o preço de venda de
               verdade (ImportProductModal, passo "Precificação").
             */}
-            <div className="mt-5 border-t border-black/[0.08] pt-5">
-              <p className="text-[12px] font-semibold text-[#64748B]">Preço de venda sugerido</p>
+            <div className="mt-1 border-t border-black/[0.08] pt-4">
+              <p className="text-[11.5px] font-semibold text-[#64748B]">Preço de venda sugerido</p>
               <div className="mt-1 flex items-end justify-between gap-4">
-                <span className="text-[32px] font-bold leading-none text-[#111111]">{formatPrice(pricing.suggestedSalePrice)}</span>
+                <span className="text-[26px] font-bold leading-none tracking-[-0.02em] text-[#111111]">{formatPrice(pricing.suggestedSalePrice)}</span>
                 <div className="text-right">
-                  <p className="text-[11px] font-semibold text-[#64748B]">Sobra bruta estimada</p>
-                  <p className="text-[20px] font-bold text-[#15803D]">{formatPrice(pricing.grossRemainder)}</p>
+                  <p className="text-[10.5px] font-semibold text-[#64748B]">Sobra bruta estimada</p>
+                  <p className="text-[17px] font-bold text-[#15803D]">{formatPrice(pricing.grossRemainder)}</p>
                 </div>
               </div>
-              <p className="mt-2 text-[12px] leading-5 text-[#64748B]">Estimativa antes das taxas do Mercado Livre, frete e impostos.</p>
+              <p className="mt-2 text-[11.5px] leading-[16px] text-[#64748B]">Estimativa antes das taxas do Mercado Livre, frete e impostos.</p>
               <p className="mt-2 text-[13px] text-[#52525B]">Você paga <strong className="text-[#111111]">{formatPrice(product.price)}</strong> pelo produto.</p>
 
 

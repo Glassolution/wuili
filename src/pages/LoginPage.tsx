@@ -21,7 +21,6 @@ import {
 import { emailEhDescartavel, MENSAGEM_EMAIL_DESCARTAVEL } from "@/lib/emailDescartavel";
 import { EVENTOS_LANDING, medirLanding } from "@/lib/landingFunnel";
 import { metaVeloCadastroConcluido } from "@/lib/veloMetaPixel";
-import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
 import { linkAbrirNoChrome, recuperarOrigemDoVisitante, urlComOrigem } from "@/lib/origemVisitante";
 
 /* ─── Email check ─────────────────────────────────────────────────────────── */
@@ -61,7 +60,8 @@ const AVISO_ESTILO = {
   ok: "border-[#BBF0D0] bg-[#F0FDF4] text-[#15803D]",
 } as const;
 
-// No celular, quem entra cai direto no catálogo; no computador, no dashboard.
+// Quem entra cai no Início (/dashboard). No celular ele é a vitrine dos mais vendidos
+// (19/12/2026, pedido do dono; antes o celular ia direto ao catálogo).
 const destinoPosLogin = () => {
   if (typeof window === "undefined") return "/dashboard";
   const next = new URLSearchParams(window.location.search).get("next");
@@ -71,8 +71,7 @@ const destinoPosLogin = () => {
   }
   // Com ideia escrita na landing: /dashboard leva ao chat do Tilo (App.tsx).
   // Fica /dashboard (e não /dashboard/atlas) porque é o retorno já liberado no OAuth do Google.
-  if (temIdeiaDaLanding()) return "/dashboard";
-  return window.matchMedia("(max-width: 767px)").matches ? "/dashboard/catalogo" : "/dashboard";
+  return "/dashboard";
 };
 
 const AvisoIcone = ({ tipo }: { tipo: "erro" | "info" | "ok" }) => (

@@ -30,7 +30,7 @@ import { ONBOARDING_COMPLETED_EVENT, shouldShowOnboarding } from "@/components/o
 import { veloToast } from "@/components/ui/velo-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { startMercadoLivreOAuth } from "@/lib/mercadoLivreOAuth";
-import MobileHome from "@/components/dashboard/MobileHome";
+import MobileInicioVitrine from "@/components/dashboard/MobileInicioVitrine";
 import VideoTutorialModal from "@/components/dashboard/VideoTutorialModal";
 import { Button } from "@/components/ui/button";
 import { TILO_CREATE_ACTIONS } from "@/lib/tiloCreateActions";
@@ -1172,12 +1172,12 @@ const DashboardHomePage = () => {
   );
 };
 
-// No celular a home volta ao estilo marketplace (busca, categorias e grade de
-// produtos), mais simples e direto do que o painel de onboarding do desktop.
+// No celular o Início é a vitrine dos mais vendidos (19/12/2026), com o botão para o
+// catálogo completo; no desktop continua o painel de onboarding.
 const DashboardHomeRoute = () => {
   const isMobile = useIsMobile();
 
-  if (isMobile) return <MobileHome />;
+  if (isMobile) return <MobileInicioVitrine />;
 
   return <DashboardHomePage />;
 };

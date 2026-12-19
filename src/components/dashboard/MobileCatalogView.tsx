@@ -21,7 +21,7 @@ const SORT_LABEL: Record<SortKey, string> = {
 const nextSort = (current: SortKey): SortKey =>
   current === "popular" ? "price-asc" : current === "price-asc" ? "price-desc" : "popular";
 
-const MobileCatalogProductCard = ({
+export const MobileCatalogProductCard = ({
   product,
   isFavorited,
   onToggleFavorite,
@@ -66,7 +66,7 @@ const MobileCatalogProductCard = ({
   return (
     <article className="min-w-0">
       <div className="relative">
-        <Link to={destino} onClick={abrirProduto} className="block aspect-square">
+        <Link to={destino} onClick={abrirProduto} className="block aspect-[10/9] p-1">
           <img
             src={product.image_url}
             alt={product.nome}
@@ -87,16 +87,16 @@ const MobileCatalogProductCard = ({
             if (collectionSelection) collectionSelection.onToggle();
             else onToggleFavorite();
           }}
-          className="absolute right-0 top-0 inline-flex h-7 w-7 items-center justify-center text-[#C7C7CC] active:scale-90"
+          className="absolute right-0 top-0 inline-flex h-6 w-6 items-center justify-center text-[#C7C7CC] active:scale-90"
         >
-          <Heart size={17} strokeWidth={1.6} className={heartActive ? "fill-red-500 text-red-500" : ""} />
+          <Heart size={15} strokeWidth={1.6} className={heartActive ? "fill-red-500 text-red-500" : ""} />
         </button>
       </div>
 
       <div className="px-0.5 pt-1.5">
         {hasMetrics && rating !== null && (
-          <p className="flex items-center gap-0.5 text-[11px] text-[#111111]">
-            <Star size={11} strokeWidth={0} className="fill-[#F5A623]" />
+          <p className="flex items-center gap-0.5 text-[10px] text-[#111111]">
+            <Star size={10} strokeWidth={0} className="fill-[#F5A623]" />
             <span className="font-medium">{rating.toFixed(1)}</span>
             {socialProof !== null && (
               <span className="text-[#8E8E93]">({formatReviewCount(socialProof)})</span>
@@ -104,14 +104,14 @@ const MobileCatalogProductCard = ({
           </p>
         )}
 
-        <p className="mt-0.5 line-clamp-2 min-h-[34px] text-[13px] font-medium leading-[17px] tracking-[-0.01em] text-[#111111]">
+        <p className="mt-0.5 line-clamp-2 min-h-[30px] text-[12px] font-medium leading-[15px] tracking-[-0.01em] text-[#111111]">
           <Link to={destino} onClick={abrirProduto} data-dashboard-tour="catalogo-produto-abrir">
             {product.nome}
           </Link>
         </p>
 
-        <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-[#8E8E93]">
-          <CheckCircle2 size={12} className="shrink-0 fill-[#2B7BFF] stroke-white" strokeWidth={1.6} aria-hidden="true" />
+        <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-[#8E8E93]">
+          <CheckCircle2 size={11} className="shrink-0 fill-[#2B7BFF] stroke-white" strokeWidth={1.6} aria-hidden="true" />
           <span className="truncate">
             Velo
             {product.stockQuantity ? ` · ${product.stockQuantity} em estoque` : ""}
@@ -120,11 +120,11 @@ const MobileCatalogProductCard = ({
 
         <div className="mt-1 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="velo-catalogo-preco text-[15px] font-medium leading-none tracking-[-0.01em] text-[#111111]">
+            <p className="velo-catalogo-preco text-[14px] font-medium leading-none tracking-[-0.01em] text-[#111111]">
               {formatPrice(product.preco)}
             </p>
             {sellPrice !== null && (
-              <p className="velo-catalogo-preco mt-0.5 text-[11px] font-normal text-[#8E8E93]">
+              <p className="velo-catalogo-preco mt-0.5 text-[10px] font-normal text-[#8E8E93]">
                 Venda: {formatPrice(sellPrice)}
               </p>
             )}
@@ -141,14 +141,14 @@ const MobileCatalogProductCard = ({
             }}
             whileTap={{ scale: 0.86 }}
             transition={{ type: "spring", stiffness: 520, damping: 32 }}
-            className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border text-[#111111]"
+            className="relative inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center overflow-hidden rounded-full border text-[#111111]"
           >
             <motion.span
               className="absolute inset-0 grid place-items-center"
               animate={plusAtivo ? { opacity: 0, rotate: 90, scale: 0.45 } : { opacity: 1, rotate: 0, scale: 1 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             >
-              <Plus size={14} strokeWidth={2} />
+              <Plus size={13} strokeWidth={2} />
             </motion.span>
             <motion.span
               className="absolute inset-0 grid place-items-center text-white"
@@ -156,7 +156,7 @@ const MobileCatalogProductCard = ({
               animate={plusAtivo ? { opacity: 1, rotate: 0, scale: 1 } : { opacity: 0, rotate: -80, scale: 0.45 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1], delay: plusAtivo ? 0.06 : 0 }}
             >
-              <Check size={14} strokeWidth={2.4} />
+              <Check size={13} strokeWidth={2.4} />
             </motion.span>
           </motion.button>
         </div>
@@ -266,28 +266,28 @@ export const MobileCatalogView = ({
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className="inline-flex items-center gap-0.5 px-2 text-[15px] text-[#111111] active:opacity-60"
+            className="inline-flex items-center gap-0.5 px-2 text-[14px] text-[#111111] active:opacity-60"
             aria-label="Voltar"
           >
-            <ChevronLeft size={22} strokeWidth={2.2} />
+            <ChevronLeft size={20} strokeWidth={2.2} />
             <span>Voltar</span>
           </button>
-          <p className="pointer-events-none absolute inset-x-0 text-center text-[15px] font-semibold tracking-[-0.02em]">
+          <p className="pointer-events-none absolute inset-x-0 text-center text-[14px] font-semibold tracking-[-0.02em]">
             Velo
           </p>
         </div>
 
         <div className="flex items-center justify-between px-5 pb-1 pt-1">
-          <p className="text-[22px] font-semibold tracking-[-0.04em]" role="heading" aria-level={1}>Catálogo</p>
+          <p className="text-[19px] font-semibold tracking-[-0.04em]" role="heading" aria-level={1}>Catálogo</p>
           <div className="flex items-center gap-2">
           {onOpenTutorial && (
             <button
               type="button"
               onClick={onOpenTutorial}
               aria-label="Ver tutorial do catálogo"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-black/[0.08] bg-white px-3 text-[12px] font-semibold active:scale-95"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-black/[0.08] bg-white px-2.5 text-[11.5px] font-semibold active:scale-95"
             >
-              <PlayCircle size={15} strokeWidth={1.9} className="text-[#2563EB]" />
+              <PlayCircle size={14} strokeWidth={1.9} className="text-[#2563EB]" />
               Ver tutorial
             </button>
           )}
@@ -296,11 +296,11 @@ export const MobileCatalogView = ({
             onClick={() => setFiltersOpen((open) => !open)}
             aria-label="Filtros"
             aria-pressed={filtersOpen}
-            className={`relative inline-flex h-9 w-9 items-center justify-center rounded-[12px] border bg-white active:scale-95 ${
+            className={`relative inline-flex h-8 w-8 items-center justify-center rounded-[10px] border bg-white active:scale-95 ${
               filtersActive || filtersOpen ? "border-[#111111]" : "border-black/[0.08]"
             }`}
           >
-            <SlidersHorizontal size={16} strokeWidth={1.9} />
+            <SlidersHorizontal size={15} strokeWidth={1.9} />
             {filtersActive && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#111111]" />}
           </button>
           </div>
@@ -308,7 +308,7 @@ export const MobileCatalogView = ({
 
         <div
           ref={tabsRef}
-          className="mobile-hide-scrollbar relative flex gap-5 overflow-x-auto border-b border-black/[0.06] px-5"
+          className="mobile-hide-scrollbar relative flex gap-4 overflow-x-auto border-b border-black/[0.06] px-5"
         >
           {categories.map((category) => {
             const active = activeCategory === category.valor;
@@ -318,7 +318,7 @@ export const MobileCatalogView = ({
                 data-category-tab={category.valor}
                 type="button"
                 onClick={() => onCategoryChange(category.valor)}
-                className={`relative shrink-0 pb-2 pt-1.5 text-[13px] tracking-[-0.01em] transition-colors ${
+                className={`relative shrink-0 pb-2 pt-1 text-[12.5px] tracking-[-0.01em] transition-colors ${
                   active ? "font-semibold text-[#111111]" : "font-normal text-[#8E8E93]"
                 }`}
               >
@@ -388,13 +388,13 @@ export const MobileCatalogView = ({
       <div className="flex items-center gap-2 px-5 pt-3" data-dashboard-tour="catalogo-busca">
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Buscar produto</span>
-          <Search size={15} strokeWidth={1.8} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8E8E93]" />
+          <Search size={14} strokeWidth={1.8} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8E8E93]" />
           <input
             type="search"
             value={searchQuery}
             onChange={(event) => onSearchQuery(event.target.value)}
             placeholder="Buscar"
-            className="h-10 w-full rounded-full bg-[#F2F2F7] pl-9 pr-4 text-[15px] text-[#111111] outline-none placeholder:text-[#8E8E93]"
+            className="h-9 w-full rounded-full bg-[#F2F2F7] pl-9 pr-4 text-[14px] text-[#111111] outline-none placeholder:text-[#8E8E93]"
           />
         </label>
         <button
@@ -402,15 +402,15 @@ export const MobileCatalogView = ({
           onClick={() => setSort(nextSort)}
           aria-label={`Ordenar: ${SORT_LABEL[sort]}`}
           title={SORT_LABEL[sort]}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F2F2F7] text-[#111111] active:scale-95"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F2F2F7] text-[#111111] active:scale-95"
         >
-          <ArrowUpDown size={16} strokeWidth={1.9} />
+          <ArrowUpDown size={15} strokeWidth={1.9} />
         </button>
       </div>
 
       <div className="px-5 pt-4">
         {isLoading ? (
-          <div className="grid grid-cols-2 gap-x-3.5 gap-y-5">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4">
             {Array.from({ length: 8 }).map((_, index) => (
               <MobileCatalogSkeleton key={index} />
             ))}
@@ -434,7 +434,7 @@ export const MobileCatalogView = ({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-x-3.5 gap-y-5">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4">
             {sortedProducts.map((product, index) => (
               <div key={product.id} data-dashboard-tour={index === 0 ? "catalogo-produto" : undefined}>
                 <MobileCatalogProductCard

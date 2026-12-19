@@ -1,15 +1,15 @@
 /**
- * Ícones da barra inferior do mobile.
+ * Ícones da barra inferior do celular (19/12/2026).
  *
- * Feitos à mão em vez de vir de uma biblioteca: as famílias prontas (Lucide,
- * Phosphor) só têm contorno, e a barra precisa do par contorno/preenchido —
- * é o preenchimento que marca a aba ativa agora que o fundo azul saiu. Todos
- * compartilham a mesma grade 24×24, traço 1.5 e cantos arredondados, então o
- * conjunto lê como um só desenho.
+ * Desenho da referência de app de compras que o dono mandou: contorno grosso e
+ * arredondado, todos na mesma grade 24×24 e no mesmo traço. Ordem a pedido do
+ * dono: casa, catálogo (caixa), pedidos (comprovante), menu de três listras e o
+ * ícone de IA colorido. O ícone
+ * de IA é um desenho próprio do Tilo (faísca em degradê azul), não a marca da
+ * referência.
  */
 
 export type MobileNavIconProps = {
-  active?: boolean;
   size?: number;
 };
 
@@ -24,121 +24,58 @@ const baseProps = (size: number) => ({
 
 const strokeProps = {
   stroke: "currentColor",
-  strokeWidth: 1.5,
+  strokeWidth: 2,
   strokeLinecap: "round" as const,
   strokeLinejoin: "round" as const,
 };
 
-/**
- * Início — casa de telhado largo (a água passa das paredes) e porta recortada
- * no meio, como no desenho de referência. Preenchida, a porta vira um vão
- * (evenodd); em contorno, aparece como um retângulo.
- */
-export const NavHomeIcon = ({ active = false, size = 23 }: MobileNavIconProps) => (
+/** Início: casa de cantos redondos com a porta aberta na base. */
+export const NavHomeIcon = ({ size = 28 }: MobileNavIconProps) => (
   <svg {...baseProps(size)}>
     <path
-      d="M12 3.4 21.4 11h-2.4v9H5v-9H2.6zM10.2 14.8h3.6V20h-3.6z"
-      fill={active ? "currentColor" : "none"}
-      fillRule="evenodd"
       {...strokeProps}
+      d="M3.75 10.4 11.1 4.3a1.4 1.4 0 0 1 1.8 0l7.35 6.1v8.85a1.5 1.5 0 0 1-1.5 1.5H15v-5.1a1.4 1.4 0 0 0-1.4-1.4h-3.2A1.4 1.4 0 0 0 9 15.65v5.1H5.25a1.5 1.5 0 0 1-1.5-1.5z"
     />
   </svg>
 );
 
-/**
- * Catálogo — caixa em perspectiva (três faces) com a fita no topo, como no
- * desenho de referência. Preenchida, as arestas internas viram linhas brancas
- * para a caixa não virar um hexágono chapado.
- */
-export const NavCatalogIcon = ({ active = false, size = 23 }: MobileNavIconProps) => (
+/** Catálogo: caixa de produto fechada (o estoque da Velo, de onde a pessoa escolhe o que vender). */
+export const NavCatalogIcon = ({ size = 28 }: MobileNavIconProps) => (
   <svg {...baseProps(size)}>
-    <path
-      d="M12 2.9 20.2 7.4v9.2L12 21.1l-8.2-4.5V7.4z"
-      fill={active ? "currentColor" : "none"}
-      {...strokeProps}
-    />
-    <path
-      d="M3.9 7.5 12 12l8.1-4.5M12 12v9M7.9 5.15l8.2 4.6"
-      {...strokeProps}
-      stroke={active ? "#FFFFFF" : "currentColor"}
-    />
+    <path {...strokeProps} d="M12 3.2 19.8 7v9.9L12 20.8 4.2 16.9V7z" />
+    <path {...strokeProps} d="M4.4 7.1 12 11l7.6-3.9M12 11v9.6M8.1 5.1l7.7 3.9" />
   </svg>
 );
 
-/**
- * Pedidos — recibo da referência: topo liso com cantos arredondados, recortes
- * em U só na base, duas linhas de texto à esquerda (a de cima mais longa).
- * Preenchido, as linhas viram brancas.
- */
-export const NavOrdersIcon = ({ active = false, size = 23 }: MobileNavIconProps) => (
+/** Pedidos: comprovante com a borda de baixo picotada. O número vai num selo desenhado pelo item da barra. */
+export const NavOrdersIcon = ({ size = 28 }: MobileNavIconProps) => (
   <svg {...baseProps(size)}>
-    <path
-      d="M6 20.8V6.1A1.9 1.9 0 0 1 7.9 4.2h8.2A1.9 1.9 0 0 1 18 6.1v14.7l-3-1.9-3 1.9-3-1.9z"
-      fill={active ? "currentColor" : "none"}
-      {...strokeProps}
-    />
-    <path
-      d="M8.4 8.2h7M8.4 11.7h3.6"
-      {...strokeProps}
-      stroke={active ? "#FFFFFF" : "currentColor"}
-    />
+    <path {...strokeProps} d="M5.5 4.6c0-.6.5-1.1 1.1-1.1h10.8c.6 0 1.1.5 1.1 1.1v15.9l-2.25-1.5-2.25 1.5-2-1.5-2 1.5-2.25-1.5-2.25 1.5z" />
+    <path {...strokeProps} d="M9 8.5h6M9 12h6M9 15.5h3.5" />
   </svg>
 );
 
-/** Resultados — três barras crescentes; preenchem juntas na aba ativa. */
-export const NavResultsIcon = ({ active = false, size = 23 }: MobileNavIconProps) => (
+/** Menu: três listras, abrem as outras opções (conta, plano, publicações, configurações...). */
+export const NavMenuIcon = ({ size = 28 }: MobileNavIconProps) => (
   <svg {...baseProps(size)}>
-    <rect
-      x="3.6"
-      y="13.4"
-      width="4.4"
-      height="6.8"
-      rx="1.5"
-      fill={active ? "currentColor" : "none"}
-      {...strokeProps}
-    />
-    <rect
-      x="9.8"
-      y="9.2"
-      width="4.4"
-      height="11"
-      rx="1.5"
-      fill={active ? "currentColor" : "none"}
-      {...strokeProps}
-    />
-    <rect
-      x="16"
-      y="4.4"
-      width="4.4"
-      height="15.8"
-      rx="1.5"
-      fill={active ? "currentColor" : "none"}
-      {...strokeProps}
-    />
+    <path {...strokeProps} d="M4 6.5h16M4 12h16M4 17.5h16" />
   </svg>
 );
 
-/** Minha Conta — busto simples, o mesmo recorte do avatar da referência. */
-export const NavAccountIcon = ({ active = false, size = 23 }: MobileNavIconProps) => (
+/** Tilo: faísca em degradê azul, no lugar do ícone colorido de IA da referência. */
+export const NavAtlasIcon = ({ size = 28 }: MobileNavIconProps) => (
   <svg {...baseProps(size)}>
-    <circle cx="12" cy="8.1" r="3.5" fill={active ? "currentColor" : "none"} {...strokeProps} />
+    <defs>
+      <linearGradient id="velo-nav-tilo" x1="3" y1="21" x2="21" y2="3" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor="#1D4ED8" />
+        <stop offset="0.55" stopColor="#2563EB" />
+        <stop offset="1" stopColor="#38BDF8" />
+      </linearGradient>
+    </defs>
     <path
-      d="M4.9 20.3c0-3.7 3.2-5.9 7.1-5.9s7.1 2.2 7.1 5.9"
-      fill={active ? "currentColor" : "none"}
-      {...strokeProps}
+      fill="url(#velo-nav-tilo)"
+      d="M10.2 3.6c.3-.9 1.6-.9 1.9 0l1.2 3.6a4 4 0 0 0 2.5 2.5l3.6 1.2c.9.3.9 1.6 0 1.9l-3.6 1.2a4 4 0 0 0-2.5 2.5l-1.2 3.6c-.3.9-1.6.9-1.9 0L9 16.5a4 4 0 0 0-2.5-2.5l-3.6-1.2c-.9-.3-.9-1.6 0-1.9l3.6-1.2A4 4 0 0 0 9 7.2z"
     />
-  </svg>
-);
-
-/**
- * Tilo — balão de conversa. Fica no círculo escuro do meio, então é só o
- * preenchimento branco: um chat reconhecível, sem cara de IA.
- */
-export const NavAtlasIcon = ({ size = 22 }: MobileNavIconProps) => (
-  <svg {...baseProps(size)}>
-    <path
-      fill="currentColor"
-      d="M7.1 3.6h9.8A3.5 3.5 0 0 1 20.4 7.1v6.4a3.5 3.5 0 0 1-3.5 3.5h-3.4l-3.8 3.2c-.5.4-1.2.05-1.2-.55v-2.65H7.1A3.5 3.5 0 0 1 3.6 13.5V7.1A3.5 3.5 0 0 1 7.1 3.6z"
-    />
+    <path fill="#38BDF8" d="M18.6 2.4c.1-.4.7-.4.8 0l.4 1.2c.1.3.3.5.6.6l1.2.4c.4.1.4.7 0 .8l-1.2.4c-.3.1-.5.3-.6.6l-.4 1.2c-.1.4-.7.4-.8 0l-.4-1.2a1 1 0 0 0-.6-.6l-1.2-.4c-.4-.1-.4-.7 0-.8l1.2-.4c.3-.1.5-.3.6-.6z" />
   </svg>
 );

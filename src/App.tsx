@@ -44,7 +44,6 @@ import ActivityTracker from "@/components/ActivityTracker";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { UpgradeModalProvider } from "@/components/PlansUpgradeModal";
 import { ConfiguracoesEmModal, RotasComConfiguracoesEmModal } from "@/components/configuracoes/ConfiguracoesEmModal";
-import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
 import { FUNIL_VENDER_ATIVO } from "@/lib/entradaDoFunil";
 
 /*
@@ -233,21 +232,6 @@ const DashboardShell = () => (
   </ProfileProvider>
 );
 
-// Logo após entrar, no celular, o painel inicial abre direto o catálogo.
-const DashboardIndexPosLogin = () => {
-  // Veio da landing com uma ideia escrita: fica no Início, onde o chat do Tilo
-  // abre centralizado já com ela (AtlasChatProvider, src/lib/ideiaDaLanding.ts).
-  if (temIdeiaDaLanding()) return <DashboardHomePage />;
-  let posLogin = false;
-  try {
-    posLogin = window.sessionStorage.getItem("velo_pos_login") === "1";
-    if (posLogin) window.sessionStorage.removeItem("velo_pos_login");
-  } catch { /* sem storage */ }
-  if (posLogin && window.matchMedia("(max-width: 767px)").matches) {
-    return <Navigate to="/dashboard/catalogo" replace />;
-  }
-  return <DashboardHomePage />;
-};
 
 const OpenPlansModalRoute = () => {
   const navigate = useNavigate();
@@ -419,7 +403,7 @@ const App = () => (
               <Route path="/aliexpress/callback" element={<AliExpressCallbackPage />} />
               <Route path="/mercadopago/callback" element={<MercadoPagoCallbackPage />} />
               <Route path="/dashboard" element={<DashboardShell />}>
-                <Route index element={<DashboardIndexPosLogin />} />
+                <Route index element={<DashboardHomePage />} />
                 <Route path="atlas" element={<AtlasChatPage />} />
                 <Route path="atlas/:threadId" element={<AtlasChatPage />} />
                 <Route path="avatares" element={<AvataresPage />} />

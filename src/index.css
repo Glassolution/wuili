@@ -517,6 +517,19 @@
   }
 
   /* Preço do catálogo mobile: SF Pro como na referência, não o Hanken/Inter do painel. */
+  /*
+    Topo do Início no celular (18/12/2026): o dono pediu a mesma fonte da
+    referência, uma geométrica arredondada. Plus Jakarta Sans já vem no
+    index.html (é das lojas). Ganha da Inter por especificidade.
+  */
+  .dashboard-inter .velo-fonte-inter .velo-fonte-jakarta,
+  .dashboard-inter .velo-fonte-inter .velo-fonte-jakarta *,
+  .velo-fonte-jakarta,
+  .velo-fonte-jakarta * {
+    font-family: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif !important;
+    font-feature-settings: normal !important;
+  }
+
   .dashboard-inter .velo-fonte-inter .velo-catalogo-preco,
   .velo-fonte-inter .velo-catalogo-preco {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, ui-sans-serif, sans-serif !important;

@@ -35,10 +35,14 @@ export default function WhatsAppSupportBubble() {
 
   if (pathname === "/dashboard/catalogo" || pathname.startsWith("/dashboard/catalogo/")) return null;
 
+  // Início do celular (18/12/2026, pedido do dono): sem a bolha, que cobria os
+  // cartões. No desktop o Início continua com ela.
+  const escondeNoCelular = pathname === "/dashboard";
+
   return (
     <div
       ref={rootRef}
-      className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-4 z-40 md:bottom-5 md:right-5"
+      className={`fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-4 z-40 md:bottom-5 md:right-5 ${escondeNoCelular ? "hidden md:block" : ""}`}
     >
       {open && (
         <section

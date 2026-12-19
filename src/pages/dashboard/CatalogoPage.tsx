@@ -967,7 +967,8 @@ const CatalogoPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [recommendationIndex, setRecommendationIndex] = useState(0);
   const [newsletterEmail, setNewsletterEmail] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  // `?busca=` vem da busca do topo da ficha do produto no celular.
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("busca") ?? "");
   const [selectedPriceRange, setSelectedPriceRange] = useState("Todos os preços");
   const [selectedRating, setSelectedRating] = useState<RatingOption>("Todas");
   const [openDropdown, setOpenDropdown] = useState<"category" | "price" | "rating" | null>(null);
