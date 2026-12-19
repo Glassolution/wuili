@@ -1,0 +1,361 @@
+// c7-compras-cron
+// ---------------
+// Fila da compra pela API da C7 (Etapa 2). Quem chama: cron (x-cron-secret de
+// cron_tokens 'c7-compras-cron'), a própria Velo (service role: c7-webhook e
+// c7-compra chamam na hora em que um pagamento entra) ou admin logado.
+//
+// Body { modo }:
+//  • "fila" (cron a cada 1 min): um pedido de cada vez (c7_pegar_fila).
+//     1. Recargas: consulta na C7 as pendentes que o webhook não confirmou
+//        (reserva) e refaz as que ficaram "criando" (mesma Idempotency-Key =
+//        mesmo PIX).
+//     2. Compras 'enviando' (tentativa que não terminou) e 'na_fila':
+//        confere a venda no ML → confere a carteira da C7 (tem que cobrir a soma
+//        de todos os Saldos Velo e caber no limite) → reserva o total no Saldo
+//        Velo do vendedor (c7_lancar, ref '<compra>:<n>') → POST /pedidos com a
+//        Idempotency-Key e o corpo guardados. Pedido recusado → a reserva volta;
+//        sem estoque/recusado → devolução do saldo por PIX (espera o admin
+//        enquanto reembolso_automatico = false).
+//  • "acompanhar" (cron a cada 30 min): GET /pedidos/{id} das compras feitas que
+//     ainda mudam (status, etiqueta, rastreio). CANCELADO/ESTORNADO/REEMBOLSADO →
+//     reembolso do tipo 'pedido' (adiantamento) pendente + aviso ao admin.
+//
+// Nunca cobra 2x: a Idempotency-Key é fixa por compra e o corpo é o guardado.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
+import {
+  C7_STATUS_FINAL,
+  C7_STATUS_SEM_ENVIO,
+  C7SemChave,
+  consultarPedidoC7,
+  consultarRecargaC7,
+  criarPedidoC7,
+  criarRecargaC7,
+  lerCarteiraC7,
+} from "../_shared/c7Api.ts";
+import { desfechoDoErro } from "../_shared/c7Compra.ts";
+import { carregarEnvios, conferirNoMl } from "../_shared/c7Envio.ts";
+import { abrirDevolucaoDeSaldo, avisarAdmins, COLUNAS_COMPRA, type Compra } from "../_shared/c7CompraBanco.ts";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+// deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
+type Supa = any;
+
+const ORCAMENTO_MS = 100_000;
+const agoraIso = () => new Date().toISOString();
+const brl = (n: number) => `R$ ${n.toFixed(2).replace(".", ",")}`;
+
+async function autorizado(req: Request, supa: Supa): Promise<boolean> {
+  const segredo = (req.headers.get("x-cron-secret") ?? "").trim();
+  if (segredo) {
+    const { data } = await supa.from("cron_tokens").select("token").eq("name", "c7-compras-cron").maybeSingle();
+    if (data?.token && data.token === segredo) return true;
+  }
+  try {
+    if (Deno.env.get("LOVABLE_CRON_SECRET") && authenticateCronRequest(req) === null) return true;
+  } catch { /* sem segredo de cron configurado */ }
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return false;
+  if (token === Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) return true;
+  const { data } = await supa.auth.getUser(token);
+  if (!data?.user?.id) return false;
+  const { data: isAdmin } = await supa.rpc("is_admin", { _user_id: data.user.id });
+  return isAdmin === true;
+}
+
+async function lancar(supa: Supa, p: Record<string, unknown>) {
+  const { data, error } = await supa.rpc("c7_lancar", p);
+  if (error) throw new Error(`c7_lancar: ${error.message}`);
+  return data as { ok: boolean; erro?: string; saldo?: number; repetido?: boolean };
+}
+
+async function atualizar(supa: Supa, id: string, campos: Record<string, unknown>, estadoAtual?: string) {
+  let q = supa.from("c7_compras").update({ ...campos, updated_at: agoraIso() }).eq("id", id);
+  if (estadoAtual) q = q.eq("estado", estadoAtual);
+  const { data } = await q.select("id");
+  return (data?.length ?? 0) === 1;
+}
+
+/** Devolve ao Saldo Velo a reserva da tentativa atual (a C7 não cobrou). */
+async function devolverReserva(supa: Supa, c: Compra & { reserva_n: number }, motivo: string) {
+  if (!(Number(c.valor_reservado) > 0)) return;
+  await lancar(supa, {
+    p_user: c.user_id, p_tipo: "pedido_volta", p_valor: Number(c.valor_reservado), p_ref: `${c.id}:${c.reserva_n}`,
+    p_compra: c.id, p_observacao: motivo,
+  });
+}
+
+// ── recargas (reserva do webhook) ───────────────────────────────────────────
+async function conferirRecargas(supa: Supa, resumo: Record<string, number>) {
+  const umMinuto = new Date(Date.now() - 60_000).toISOString();
+  const { data } = await supa.from("c7_recargas").select("id,user_id,compra_id,c7_recarga_id,valor,status,idempotency_key,created_at")
+    .in("status", ["pendente", "criando"]).lt("updated_at", umMinuto).order("updated_at").limit(20);
+  for (const r of (data ?? []) as Array<{ id: string; compra_id: string | null; c7_recarga_id: string | null; valor: number; status: string; idempotency_key: string; created_at: string }>) {
+    await supa.from("c7_recargas").update({ updated_at: agoraIso() }).eq("id", r.id);
+    if (r.status === "criando") {
+      // Caiu entre gravar e gerar o PIX: a mesma chave devolve o mesmo PIX (ou gera agora).
+      if (Date.now() - Date.parse(r.created_at) > 50 * 60_000) {
+        await supa.from("c7_recargas").update({ status: "erro", erro: "não terminou de gerar" }).eq("id", r.id);
+        continue;
+      }
+      const g = await criarRecargaC7(Number(r.valor), r.idempotency_key);
+      if (g.ok) {
+        await supa.from("c7_recargas").update({
+          c7_recarga_id: g.dados.id, status: "pendente", copia_e_cola: g.dados.pix?.copia_e_cola ?? null,
+          qr_code_url: g.dados.pix?.qr_code_url ?? null, expira_em: g.dados.pix?.expira_em ?? null,
+        }).eq("id", r.id);
+        resumo.recargas_refeitas++;
+      }
+      continue;
+    }
+    if (!r.c7_recarga_id) continue;
+    const c = await consultarRecargaC7(r.c7_recarga_id);
+    if (!c.ok) continue;
+    if (c.dados.status === "pago") {
+      const { data: pago } = await supa.rpc("c7_recarga_paga", { p_c7_recarga_id: r.c7_recarga_id, p_valor: Number(c.dados.valor), p_pago_em: c.dados.pago_em });
+      if (pago?.ok && r.compra_id) {
+        await supa.from("c7_compras").update({ estado: "na_fila", updated_at: agoraIso() }).eq("id", r.compra_id).eq("estado", "aguardando_pix");
+      }
+      resumo.recargas_pagas_pela_consulta++;
+    } else if (["expirado", "cancelado"].includes(c.dados.status)) {
+      await supa.from("c7_recargas").update({ status: c.dados.status, copia_e_cola: null, qr_code_url: null }).eq("id", r.id);
+      if (r.compra_id) {
+        await supa.from("c7_compras").update({ estado: "cotada", updated_at: agoraIso() }).eq("id", r.compra_id).eq("estado", "aguardando_pix");
+      }
+      resumo.recargas_expiradas++;
+    }
+  }
+}
+
+// ── uma compra ──────────────────────────────────────────────────────────────
+type Desfecho = "seguir" | "parar";
+
+async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: Record<string, number>): Promise<Desfecho> {
+  const total = Number(c.total ?? 0);
+  if (!(total > 0) || !c.corpo_pedido) {
+    await atualizar(supa, c.id, { estado: "cotada", erro: { mensagem: "Compra sem cotação. Pague de novo." } }, c.estado);
+    return "seguir";
+  }
+
+  if (c.estado === "na_fila") {
+    // A venda ainda vale? (cancelada ou despachada no ML → não compra)
+    const envio = (await carregarEnvios(supa, c.user_id, c.ml_order_ids)).get(c.ml_order_ids[0]);
+    if (!envio || envio.chave !== c.chave_envio || envio.motivo === "item_nao_ligado") {
+      await atualizar(supa, c.id, { estado: "cotada", erro: { mensagem: "O envio mudou. Abra o pedido e pague de novo." } }, "na_fila");
+      return "seguir";
+    }
+    const ml = await conferirNoMl(supa, envio);
+    if (!ml.conferido) {
+      resumo.ml_sem_resposta++;
+      if (Date.now() - Date.parse(c.updated_at) > 30 * 60_000) {
+        await avisarAdmins(supa, `c7-compra-ml-${c.id}`, 6, "Compra C7 parada", `A compra ${c.id} espera há mais de 30 min porque o Mercado Livre não responde (${ml.motivo}).`);
+      }
+      return "seguir";
+    }
+    if (!ml.ativa) {
+      // O dinheiro fica no Saldo Velo do vendedor (nada foi reservado ainda).
+      await atualizar(supa, c.id, { estado: "cancelada", erro: { mensagem: "A venda foi cancelada ou despachada no Mercado Livre. O valor ficou no seu Saldo Velo." } }, "na_fila");
+      resumo.canceladas++;
+      return "seguir";
+    }
+
+    // Carteira da C7: tem que cobrir TODOS os Saldos Velo (dinheiro de um nunca paga o pedido de outro).
+    const cart = await lerCarteiraC7();
+    if (!cart.ok) {
+      resumo.carteira_sem_resposta++;
+      return "parar";
+    }
+    const { data: soma } = await supa.rpc("c7_soma_saldos");
+    const somaSaldos = Number(soma ?? 0);
+    if (Number(cart.dados.saldo) + 0.009 < somaSaldos) {
+      await avisarAdmins(supa, "c7-carteira-menor", 2, "Carteira C7 menor que os Saldos Velo",
+        `A carteira da C7 tem ${brl(Number(cart.dados.saldo))}, mas a soma dos Saldos Velo é ${brl(somaSaldos)}. A fila de compras parou até conferir.`);
+      resumo.parada_carteira_menor++;
+      return "parar";
+    }
+    const disponivel = cart.dados.disponivel_hoje;
+    if ((disponivel !== null && disponivel !== undefined && Number(disponivel) < total) ||
+        (cart.dados.limite_por_pedido !== null && cart.dados.limite_por_pedido !== undefined && total > Number(cart.dados.limite_por_pedido))) {
+      await avisarAdmins(supa, "c7-limite-chave", 6, "Limite da chave da C7", `A compra ${c.id} (${brl(total)}) passa do limite de gasto da chave da C7. A fila parou.`);
+      resumo.parada_limite++;
+      return "parar";
+    }
+
+    // Reserva o total no Saldo Velo do vendedor (trava a linha; recusa sem saldo).
+    const n = Number(c.reserva_n ?? 0) + 1;
+    const res = await lancar(supa, {
+      p_user: c.user_id, p_tipo: "pedido", p_valor: -total, p_ref: `${c.id}:${n}`, p_exigir_saldo: true, p_compra: c.id,
+      p_observacao: `Pedido na C7 (${c.ml_order_ids.join(", ")})`,
+    });
+    if (!res.ok) {
+      await atualizar(supa, c.id, { estado: "cotada", erro: { mensagem: "Seu Saldo Velo não cobre mais o total. Pague de novo." } }, "na_fila");
+      resumo.sem_saldo++;
+      return "seguir";
+    }
+    const virou = await atualizar(supa, c.id, { estado: "enviando", valor_reservado: total, reserva_n: n, erro: null }, "na_fila");
+    if (!virou) {
+      // Outro processo mexeu na compra no meio: desfaz a reserva.
+      await lancar(supa, { p_user: c.user_id, p_tipo: "pedido_volta", p_valor: total, p_ref: `${c.id}:${n}`, p_compra: c.id, p_observacao: "compra mudou no meio" });
+      return "seguir";
+    }
+    c = { ...c, estado: "enviando", valor_reservado: total, reserva_n: n };
+  }
+
+  // estado 'enviando': cria o pedido (mesma chave e mesmo corpo = nunca cobra 2x).
+  const r = await criarPedidoC7(c.corpo_pedido, c.idempotency_key);
+  if (r.ok) {
+    const pago = Number(r.dados.valor_pago ?? total);
+    const dif = Math.round((Number(c.valor_reservado) - pago) * 100) / 100;
+    if (dif > 0) {
+      await lancar(supa, { p_user: c.user_id, p_tipo: "pedido_volta", p_valor: dif, p_ref: `${c.id}:${c.reserva_n}:diferenca`, p_compra: c.id, p_observacao: "a C7 cobrou menos que a cotação" });
+    } else if (dif < 0) {
+      await lancar(supa, { p_user: c.user_id, p_tipo: "ajuste", p_valor: dif, p_ref: `${c.id}:${c.reserva_n}:diferenca`, p_compra: c.id, p_observacao: "a C7 cobrou mais que a cotação" });
+      await avisarAdmins(supa, `c7-cobrou-mais-${c.id}`, 24, "C7 cobrou mais que a cotação", `Compra ${c.id}: reservado ${brl(Number(c.valor_reservado))}, pago ${brl(pago)}. A diferença saiu do Saldo Velo do vendedor.`);
+    }
+    await atualizar(supa, c.id, {
+      estado: "feita", c7_pedido_id: r.dados.id, c7_status: r.dados.status, c7_etiqueta: r.dados.etiqueta ?? null,
+      rastreio: r.dados.envio?.codigo_rastreamento ?? null, rastreio_url: r.dados.envio?.url_rastreamento ?? null,
+      valor_pago: pago, feita_em: agoraIso(), ultima_consulta_em: agoraIso(), erro: null,
+    });
+    resumo.feitas++;
+    return "seguir";
+  }
+
+  const d = desfechoDoErro(r.status, r.erro.codigo);
+  const erro = { codigo: r.erro.codigo, mensagem: r.erro.mensagem, desfecho: d };
+  if (d === "tentar_de_novo") {
+    await atualizar(supa, c.id, { tentativas: (c.tentativas ?? 0) + 1, erro });
+    if ((c.tentativas ?? 0) + 1 >= 8) {
+      await avisarAdmins(supa, `c7-compra-tentativas-${c.id}`, 6, "Compra C7 sem resposta", `A compra ${c.id} tentou ${c.tentativas + 1} vezes (${r.erro.codigo}). Segue tentando com a mesma chave.`);
+    }
+    resumo.tentar_de_novo++;
+    return r.status === 429 ? "parar" : "seguir";
+  }
+
+  // A C7 não criou o pedido: a reserva volta ao Saldo Velo.
+  await devolverReserva(supa, c, `C7 recusou: ${r.erro.codigo}`);
+  if (d === "sem_saldo_c7" || d === "limite_gasto") {
+    await atualizar(supa, c.id, { estado: "na_fila", valor_reservado: 0, erro }, "enviando");
+    await avisarAdmins(supa, `c7-${d}`, 2, d === "sem_saldo_c7" ? "Carteira C7 sem saldo" : "Limite da chave da C7",
+      `A C7 recusou a compra ${c.id} (${r.erro.mensagem}). A fila parou; a compra espera na fila.`);
+    resumo.parada_c7++;
+    return "parar";
+  }
+  if (d === "ja_paga") {
+    await atualizar(supa, c.id, { estado: "ja_paga_fora", valor_reservado: 0, erro: { ...erro, mensagem: "A C7 já tem um pedido pago para esta venda. O valor voltou para o seu Saldo Velo." } }, "enviando");
+    await avisarAdmins(supa, `c7-ja-paga-${c.id}`, 24, "Venda já paga na C7", `A C7 recusou a compra ${c.id} porque a venda já está paga lá (${r.erro.codigo}). Confira se o vendedor comprou no site.`);
+    resumo.ja_pagas++;
+    return "seguir";
+  }
+  if (d === "idempotencia") {
+    await atualizar(supa, c.id, { estado: "recusada", valor_reservado: 0, erro }, "enviando");
+    await avisarAdmins(supa, `c7-idempotencia-${c.id}`, 24, "Compra C7: chave repetida", `A C7 recusou a compra ${c.id}: a chave já foi usada com outro corpo. Nada foi cobrado; confira.`);
+    resumo.recusadas++;
+    return "seguir";
+  }
+  // Sem estoque ou recusado: não sai. A Velo devolve ao vendedor por PIX (espera o admin no modo de teste).
+  await atualizar(supa, c.id, {
+    estado: "recusada", valor_reservado: 0,
+    erro: { ...erro, mensagem: d === "sem_estoque" ? "A C7 está sem estoque deste produto. O valor volta para você por PIX." : `A C7 recusou o pedido: ${r.erro.mensagem}. O valor volta para você por PIX.` },
+  }, "enviando");
+  const dev = await abrirDevolucaoDeSaldo(supa, {
+    userId: c.user_id, valor: Number(c.valor_reservado), compraId: c.id, pedidoPeloVendedor: false,
+    motivo: `Compra recusada pela C7 (${r.erro.codigo})`,
+  });
+  if (!dev.ok) console.warn(`[c7-compras-cron] devolução da compra ${c.id} não abriu: ${dev.erro}`);
+  await avisarAdmins(supa, `c7-recusada-${c.id}`, 24, "Compra recusada pela C7", `Compra ${c.id}: ${r.erro.mensagem}. Devolução por PIX de ${brl(Number(c.valor_reservado))} aberta.`);
+  resumo.recusadas++;
+  return "seguir";
+}
+
+async function fila(supa: Supa, inicio: number) {
+  const resumo: Record<string, number> = {
+    feitas: 0, recusadas: 0, ja_pagas: 0, canceladas: 0, sem_saldo: 0, tentar_de_novo: 0, ml_sem_resposta: 0,
+    carteira_sem_resposta: 0, parada_carteira_menor: 0, parada_limite: 0, parada_c7: 0,
+    recargas_pagas_pela_consulta: 0, recargas_expiradas: 0, recargas_refeitas: 0,
+  };
+  const { data: pegou } = await supa.rpc("c7_pegar_fila", { p_segundos: 150 });
+  if (pegou !== true) return { ok: true, ocupada: true };
+  try {
+    await conferirRecargas(supa, resumo);
+    // 'enviando' primeiro (tentativa sem desfecho), depois a fila por ordem de chegada.
+    for (const estado of ["enviando", "na_fila"]) {
+      const { data } = await supa.from("c7_compras").select(`${COLUNAS_COMPRA},reserva_n`).eq("estado", estado).order("updated_at").limit(25);
+      for (const c of (data ?? []) as Array<Compra & { reserva_n: number }>) {
+        if (Date.now() - inicio > ORCAMENTO_MS) return { ok: true, resumo, sem_tempo: true };
+        try {
+          if ((await processar(supa, c, resumo)) === "parar") return { ok: true, resumo, parou: true };
+        } catch (e) {
+          console.error(`[c7-compras-cron] compra ${c.id}:`, e instanceof Error ? e.message : String(e));
+        }
+      }
+    }
+    return { ok: true, resumo };
+  } finally {
+    await supa.rpc("c7_soltar_fila");
+  }
+}
+
+// ── acompanhar ──────────────────────────────────────────────────────────────
+async function acompanhar(supa: Supa, inicio: number) {
+  const corte = new Date(Date.now() - 25 * 60_000).toISOString();
+  const { data } = await supa.from("c7_compras").select(COLUNAS_COMPRA).eq("estado", "feita")
+    .not("c7_pedido_id", "is", null).or(`ultima_consulta_em.is.null,ultima_consulta_em.lt.${corte}`)
+    .order("ultima_consulta_em", { ascending: true, nullsFirst: true }).limit(100);
+  const resumo = { consultadas: 0, mudaram: 0, sem_envio: 0 };
+  for (const c of (data ?? []) as Compra[]) {
+    if (c.c7_status && C7_STATUS_FINAL.has(c.c7_status)) continue;
+    if (Date.now() - inicio > ORCAMENTO_MS) break;
+    const r = await consultarPedidoC7(c.c7_pedido_id!);
+    resumo.consultadas++;
+    if (!r.ok) {
+      await supa.from("c7_compras").update({ ultima_consulta_em: agoraIso() }).eq("id", c.id);
+      continue;
+    }
+    const p = r.dados;
+    if (p.status !== c.c7_status) resumo.mudaram++;
+    await supa.from("c7_compras").update({
+      c7_status: p.status, c7_etiqueta: p.etiqueta ?? c.c7_etiqueta,
+      rastreio: p.envio?.codigo_rastreamento ?? c.rastreio, rastreio_url: p.envio?.url_rastreamento ?? c.rastreio_url,
+      ultima_consulta_em: agoraIso(), updated_at: agoraIso(),
+    }).eq("id", c.id);
+    if (C7_STATUS_SEM_ENVIO.has(p.status)) {
+      // O pedido pago não vai sair: a Velo adianta o dinheiro ao vendedor (a C7 deve à Velo até o saque).
+      const valor = Number(p.valor_pago ?? c.valor_pago ?? 0);
+      if (valor > 0) {
+        const { data: perfil } = await supa.from("profiles").select("pix_key").eq("user_id", c.user_id).maybeSingle();
+        const { error } = await supa.from("c7_reembolsos").insert({
+          user_id: c.user_id, compra_id: c.id, tipo: "pedido", valor, motivo: `Pedido ${p.status} na C7`,
+          pix_chave: perfil?.pix_key ?? null,
+        });
+        if (!error) {
+          resumo.sem_envio++;
+          await avisarAdmins(supa, `c7-sem-envio-${c.id}`, 24, "Pedido da C7 não vai sair",
+            `O pedido ${c.c7_pedido_id} ficou ${p.status} na C7. Reembolso de ${brl(valor)} ao vendedor aberto.`);
+        }
+      }
+    }
+  }
+  return { ok: true, resumo };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok");
+  const supa: Supa = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { persistSession: false },
+  });
+  if (!(await autorizado(req, supa))) return json({ error: "não autorizado" }, 401);
+  const body = (await req.json().catch(() => ({}))) as { modo?: string };
+  const inicio = Date.now();
+  try {
+    if (body.modo === "acompanhar") return json(await acompanhar(supa, inicio));
+    return json(await fila(supa, inicio));
+  } catch (e) {
+    const msg = e instanceof C7SemChave ? "C7_API_KEY não configurada" : e instanceof Error ? e.message : String(e);
+    console.error("[c7-compras-cron] erro:", msg);
+    return json({ ok: false, erro: msg }, 500);
+  }
+});

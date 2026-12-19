@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
@@ -13,6 +13,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import CompraC7Bloco, { useVendaC7 } from "@/components/dashboard/compraC7/CompraC7Bloco";
 import { veloToast } from "@/components/ui/velo-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -129,6 +130,8 @@ const OrderDetailPage = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const abrirPagar = searchParams.get("pagar") === "1";
 
   const { data: order, isLoading, error } = useQuery({
     queryKey: ["ml-order-detail", user?.id, id],
@@ -153,6 +156,8 @@ const OrderDetailPage = () => {
   });
 
   const queryClient = useQueryClient();
+  // Envio todo ligado à C7 e pagamento pela Velo liberado: "Pagar" no lugar do "Comprar no fornecedor".
+  const { pelaApi } = useVendaC7(order?.ml_order_id);
 
   useEffect(() => {
     if (error) veloToast.error("Não foi possível carregar os detalhes do pedido.");
@@ -308,9 +313,11 @@ const OrderDetailPage = () => {
             </div>
           </div>
 
-          {/* supplier CTA */}
+          {/* supplier CTA (ou o pagamento pela C7) */}
           <div className="mt-7">
-            {supplier ? (
+            {pelaApi && order.ml_order_id ? (
+              <CompraC7Bloco mlOrderId={order.ml_order_id} variante="mobile" abrirAoCarregar={abrirPagar} produto={getProductName(order)} />
+            ) : supplier ? (
               <a
                 href={supplier}
                 target="_blank"
@@ -417,7 +424,7 @@ const OrderDetailPage = () => {
         <section className="mt-8 rounded-2xl border border-black/[0.08] bg-white p-6 sm:p-7">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-[16px] font-semibold text-[#0A0A0A]">Detalhes do pedido</h2>
-            {supplier ? (
+            {pelaApi ? null : supplier ? (
               <a
                 href={supplier}
                 target="_blank"
@@ -463,6 +470,10 @@ const OrderDetailPage = () => {
             </div>
           </div>
         </section>
+
+        {pelaApi && order.ml_order_id && (
+          <CompraC7Bloco mlOrderId={order.ml_order_id} variante="desktop" abrirAoCarregar={abrirPagar} produto={getProductName(order)} />
+        )}
 
         {/* Tracking */}
         <section className="mt-5 rounded-2xl border border-black/[0.08] bg-white p-6 sm:p-7">

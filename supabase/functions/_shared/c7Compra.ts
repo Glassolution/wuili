@@ -1,5 +1,7 @@
 // Regras puras da compra pela API da C7 (Etapa 2). Sem rede e sem banco:
 // testadas em c7Compra.test.ts (vitest).
+import { normTexto, type VarianteVelo } from "./c7Link.ts";
+import { variacoesReais } from "./c7Variacao.ts";
 
 /**
  * Uma compra na C7 por ENVIO do Mercado Livre. Carrinho (pack) com várias vendas
@@ -121,4 +123,60 @@ export function depoisDoCorteFlex(agora: Date): boolean {
 export function quantoFalta(total: number, saldo: number): number {
   const falta = Math.round((total - saldo) * 100) / 100;
   return falta > 0 ? falta : 0;
+}
+
+/** Produto do catálogo como a compra precisa dele. */
+export type ProdutoParaCompra = {
+  c7_link_status: string | null;
+  c7_product_id: string | null;
+  variants: unknown;
+};
+
+const lerVariantes = (raw: unknown): VarianteVelo[] => {
+  let v: unknown = raw;
+  if (typeof v === "string") {
+    try { v = JSON.parse(v); } catch { return []; }
+  }
+  return Array.isArray(v) ? (v as VarianteVelo[]) : [];
+};
+const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/**
+ * Produto/opção da API para o item vendido. Nada no chute: produto com 2+
+ * variações reais e variação vendida que não casa = sem ligação (o envio fica
+ * com o "Comprar no fornecedor"). Ligado por variação: a variação manda; variação
+ * sem par na C7 = sem ligação (a C7 não vende).
+ */
+export function ligacaoDoItem(produto: ProdutoParaCompra | null, variacaoVendida: string | null): { c7_product_id: string; c7_variation_id: string | null } | null {
+  if (!produto || produto.c7_link_status !== "ligado") return null;
+  const vs = lerVariantes(produto.variants);
+  const reais = variacoesReais(vs);
+  const doProduto = texto(produto.c7_product_id);
+  const resultado = (v: VarianteVelo | null) => {
+    const pid = texto(v?.c7_product_id) ?? (reais.some((r) => texto(vs[r.indice].c7_product_id)) ? null : doProduto);
+    return pid ? { c7_product_id: pid, c7_variation_id: texto(v?.c7_variation_id) } : null;
+  };
+  if (reais.length === 0) return doProduto ? { c7_product_id: doProduto, c7_variation_id: null } : null;
+
+  const vendida = normTexto(variacaoVendida ?? "");
+  if (vendida) {
+    // O ML junta atributos com " / " (ex.: "Preto / M"); o catálogo guarda um valor por variação.
+    const partes = new Set(String(variacaoVendida ?? "").split("/").map((x) => normTexto(x)).filter(Boolean));
+    const achadas = reais.filter((r) => {
+      const v = vs[r.indice];
+      const valor = normTexto(v.value);
+      return valor === vendida || partes.has(valor) || normTexto(v.sku) === vendida || normTexto(`${v.name ?? ""} ${v.value ?? ""}`) === vendida;
+    });
+    if (achadas.length === 1) return resultado(vs[achadas[0].indice]);
+    return null;
+  }
+  return reais.length === 1 ? resultado(vs[reais[0].indice]) : null;
+}
+
+/** Status do envio/venda no ML em que a compra ainda faz sentido. */
+export function vendaAindaAtiva(statusVenda: string | null | undefined, statusEnvio: string | null | undefined): boolean {
+  const venda = String(statusVenda ?? "").toLowerCase();
+  const envio = String(statusEnvio ?? "").toLowerCase();
+  if (!["paid", "approved", "partially_paid"].includes(venda)) return false;
+  return !["shipped", "delivered", "cancelled", "not_delivered", "lost", "returned"].includes(envio);
 }

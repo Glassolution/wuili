@@ -1,0 +1,123 @@
+// Acesso da tela de pedidos à função c7-compra (pagar o pedido da C7 dentro da Velo).
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+
+export type RecargaPix = { valor: number; copia_e_cola: string | null; qr_code_url: string | null; expira_em: string | null };
+
+export type CompraC7 = {
+  id: string;
+  estado: "cotada" | "aguardando_pix" | "na_fila" | "enviando" | "feita" | "recusada" | "ja_paga_fora" | "cancelada";
+  total: number | null;
+  subtotal: number | null;
+  taxa_flex: number;
+  flex: boolean;
+  itens: Array<{ nome: string; quantidade: number; preco_total: number }>;
+  ml_order_ids: string[];
+  c7_pedido_id: string | null;
+  c7_status: string | null;
+  etiqueta_status: string | null;
+  rastreio: string | null;
+  rastreio_url: string | null;
+  valor_pago: number | null;
+  feita_em: string | null;
+  erro: string | null;
+  recarga: RecargaPix | null;
+};
+
+export type VendaC7 = {
+  /** Envio todo ligado à C7: mostra "Pagar" (ou o estado da compra) no lugar do "Comprar no fornecedor". */
+  pela_api: boolean;
+  pode_pagar: boolean;
+  motivo: string | null;
+  envio_com: number;
+  compra: (Partial<CompraC7> & { id: string; estado: CompraC7["estado"] }) | null;
+};
+
+export type ListaC7 = {
+  ok: boolean;
+  ativo: boolean;
+  saldo?: number;
+  devolucao?: { id: string; valor: number; status: string } | null;
+  vendas: Record<string, VendaC7>;
+};
+
+export type RespostaC7 = {
+  ok: boolean;
+  motivo?: string;
+  mensagem?: string;
+  compra?: CompraC7;
+  saldo?: number;
+  falta?: number;
+  recarga_valor?: number;
+  etiqueta_pronta?: boolean;
+  depois_do_corte_flex?: boolean;
+  devolucao?: { id: string; valor: number; status: string } | null;
+};
+
+/** Chama a c7-compra. Erro de regra (ok:false) volta como resposta, não como exceção. */
+export async function chamarC7<T = RespostaC7>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke("c7-compra", { body });
+  if (data) return data as T;
+  // Respostas 4xx trazem a mensagem no corpo.
+  const ctx = (error as { context?: Response } | null)?.context;
+  if (ctx && typeof ctx.json === "function") {
+    const corpo = await ctx.json().catch(() => null);
+    if (corpo) return corpo as T;
+  }
+  throw new Error(error?.message ?? "Não deu para falar com a Velo agora.");
+}
+
+export const chaveListaC7 = (ids: string[]) => ["c7-compra-lista", ids.join(",")];
+
+/** Situação de pagamento pela C7 das vendas mostradas. Desligado → `ativo: false` (tela de sempre). */
+export function useListaC7(mlOrderIds: Array<string | null | undefined>, habilitado = true) {
+  // As 300 primeiras (a lista vem da mais recente); ordenadas só para a chave do cache.
+  const ids = [...new Set(mlOrderIds.filter((x): x is string => !!x))].slice(0, 300).sort();
+  return useQuery({
+    queryKey: chaveListaC7(ids),
+    enabled: habilitado && ids.length > 0,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+    queryFn: () => chamarC7<ListaC7>({ acao: "lista", ml_order_ids: ids }),
+  });
+}
+
+export const formatBRL = (v: number | null | undefined) =>
+  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(v ?? 0));
+
+/** Rótulo curto do estado da compra, para lista e bloco do pedido. */
+export function rotuloDaCompra(c: { estado: CompraC7["estado"]; c7_status?: string | null } | null | undefined): string | null {
+  if (!c) return null;
+  if (c.estado === "feita") {
+    const s = (c.c7_status ?? "").toUpperCase();
+    const mapa: Record<string, string> = {
+      NOVO: "Pago na C7", PAGO: "Pago na C7", EM_PROCESSAMENTO: "Em separação na C7", ENVIADO: "Enviado pela C7",
+      ENTREGUE: "Entregue", CANCELADO: "Cancelado na C7", DEVOLVIDO: "Devolvido", ESTORNADO: "Estornado na C7", REEMBOLSADO: "Reembolsado na C7",
+    };
+    return mapa[s] ?? "Pago na C7";
+  }
+  const rotulos: Record<string, string> = {
+    cotada: "A pagar", aguardando_pix: "Esperando o PIX", na_fila: "Fazendo o pedido", enviando: "Fazendo o pedido",
+    recusada: "Recusado pela C7", ja_paga_fora: "Já pago na C7", cancelada: "Venda cancelada",
+  };
+  return rotulos[c.estado] ?? null;
+}
+
+export const MOTIVOS_C7: Record<string, string> = {
+  etiqueta_pendente: "Aguardando a etiqueta do Mercado Livre",
+  venda_encerrada: "Venda cancelada ou já despachada",
+  item_nao_ligado: "Item sem ligação com a C7",
+};
+
+/** WhatsApp de devoluções da C7, com a mensagem pronta. */
+export function linkDevolucaoC7(p: { c7PedidoId: string | null; mlOrderIds: string[]; produtos: string[] }): string {
+  const linhas = [
+    "Olá! Sou lojista e preciso de uma devolução ou reembolso.",
+    p.c7PedidoId ? `Pedido na C7: ${p.c7PedidoId}` : null,
+    p.mlOrderIds.length ? `Venda no Mercado Livre: ${p.mlOrderIds.join(", ")}` : null,
+    p.produtos.length ? `Produto: ${p.produtos.join("; ")}` : null,
+    "Motivo: ",
+  ].filter(Boolean);
+  return `https://wa.me/5511940440067?text=${encodeURIComponent(linhas.join("\n"))}`;
+}

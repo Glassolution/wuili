@@ -48,7 +48,8 @@ Fornecedor brasileiro único do catálogo atual.
 ## Compra pela API (Etapa 2, em andamento) → [[Compra pela API da C7]]
 - Rodada 1 (código pronto em 18/12): migration `0100_c7_carteira` (Saldo Velo `c7_saldos`, livro `c7_movimentos`, `c7_recargas`, `c7_compras` uma por envio, `c7_reembolsos`, `c7_saques`, `c7_webhook_eventos`; funções `c7_lancar`, `c7_recarga_paga`, `c7_recarga_estornada`, `c7_pegar_fila`/`c7_soltar_fila`, `c7_soma_saldos`, `c7_reembolsos_automaticos_hoje`; interruptores `compra_api`, `reembolso_automatico`, `reembolso_teto_diario` em `c7_sync_state`). Testada num Postgres local (PGlite): crédito, débito sem saldo recusado, nada lançado 2x, estorno parcial e total, saldo negativo segura pedido, fila, e o vendedor não escreve nem chama as funções.
 - `_shared/c7Api.ts` ganhou carteira, recarga e pedido (`criarPedidoC7` cobra de verdade: só a compra chama). Regras puras em `_shared/c7Compra.ts` (chave por envio, itens, erros do POST, FLEX, quanto falta); assinatura em `_shared/c7Webhook.ts`.
-- `c7-webhook` (sem JWT, `verify_jwt = false` no `config.toml`): confere `C7-Assinatura` com `C7_WEBHOOK_SECRET`, ignora repetidos e credita/estorna pelo banco.
+- `c7-webhook` (sem JWT, `verify_jwt = false` no `config.toml`): confere `C7-Assinatura` com `C7_WEBHOOK_SECRET`, ignora repetidos e credita/estorna pelo banco. No ar desde 18/12.
+- Rodada 2 (código pronto em 18/12): `c7-compra` (tela Pagar), `c7-compras-cron` (fila e acompanhamento), migration 0101, bloco "Compra na C7" no pedido. Detalhes em [[Compra pela API da C7]].
 
 ## Compra (dropshipping, fluxo atual pelo bot)
 - Venda no ML → `c7dropBotDispatch.ts` resolve o SKU e grava `dropship_orders`.

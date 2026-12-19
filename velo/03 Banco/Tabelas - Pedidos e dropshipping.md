@@ -9,7 +9,7 @@ fontes: [src/integrations/supabase/types.ts, supabase/functions/_shared/c7dropBo
 - `dropship_worker_settings`/`_commands`/`_heartbeats`/`_alerts` — controle do bot Node externo.
 - `c7drop_user_accounts` — conta C7 por usuário.
 - **`orders`** — pedidos (modelo anterior, com `cj_*` legado, `profit`, `fulfillment_status`). Verifique qual tabela a tela usa antes de mexer.
-- **Compra pela API da C7 (0100):** `c7_compras` (uma por envio do ML), `c7_recargas`, `c7_saldos` (Saldo Velo), `c7_movimentos` (livro-caixa), `c7_reembolsos`, `c7_saques`, `c7_webhook_eventos`. Vendedor só lê as dele; só as functions gravam → [[Compra pela API da C7]].
+- **Compra pela API da C7 (0100):** `c7_compras` (uma por envio do ML), `c7_recargas`, `c7_saldos` (Saldo Velo), `c7_movimentos` (livro-caixa), `c7_reembolsos`, `c7_saques`, `c7_webhook_eventos`. Vendedor só lê as dele; só as functions gravam. `c7_compras.reserva_n` (0101) numera as reservas no livro-caixa → [[Compra pela API da C7]].
 - `store_orders` — pedidos das lojas próprias → [[Lojas públicas e páginas de venda]].
 
 Ver também: [[Pedidos e dropshipping]], [[C7Drop]].

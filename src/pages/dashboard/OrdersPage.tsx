@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
   Calendar,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -20,6 +21,7 @@ import {
   type LucideIcon,
   UserPlus,
   UserRound,
+  Wallet,
   X,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -30,6 +32,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { veloToast } from "@/components/ui/velo-toast";
 import DashboardPageShell from "@/components/dashboard/DashboardPageShell";
 import { MobileOrdersView } from "@/components/dashboard/MobileOrdersView";
+import { MOTIVOS_C7, rotuloDaCompra, useListaC7, type VendaC7 } from "@/components/dashboard/compraC7/compraC7";
 import GuiaPosVenda from "@/components/dashboard/GuiaPosVenda";
 import { isAdminEmail } from "@/lib/adminAccess";
 import { usePlan, type PlanName } from "@/hooks/usePlan";
@@ -539,6 +542,48 @@ const SupplierButton = ({
     >
       <ShoppingBag size={15} strokeWidth={1.5} />
       {label}
+    </button>
+  );
+};
+
+/** Lista: "Pagar" pela C7 no lugar do "Comprar no fornecedor" (envio todo ligado e pagamento pela Velo liberado). */
+const BotaoPagarC7 = ({ venda, onPagar }: { venda: VendaC7; onPagar: () => void }) => {
+  const compra = venda.compra;
+  const emAndamento = compra && ["aguardando_pix", "na_fila", "enviando"].includes(compra.estado);
+  const classes =
+    "inline-flex h-9 max-w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-blue-600 px-3.5 text-[13px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(30,58,138,0.25)] transition-colors hover:bg-blue-700";
+  if (compra && !emAndamento && compra.estado !== "cotada") {
+    return (
+      <button
+        type="button"
+        onClick={(event) => { event.stopPropagation(); onPagar(); }}
+        className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[10px] bg-[#F4F4F5] px-3 text-[13px] font-medium text-[#18181B] transition-colors hover:bg-[#E4E4E7]"
+      >
+        {compra.estado === "feita" ? <Check size={14} strokeWidth={2} /> : null}
+        {rotuloDaCompra(compra)}
+      </button>
+    );
+  }
+  if (!venda.pode_pagar && !compra) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span onClick={(event) => event.stopPropagation()}>
+            <button type="button" disabled className={`${classes} cursor-not-allowed !bg-[#F4F4F5] !text-[#A1A1AA] !shadow-none`}>
+              <Wallet size={15} strokeWidth={1.5} /> Pagar
+            </button>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent className="border-black/10 bg-[#0A0A0A] text-xs text-white">
+          {MOTIVOS_C7[venda.motivo ?? ""] ?? "Ainda não dá para pagar"}
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+  return (
+    <button type="button" className={classes} onClick={(event) => { event.stopPropagation(); onPagar(); }}>
+      <Wallet size={15} strokeWidth={1.5} />
+      {emAndamento ? (compra?.estado === "aguardando_pix" ? "Ver PIX" : "Acompanhar") : "Pagar"}
     </button>
   );
 };
@@ -1425,11 +1470,15 @@ const OrderRow = ({
   onSelect,
   onSupplierPurchase,
   useBotPurchase,
+  vendaC7,
+  onPagarC7,
 }: {
   order: MlOrderRow;
   onSelect: () => void;
   onSupplierPurchase: (order: MlOrderRow) => Promise<void> | void;
   useBotPurchase: boolean;
+  vendaC7?: VendaC7;
+  onPagarC7: () => void;
 }) => {
   const image = getOrderImage(order);
 
@@ -1491,7 +1540,11 @@ const OrderRow = ({
         </div>
 
         <div className="mt-4 border-t border-[#EFEFEB] pt-3">
-          <SupplierButton url={order.supplier_url} compact manual={!useBotPurchase} onOpen={() => onSupplierPurchase(order)} />
+          {vendaC7?.pela_api ? (
+            <BotaoPagarC7 venda={vendaC7} onPagar={onPagarC7} />
+          ) : (
+            <SupplierButton url={order.supplier_url} compact manual={!useBotPurchase} onOpen={() => onSupplierPurchase(order)} />
+          )}
         </div>
       </div>
 
@@ -1546,7 +1599,11 @@ const OrderRow = ({
         </div>
 
         <div className="flex items-center gap-2 md:justify-end">
-          <SupplierButton url={order.supplier_url} compact manual={!useBotPurchase} onOpen={() => onSupplierPurchase(order)} />
+          {vendaC7?.pela_api ? (
+            <BotaoPagarC7 venda={vendaC7} onPagar={onPagarC7} />
+          ) : (
+            <SupplierButton url={order.supplier_url} compact manual={!useBotPurchase} onOpen={() => onSupplierPurchase(order)} />
+          )}
         </div>
 
         <ChevronRight size={18} strokeWidth={1.5} className="hidden text-[#D4D4D8] transition group-hover:translate-x-0.5 group-hover:text-[#18181B] 2xl:block" />
@@ -2002,6 +2059,13 @@ const OrdersPage = () => {
     [rawOrders, user?.email, user?.id],
   );
 
+  // Pagamento pela C7 (Etapa 2): desligado, `ativo` vem false e tudo fica como antes.
+  const listaC7 = useListaC7(orders.map((o) => o.ml_order_id));
+  const vendasC7 = listaC7.data?.ativo ? listaC7.data.vendas : {};
+  const abrirPagarC7 = (o: MlOrderRow) => {
+    if (o.ml_order_id) navigate(`/dashboard/orders/${encodeURIComponent(o.ml_order_id)}?pagar=1`);
+  };
+
   const isEmpty = !isLoading && orders.length === 0;
   const activeTabCount = tab === "ml" ? orders.length : 0;
   const supplierMobile =
@@ -2038,6 +2102,8 @@ const OrdersPage = () => {
           isLoading={isLoading}
           useBotPurchase={useBotPurchase}
           supplier={supplierMobile}
+          vendasC7={vendasC7}
+          onPagarC7={abrirPagarC7}
           onSelect={(selectedOrder) => {
             const routeId = selectedOrder.ml_order_id ?? selectedOrder.id ?? selectedOrder.external_order_id;
             if (routeId) navigate(`/dashboard/orders/${encodeURIComponent(routeId)}`);
@@ -2157,6 +2223,8 @@ const OrdersPage = () => {
                   }
                 }}
                 useBotPurchase={useBotPurchase}
+                vendaC7={order.ml_order_id ? vendasC7[order.ml_order_id] : undefined}
+                onPagarC7={() => abrirPagarC7(order)}
               />
             ))}
           </div>

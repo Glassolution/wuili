@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/contexts/AuthContext";
 import GuiaPosVenda from "@/components/dashboard/GuiaPosVenda";
+import { rotuloDaCompra, type VendaC7 } from "@/components/dashboard/compraC7/compraC7";
 
 type MlOrderRow = Database["public"]["Views"]["ml_orders_view"]["Row"];
 
@@ -219,7 +220,11 @@ export const MobileOrdersView = ({
   onBuy,
   useBotPurchase,
   supplier,
+  vendasC7 = {},
+  onPagarC7,
 }: {
+  vendasC7?: Record<string, VendaC7>;
+  onPagarC7?: (order: MlOrderRow) => void;
   orders: MlOrderRow[];
   isLoading: boolean;
   onSelect: (order: MlOrderRow) => void;
@@ -511,6 +516,10 @@ export const MobileOrdersView = ({
             {visiveis.map((item) => {
               const ml = canal === "ml" ? pedidoMl(item.id) : undefined;
               const podeComprar = Boolean(item.fornecedorUrl);
+              // Envio todo ligado à C7 com pagamento pela Velo liberado: "Pagar" no lugar do fornecedor.
+              const vendaC7 = ml?.ml_order_id ? vendasC7[ml.ml_order_id] : undefined;
+              const pelaC7 = vendaC7?.pela_api === true && !!onPagarC7;
+              const rotuloC7 = pelaC7 ? rotuloDaCompra(vendaC7?.compra) : null;
               return (
                 <div key={`${item.canal}-${item.id}`} className="relative">
                   <button
@@ -539,6 +548,7 @@ export const MobileOrdersView = ({
                       {item.rastreio ? (
                         <span className="mt-0.5 block truncate text-[12px] text-[#8E8E93]">Rastreio {item.rastreio}</span>
                       ) : null}
+                      {rotuloC7 ? <span className="mt-0.5 block truncate text-[12px] font-medium text-[#111111]">C7: {rotuloC7}</span> : null}
                     </span>
                   </button>
                   <button
@@ -566,6 +576,18 @@ export const MobileOrdersView = ({
                           Ver pedido
                         </button>
                       ) : null}
+                      {pelaC7 && ml ? (
+                        <button
+                          type="button"
+                          className="flex w-full items-center px-3.5 py-2.5 text-left text-[14px] font-medium text-[#2563EB]"
+                          onClick={() => {
+                            setMenuAberto(null);
+                            onPagarC7?.(ml);
+                          }}
+                        >
+                          {vendaC7?.compra && vendaC7.compra.estado !== "cotada" ? "Ver pagamento" : "Pagar pedido"}
+                        </button>
+                      ) : (
                       <button
                         type="button"
                         disabled={!podeComprar}
@@ -581,6 +603,7 @@ export const MobileOrdersView = ({
                       >
                         {useBotPurchase ? "Comprar no fornecedor" : "Abrir fornecedor"}
                       </button>
+                      )}
                     </div>
                   ) : null}
                 </div>

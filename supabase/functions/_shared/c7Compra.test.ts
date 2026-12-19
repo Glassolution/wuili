@@ -78,3 +78,52 @@ describe("FLEX e valores", () => {
     expect(quantoFalta(30, -5)).toBe(35);
   });
 });
+
+import { ligacaoDoItem, vendaAindaAtiva } from "./c7Compra";
+
+describe("ligação do item vendido", () => {
+  const prod = (variants: unknown[], extra: Record<string, unknown> = {}) =>
+    ({ c7_link_status: "ligado", c7_product_id: "P", variants, ...extra });
+  it("produto sem variação usa o produto da API", () => {
+    expect(ligacaoDoItem(prod([]), null)).toEqual({ c7_product_id: "P", c7_variation_id: null });
+    expect(ligacaoDoItem(prod([{ name: "Compra", value: "Atacado" }]), null)).toEqual({ c7_product_id: "P", c7_variation_id: null });
+  });
+  it("não ligado ou em revisão: sem ligação", () => {
+    expect(ligacaoDoItem(prod([], { c7_link_status: "revisao" }), null)).toBeNull();
+    expect(ligacaoDoItem(null, null)).toBeNull();
+  });
+  it("ligado a um produto com opções: manda a opção da variação vendida", () => {
+    const p = prod([{ name: "Cor", value: "Preto", c7_variation_id: "o1" }, { name: "Cor", value: "Branco", c7_variation_id: "o2" }]);
+    expect(ligacaoDoItem(p, "Branco")).toEqual({ c7_product_id: "P", c7_variation_id: "o2" });
+    expect(ligacaoDoItem(p, "Branco / Único")).toEqual({ c7_product_id: "P", c7_variation_id: "o2" });
+  });
+  it("2+ variações sem a variação vendida ou sem casar: nada no chute", () => {
+    const p = prod([{ name: "Cor", value: "Preto" }, { name: "Cor", value: "Branco" }]);
+    expect(ligacaoDoItem(p, null)).toBeNull();
+    expect(ligacaoDoItem(p, "Azul")).toBeNull();
+  });
+  it("ligado por variação: cada variação no seu produto; sem par = sem ligação", () => {
+    const p = prod([
+      { name: "Tamanho", value: "16GB" },
+      { name: "Tamanho", value: "32GB", c7_product_id: "A32" },
+      { name: "Tamanho", value: "64GB", c7_product_id: "A64", c7_variation_id: "x" },
+    ], { c7_product_id: "A32" });
+    expect(ligacaoDoItem(p, "64GB")).toEqual({ c7_product_id: "A64", c7_variation_id: "x" });
+    expect(ligacaoDoItem(p, "32GB")).toEqual({ c7_product_id: "A32", c7_variation_id: null });
+    expect(ligacaoDoItem(p, "16GB")).toBeNull();
+  });
+  it("uma variação real só dispensa a variação vendida", () => {
+    expect(ligacaoDoItem(prod([{ name: "Cor", value: "Sortida", c7_variation_id: "o5" }]), null))
+      .toEqual({ c7_product_id: "P", c7_variation_id: "o5" });
+  });
+});
+
+describe("venda ainda ativa", () => {
+  it("paga e não despachada", () => {
+    expect(vendaAindaAtiva("paid", "ready_to_ship")).toBe(true);
+    expect(vendaAindaAtiva("paid", null)).toBe(true);
+    expect(vendaAindaAtiva("paid", "shipped")).toBe(false);
+    expect(vendaAindaAtiva("cancelled", "ready_to_ship")).toBe(false);
+    expect(vendaAindaAtiva("paid", "cancelled")).toBe(false);
+  });
+});

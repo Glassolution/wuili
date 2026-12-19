@@ -1,5 +1,5 @@
 ---
-fontes: [drizzle/migrations/0100_c7_carteira.sql, supabase/functions/c7-webhook, supabase/functions/_shared/c7Compra.ts, supabase/functions/_shared/c7Webhook.ts, supabase/functions/_shared/c7Api.ts]
+fontes: [drizzle/migrations/0099_0100_c7_carteira.sql, drizzle/migrations/0101_c7_compra_fila.sql, supabase/functions/c7-webhook, supabase/functions/c7-compra, supabase/functions/c7-compras-cron, src/components/dashboard/compraC7, supabase/functions/_shared/c7Envio.ts, supabase/functions/_shared/c7CompraBanco.ts, supabase/functions/_shared/c7Compra.ts, supabase/functions/_shared/c7Webhook.ts, supabase/functions/_shared/c7Api.ts]
 atualizado: 2026-12-18
 ---
 # Compra pela API da C7 (Etapa 2)
@@ -16,6 +16,13 @@ atualizado: 2026-12-18
 - **Compra só pelo clique** até o lançamento. Compra automática com saldo: Rodada 4.
 - **Reembolso** por PIX da ValidaPay (`sendPixPayout`, chave de `profiles.pix_key`): tipo `pedido` (pedido pago que não saiu: adiantamento, a C7 deve à Velo até o saque manual) e tipo `saldo` (devolução do Saldo Velo, inclusive **a pedido do vendedor**). Com `reembolso_automatico = false` (padrão) tudo espera o admin. Ligado: automático com 3 travas (um por compra, valor ≤ o pago, exige chave Pix) e **teto diário** `reembolso_teto_diario` (padrão R$ 300); o que passar fica pendente para o admin.
 - Fora por enquanto: taxa de R$ 2,50 e o limite diário de R$ 50.000 da chave.
+
+## Como funciona (rodada 2)
+- **`c7-compra`** (vendedor logado): `lista` (quais vendas mostram "Pagar"), `cotar` (cotação da C7, não cobra), `pagar` (confere a venda no ML, cota de novo; total mudou → mostra o novo; saldo cobre → fila; senão PIX de recarga do que falta, mínimo R$ 10, sobra vira Saldo Velo), `estado` (a janela consulta a cada 4 s; consulta a recarga na C7 se o webhook atrasar), `devolver_saldo` (pede o Saldo Velo de volta por PIX; fica pendente para o admin).
+- **`c7-compras-cron`** `fila` (1 min, um pedido de cada vez): confere a venda no ML → carteira da C7 ≥ soma dos Saldos Velo e dentro do limite → reserva o total no Saldo Velo do vendedor (ref `<compra>:<n>`, coluna `reserva_n` da 0101) → `POST /pedidos` com a chave fixa. Recusa sem estoque → a reserva volta e abre devolução por PIX. 409 de venda já paga → `ja_paga_fora` + aviso. Sem saldo/limite na C7 → a fila para e avisa. `acompanhar` (30 min): status, etiqueta e rastreio; cancelado/estornado na C7 → reembolso `pedido` pendente.
+- **Tela:** lista (desktop e celular) troca o "Comprar" por "Pagar" quando o envio todo está ligado; tela do pedido tem o bloco "Compra na C7" (Pagar, estado, rastreio, Saldo Velo, devolução pelo WhatsApp com mensagem pronta). Janela: modal no desktop, folha de baixo no celular. `?pagar=1` abre a janela.
+- **Fora do ar:** `compra_api = 'desligada'` ou a sync com 3 falhas seguidas (`reserva_ativa`) → volta o "Comprar no fornecedor" (compra já começada continua visível).
+- **Endereço:** FAQ `endereco-cadastro` (0101) e a IA do suporte dizem o endereço da C7 com o nome do vendedor, envio e devolução; na Shopee, não marcar como padrão.
 
 **Rodadas:** 1) dinheiro (migration 0100, `c7Api` de escrita, `c7-webhook`) · 2) compra (`c7-compra`, `c7-compras-cron`, tela Pagar, devolução pelo WhatsApp (11) 94044-0067, endereço da C7 no FAQ e na IA) + teste real com `compra_api = 'admin'` · 3) admin (Carteira C7, reembolsos, saques, conferência diária) · 4) lançamento (`compra_api = 'todos'`, reembolso automático, `usar_preco_vip`, produtos novos pela API).
 

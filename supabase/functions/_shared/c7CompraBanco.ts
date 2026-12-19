@@ -1,0 +1,130 @@
+// Partes da compra pela API da C7 que leem/gravam o banco e são usadas pela
+// c7-compra (vendedor) e pela c7-compras-cron (fila). Sem regra de dinheiro
+// aqui: o saldo só muda por public.c7_lancar / c7_recarga_paga (migration 0100).
+
+// deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
+type Supa = any;
+
+export type ModoCompra = "desligada" | "admin" | "todos";
+
+/**
+ * Interruptores da compra. `apiFora`: a sync do catálogo falhou 3 vezes seguidas
+ * (o scraper entrou de reserva). Aí a tela volta ao "Comprar no fornecedor".
+ */
+export async function lerModoCompra(supa: Supa): Promise<{ modo: ModoCompra; reembolsoAutomatico: boolean; teto: number; apiFora: boolean }> {
+  const { data } = await supa.from("c7_sync_state")
+    .select("compra_api,reembolso_automatico,reembolso_teto_diario,reserva_ativa,falhas_seguidas").eq("id", 1).maybeSingle();
+  const modo = (data?.compra_api ?? "desligada") as ModoCompra;
+  return {
+    modo: ["desligada", "admin", "todos"].includes(modo) ? modo : "desligada",
+    reembolsoAutomatico: data?.reembolso_automatico === true,
+    teto: Number(data?.reembolso_teto_diario ?? 0),
+    apiFora: data?.reserva_ativa === true || Number(data?.falhas_seguidas ?? 0) >= 3,
+  };
+}
+
+export async function lerSaldo(supa: Supa, userId: string): Promise<number> {
+  const { data } = await supa.from("c7_saldos").select("saldo").eq("user_id", userId).maybeSingle();
+  return Number(data?.saldo ?? 0);
+}
+
+/** Chama a fila de pedidos agora, sem esperar a resposta. */
+export function chamarFila() {
+  const tarefa = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/c7-compras-cron`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ modo: "fila" }),
+  }).then((r) => r.text()).catch(() => undefined);
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  runtime?.waitUntil?.(tarefa);
+}
+
+/** Aviso dentro do app para todos os admins. `chave` evita repetir o mesmo aviso em `horas`. */
+export async function avisarAdmins(supa: Supa, chave: string, horas: number, titulo: string, mensagem: string) {
+  const { data: estado } = await supa.from("c7_sync_state").select("alertas_enviados").eq("id", 1).maybeSingle();
+  const enviados: Record<string, string> = { ...(estado?.alertas_enviados ?? {}) };
+  const ultimo = enviados[chave] ? Date.parse(enviados[chave]) : 0;
+  if (Date.now() - ultimo < horas * 3600_000) return;
+  const { data: admins } = await supa.from("profiles").select("user_id").eq("is_admin", true);
+  const linhas = (admins ?? []).map((a: { user_id: string }) => ({
+    user_id: a.user_id,
+    title: titulo,
+    message: mensagem,
+    type: "warning",
+    metadata: { origem: "c7-compra", chave },
+  }));
+  if (linhas.length > 0) await supa.from("notifications").insert(linhas);
+  enviados[chave] = new Date().toISOString();
+  await supa.from("c7_sync_state").update({ alertas_enviados: enviados }).eq("id", 1);
+}
+
+/**
+ * Abre um reembolso do tipo 'saldo' (devolução do Saldo Velo por PIX): já tira
+ * o valor do saldo (devolucao_pix), para não ser gasto de novo enquanto espera.
+ * Se o saldo não cobrir, desfaz e devolve erro.
+ */
+export async function abrirDevolucaoDeSaldo(
+  supa: Supa,
+  p: { userId: string; valor: number; motivo: string; pedidoPeloVendedor: boolean; compraId?: string | null },
+): Promise<{ ok: true; id: string } | { ok: false; erro: string }> {
+  const valor = Math.round(p.valor * 100) / 100;
+  if (!(valor > 0)) return { ok: false, erro: "valor_invalido" };
+  const { data: perfil } = await supa.from("profiles").select("pix_key").eq("user_id", p.userId).maybeSingle();
+  const { data: novo, error } = await supa.from("c7_reembolsos").insert({
+    user_id: p.userId,
+    compra_id: p.compraId ?? null,
+    tipo: "saldo",
+    valor,
+    motivo: p.motivo,
+    pedido_pelo_vendedor: p.pedidoPeloVendedor,
+    pix_chave: perfil?.pix_key ?? null,
+  }).select("id").single();
+  if (error || !novo) return { ok: false, erro: error?.message ?? "falha_ao_gravar" };
+  const { data: lanc, error: lErr } = await supa.rpc("c7_lancar", {
+    p_user: p.userId, p_tipo: "devolucao_pix", p_valor: -valor, p_ref: novo.id, p_exigir_saldo: true,
+    p_compra: p.compraId ?? null, p_reembolso: novo.id, p_observacao: p.motivo,
+  });
+  if (lErr || !lanc?.ok) {
+    await supa.from("c7_reembolsos").delete().eq("id", novo.id);
+    return { ok: false, erro: lErr?.message ?? lanc?.erro ?? "saldo_insuficiente" };
+  }
+  return { ok: true, id: novo.id };
+}
+
+export const COLUNAS_COMPRA =
+  "id,user_id,chave_envio,idempotency_key,ml_order_ids,ml_pack_id,ml_shipment_id,dropship_order_ids,itens,flex,cotacao,total,corpo_pedido,estado,valor_reservado,c7_pedido_id,c7_status,c7_etiqueta,rastreio,rastreio_url,valor_pago,feita_em,ultima_consulta_em,tentativas,erro,created_at,updated_at";
+
+export type Compra = {
+  id: string;
+  user_id: string;
+  chave_envio: string;
+  idempotency_key: string;
+  ml_order_ids: string[];
+  ml_pack_id: string | null;
+  ml_shipment_id: string | null;
+  dropship_order_ids: string[];
+  itens: unknown;
+  flex: boolean;
+  // deno-lint-ignore no-explicit-any -- resposta da cotação da C7
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
+  cotacao: any;
+  total: number | null;
+  // deno-lint-ignore no-explicit-any -- corpo do POST /pedidos guardado
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
+  corpo_pedido: any;
+  estado: string;
+  valor_reservado: number;
+  c7_pedido_id: string | null;
+  c7_status: string | null;
+  c7_etiqueta: { codigo?: string; status?: string; url?: string | null } | null;
+  rastreio: string | null;
+  rastreio_url: string | null;
+  valor_pago: number | null;
+  feita_em: string | null;
+  ultima_consulta_em: string | null;
+  tentativas: number;
+  erro: { codigo?: string; mensagem?: string; desfecho?: string } | null;
+  created_at: string;
+  updated_at: string;
+};
