@@ -1,4 +1,4 @@
--- C7 Etapa 2, preparo da Rodada 4 (19/12/2026): Central de Ajuda com o fluxo novo
+-- C7 Etapa 2, preparo da Rodada 4 (19/12/2026): Central de Ajuda com o fluxo novo, 14 artigos
 -- (botão "Pagar" no pedido, a Velo faz o pedido na C7 com a etiqueta do ML).
 --
 -- NÃO APLICAR ANTES DA RODADA 4. Fica fora de drizzle/migrations de propósito:
@@ -104,3 +104,73 @@ SET content = $artigo$1. **Escolha um plano** em **Configurações → Plano**. 
 8. **Receba.** O dinheiro cai pelo Mercado Livre. Veja [Onde vejo o dinheiro das vendas](/ajuda/mercado-livre/dinheiro-das-vendas).$artigo$,
     updated_at = now()
 WHERE slug = 'checklist-primeira-venda';
+
+-- Mais 6 artigos com o fluxo antigo (pedido do dono, 19/12/2026).
+
+UPDATE public.help_articles
+SET title = 'Pedido pago e quero cancelar ou ser reembolsado',
+    summary = 'Pedido que a C7 não fez ou cancelou volta sozinho para o Saldo Velo ou por PIX. Produto já enviado: devolução ou reembolso pelo botão no pedido.',
+    content = $artigo$1. **A C7 não conseguiu fazer o pedido ou cancelou um pedido já pago:** a Velo devolve o valor para o seu Saldo Velo ou por PIX, na sua chave Pix. Você não precisa pedir à C7.
+2. **A venda foi cancelada no Mercado Livre antes de a Velo fazer o pedido na C7:** o pedido não é feito e o valor fica no seu Saldo Velo, para a próxima compra.
+3. **O pedido já foi feito ou o produto já foi enviado:** use o botão **Devolução ou reembolso** na tela do pedido. Ele abre o WhatsApp da C7 com o número do pedido e o produto já escritos; é só contar o motivo. A forma da devolução segue as regras da C7.
+4. **Quer o Saldo Velo de volta:** em **Pedidos**, no cartão Saldo Velo, toque em **Pedir devolução por PIX**. O PIX cai na sua chave depois da análise da Velo.
+5. Se a venda no Mercado Livre foi cancelada pelo comprador, o dinheiro dessa venda não é liberado pra você. Se a venda ainda está de pé, veja [Cancelar uma venda no Mercado Livre](/ajuda/pos-venda/cancelar-venda-ml) antes de cancelar, porque cancelamento feito por você pesa na reputação.$artigo$,
+    updated_at = now()
+WHERE slug = 'reembolso-fornecedora';
+
+UPDATE public.help_articles
+SET summary = 'Sim: o pedido na C7 é pago pelo botão Pagar, logo depois da venda. O valor volta com o lucro quando o Mercado Livre libera o pagamento.',
+    content = $artigo$1. Você só paga depois que vende. Antes da venda, não há custo nenhum com o produto.
+2. A C7 não espera a liberação do Mercado Livre, então o pedido é pago na hora, pelo botão **Pagar** no pedido, com o Saldo Velo ou por PIX.
+3. O dinheiro da venda fica retido no Mercado Pago e só libera depois da entrega e do prazo do Mercado Livre, que varia conforme sua reputação. Por isso não dá pra pagar o pedido com o dinheiro da própria venda.
+4. Quando o dinheiro libera, você recupera o que pagou, junto com o lucro, descontadas as tarifas do Mercado Livre.
+5. Por isso vale ter uma reserva de caixa, principalmente no início. Troco de PIX e pedidos que não saíram ficam no seu Saldo Velo e são usados primeiro na próxima compra. Veja [Onde vejo o dinheiro das vendas](/ajuda/mercado-livre/dinheiro-das-vendas).$artigo$,
+    updated_at = now()
+WHERE slug = 'pagar-fornecedor-antes';
+
+UPDATE public.help_articles
+SET summary = $r$A etiqueta só existe depois da venda e vai sozinha com o pedido para a C7, que posta o pacote.$r$,
+    content = $artigo$1. A etiqueta é gerada pelo Mercado Livre depois que a venda acontece. Quando ela sai, o botão **Pagar** aparece no pedido, na Velo, e a etiqueta vai sozinha junto com o pedido para a C7. Você não precisa baixar nem anexar nada.
+2. Se o botão mostrar "Aguardando a etiqueta do Mercado Livre" e a venda mostrar "Pronto para emitir a DC-e", emita a Declaração de Conteúdo pelo computador, porque no app do celular essa opção não aparece. É só clicar em "Emitir DC-e", conferir os dados na tela de revisão e confirmar. Depois disso a etiqueta é liberada.
+3. Vendendo com CNPJ, emita a nota fiscal antes: a etiqueta só libera quando o Mercado Livre mostra "imprimir etiqueta".
+4. Você não precisa levar o pacote a nenhuma agência nem se preocupar com horário de postagem. A C7 posta o pacote com a etiqueta.
+5. O status da venda muda sozinho pra "enviado" quando a etiqueta é escaneada na postagem, você não precisa marcar nada.
+6. Se a etiqueta não sair ou der algum erro, abra um chamado com um print e o número da venda.$artigo$,
+    updated_at = now()
+WHERE slug = 'problemas-etiqueta';
+
+UPDATE public.help_articles
+SET summary = $r$Esse artigo cobre o caso em que a C7 fica sem o produto depois que a venda já aconteceu. A Velo devolve o que você pagou no Saldo Velo ou por PIX.$r$,
+    content = $artigo$1. Se a C7 ficar sem estoque, ela não faz o pedido e a Velo devolve o valor que você pagou para o seu Saldo Velo ou por PIX. O pedido mostra o que aconteceu.
+2. Entre em contato com o cliente que comprou, explicando que o produto ficou sem estoque.
+3. Pergunte se ele prefere aguardar a reposição ou cancelar a compra com reembolso.
+4. Se ele preferir cancelar, processe isso direto pela Central de Vendedores do Mercado Livre.
+5. Pause o anúncio na Velo pra não vender de novo até o estoque voltar.
+
+> **Atenção:** cancelamentos feitos pelo vendedor pesam na reputação da conta no Mercado Livre. Se o próprio cliente abrir o cancelamento pelo "Ajuda com a compra", isso é registrado como arrependimento e não afeta sua reputação.$artigo$,
+    updated_at = now()
+WHERE slug = 'fornecedor-sem-produto';
+
+UPDATE public.help_articles
+SET summary = $r$A C7 entrega direto ao seu cliente. Você não precisa enviar nada.$r$,
+    content = $artigo$1. Quem separa, embala e despacha o produto é a C7, direto para o seu cliente.
+2. Depois da venda, você clica em **Pagar** no pedido, na Velo, e a Velo faz o pedido na C7 com a etiqueta do Mercado Livre. O andamento e o rastreio aparecem no próprio pedido. Veja [O que fazer depois de uma venda](/ajuda/pos-venda/pos-venda-fluxo).
+3. A Velo funciona só com operação no Brasil, então não há entrega nem vendedores de outros países.$artigo$,
+    updated_at = now()
+WHERE slug = 'quem-entrega';
+
+UPDATE public.help_articles
+SET summary = $r$Você escolhe produtos do catálogo Velo, personaliza com IA, publica no seu Mercado Livre, e depois de cada venda clica em Pagar no pedido: a Velo faz o pedido na C7.$r$,
+    content = $artigo$A Velo reúne produtos de fornecedores brasileiros em um catálogo pronto pra vender. Você não precisa ter estoque, escolhe o produto, ajusta o anúncio e publica na sua conta do Mercado Livre. Pra publicar, é preciso ter um plano ativo (veja [Planos da Velo](/ajuda/pagamentos-e-planos/planos-velo)).
+
+1. Conecte sua conta do Mercado Livre em [Configurações → Integrações](/dashboard/configuracoes?tab=Integra%C3%A7%C3%B5es).
+2. Abra o **Catálogo** e escolha um produto.
+3. Importe o produto pra sua conta.
+4. Use a IA pra gerar título e descrição otimizados, revise e ajuste o que quiser.
+5. Publique. O anúncio aparece em **Publicações**.
+6. Quando alguém compra, a venda aparece em **Pedidos**. Assim que a etiqueta do Mercado Livre sai, você clica em **Pagar** no pedido e paga com o Saldo Velo ou por PIX. A Velo faz o pedido na C7 com a etiqueta, e a C7 envia direto para o comprador. Veja o passo a passo em [O que fazer depois de uma venda](/ajuda/pos-venda/pos-venda-fluxo).
+7. Esse valor volta pra você depois, junto com o lucro, quando o Mercado Livre libera o pagamento da venda.
+
+> **Dica:** como você paga o produto antes de receber, é recomendável ter uma reserva de caixa pra cobrir esse intervalo, principalmente no início.$artigo$,
+    updated_at = now()
+WHERE slug = 'como-a-velo-funciona';
