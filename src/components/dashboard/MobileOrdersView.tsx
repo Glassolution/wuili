@@ -10,6 +10,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/contexts/AuthContext";
 import GuiaPosVenda from "@/components/dashboard/GuiaPosVenda";
 import { rotuloDaCompra, type VendaC7 } from "@/components/dashboard/compraC7/compraC7";
+import SaldoVeloCartao from "@/components/dashboard/compraC7/SaldoVeloCartao";
 
 type MlOrderRow = Database["public"]["Views"]["ml_orders_view"]["Row"];
 
@@ -470,6 +471,8 @@ export const MobileOrdersView = ({
           <ArrowUpDown size={16} strokeWidth={1.9} />
         </button>
       </div>
+
+      <SaldoVeloCartao variante="mobile" />
 
       {supplier ? (
         <button

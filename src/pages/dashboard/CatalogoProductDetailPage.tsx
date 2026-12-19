@@ -30,6 +30,7 @@ import { useCatalogFavorites } from "@/hooks/useCatalogFavorites";
 import { useAuth } from "@/contexts/AuthContext";
 import { trackMobileHomeEvent } from "@/lib/mobileHomeTracking";
 import { getProductPricingEstimate } from "@/lib/productPricing";
+import { produtoPelaApi, useAcessoC7 } from "@/components/dashboard/compraC7/compraC7";
 import { listarOpcoesDaFornecedora, opcaoTemEstoque } from "../../../supabase/functions/_shared/supplierOptions";
 
 const FAQItem = ({ question, answer }: { question: string; answer: string }) => {
@@ -76,6 +77,8 @@ type DetailedProduct = {
   brand: string | null;
   model: string | null;
   source: string | null;
+  /** Ligado à API da C7 (catalog_products.c7_link_status). */
+  c7LinkStatus: string | null;
 };
 
 type CatalogProductRow = Database["public"]["Tables"]["catalog_products"]["Row"];
@@ -131,6 +134,7 @@ function mapProduct(p: CatalogProductRow): DetailedProduct {
     brand: p.brand ?? null,
     model: p.model ?? null,
     source: p.source ?? null,
+    c7LinkStatus: p.c7_link_status ?? null,
   };
 }
 
@@ -156,6 +160,10 @@ const CatalogoProductDetailPage = () => {
   const openedAt = useRef(Date.now());
   const trackedDepths = useRef(new Set<number>());
   const [product, setProduct] = useState<DetailedProduct | null>(null);
+  // Compra pela API liberada e produto ligado: a Velo compra na C7, então o link do
+  // fornecedor (resto do fluxo antigo) some.
+  const acessoC7 = useAcessoC7(user?.id);
+  const semLinkDoFornecedor = produtoPelaApi(acessoC7.data?.liberado === true, product?.c7LinkStatus);
 
   // Abrir a ficha de um produto conclui o passo "Escolher um produto" do Início no celular.
   useEffect(() => {
@@ -606,7 +614,7 @@ const CatalogoProductDetailPage = () => {
               </button>
             </div>
 
-            {product.product_url ? (
+            {product.product_url && !semLinkDoFornecedor ? (
               <a
                 href={product.product_url}
                 target="_blank"
@@ -753,7 +761,7 @@ const CatalogoProductDetailPage = () => {
                   <FilePlus2 size={16} strokeWidth={1.9} />
                   Criar página de vendas
                 </button>
-                {product.product_url ? (
+                {semLinkDoFornecedor ? null : product.product_url ? (
                   <a
                     href={product.product_url}
                     target="_blank"

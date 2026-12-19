@@ -62,6 +62,8 @@ export type ContextoDaFerramenta = {
   memoriaAtualizada: boolean;
   quotaRestante: number | null;
   dependencias?: Partial<DependenciasDeAcao>;
+  /** Compra pela API da C7 liberada para o usuário: pós-venda pelo botão "Pagar". */
+  fluxoApi?: boolean;
 };
 
 export type AcaoConfirmavel = "editar_anuncio" | "pausar_anuncio" | "reativar_anuncio" | "encerrar_anuncio";
@@ -348,7 +350,7 @@ const leitura: Record<string, (args: Record<string, unknown>, ctx: ContextoDaFer
     if (situacao === "entregues") q = q.eq("status", "delivered");
     const { data, error, count } = await q.order("ordered_at", { ascending: false, nullsFirst: false }).limit(limite);
     if (error) throw new Error("pedidos indisponíveis");
-    return { total: count, pedidos: (data ?? []).map((p: LinhaDePedido) => descreverPedido(p)) };
+    return { total: count, pedidos: (data ?? []).map((p: LinhaDePedido) => descreverPedido(p, ctx.fluxoApi === true)) };
   },
 
   async ver_pedido(args, ctx) {
@@ -361,7 +363,7 @@ const leitura: Record<string, (args: Record<string, unknown>, ctx: ContextoDaFer
     if (!data) return { erro: "pedido não encontrado nesta conta" };
     const p = data as Record<string, unknown>;
     return {
-      ...descreverPedido(data as LinhaDePedido),
+      ...descreverPedido(data as LinhaDePedido, ctx.fluxoApi === true),
       quantidade: p.quantity,
       comprador: { primeiro_nome: String(p.buyer_name ?? "").trim().split(/\s+/)[0] || null, cidade: [p.buyer_city, p.buyer_state].filter(Boolean).join(" ") || null },
       rastreio: p.tracking_code ?? null,

@@ -21,6 +21,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import DashboardPageShell from "@/components/dashboard/DashboardPageShell";
 import { veloToast } from "@/components/ui/velo-toast";
 import MascoteVelo from "@/components/MascoteVelo";
+import { produtoPelaApi, useAcessoC7 } from "@/components/dashboard/compraC7/compraC7";
 
 /*
   Publicações (29/11/2026, pedido do dono: "como a imagem 2, mais clean"): modelo
@@ -47,6 +48,8 @@ type Publication = {
   catalog_product_id: string | null;
   cj_product_url: string | null;
   supplier_url: string | null;
+  /** catalog_products.c7_link_status do produto: "ligado" = comprado pela API da C7. */
+  c7_link_status: string | null;
 };
 
 type TabFilter = "all" | "active" | "draft" | "archived";
@@ -180,6 +183,8 @@ const Divisor = () => <span aria-hidden="true" className="hidden h-8 w-px shrink
 // ─── Página ───────────────────────────────────────────────────────────────────
 const PublicationsPage = () => {
   const { user } = useAuth();
+  // Compra pela API liberada: produto ligado à C7 não mostra mais "Ver no fornecedor".
+  const apiLiberada = useAcessoC7(user?.id).data?.liberado === true;
   const navigate = useNavigate();
   const [tab, setTab] = useState<TabFilter>("all");
   const [ordem, setOrdem] = useState<Ordem>("recentes");
@@ -207,36 +212,42 @@ const PublicationsPage = () => {
         .order("published_at", { ascending: false });
       if (error) throw error;
 
-      const rows = (data ?? []) as Omit<Publication, "supplier_url">[];
+      const rows = (data ?? []) as Omit<Publication, "supplier_url" | "c7_link_status">[];
       const catalogIds = Array.from(new Set(rows.map((row) => row.catalog_product_id).filter((value): value is string => Boolean(value))));
       const supplierMap = new Map<string, string | null>();
+      const ligacaoMap = new Map<string, string | null>();
 
       const uuidIds = catalogIds.filter(isUuid);
       if (uuidIds.length > 0) {
         const { data: products } = await supabase
           .from("catalog_products")
-          .select("id,external_id,product_url")
+          .select("id,external_id,product_url,c7_link_status")
           .in("id", uuidIds);
         (products ?? []).forEach((product) => {
           supplierMap.set(product.id, product.product_url ?? null);
           supplierMap.set(product.external_id, product.product_url ?? null);
+          ligacaoMap.set(product.id, product.c7_link_status ?? null);
+          ligacaoMap.set(product.external_id, product.c7_link_status ?? null);
         });
       }
 
       if (catalogIds.length > 0) {
         const { data: productsByExternalId } = await supabase
           .from("catalog_products")
-          .select("id,external_id,product_url")
+          .select("id,external_id,product_url,c7_link_status")
           .in("external_id", catalogIds);
         (productsByExternalId ?? []).forEach((product) => {
           supplierMap.set(product.id, product.product_url ?? null);
           supplierMap.set(product.external_id, product.product_url ?? null);
+          ligacaoMap.set(product.id, product.c7_link_status ?? null);
+          ligacaoMap.set(product.external_id, product.c7_link_status ?? null);
         });
       }
 
       return rows.map((row) => ({
         ...row,
         supplier_url: row.catalog_product_id ? supplierMap.get(row.catalog_product_id) ?? row.cj_product_url ?? null : row.cj_product_url ?? null,
+        c7_link_status: row.catalog_product_id ? ligacaoMap.get(row.catalog_product_id) ?? null : null,
       })) as Publication[];
     },
   });
@@ -512,6 +523,7 @@ const PublicationsPage = () => {
               const custo = Number(pub.cost_price ?? 0);
               const mlHref = normalizeExternalUrl(pub.permalink);
               const supplierUrl = normalizeExternalUrl(pub.supplier_url ?? pub.cj_product_url);
+              const semLinkDoFornecedor = produtoPelaApi(apiLiberada, pub.c7_link_status);
               const deleting = deletingId === pub.id;
               const abrir = () => navigate(`/dashboard/publicacoes/${pub.id}`);
 
@@ -636,14 +648,16 @@ const PublicationsPage = () => {
                         >
                           <span className="flex items-center gap-2"><ExternalLink size={15} strokeWidth={1.7} />Ver no Mercado Livre</span>
                         </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => { setOpenActionId(null); openExternal(supplierUrl, "Este produto ainda não possui link de fornecedor."); }}
-                          className={menuItem}
-                        >
-                          <span className="flex items-center gap-2"><ArrowUpRight size={15} strokeWidth={1.7} />Ver no fornecedor</span>
-                        </button>
+                        {semLinkDoFornecedor ? null : (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => { setOpenActionId(null); openExternal(supplierUrl, "Este produto ainda não possui link de fornecedor."); }}
+                            className={menuItem}
+                          >
+                            <span className="flex items-center gap-2"><ArrowUpRight size={15} strokeWidth={1.7} />Ver no fornecedor</span>
+                          </button>
+                        )}
                         <div className="my-1 h-px bg-[#F1F1F3]" />
                         <button
                           type="button"

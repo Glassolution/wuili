@@ -11,7 +11,7 @@ import { GatewayError, streamChatCompletion, type GeminiChatMessage } from "npm:
 import { z } from "npm:zod@3";
 import type {} from "../../_shared/gateway-models.d.ts";
 import { criarPolidorIncremental, polirFalaDoTilo } from "../../_shared/atlas-writing.ts";
-import { PROMPT_DO_AGENTE } from "./prompt.ts";
+import { PROMPT_DO_AGENTE, PROMPT_DO_AGENTE_API } from "./prompt.ts";
 import {
   DEFINICOES_ACAO,
   DEFINICOES_LEITURA,
@@ -118,7 +118,7 @@ export const rodarAgente = async (opcoes: Opcoes): Promise<ResultadoDoAgente> =>
   const uso: UsoSomado = { entrada: 0, saida: 0, cache: 0, total: 0 };
   const ferramentasUsadas: string[] = [];
   const mensagens: MensagemDoModelo[] = [
-    { role: "system", content: PROMPT_DO_AGENTE },
+    { role: "system", content: opcoes.ctx.fluxoApi ? PROMPT_DO_AGENTE_API : PROMPT_DO_AGENTE },
     { role: "system", content: opcoes.contexto },
     ...(opcoes.resumo ? [{ role: "system" as const, content: `Resumo das conversas anteriores:\n${opcoes.resumo}` }] : []),
     ...opcoes.conversa.map((m) => ({

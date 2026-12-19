@@ -32,7 +32,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { veloToast } from "@/components/ui/velo-toast";
 import DashboardPageShell from "@/components/dashboard/DashboardPageShell";
 import { MobileOrdersView } from "@/components/dashboard/MobileOrdersView";
-import { MOTIVOS_C7, rotuloDaCompra, useListaC7, type VendaC7 } from "@/components/dashboard/compraC7/compraC7";
+import { MOTIVOS_C7, rotuloDaCompra, useAcessoC7, useListaC7, type VendaC7 } from "@/components/dashboard/compraC7/compraC7";
+import SaldoVeloCartao from "@/components/dashboard/compraC7/SaldoVeloCartao";
 import GuiaPosVenda from "@/components/dashboard/GuiaPosVenda";
 import { isAdminEmail } from "@/lib/adminAccess";
 import { usePlan, type PlanName } from "@/hooks/usePlan";
@@ -1881,10 +1882,15 @@ const OrdersPage = () => {
     botPurchaseSettings.enabled &&
     botPurchaseSettings.accessLevels.some((level) => userAccessLevels.has(level));
 
+  // Compra pela API liberada para o usuário: a Velo compra na C7 com a conta dela, então
+  // o "Conectar conta C7 Drop" (conta do vendedor no site da C7) some.
+  const apiLiberada = useAcessoC7(user?.id).data?.liberado === true;
+  const mostrarContaC7Drop = useBotPurchase && !apiLiberada;
+
   const { data: c7DropAccount = { status: "not_connected" as const } } = useQuery({
     queryKey: ["c7drop-account", user?.id],
     queryFn: fetchC7DropAccountStatus,
-    enabled: !!user?.id && useBotPurchase,
+    enabled: !!user?.id && mostrarContaC7Drop,
     refetchInterval: 60_000,
   });
 
@@ -2069,7 +2075,7 @@ const OrdersPage = () => {
   const isEmpty = !isLoading && orders.length === 0;
   const activeTabCount = tab === "ml" ? orders.length : 0;
   const supplierMobile =
-    useBotPurchase
+    mostrarContaC7Drop
       ? {
           connected: c7DropAccount.status === "connected",
           label:
@@ -2133,6 +2139,7 @@ const OrdersPage = () => {
       */}
       <DashboardPageShell title="Pedidos" bare actions={<GuiaPosVenda variante="desktop" />}>
       <section>
+        <SaldoVeloCartao variante="desktop" />
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4" data-dashboard-tour="pedidos-filtros">
           <div role="tablist" aria-label="Canal de venda" className="inline-flex items-center gap-1 rounded-[12px] bg-[#F4F4F5] p-1">
             {([
@@ -2162,7 +2169,7 @@ const OrdersPage = () => {
           </p>
         </div>
 
-        {useBotPurchase ? (
+        {mostrarContaC7Drop ? (
           <div className="hidden pb-4 md:block">
           <C7DropAccountBanner
             account={c7DropAccount}
@@ -2233,7 +2240,7 @@ const OrdersPage = () => {
       </DashboardPageShell>
       </div>
       <C7DropAccountManageModal
-        open={useBotPurchase && c7DropAccountManageOpen && c7DropAccount.status === "connected"}
+        open={mostrarContaC7Drop && c7DropAccountManageOpen && c7DropAccount.status === "connected"}
         account={c7DropAccount}
         disconnecting={c7DropDisconnectMutation.isPending}
         onClose={() => setC7DropAccountManageOpen(false)}
@@ -2244,7 +2251,7 @@ const OrdersPage = () => {
         onDisconnect={() => c7DropDisconnectMutation.mutate()}
       />
       <C7DropAccountModal
-        open={useBotPurchase && c7DropAccountModalOpen}
+        open={mostrarContaC7Drop && c7DropAccountModalOpen}
         account={c7DropAccount}
         saving={c7DropAccountMutation.isPending}
         onClose={() => setC7DropAccountModalOpen(false)}

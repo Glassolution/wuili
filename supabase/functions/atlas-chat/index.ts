@@ -31,6 +31,7 @@ import { PERGUNTA_DO_NICHO, querVenderNoMl, responderVendaNoMl } from "./vendaNo
 import { comecarLoja, continuarLoja, lerBriefing, lojaNova, pedeLoja, PERGUNTA_LOJA_NOVA, NICHO_GERAL, catalogoDireto, type BriefingDaLoja } from "./roteiroDaLoja.ts";
 import { polirFalaDoTilo, polirRespostaDoTilo } from "../_shared/atlas-writing.ts";
 import { agenteLigadoPara, MODELO_DO_AGENTE, rodarAgente, type EventoDoAgente } from "./agente/agente.ts";
+import { fluxoApiLiberado } from "../_shared/c7FluxoApi.ts";
 import { montarContextoDoLojista } from "./agente/contexto.ts";
 import { executarAcaoConfirmada, type AcaoConfirmavel, type ContextoDaFerramenta } from "./agente/ferramentas.ts";
 import { confirmarProposta } from "./agente/confirmacoes.ts";
@@ -2081,6 +2082,7 @@ serve(async (req) => {
         acoes: [],
         memoriaAtualizada: false,
         quotaRestante: quota.restantes,
+        fluxoApi: await fluxoApiLiberado(serviceClient, authenticatedUserId),
       };
       const quotaDepois = quota.limite === null
         ? quota

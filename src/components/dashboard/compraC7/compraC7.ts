@@ -121,3 +121,54 @@ export function linkDevolucaoC7(p: { c7PedidoId: string | null; mlOrderIds: stri
   ].filter(Boolean);
   return `https://wa.me/5511940440067?text=${encodeURIComponent(linhas.join("\n"))}`;
 }
+
+export type DevolucaoSaldo = { id: string; valor: number; status: string; created_at?: string };
+
+export type AcessoC7 = {
+  ok: boolean;
+  /** Vendedor no fluxo da API (compra_api = todos, ou admin para admin): Saldo Velo visível. */
+  ativo: boolean;
+  /** E a API da C7 está no ar: só aí as telas escondem os links do fornecedor. */
+  liberado: boolean;
+  saldo?: number;
+  devolucao?: DevolucaoSaldo | null;
+  tem_chave_pix?: boolean;
+};
+
+export const CHAVE_ACESSO_C7 = "c7-compra-acesso";
+
+/**
+ * Se a compra pela API está liberada para quem está logado. Qualquer falha (função
+ * antiga, rede, desligada) vale como "não": a tela fica como sempre foi.
+ */
+export function useAcessoC7(userId: string | null | undefined) {
+  return useQuery({
+    queryKey: [CHAVE_ACESSO_C7, userId ?? ""],
+    enabled: !!userId,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+    queryFn: async (): Promise<AcessoC7> => {
+      const r = await chamarC7<AcessoC7>({ acao: "acesso" }).catch(() => null);
+      return r && r.ok ? { ...r, ativo: r.ativo === true, liberado: r.liberado === true } : { ok: false, ativo: false, liberado: false };
+    },
+  });
+}
+
+/** Produto do catálogo comprado pela API: ligado à C7 e compra pela API liberada. */
+export const produtoPelaApi = (liberado: boolean, c7LinkStatus: string | null | undefined) =>
+  liberado && c7LinkStatus === "ligado";
+
+export type MovimentoSaldo = { id: number; tipo: string; valor: number; saldo_depois: number; created_at: string };
+export type LivroSaldo = { ok: boolean; movimentos: MovimentoSaldo[]; total: number; pagina: number; por_pagina: number; mensagem?: string };
+
+/** O que cada lançamento do Saldo Velo quer dizer, na língua do vendedor. */
+export const TIPOS_DO_SALDO: Record<string, string> = {
+  recarga: "PIX recebido",
+  estorno_recarga: "PIX estornado",
+  pedido: "Pedido pago na C7",
+  pedido_volta: "Pedido que não saiu (valor de volta)",
+  devolucao_pix: "Devolvido por PIX",
+  devolucao_volta: "Devolução não concluída (valor de volta)",
+  ajuste: "Ajuste da Velo",
+};

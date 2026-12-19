@@ -20,6 +20,10 @@
 //  • "devolver_saldo"            → pede a devolução do Saldo Velo por PIX (chave
 //                Pix do perfil). Fica pendente para o admin enquanto
 //                reembolso_automatico = false.
+//  • "acesso"                    → se a compra pela API está liberada para quem chama
+//                (as telas escondem os restos do fluxo antigo só nesse caso) e, se
+//                estiver, o Saldo Velo e a devolução em andamento.
+//  • "livro"   { pagina }        → histórico do Saldo Velo do próprio vendedor.
 //
 // Na C7 só cota e gera PIX de recarga. Quem cria o pedido é a c7-compras-cron.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
@@ -328,6 +332,32 @@ async function estado(supa: Supa, userId: string, compraId: string) {
   return json({ ok: true, compra: vistaDaCompra(compra, rec), saldo: await lerSaldo(supa, userId) });
 }
 
+// ── acesso e livro ──────────────────────────────────────────────────────────
+async function acesso(supa: Supa, userId: string, liberadoNoModo: boolean, liberado: boolean) {
+  if (!liberadoNoModo) return { ok: true, ativo: false, liberado: false };
+  const { data: perfil } = await supa.from("profiles").select("pix_key").eq("user_id", userId).maybeSingle();
+  return {
+    ok: true,
+    // ativo: o vendedor está no fluxo novo (Saldo Velo visível). liberado: e a API está no ar
+    // (com ela fora, "Comprar no fornecedor" volta e as telas mostram o link de novo).
+    ativo: true,
+    liberado,
+    saldo: await lerSaldo(supa, userId),
+    devolucao: await devolucaoPendente(supa, userId),
+    tem_chave_pix: !!perfil?.pix_key,
+  };
+}
+
+const POR_PAGINA_LIVRO = 30;
+async function livro(supa: Supa, userId: string, pagina: unknown) {
+  const p = Math.max(0, Math.min(200, Math.floor(Number(pagina) || 0)));
+  const { data, count } = await supa.from("c7_movimentos")
+    .select("id,tipo,valor,saldo_depois,created_at", { count: "exact" })
+    .eq("user_id", userId).order("id", { ascending: false })
+    .range(p * POR_PAGINA_LIVRO, p * POR_PAGINA_LIVRO + POR_PAGINA_LIVRO - 1);
+  return { ok: true, movimentos: data ?? [], total: count ?? 0, pagina: p, por_pagina: POR_PAGINA_LIVRO };
+}
+
 // ── devolver saldo ──────────────────────────────────────────────────────────
 async function devolverSaldo(supa: Supa, userId: string) {
   const pendente = await devolucaoPendente(supa, userId);
@@ -358,8 +388,14 @@ Deno.serve(async (req) => {
     ml_order_id?: string;
     compra_id?: string;
     total_visto?: number;
+    pagina?: number;
   };
   try {
+    if (body.acao === "acesso") return json(await acesso(supa, quem.id, liberadoNoModo, liberado));
+    if (body.acao === "livro") {
+      if (!liberadoNoModo) return json({ ok: false, motivo: "desligado", mensagem: "O Saldo Velo ainda não está liberado." }, 403);
+      return json(await livro(supa, quem.id, body.pagina));
+    }
     // Desligado: a tela segue com o "Comprar no fornecedor" de sempre.
     if (body.acao === "lista" && !liberado) return json({ ok: true, ativo: false, vendas: {} });
     // Compra já começada continua visível mesmo com a API fora (PIX, fila, rastreio).

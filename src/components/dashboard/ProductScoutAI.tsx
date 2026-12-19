@@ -22,6 +22,7 @@ import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAtlasChat } from "@/contexts/AtlasChatContext";
 import { useProfile } from "@/lib/profileContext";
+import { produtoPelaApi, useAcessoC7 } from "@/components/dashboard/compraC7/compraC7";
 
 export type AtlasResults = {
   ids: string[];
@@ -74,6 +75,7 @@ type CatalogProductRecord = {
   category: string | null;
   stock_quantity: number | null;
   product_url: string | null;
+  c7_link_status: string | null;
 };
 
 type PromptOption = {
@@ -388,6 +390,10 @@ const ProductScoutAI = ({
   });
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
+  // Compra pela API liberada: produto ligado à C7 não leva o link do fornecedor.
+  const apiLiberada = useAcessoC7(user?.id).data?.liberado === true;
+  const apiLiberadaRef = useRef(apiLiberada);
+  apiLiberadaRef.current = apiLiberada;
   const footerInputRef = useRef<HTMLInputElement>(null);
   const nextScrollBehaviorRef = useRef<"top" | "bottom">("bottom");
   const lastInitialPromptRef = useRef("");
@@ -530,7 +536,7 @@ const ProductScoutAI = ({
           .slice(0, 6);
         const { data: productsData, error: dbError } = await supabase
           .from("catalog_products")
-          .select("id, title, images, cost_price, suggested_price, category, stock_quantity, product_url")
+          .select("id, title, images, cost_price, suggested_price, category, stock_quantity, product_url, c7_link_status")
           .in("id", orderedIds)
           .neq("source", "aliexpress")
           .eq("is_active", true)
@@ -565,7 +571,7 @@ const ProductScoutAI = ({
                 suggestedPrice: prodData.suggested_price ?? null,
                 stockQuantity: prodData.stock_quantity ?? null,
                 catalogoUrl: `/dashboard/catalogo/${prodData.id}`,
-                fornecedorUrl: prodData.product_url ?? null,
+                fornecedorUrl: produtoPelaApi(apiLiberadaRef.current, prodData.c7_link_status) ? null : prodData.product_url ?? null,
                 publishAction: productActions.get(prodData.id) ?? null,
               } as SuggestedProduct;
             })

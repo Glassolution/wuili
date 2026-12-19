@@ -161,14 +161,16 @@ export type LinhaDePedido = {
 export const precisaPagarFornecedor = (p: LinhaDePedido) =>
   p.status === "paid" && !p.tracking_code && !["shipped", "delivered"].includes(String(p.fulfillment_status ?? ""));
 
-export const descreverPedido = (p: LinhaDePedido): PedidoResumo => ({
+export const descreverPedido = (p: LinhaDePedido, fluxoApi = false): PedidoResumo => ({
   pedido: String(p.ml_order_id ?? p.external_order_id ?? p.id),
   produto: String(p.product_title ?? "produto"),
   valor: p.total_amount ?? p.sale_price ?? null,
   data: p.ordered_at,
   situacao: SITUACAO[String(p.status ?? "")] ?? String(p.status ?? "sem situação"),
   falta: precisaPagarFornecedor(p)
-    ? "pagar o fornecedor pelo Pix que aparece em Pedidos, para o envio sair no prazo"
+    ? fluxoApi
+      ? "clicar em Pagar no pedido, em Pedidos (com o Saldo Velo ou por PIX), para a Velo fazer o pedido na C7 e o envio sair no prazo"
+      : "pagar o fornecedor pelo Pix que aparece em Pedidos, para o envio sair no prazo"
     : p.status === "shipped"
       ? "nada: está a caminho do comprador"
       : p.status === "delivered"
