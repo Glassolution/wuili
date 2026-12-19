@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-18
+atualizado: 2026-12-19
 fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx, src/components/admin/AdminAtelier.tsx]
 ---
 # Painel admin
@@ -13,7 +13,7 @@ fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx
 | `reembolsos` | Pedidos de reembolso → [[Cancelamento e reembolso]] |
 | `vendas`, `rastreio`, `automacao-bot` | Pedidos e bot → [[Pedidos e dropshipping]] |
 | `comissoes` | Afiliados → [[Afiliados]] |
-| `carteira-c7` | **Carteira C7** (pasta Financeiro; Mais no celular): conferência carteira C7 × Saldos Velo, interruptores da compra com confirmação, reembolsos por PIX (ValidaPay), saldos e livro-caixa por vendedor, devolução de saldo e saques da C7 → [[Compra pela API da C7]] |
+| `carteira-c7` | **Carteira C7** (pasta Financeiro; Mais no celular): conferência carteira C7 × Saldos Velo, interruptores da compra com confirmação, reembolsos por PIX (ValidaPay), saldos e livro-caixa por vendedor, devolução de saldo e saques da C7 → [[Compra pela API da C7]]. Visual próprio em `src/styles/admin-c7-carteira.css` (raiz `.c7w` com `data-admin-native`, claro/escuro, desktop × celular por `.c7w-desk`/`.c7w-mob`); o diálogo de confirmação tem fundo sólido, overlay escuro, foco preso e mostra o erro do servidor sem fechar. Não use `.admin-card` em diálogo: no admin limpo ele pode ficar sem fundo |
 | `catalogo-c7` | **Ligação C7** (pasta Catálogo na sidebar nova; Controle no clássico; Mais no celular): produtos ativos em revisão lado a lado com candidatos da API (foto, nome, preço, SKU), filtros, busca e botão Ligar com confirmação; ligação por variação (um produto da C7 por variação, "sem par" = estoque 0), aba "Escolher por variação" e aba "Ligados" com Desligar → [[C7Drop]] |
 | `central-de-ajuda` | Artigos → [[Central de Ajuda]] |
 | `assistente-ia`, `evidencias`, `consulta`, `painel`, `dashboard`, `reporting` | Diagnóstico, evidências, métricas |

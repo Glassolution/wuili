@@ -1,10 +1,27 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, BookOpen, CheckCircle2, Loader2, RefreshCw, Send, Undo2, X } from "lucide-react";
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  Clock3,
+  Inbox,
+  Landmark,
+  Loader2,
+  RefreshCw,
+  Search,
+  Send,
+  ShieldAlert,
+  Undo2,
+  Wallet,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { veloToast } from "@/components/ui/velo-toast";
+import "@/styles/admin-c7-carteira.css";
 
 /**
  * Carteira C7 (Etapa 2, rodada 3, 18/12/2026): o dinheiro da compra pela API da C7.
@@ -12,6 +29,11 @@ import { veloToast } from "@/components/ui/velo-toast";
  * livro-caixa por vendedor, reembolsos por PIX (ValidaPay), devolução de saldo e
  * saques da C7. Tudo passa pela função c7-carteira-admin; dinheiro só se move
  * pelas funções do banco (trava, chave única, livro).
+ *
+ * Visual (19/12/2026): estilos próprios em admin-c7-carteira.css, raiz com
+ * data-admin-native (fora das normalizações antigas do admin), claro e escuro.
+ * O diálogo de confirmação tem fundo sólido próprio, overlay escurecido e foco
+ * preso; erro do servidor aparece dentro dele, sem fechar.
  */
 
 type Vendedor = { user_id: string; nome: string; email: string | null; tem_pix: boolean };
@@ -67,6 +89,7 @@ type Movimento = {
 type Saque = { id: string; valor: number; sacado_em: string; observacao: string | null };
 
 type Aba = "resumo" | "reembolsos" | "saldos" | "livro" | "saques";
+type Tom = "bom" | "ruim" | "aviso" | "info";
 
 const TIPOS_LIVRO: Record<string, string> = {
   recarga: "PIX recebido",
@@ -77,17 +100,17 @@ const TIPOS_LIVRO: Record<string, string> = {
   devolucao_volta: "Devolução recusada",
   ajuste: "Ajuste",
 };
-const STATUS_REEMBOLSO: Record<Reembolso["status"], { rotulo: string; cor: string }> = {
-  pendente: { rotulo: "Pendente", cor: "var(--at-orange)" },
-  enviando: { rotulo: "Sem confirmação", cor: "var(--at-bad)" },
-  falhou: { rotulo: "Falhou", cor: "var(--at-bad)" },
-  enviado: { rotulo: "Enviado", cor: "var(--at-good)" },
-  recusado: { rotulo: "Recusado", cor: "var(--at-text-4)" },
+const STATUS_REEMBOLSO: Record<Reembolso["status"], { rotulo: string; tom?: Tom }> = {
+  pendente: { rotulo: "Pendente", tom: "aviso" },
+  enviando: { rotulo: "Sem confirmação", tom: "ruim" },
+  falhou: { rotulo: "Falhou", tom: "ruim" },
+  enviado: { rotulo: "Enviado", tom: "bom" },
+  recusado: { rotulo: "Recusado" },
 };
-const MODOS: Array<{ valor: Resumo["interruptores"]["compra_api"]; rotulo: string; texto: string }> = [
-  { valor: "desligada", rotulo: "Desligada", texto: "Ninguém vê o botão Pagar. Todos seguem com o Comprar no fornecedor." },
-  { valor: "admin", rotulo: "Só admin", texto: "Só contas admin veem o botão Pagar (teste real)." },
-  { valor: "todos", rotulo: "Todos", texto: "Todos os vendedores pagam pela Velo os envios ligados à C7." },
+const MODOS: Array<{ valor: Resumo["interruptores"]["compra_api"]; rotulo: string; dica: string; texto: string }> = [
+  { valor: "desligada", rotulo: "Desligada", dica: "Ninguém vê o Pagar", texto: "Ninguém vê o botão Pagar. Todos seguem com o Comprar no fornecedor." },
+  { valor: "admin", rotulo: "Só admin", dica: "Teste real", texto: "Só contas admin veem o botão Pagar (teste real)." },
+  { valor: "todos", rotulo: "Todos", dica: "Todos os vendedores", texto: "Todos os vendedores pagam pela Velo os envios ligados à C7." },
 ];
 
 const brl = (n: number | null | undefined) =>
@@ -96,6 +119,11 @@ const dataHora = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
 const dataCurta = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR");
 const hojeSP = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+/** "1.234,56" e "47,90" (vírgula decimal) ou "47.90" (ponto decimal, sem vírgula). */
+const numero = (texto: string) => {
+  const t = texto.trim();
+  return Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+};
 
 type Resposta = { ok: boolean; mensagem?: string; motivo?: string };
 
@@ -111,34 +139,116 @@ async function chamar<T extends Resposta>(body: Record<string, unknown>): Promis
 }
 
 // ── peças ────────────────────────────────────────────────────────────────────
-const Cartao = ({ titulo, children, acao }: { titulo: string; children: ReactNode; acao?: ReactNode }) => (
-  <section className="admin-card p-4 sm:p-5">
-    <div className="mb-3 flex items-center justify-between gap-3">
-      <h2 className="text-[14px] font-semibold text-[var(--at-text)]">{titulo}</h2>
+const Cartao = ({ titulo, sub, children, acao }: { titulo: ReactNode; sub?: ReactNode; children: ReactNode; acao?: ReactNode }) => (
+  <section className="c7w-card">
+    <div className="c7w-card-head">
+      <div className="min-w-0">
+        <h2 className="c7w-card-title">{titulo}</h2>
+        {sub ? <p className="c7w-card-sub">{sub}</p> : null}
+      </div>
       {acao}
     </div>
     {children}
   </section>
 );
 
-const Numero = ({ rotulo, valor, destaque, nota }: { rotulo: string; valor: ReactNode; destaque?: "bom" | "ruim"; nota?: string }) => (
-  <div className="min-w-0 rounded-[10px] bg-[var(--at-chip-bg)] p-3">
-    <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--at-text-3)]">{rotulo}</p>
-    <p
-      className="mt-1 truncate text-[18px] font-semibold tabular-nums"
-      style={{ color: destaque === "ruim" ? "var(--at-bad)" : destaque === "bom" ? "var(--at-good)" : "var(--at-text)" }}
-    >
-      {valor}
+const Numero = ({ rotulo, valor, tom, nota, icone: Icone }: { rotulo: string; valor: ReactNode; tom?: "bom" | "ruim" | "aviso"; nota?: ReactNode; icone?: LucideIcon }) => (
+  <div className="c7w-stat" data-tom={tom}>
+    <p className="c7w-stat-label">
+      {Icone ? <Icone size={12} strokeWidth={2.2} /> : null}
+      {rotulo}
     </p>
-    {nota ? <p className="mt-0.5 text-[11px] leading-snug text-[var(--at-text-3)]">{nota}</p> : null}
+    <p className="c7w-stat-value">{valor}</p>
+    {nota ? <p className="c7w-stat-note">{nota}</p> : null}
   </div>
 );
 
-const Etiqueta = ({ cor, children }: { cor: string; children: ReactNode }) => (
-  <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ color: cor, background: "var(--at-chip-bg)" }}>
+const Etiqueta = ({ tom, children, ponto }: { tom?: Tom; children: ReactNode; ponto?: boolean }) => (
+  <span className="c7w-tag" data-tom={tom}>
+    {ponto ? <span className="c7w-dot" /> : null}
     {children}
   </span>
 );
+
+const Vazio = ({ icone: Icone, titulo, texto, tom }: { icone: LucideIcon; titulo: string; texto?: string; tom?: "bom" }) => (
+  <div className="c7w-empty">
+    <span className="c7w-empty-icon" data-tom={tom}>
+      <Icone size={20} strokeWidth={1.8} />
+    </span>
+    <p className="c7w-empty-title">{titulo}</p>
+    {texto ? <p className="c7w-empty-text">{texto}</p> : null}
+  </div>
+);
+
+const Carregando = ({ linhas = 3 }: { linhas?: number }) => (
+  <div className="flex flex-col gap-2" aria-busy="true" aria-label="Carregando">
+    {Array.from({ length: linhas }).map((_, i) => (
+      <div key={i} className="c7w-skel" />
+    ))}
+  </div>
+);
+
+const ErroCarga = ({ mensagem, onTentar }: { mensagem: string; onTentar: () => void }) => (
+  <div className="c7w-alert" data-tom="ruim" role="alert">
+    <AlertTriangle size={16} />
+    <div className="c7w-alert-body">
+      <p className="font-semibold">Não deu para carregar.</p>
+      <p className="mt-0.5 text-[12.5px] text-[var(--c7-text-2)]">{mensagem}</p>
+    </div>
+    <button type="button" onClick={onTentar} className="c7w-btn c7w-btn--sm">
+      <RefreshCw size={13} /> Tentar de novo
+    </button>
+  </div>
+);
+
+const mensagemDe = (data: Resposta | undefined, error: unknown) =>
+  data && !data.ok ? data.mensagem ?? "O servidor recusou." : error instanceof Error ? error.message : "Erro desconhecido.";
+
+/** Prende o foco dentro do diálogo, fecha no Esc e devolve o foco ao sair. */
+function useFocoPreso(aberto: boolean, ref: RefObject<HTMLDivElement>, onEsc: () => void) {
+  const escRef = useRef(onEsc);
+  escRef.current = onEsc;
+  useEffect(() => {
+    if (!aberto) return;
+    const antes = document.activeElement as HTMLElement | null;
+    const caixa = ref.current;
+    const focaveis = () =>
+      Array.from(caixa?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, [tabindex]:not([tabindex="-1"])') ?? []);
+    // Campo primeiro (valor, motivo); senão "Cancelar": nunca o botão que move dinheiro.
+    const inicial = caixa?.querySelector<HTMLElement>("input, select") ?? caixa?.querySelector<HTMLElement>("[data-cancelar]") ?? focaveis()[0];
+    window.setTimeout(() => inicial?.focus(), 0);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        escRef.current();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const lista = focaveis();
+      if (lista.length === 0) return;
+      const primeiro = lista[0];
+      const ultimo = lista[lista.length - 1];
+      if (e.shiftKey && document.activeElement === primeiro) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && document.activeElement === ultimo) {
+        e.preventDefault();
+        primeiro.focus();
+      } else if (!caixa?.contains(document.activeElement)) {
+        e.preventDefault();
+        primeiro.focus();
+      }
+    };
+    document.addEventListener("keydown", tecla, true);
+    return () => {
+      document.removeEventListener("keydown", tecla, true);
+      document.body.style.overflow = overflow;
+      antes?.focus?.();
+    };
+  }, [aberto, ref]);
+}
 
 /** Confirmação antes de qualquer mudança. */
 function Confirmar({
@@ -148,6 +258,9 @@ function Confirmar({
   rotulo,
   perigo,
   pendente,
+  erro,
+  bloqueado,
+  icone: Icone = ShieldAlert,
   onConfirmar,
   onFechar,
   children,
@@ -158,42 +271,58 @@ function Confirmar({
   rotulo: string;
   perigo?: boolean;
   pendente?: boolean;
+  erro?: string | null;
+  bloqueado?: boolean;
+  icone?: LucideIcon;
   onConfirmar: () => void;
   onFechar: () => void;
   children?: ReactNode;
 }) {
-  useEffect(() => {
-    if (!aberto) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && !pendente && onFechar();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [aberto, pendente, onFechar]);
+  const caixa = useRef<HTMLDivElement>(null);
+  const fechar = useCallback(() => {
+    if (!pendente) onFechar();
+  }, [pendente, onFechar]);
+  useFocoPreso(aberto, caixa, fechar);
   if (!aberto) return null;
   return (
-    <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={titulo}>
-      <button type="button" aria-label="Fechar" onClick={() => !pendente && onFechar()} className="absolute inset-0 bg-black/40" />
-      <div className="admin-card relative w-full max-w-[440px] rounded-b-none p-5 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-b-[inherit]">
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="text-[15px] font-semibold text-[var(--at-text)]">{titulo}</h3>
-          <button type="button" onClick={onFechar} disabled={pendente} aria-label="Fechar" className="text-[var(--at-text-3)]">
+    <div className="c7w-overlay" onMouseDown={(e) => e.target === e.currentTarget && fechar()}>
+      <div ref={caixa} className="c7w-dialog" role="dialog" aria-modal="true" aria-labelledby="c7w-dialog-titulo" aria-describedby="c7w-dialog-texto">
+        <div className="c7w-grabber" />
+        <div className="c7w-dialog-head">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="c7w-dialog-icon" data-tom={perigo ? "ruim" : undefined}>
+              <Icone size={18} strokeWidth={2} />
+            </span>
+            <h3 id="c7w-dialog-titulo" className="c7w-dialog-title pt-1.5">
+              {titulo}
+            </h3>
+          </div>
+          <button type="button" onClick={fechar} disabled={pendente} aria-label="Fechar" className="c7w-btn c7w-btn--ghost c7w-btn--icon -mr-1.5 -mt-1">
             <X size={16} />
           </button>
         </div>
-        <div className="mt-2 text-[13px] leading-relaxed text-[var(--at-text-2)]">{texto}</div>
-        {children ? <div className="mt-3">{children}</div> : null}
-        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onFechar} disabled={pendente} className="admin-pill h-10 px-4 text-[13px]">
+        <div id="c7w-dialog-texto" className="c7w-dialog-text">
+          {texto}
+        </div>
+        {children ? <div className="mt-4">{children}</div> : null}
+        {erro ? (
+          <div className="c7w-alert mt-4" data-tom="ruim" role="alert">
+            <AlertTriangle size={15} />
+            <div className="c7w-alert-body text-[12.5px]">{erro}</div>
+          </div>
+        ) : null}
+        <div className="c7w-dialog-foot">
+          <button type="button" data-cancelar onClick={fechar} disabled={pendente} className="c7w-btn">
             Cancelar
           </button>
           <button
             type="button"
             onClick={onConfirmar}
-            disabled={pendente}
-            className="admin-btn-primary inline-flex h-10 items-center justify-center gap-2 px-4 text-[13px] disabled:opacity-60"
-            style={perigo ? { background: "var(--at-bad)", borderColor: "var(--at-bad)" } : undefined}
+            disabled={pendente || bloqueado}
+            className={`c7w-btn ${perigo ? "c7w-btn--danger" : "c7w-btn--primary"}`}
           >
-            {pendente ? <Loader2 size={14} className="animate-spin" /> : null}
-            {rotulo}
+            {pendente ? <Loader2 size={15} className="animate-spin" /> : null}
+            {pendente ? "Aguarde..." : rotulo}
           </button>
         </div>
       </div>
@@ -205,15 +334,15 @@ const Paginacao = ({ pagina, total, porPagina = 50, onPagina }: { pagina: number
   const paginas = Math.max(1, Math.ceil(total / porPagina));
   if (paginas <= 1) return null;
   return (
-    <div className="mt-4 flex items-center justify-between text-[12px] text-[var(--at-text-3)]">
+    <div className="mt-4 flex items-center justify-between gap-3 text-[12px] text-[var(--c7-text-3)]">
       <span>
         Página {pagina + 1} de {paginas} · {total} linhas
       </span>
       <div className="flex gap-2">
-        <button type="button" disabled={pagina === 0} onClick={() => onPagina(pagina - 1)} className="admin-pill h-8 px-3 disabled:opacity-40">
+        <button type="button" disabled={pagina === 0} onClick={() => onPagina(pagina - 1)} className="c7w-btn c7w-btn--sm">
           Anterior
         </button>
-        <button type="button" disabled={pagina + 1 >= paginas} onClick={() => onPagina(pagina + 1)} className="admin-pill h-8 px-3 disabled:opacity-40">
+        <button type="button" disabled={pagina + 1 >= paginas} onClick={() => onPagina(pagina + 1)} className="c7w-btn c7w-btn--sm">
           Próxima
         </button>
       </div>
@@ -221,12 +350,27 @@ const Paginacao = ({ pagina, total, porPagina = 50, onPagina }: { pagina: number
   );
 };
 
-const Vazio = ({ children }: { children: ReactNode }) => <p className="py-8 text-center text-[13px] text-[var(--at-text-3)]">{children}</p>;
-const Carregando = () => (
-  <div className="flex items-center justify-center gap-2 py-8 text-[13px] text-[var(--at-text-3)]">
-    <Loader2 size={15} className="animate-spin" /> Carregando...
-  </div>
-);
+/** Mutação de diálogo: erro (do servidor ou de rede) fica no diálogo, que não fecha. */
+function useAcaoDeDialogo<A>(fn: (a: A) => Promise<Resposta>, sucesso: string, aoTerminar: () => void) {
+  const qc = useQueryClient();
+  const [erro, setErro] = useState<string | null>(null);
+  const m = useMutation({
+    mutationFn: fn,
+    onMutate: () => setErro(null),
+    onSuccess: (r) => {
+      if (!r.ok) {
+        setErro(r.mensagem ?? "O servidor recusou. Nada foi alterado.");
+        void qc.invalidateQueries({ queryKey: ["c7-carteira"] });
+        return;
+      }
+      veloToast.success(r.mensagem && r.mensagem.length < 120 ? r.mensagem : sucesso);
+      aoTerminar();
+      void qc.invalidateQueries({ queryKey: ["c7-carteira"] });
+    },
+    onError: (e: Error) => setErro(`${e.message} Confira antes de tentar de novo.`),
+  });
+  return { ...m, erro, limparErro: () => setErro(null) };
+}
 
 // ── resumo ──────────────────────────────────────────────────────────────────
 type Mudanca = { campo: "compra_api" | "reembolso_automatico" | "reembolso_teto_diario"; valor: string | boolean | number; titulo: string; texto: string };
@@ -234,70 +378,109 @@ type Mudanca = { campo: "compra_api" | "reembolso_automatico" | "reembolso_teto_
 function AbaResumo({ resumo, onAbrirReembolsos }: { resumo: Resumo; onAbrirReembolsos: () => void }) {
   const qc = useQueryClient();
   const [mudanca, setMudanca] = useState<Mudanca | null>(null);
-  const [teto, setTeto] = useState(String(resumo.interruptores.reembolso_teto_diario));
-  useEffect(() => setTeto(String(resumo.interruptores.reembolso_teto_diario)), [resumo.interruptores.reembolso_teto_diario]);
+  const [teto, setTeto] = useState(String(resumo.interruptores.reembolso_teto_diario).replace(".", ","));
+  useEffect(() => setTeto(String(resumo.interruptores.reembolso_teto_diario).replace(".", ",")), [resumo.interruptores.reembolso_teto_diario]);
   const c = resumo.conferencia;
   const i = resumo.interruptores;
 
-  const mudar = useMutation({
-    mutationFn: (m: Mudanca) => chamar<Resposta>({ acao: "interruptor", campo: m.campo, valor: m.valor }),
-    onSuccess: (r) => {
-      if (!r.ok) veloToast.error(r.mensagem ?? "Não deu para mudar.");
-      else veloToast.success("Alterado.");
-      setMudanca(null);
-      void qc.invalidateQueries({ queryKey: ["c7-carteira", "resumo"] });
-    },
-    onError: (e: Error) => veloToast.error(e.message),
-  });
+  const mudar = useAcaoDeDialogo((m: Mudanca) => chamar<Resposta>({ acao: "interruptor", campo: m.campo, valor: m.valor }), "Alterado.", () => setMudanca(null));
+  const abrir = (m: Mudanca) => {
+    mudar.limparErro();
+    setMudanca(m);
+  };
 
   const conferir = useMutation({
     mutationFn: () => chamar<Resposta>({ acao: "conferir" }),
-    onSuccess: () => {
-      veloToast.success("Conferência registrada.");
+    onSuccess: (r) => {
+      if (r.ok === false) veloToast.error(r.mensagem ?? "A conferência falhou.");
+      else veloToast.success("Conferência registrada.");
       void qc.invalidateQueries({ queryKey: ["c7-carteira", "resumo"] });
     },
-    onError: (e: Error) => veloToast.error(e.message),
+    onError: (e: Error) => veloToast.error(`Não deu para conferir: ${e.message}`),
   });
 
   const sobra = c.diferenca === null ? null : Math.round((c.diferenca - c.pendente_c7 - c.em_pedidos) * 100) / 100;
+  const tetoNum = numero(teto);
+  const tetoInvalido = teto.trim() === "" || !(tetoNum >= 0);
+  const tetoIgual = !tetoInvalido && tetoNum === i.reembolso_teto_diario;
+  const modoAtual = MODOS.find((m) => m.valor === i.compra_api);
+  const usoChave = c.limite_diario ? Math.min(100, Math.round(((c.gasto_hoje ?? 0) / c.limite_diario) * 100)) : null;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+    <div className="c7w-split">
       <div className="flex min-w-0 flex-col gap-4">
+        {resumo.reembolsos_abertos + resumo.reembolsos_incertos > 0 ? (
+          <button type="button" onClick={onAbrirReembolsos} className="c7w-alert" data-tom={resumo.reembolsos_incertos > 0 ? "ruim" : undefined}>
+            <Inbox size={16} />
+            <span className="c7w-alert-body">
+              <strong>{resumo.reembolsos_abertos}</strong> {resumo.reembolsos_abertos === 1 ? "reembolso esperando" : "reembolsos esperando"} você
+              {resumo.reembolsos_incertos > 0 ? (
+                <span className="text-[var(--c7-bad)]">
+                  {" "}
+                  · {resumo.reembolsos_incertos} PIX sem confirmação
+                </span>
+              ) : null}
+            </span>
+            <span className="text-[12.5px] font-semibold text-[var(--c7-accent)]">Ver</span>
+          </button>
+        ) : null}
+
         <Cartao
-          titulo="Conferência"
+          titulo={
+            <span className="flex flex-wrap items-center gap-2">
+              Conferência
+              {c.ok && c.diferenca !== null ? (
+                <Etiqueta tom={c.menor ? "ruim" : "bom"} ponto>
+                  {c.menor ? "Carteira menor que os saldos" : "Carteira cobre os saldos"}
+                </Etiqueta>
+              ) : null}
+            </span>
+          }
+          sub="Carteira da C7 × dinheiro dos vendedores guardado nela."
           acao={
-            <button type="button" onClick={() => conferir.mutate()} disabled={conferir.isPending} className="admin-pill inline-flex h-8 items-center gap-1.5 px-3 text-[12px] disabled:opacity-60">
-              {conferir.isPending ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />} Registrar agora
+            <button type="button" onClick={() => conferir.mutate()} disabled={conferir.isPending} className="c7w-btn c7w-btn--sm">
+              {conferir.isPending ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+              {conferir.isPending ? "Conferindo..." : "Registrar agora"}
             </button>
           }
         >
           {!c.ok ? (
-            <p className="mb-3 flex items-start gap-2 rounded-[10px] p-3 text-[12px]" style={{ background: "var(--at-chip-bg)", color: "var(--at-bad)" }}>
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" /> Não deu para ler a carteira da C7: {c.erro}
-            </p>
+            <div className="c7w-alert mb-3" data-tom="ruim" role="alert">
+              <AlertTriangle size={15} />
+              <div className="c7w-alert-body text-[12.5px]">Não deu para ler a carteira da C7: {c.erro}</div>
+            </div>
           ) : null}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <Numero rotulo="Carteira da C7" valor={brl(c.carteira_c7)} nota="GET /carteira, agora" />
-            <Numero rotulo="Soma dos Saldos Velo" valor={brl(c.soma_saldos)} nota="Dinheiro dos vendedores" />
+          <div className="c7w-stats c7w-stats--hero">
+            <Numero rotulo="Carteira da C7" icone={Wallet} valor={brl(c.carteira_c7)} nota="Saldo na C7 agora" />
+            <Numero rotulo="Saldos Velo" icone={Landmark} valor={brl(c.soma_saldos)} nota="Soma do dinheiro dos vendedores" />
             <Numero
               rotulo="Diferença"
               valor={c.diferenca === null ? "—" : `${c.diferenca > 0 ? "+" : ""}${brl(c.diferenca)}`}
-              destaque={c.diferenca === null ? undefined : c.menor ? "ruim" : "bom"}
-              nota={c.menor ? "A carteira está MENOR que os saldos" : "Carteira cobre os saldos"}
+              tom={c.diferenca === null ? undefined : c.menor ? "ruim" : "bom"}
+              nota={c.diferenca === null ? "Sem leitura da carteira" : c.menor ? "Falta dinheiro na carteira" : "A carteira cobre todos os saldos"}
             />
-            <Numero rotulo="Em pedidos agora" valor={brl(c.em_pedidos)} nota="Reservado, C7 ainda não cobrou" />
-            <Numero rotulo="C7 deve à Velo" valor={brl(c.pendente_c7)} nota="Adiantado − sacado" />
-            <Numero rotulo="Sobra sem explicação" valor={brl(sobra)} destaque={sobra !== null && Math.abs(sobra) >= 0.01 ? "ruim" : undefined} nota="Diferença − em pedidos − C7 deve" />
           </div>
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[var(--at-text-3)]">
-            <span>Gasto hoje na chave: {brl(c.gasto_hoje)} de {brl(c.limite_diario)}</span>
+          <div className="c7w-stats mt-2.5">
+            <Numero rotulo="Em pedidos agora" valor={brl(c.em_pedidos)} nota="Reservado, a C7 ainda não cobrou" />
+            <Numero rotulo="C7 deve à Velo" valor={brl(c.pendente_c7)} nota="Adiantado − sacado" />
+            <Numero
+              rotulo="Sobra sem explicação"
+              valor={brl(sobra)}
+              tom={sobra === null ? undefined : Math.abs(sobra) >= 0.01 ? "ruim" : "bom"}
+              nota="Diferença − em pedidos − C7 deve (o certo é R$ 0,00)"
+            />
+          </div>
+          <div className="c7w-meta">
             <span>
-              Última conferência automática:{" "}
+              <Send size={12} /> Chave hoje: {brl(c.gasto_hoje)} de {brl(c.limite_diario)}
+              {usoChave !== null ? ` (${usoChave}%)` : ""}
+            </span>
+            <span>
+              <Clock3 size={12} /> Conferência automática:{" "}
               {resumo.ultima_conferencia ? (
-                <span style={{ color: resumo.ultima_conferencia.menor ? "var(--at-bad)" : undefined }}>
+                <span style={{ color: resumo.ultima_conferencia.menor ? "var(--c7-bad)" : undefined }}>
                   {dataHora(resumo.ultima_conferencia.em)}
-                  {resumo.ultima_conferencia.menor ? " (carteira menor)" : " (ok)"}
+                  {resumo.ultima_conferencia.menor ? " · carteira menor" : " · ok"}
                 </span>
               ) : (
                 "ainda não rodou"
@@ -305,62 +488,61 @@ function AbaResumo({ resumo, onAbrirReembolsos }: { resumo: Resumo; onAbrirReemb
             </span>
           </div>
         </Cartao>
-
-        {resumo.reembolsos_abertos + resumo.reembolsos_incertos > 0 ? (
-          <button type="button" onClick={onAbrirReembolsos} className="admin-card flex items-center justify-between gap-3 p-4 text-left">
-            <span className="text-[13px] text-[var(--at-text)]">
-              <strong>{resumo.reembolsos_abertos}</strong> reembolso(s) esperando você
-              {resumo.reembolsos_incertos > 0 ? (
-                <span style={{ color: "var(--at-bad)" }}> · {resumo.reembolsos_incertos} PIX sem confirmação</span>
-              ) : null}
-            </span>
-            <span className="admin-pill inline-flex h-8 items-center px-3 text-[12px]">Ver</span>
-          </button>
-        ) : null}
       </div>
 
-      <Cartao titulo="Interruptores">
-        <p className="text-[12px] font-medium text-[var(--at-text-2)]">Compra pela API</p>
-        <div className="mt-2 grid grid-cols-3 gap-1 rounded-[10px] bg-[var(--at-chip-bg)] p-1">
+      <Cartao titulo="Interruptores" sub="Toda mudança pede confirmação.">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[13px] font-semibold">Compra pela API</p>
+          <Etiqueta tom={i.compra_api === "todos" ? "bom" : i.compra_api === "admin" ? "aviso" : undefined} ponto>
+            {i.compra_api === "desligada" ? "Desligada" : i.compra_api === "admin" ? "Ligada só para admin" : "Ligada para todos"}
+          </Etiqueta>
+        </div>
+        <div className="c7w-seg mt-3" role="radiogroup" aria-label="Compra pela API">
           {MODOS.map((m) => (
             <button
               key={m.valor}
               type="button"
+              role="radio"
+              aria-checked={m.valor === i.compra_api}
+              data-tom={m.valor}
+              className="c7w-seg-opt"
               onClick={() =>
-                m.valor !== i.compra_api &&
-                setMudanca({ campo: "compra_api", valor: m.valor, titulo: `Compra pela API: ${m.rotulo}`, texto: m.texto })
-              }
-              className="h-9 rounded-[8px] text-[12px] font-semibold transition"
-              style={
-                m.valor === i.compra_api
-                  ? { background: "var(--at-tab-on)", color: "var(--at-tab-on-text)" }
-                  : { color: "var(--at-text-2)" }
+                m.valor !== i.compra_api && abrir({ campo: "compra_api", valor: m.valor, titulo: `Compra pela API: ${m.rotulo}?`, texto: m.texto })
               }
             >
-              {m.rotulo}
+              <span className="c7w-seg-name">
+                <span className="c7w-dot" />
+                {m.rotulo}
+              </span>
+              <span className="c7w-seg-hint">{m.dica}</span>
             </button>
           ))}
         </div>
-        <p className="mt-2 text-[12px] leading-snug text-[var(--at-text-3)]">{MODOS.find((m) => m.valor === i.compra_api)?.texto}</p>
+        <p className="mt-2.5 text-[12.5px] leading-snug text-[var(--c7-text-3)]">{modoAtual?.texto}</p>
         {i.api_fora ? (
-          <p className="mt-2 text-[12px]" style={{ color: "var(--at-bad)" }}>
-            A sync da C7 está de reserva (falhas seguidas): o botão Pagar está escondido até voltar.
-          </p>
+          <div className="c7w-alert mt-3" data-tom="ruim">
+            <AlertTriangle size={15} />
+            <div className="c7w-alert-body text-[12.5px]">A sync da C7 está de reserva (falhas seguidas): o botão Pagar está escondido até voltar.</div>
+          </div>
         ) : null}
 
-        <div className="mt-5 flex items-start justify-between gap-3 border-t border-[var(--at-card-line)] pt-4">
-          <div>
-            <p className="text-[12px] font-medium text-[var(--at-text-2)]">Reembolso automático</p>
-            <p className="mt-0.5 text-[12px] leading-snug text-[var(--at-text-3)]">
-              Desligado: todo reembolso espera você aqui. O envio automático começa na rodada 4.
+        <div className="c7w-sep" />
+
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold">Reembolso automático</p>
+            <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--c7-text-3)]">
+              {i.reembolso_automatico ? "Ligado. " : "Desligado: todo reembolso espera você aqui. "}O envio automático começa na rodada 4.
             </p>
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={i.reembolso_automatico}
+            aria-label="Reembolso automático"
+            className="c7w-switch mt-0.5"
             onClick={() =>
-              setMudanca({
+              abrir({
                 campo: "reembolso_automatico",
                 valor: !i.reembolso_automatico,
                 titulo: i.reembolso_automatico ? "Desligar o reembolso automático?" : "Ligar o reembolso automático?",
@@ -369,43 +551,39 @@ function AbaResumo({ resumo, onAbrirReembolsos }: { resumo: Resumo; onAbrirReemb
                   : `Reembolsos dentro das travas (um por compra, até o valor pago, com chave Pix) e até ${brl(i.reembolso_teto_diario)} por dia vão sair sozinhos quando a rodada 4 entrar. O resto continua esperando você.`,
               })
             }
-            className="relative h-6 w-11 shrink-0 rounded-full transition"
-            style={{ background: i.reembolso_automatico ? "var(--at-good)" : "#d4d4d8" }}
-          >
-            <span className="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" style={{ left: i.reembolso_automatico ? 22 : 2 }} />
-          </button>
+          />
         </div>
 
         <div className="mt-4">
-          <label htmlFor="teto" className="text-[12px] font-medium text-[var(--at-text-2)]">
+          <label className="c7w-field" htmlFor="c7w-teto">
             Teto diário do reembolso automático (R$)
           </label>
-          <div className="mt-2 flex gap-2">
-            <div className="relative min-w-0 flex-1">
-              <input
-                id="teto"
-                inputMode="decimal"
-                value={teto}
-                onChange={(e) => setTeto(e.target.value.replace(/[^\d.,]/g, ""))}
-                className="admin-control h-10 w-full text-[13px] tabular-nums"
-              />
-            </div>
+          <div className="mt-1.5 flex gap-2">
+            <input
+              id="c7w-teto"
+              inputMode="decimal"
+              value={teto}
+              aria-invalid={tetoInvalido}
+              onChange={(e) => setTeto(e.target.value.replace(/[^\d.,]/g, ""))}
+              className="c7w-input c7w-input--bare min-w-0 flex-1"
+            />
             <button
               type="button"
-              disabled={Number(teto.replace(",", ".")) === i.reembolso_teto_diario || !(Number(teto.replace(",", ".")) >= 0) || teto === ""}
+              disabled={tetoIgual || tetoInvalido}
               onClick={() =>
-                setMudanca({
+                abrir({
                   campo: "reembolso_teto_diario",
-                  valor: Number(teto.replace(",", ".")),
+                  valor: tetoNum,
                   titulo: "Mudar o teto diário?",
-                  texto: `De ${brl(i.reembolso_teto_diario)} para ${brl(Number(teto.replace(",", ".")))} por dia. O que passar do teto fica esperando você.`,
+                  texto: `De ${brl(i.reembolso_teto_diario)} para ${brl(tetoNum)} por dia. O que passar do teto fica esperando você.`,
                 })
               }
-              className="admin-pill h-10 px-4 text-[13px] disabled:opacity-40"
+              className="c7w-btn h-10"
             >
               Salvar
             </button>
           </div>
+          {tetoInvalido ? <span className="c7w-field-error">Digite um valor, ex.: 300,00.</span> : null}
         </div>
       </Cartao>
 
@@ -415,6 +593,7 @@ function AbaResumo({ resumo, onAbrirReembolsos }: { resumo: Resumo; onAbrirReemb
         texto={mudanca?.texto ?? ""}
         rotulo="Confirmar"
         pendente={mudar.isPending}
+        erro={mudar.erro}
         onConfirmar={() => mudanca && mudar.mutate(mudanca)}
         onFechar={() => setMudanca(null)}
       />
@@ -429,7 +608,6 @@ type AcaoReembolso =
   | { tipo: "marcar"; r: Reembolso; enviado: boolean };
 
 function AbaReembolsos() {
-  const qc = useQueryClient();
   const [filtro, setFiltro] = useState<"abertos" | "todos">("abertos");
   const [pagina, setPagina] = useState(0);
   const [acao, setAcao] = useState<AcaoReembolso | null>(null);
@@ -439,44 +617,38 @@ function AbaReembolsos() {
     placeholderData: keepPreviousData,
   });
 
-  const executar = useMutation({
-    mutationFn: (a: AcaoReembolso) => {
+  const executar = useAcaoDeDialogo(
+    (a: AcaoReembolso) => {
       if (a.tipo === "enviar") {
-        const v = a.r.tipo === "pedido" ? Number(a.valor.replace(",", ".")) : null;
+        const v = a.r.tipo === "pedido" ? numero(a.valor) : null;
         return chamar<Resposta>({ acao: "enviar_reembolso", id: a.r.id, valor: v });
       }
       if (a.tipo === "recusar") return chamar<Resposta>({ acao: "recusar_reembolso", id: a.r.id, motivo: a.motivo });
       return chamar<Resposta>({ acao: "marcar_reembolso", id: a.r.id, enviado: a.enviado });
     },
-    onSuccess: (r) => {
-      if (r.ok) veloToast.success("Feito.");
-      else veloToast.error(r.mensagem ?? "Não deu.");
-      setAcao(null);
-      void qc.invalidateQueries({ queryKey: ["c7-carteira"] });
-    },
-    onError: (e: Error) => veloToast.error(e.message),
-  });
+    "Feito.",
+    () => setAcao(null),
+  );
+  const abrir = (a: AcaoReembolso) => {
+    executar.limparErro();
+    setAcao(a);
+  };
 
-  const linhas = q.data?.linhas ?? [];
+  const linhas = q.data?.ok === false ? [] : q.data?.linhas ?? [];
   const botoes = (r: Reembolso) => {
     if (r.status === "pendente" || r.status === "falhou") {
       return (
         <>
-          <button
-            type="button"
-            disabled={!r.pix_atual}
-            title={r.pix_atual ? undefined : "Sem chave Pix"}
-            onClick={() => setAcao({ tipo: "enviar", r, valor: r.valor.toFixed(2).replace(".", ",") })}
-            className="admin-btn-primary inline-flex h-9 items-center justify-center gap-1.5 px-3 text-[12px] disabled:opacity-40"
-          >
-            <Send size={13} /> Enviar PIX
-          </button>
-          {!r.pix_atual ? (
-            <button type="button" onClick={() => setAcao({ tipo: "enviar", r, valor: r.valor.toFixed(2).replace(".", ",") })} className="admin-pill h-9 px-3 text-[12px]">
+          {r.pix_atual ? (
+            <button type="button" onClick={() => abrir({ tipo: "enviar", r, valor: r.valor.toFixed(2).replace(".", ",") })} className="c7w-btn c7w-btn--sm c7w-btn--primary">
+              <Send size={13} /> Enviar PIX
+            </button>
+          ) : (
+            <button type="button" onClick={() => abrir({ tipo: "enviar", r, valor: r.valor.toFixed(2).replace(".", ",") })} className="c7w-btn c7w-btn--sm">
               Avisar vendedor
             </button>
-          ) : null}
-          <button type="button" onClick={() => setAcao({ tipo: "recusar", r, motivo: "" })} className="admin-pill h-9 px-3 text-[12px]">
+          )}
+          <button type="button" onClick={() => abrir({ tipo: "recusar", r, motivo: "" })} className="c7w-btn c7w-btn--sm">
             Recusar
           </button>
         </>
@@ -485,10 +657,10 @@ function AbaReembolsos() {
     if (r.status === "enviando") {
       return (
         <>
-          <button type="button" onClick={() => setAcao({ tipo: "marcar", r, enviado: true })} className="admin-pill h-9 px-3 text-[12px]">
+          <button type="button" onClick={() => abrir({ tipo: "marcar", r, enviado: true })} className="c7w-btn c7w-btn--sm">
             Saiu: marcar enviado
           </button>
-          <button type="button" onClick={() => setAcao({ tipo: "marcar", r, enviado: false })} className="admin-pill h-9 px-3 text-[12px]">
+          <button type="button" onClick={() => abrir({ tipo: "marcar", r, enviado: false })} className="c7w-btn c7w-btn--sm">
             Não saiu
           </button>
         </>
@@ -500,43 +672,49 @@ function AbaReembolsos() {
   const detalhe = (r: Reembolso) => (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Etiqueta cor={STATUS_REEMBOLSO[r.status].cor}>{STATUS_REEMBOLSO[r.status].rotulo}</Etiqueta>
-        <Etiqueta cor="var(--at-text-2)">{r.tipo === "pedido" ? "Pedido não saiu" : "Devolução de saldo"}</Etiqueta>
-        {r.pedido_pelo_vendedor ? <Etiqueta cor="var(--at-blue)">Pedido pelo vendedor</Etiqueta> : null}
+        <Etiqueta tom={STATUS_REEMBOLSO[r.status].tom} ponto>
+          {STATUS_REEMBOLSO[r.status].rotulo}
+        </Etiqueta>
+        <Etiqueta>{r.tipo === "pedido" ? "Pedido não saiu" : "Devolução de saldo"}</Etiqueta>
+        {r.pedido_pelo_vendedor ? <Etiqueta tom="info">Pedido pelo vendedor</Etiqueta> : null}
       </div>
-      <p className="mt-1.5 text-[12px] text-[var(--at-text-2)]">{r.motivo}</p>
+      <p className="mt-2 text-[13px] text-[var(--c7-text-2)]">{r.motivo}</p>
       {r.compra ? (
-        <p className="mt-0.5 text-[12px] text-[var(--at-text-3)]">
+        <p className="c7w-muted mt-1 break-words">
           C7 nº {r.compra.c7_pedido_id ?? "—"} · {r.compra.c7_status ?? "—"} · pago {brl(r.compra.valor_pago)} · ML {r.compra.ml_order_ids?.join(", ")}
         </p>
       ) : null}
-      <p className="mt-0.5 text-[12px] text-[var(--at-text-3)]">
-        Pix: {r.pix_atual ?? <span style={{ color: "var(--at-bad)" }}>sem chave</span>} · aberto {dataHora(r.created_at)}
+      <p className="c7w-muted mt-0.5 break-words">
+        Pix: {r.pix_atual ?? <span className="c7w-neg-alert font-semibold">sem chave</span>} · aberto {dataHora(r.created_at)}
         {r.enviado_em ? ` · enviado ${dataHora(r.enviado_em)}` : ""}
       </p>
-      {r.erro ? <p className="mt-0.5 text-[12px]" style={{ color: r.status === "enviando" || r.status === "falhou" ? "var(--at-bad)" : "var(--at-text-3)" }}>{r.erro}</p> : null}
+      {r.erro ? (
+        <p className="mt-1 text-[12px]" style={{ color: r.status === "enviando" || r.status === "falhou" ? "var(--c7-bad)" : "var(--c7-text-3)" }}>
+          {r.erro}
+        </p>
+      ) : null}
     </>
   );
 
-  const valorEnvio = acao?.tipo === "enviar" ? Number(acao.valor.replace(",", ".")) : 0;
+  const valorEnvio = acao?.tipo === "enviar" ? numero(acao.valor) : 0;
   const maximo = acao?.tipo === "enviar" && acao.r.tipo === "pedido" ? acao.r.compra?.valor_pago ?? acao.r.valor : null;
-  const valorInvalido = acao?.tipo === "enviar" && acao.r.tipo === "pedido" && (!(valorEnvio > 0) || (maximo !== null && valorEnvio > maximo));
+  const valorInvalido = acao?.tipo === "enviar" && !!acao.r.pix_atual && acao.r.tipo === "pedido" && (!(valorEnvio > 0) || (maximo !== null && valorEnvio > maximo));
 
   return (
     <Cartao
       titulo="Reembolsos"
+      sub="Um por compra, até o que o vendedor pagou. PIX sem resposta nunca é reenviado sozinho."
       acao={
-        <div className="flex gap-1 rounded-[10px] bg-[var(--at-chip-bg)] p-1">
+        <div className="c7w-filter" role="group" aria-label="Filtro">
           {(["abertos", "todos"] as const).map((f) => (
             <button
               key={f}
               type="button"
+              aria-pressed={filtro === f}
               onClick={() => {
                 setFiltro(f);
                 setPagina(0);
               }}
-              className="h-7 rounded-[8px] px-3 text-[12px] font-semibold"
-              style={filtro === f ? { background: "var(--at-tab-on)", color: "var(--at-tab-on-text)" } : { color: "var(--at-text-2)" }}
             >
               {f === "abertos" ? "Abertos" : "Todos"}
             </button>
@@ -546,37 +724,41 @@ function AbaReembolsos() {
     >
       {q.isLoading ? (
         <Carregando />
+      ) : q.isError || q.data?.ok === false ? (
+        <ErroCarga mensagem={mensagemDe(q.data, q.error)} onTentar={() => void q.refetch()} />
       ) : linhas.length === 0 ? (
-        <Vazio>{filtro === "abertos" ? "Nenhum reembolso esperando." : "Nenhum reembolso ainda."}</Vazio>
+        filtro === "abertos" ? (
+          <Vazio icone={CheckCircle2} tom="bom" titulo="Nenhum reembolso esperando" texto="Tudo em dia. Quando um pedido não sair na C7 ou um vendedor pedir o Saldo Velo de volta, aparece aqui." />
+        ) : (
+          <Vazio icone={Inbox} titulo="Nenhum reembolso ainda" texto="Os reembolsos de pedido e as devoluções de saldo vão ficar registrados aqui." />
+        )
       ) : (
         <>
-          {/* Desktop: linhas largas */}
-          <div className="hidden divide-y divide-[var(--at-card-line)] md:block">
+          <div className="c7w-list c7w-desk">
             {linhas.map((r) => (
-              <div key={r.id} className="flex items-start gap-4 py-3">
-                <div className="w-48 shrink-0">
-                  <p className="truncate text-[13px] font-semibold text-[var(--at-text)]">{r.vendedor.nome}</p>
-                  <p className="truncate text-[12px] text-[var(--at-text-3)]">{r.vendedor.email}</p>
+              <div key={r.id} className="c7w-item flex items-start gap-4">
+                <div className="w-44 shrink-0">
+                  <p className="c7w-strong truncate">{r.vendedor.nome}</p>
+                  <p className="c7w-muted truncate">{r.vendedor.email}</p>
                 </div>
                 <div className="min-w-0 flex-1">{detalhe(r)}</div>
-                <div className="w-28 shrink-0 text-right text-[15px] font-semibold tabular-nums text-[var(--at-text)]">{brl(r.valor)}</div>
-                <div className="flex w-56 shrink-0 flex-wrap justify-end gap-1.5">{botoes(r)}</div>
+                <div className="w-24 shrink-0 text-right text-[16px] font-semibold tabular-nums">{brl(r.valor)}</div>
+                <div className="c7w-actions w-52 shrink-0 justify-end">{botoes(r)}</div>
               </div>
             ))}
           </div>
-          {/* Celular: cartões */}
-          <div className="flex flex-col gap-3 md:hidden">
+          <div className="c7w-mcards c7w-mob">
             {linhas.map((r) => (
-              <div key={r.id} className="rounded-[10px] border border-[var(--at-card-line)] p-3">
+              <div key={r.id} className="c7w-mcard">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold text-[var(--at-text)]">{r.vendedor.nome}</p>
-                    <p className="truncate text-[12px] text-[var(--at-text-3)]">{r.vendedor.email}</p>
+                    <p className="c7w-strong truncate">{r.vendedor.nome}</p>
+                    <p className="c7w-muted truncate">{r.vendedor.email}</p>
                   </div>
-                  <p className="shrink-0 text-[15px] font-semibold tabular-nums text-[var(--at-text)]">{brl(r.valor)}</p>
+                  <p className="shrink-0 text-[16px] font-semibold tabular-nums">{brl(r.valor)}</p>
                 </div>
-                <div className="mt-2">{detalhe(r)}</div>
-                {botoes(r) ? <div className="mt-3 flex flex-wrap gap-1.5 [&>button]:flex-1">{botoes(r)}</div> : null}
+                <div className="mt-2.5">{detalhe(r)}</div>
+                {botoes(r) ? <div className="c7w-actions c7w-actions--fill mt-3">{botoes(r)}</div> : null}
               </div>
             ))}
           </div>
@@ -586,6 +768,7 @@ function AbaReembolsos() {
 
       <Confirmar
         aberto={acao !== null}
+        icone={acao?.tipo === "enviar" ? Send : acao?.tipo === "recusar" ? X : CheckCircle2}
         titulo={
           acao?.tipo === "enviar"
             ? acao.r.pix_atual
@@ -630,28 +813,29 @@ function AbaReembolsos() {
         }
         perigo={acao?.tipo === "recusar"}
         pendente={executar.isPending}
+        erro={executar.erro}
+        bloqueado={valorInvalido}
         onConfirmar={() => acao && !valorInvalido && executar.mutate(acao)}
         onFechar={() => setAcao(null)}
       >
         {acao?.tipo === "enviar" && acao.r.tipo === "pedido" && acao.r.pix_atual ? (
-          <label className="block text-[12px] text-[var(--at-text-2)]">
-            Valor
+          <label className="c7w-field">
+            Valor do PIX (R$)
             <input
               inputMode="decimal"
               value={acao.valor}
+              aria-invalid={valorInvalido}
               onChange={(e) => setAcao({ ...acao, valor: e.target.value.replace(/[^\d.,]/g, "") })}
-              className="admin-control mt-1 h-10 w-full text-[13px] tabular-nums"
+              className="c7w-input"
             />
-            {valorInvalido ? <span className="mt-1 block" style={{ color: "var(--at-bad)" }}>Entre R$ 0,01 e {brl(maximo)}.</span> : null}
+            {valorInvalido ? <span className="c7w-field-error">Entre R$ 0,01 e {brl(maximo)}.</span> : null}
           </label>
         ) : null}
         {acao?.tipo === "recusar" ? (
-          <input
-            placeholder="Motivo (opcional)"
-            value={acao.motivo}
-            onChange={(e) => setAcao({ ...acao, motivo: e.target.value })}
-            className="admin-control h-10 w-full text-[13px]"
-          />
+          <label className="c7w-field">
+            Motivo (opcional)
+            <input value={acao.motivo} onChange={(e) => setAcao({ ...acao, motivo: e.target.value })} className="c7w-input" placeholder="Ex.: pedido saiu depois" />
+          </label>
         ) : null}
       </Confirmar>
     </Cartao>
@@ -672,18 +856,21 @@ function useBusca(inicial = "") {
 }
 
 const CampoBusca = ({ valor, onMudar }: { valor: string; onMudar: (v: string) => void }) => (
-  <input
-    type="search"
-    value={valor}
-    onChange={(e) => onMudar(e.target.value)}
-    placeholder="Buscar vendedor por nome ou e-mail"
-    aria-label="Buscar vendedor"
-    className="admin-control h-10 min-w-0 flex-1 text-[13px]"
-  />
+  <label className="relative block min-w-0 flex-1">
+    <span className="sr-only">Buscar vendedor</span>
+    <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--c7-text-3)]" />
+    <input
+      type="search"
+      value={valor}
+      onChange={(e) => onMudar(e.target.value)}
+      placeholder="Buscar por nome ou e-mail"
+      className="c7w-input c7w-input--bare"
+      style={{ paddingLeft: 34 }}
+    />
+  </label>
 );
 
 function AbaSaldos({ onVerLivro }: { onVerLivro: (v: Vendedor) => void }) {
-  const qc = useQueryClient();
   const { texto, setTexto, busca } = useBusca();
   const [pagina, setPagina] = useState(0);
   const [devolver, setDevolver] = useState<{ v: LinhaSaldo; valor: string } | null>(null);
@@ -693,31 +880,29 @@ function AbaSaldos({ onVerLivro }: { onVerLivro: (v: Vendedor) => void }) {
     queryFn: () => chamar<Resposta & { linhas: LinhaSaldo[]; total: number }>({ acao: "saldos", busca, pagina }),
     placeholderData: keepPreviousData,
   });
-  const enviar = useMutation({
-    mutationFn: (d: { v: LinhaSaldo; valor: string }) => chamar<Resposta>({ acao: "devolver_saldo", user_id: d.v.user_id, valor: Number(d.valor.replace(",", ".")) }),
-    onSuccess: (r) => {
-      if (r.ok) veloToast.success("Devolução enviada.");
-      else veloToast.error(r.mensagem ?? "Não deu.");
-      setDevolver(null);
-      void qc.invalidateQueries({ queryKey: ["c7-carteira"] });
-    },
-    onError: (e: Error) => veloToast.error(e.message),
-  });
-  const linhas = q.data?.linhas ?? [];
-  const valorDev = devolver ? Number(devolver.valor.replace(",", ".")) : 0;
+  const enviar = useAcaoDeDialogo(
+    (d: { v: LinhaSaldo; valor: string }) => chamar<Resposta>({ acao: "devolver_saldo", user_id: d.v.user_id, valor: numero(d.valor) }),
+    "Devolução enviada.",
+    () => setDevolver(null),
+  );
+  const linhas = q.data?.ok === false ? [] : q.data?.linhas ?? [];
+  const valorDev = devolver ? numero(devolver.valor) : 0;
   const devInvalido = devolver !== null && (!(valorDev > 0) || valorDev > devolver.v.saldo);
 
   const acoes = (l: LinhaSaldo) => (
     <>
-      <button type="button" onClick={() => onVerLivro(l)} className="admin-pill inline-flex h-8 items-center gap-1.5 px-3 text-[12px]">
+      <button type="button" onClick={() => onVerLivro(l)} className="c7w-btn c7w-btn--sm">
         <BookOpen size={13} /> Livro
       </button>
       <button
         type="button"
         disabled={!(l.saldo > 0) || !l.tem_pix}
-        title={!l.tem_pix ? "Sem chave Pix" : undefined}
-        onClick={() => setDevolver({ v: l, valor: l.saldo.toFixed(2).replace(".", ",") })}
-        className="admin-pill inline-flex h-8 items-center gap-1.5 px-3 text-[12px] disabled:opacity-40"
+        title={!l.tem_pix ? "Sem chave Pix" : !(l.saldo > 0) ? "Sem saldo" : undefined}
+        onClick={() => {
+          enviar.limparErro();
+          setDevolver({ v: l, valor: l.saldo.toFixed(2).replace(".", ",") });
+        }}
+        className="c7w-btn c7w-btn--sm"
       >
         <Undo2 size={13} /> Devolver
       </button>
@@ -725,54 +910,67 @@ function AbaSaldos({ onVerLivro }: { onVerLivro: (v: Vendedor) => void }) {
   );
 
   return (
-    <Cartao titulo="Saldos Velo">
-      <div className="mb-3 flex gap-2">
+    <Cartao titulo="Saldos Velo" sub="Dinheiro de cada vendedor guardado na carteira da C7.">
+      <div className="mb-4 flex gap-2">
         <CampoBusca valor={texto} onMudar={setTexto} />
       </div>
       {q.isLoading ? (
         <Carregando />
+      ) : q.isError || q.data?.ok === false ? (
+        <ErroCarga mensagem={mensagemDe(q.data, q.error)} onTentar={() => void q.refetch()} />
       ) : linhas.length === 0 ? (
-        <Vazio>{busca ? "Nenhum vendedor com Saldo Velo nessa busca." : "Nenhum vendedor com Saldo Velo ainda."}</Vazio>
+        busca ? (
+          <Vazio icone={Search} titulo="Ninguém com esse nome ou e-mail" texto="Confira a busca. Só aparecem vendedores que já tiveram Saldo Velo." />
+        ) : (
+          <Vazio icone={Wallet} titulo="Nenhum Saldo Velo ainda" texto="O saldo aparece quando um vendedor paga um PIX com troco ou quando um pedido não sai na C7." />
+        )
       ) : (
         <>
-          <table className="hidden w-full text-left text-[13px] md:table">
-            <thead>
-              <tr className="text-[11px] uppercase tracking-wide text-[var(--at-text-3)]">
-                <th className="pb-2 font-medium">Vendedor</th>
-                <th className="pb-2 font-medium">Chave Pix</th>
-                <th className="pb-2 text-right font-medium">Saldo Velo</th>
-                <th className="pb-2 text-right font-medium">Atualizado</th>
-                <th className="pb-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--at-card-line)]">
-              {linhas.map((l) => (
-                <tr key={l.user_id}>
-                  <td className="py-2.5">
-                    <p className="font-semibold text-[var(--at-text)]">{l.nome}</p>
-                    <p className="text-[12px] text-[var(--at-text-3)]">{l.email}</p>
-                  </td>
-                  <td className="py-2.5 text-[12px]" style={{ color: l.tem_pix ? "var(--at-text-2)" : "var(--at-bad)" }}>{l.tem_pix ? "Cadastrada" : "Sem chave"}</td>
-                  <td className="py-2.5 text-right font-semibold tabular-nums" style={{ color: l.saldo < 0 ? "var(--at-bad)" : "var(--at-text)" }}>{brl(l.saldo)}</td>
-                  <td className="py-2.5 text-right text-[12px] text-[var(--at-text-3)]">{dataHora(l.atualizado_em)}</td>
-                  <td className="py-2.5">
-                    <div className="flex justify-end gap-1.5">{acoes(l)}</div>
-                  </td>
+          <div className="c7w-desk overflow-x-auto">
+            <table className="c7w-table">
+              <thead>
+                <tr>
+                  <th>Vendedor</th>
+                  <th>Chave Pix</th>
+                  <th className="c7w-num">Saldo Velo</th>
+                  <th className="c7w-num">Atualizado</th>
+                  <th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="flex flex-col gap-2 md:hidden">
+              </thead>
+              <tbody>
+                {linhas.map((l) => (
+                  <tr key={l.user_id}>
+                    <td>
+                      <p className="c7w-strong">{l.nome}</p>
+                      <p className="c7w-muted">{l.email}</p>
+                    </td>
+                    <td>{l.tem_pix ? <Etiqueta tom="bom">Cadastrada</Etiqueta> : <Etiqueta tom="ruim">Sem chave</Etiqueta>}</td>
+                    <td className="c7w-num font-semibold" style={{ color: l.saldo < 0 ? "var(--c7-bad)" : undefined }}>
+                      {brl(l.saldo)}
+                    </td>
+                    <td className="c7w-num c7w-muted">{dataHora(l.atualizado_em)}</td>
+                    <td>
+                      <div className="c7w-actions justify-end">{acoes(l)}</div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="c7w-mcards c7w-mob">
             {linhas.map((l) => (
-              <div key={l.user_id} className="rounded-[10px] border border-[var(--at-card-line)] p-3">
+              <div key={l.user_id} className="c7w-mcard">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold text-[var(--at-text)]">{l.nome}</p>
-                    <p className="truncate text-[12px] text-[var(--at-text-3)]">{l.email}</p>
+                    <p className="c7w-strong truncate">{l.nome}</p>
+                    <p className="c7w-muted truncate">{l.email}</p>
                   </div>
-                  <p className="shrink-0 text-[15px] font-semibold tabular-nums" style={{ color: l.saldo < 0 ? "var(--at-bad)" : "var(--at-text)" }}>{brl(l.saldo)}</p>
+                  <p className="shrink-0 text-[16px] font-semibold tabular-nums" style={{ color: l.saldo < 0 ? "var(--c7-bad)" : undefined }}>
+                    {brl(l.saldo)}
+                  </p>
                 </div>
-                <div className="mt-2 flex gap-1.5 [&>button]:flex-1">{acoes(l)}</div>
+                <div className="mt-2">{l.tem_pix ? <Etiqueta tom="bom">Chave Pix cadastrada</Etiqueta> : <Etiqueta tom="ruim">Sem chave Pix</Etiqueta>}</div>
+                <div className="c7w-actions c7w-actions--fill mt-3">{acoes(l)}</div>
               </div>
             ))}
           </div>
@@ -781,23 +979,31 @@ function AbaSaldos({ onVerLivro }: { onVerLivro: (v: Vendedor) => void }) {
       )}
       <Confirmar
         aberto={devolver !== null}
-        titulo={`Devolver Saldo Velo de ${devolver?.v.nome ?? ""}?`}
-        texto={`Sai do Saldo Velo do vendedor e vai por PIX (ValidaPay) para a chave cadastrada. Não dá para desfazer. Saldo atual: ${brl(devolver?.v.saldo)}.`}
+        icone={Undo2}
+        titulo={`Devolver o Saldo Velo de ${devolver?.v.nome ?? ""}?`}
+        texto={
+          <>
+            Sai do Saldo Velo do vendedor e vai por PIX (ValidaPay) para a chave cadastrada. Não dá para desfazer. Saldo atual: <strong>{brl(devolver?.v.saldo)}</strong>.
+          </>
+        }
         rotulo={`Devolver ${brl(valorDev)}`}
         pendente={enviar.isPending}
+        erro={enviar.erro}
+        bloqueado={devInvalido}
         onConfirmar={() => devolver && !devInvalido && enviar.mutate(devolver)}
         onFechar={() => setDevolver(null)}
       >
         {devolver ? (
-          <label className="block text-[12px] text-[var(--at-text-2)]">
-            Valor
+          <label className="c7w-field">
+            Valor (R$)
             <input
               inputMode="decimal"
               value={devolver.valor}
+              aria-invalid={devInvalido}
               onChange={(e) => setDevolver({ ...devolver, valor: e.target.value.replace(/[^\d.,]/g, "") })}
-              className="admin-control mt-1 h-10 w-full text-[13px] tabular-nums"
+              className="c7w-input"
             />
-            {devInvalido ? <span className="mt-1 block" style={{ color: "var(--at-bad)" }}>Entre R$ 0,01 e {brl(devolver.v.saldo)}.</span> : null}
+            {devInvalido ? <span className="c7w-field-error">Entre R$ 0,01 e {brl(devolver.v.saldo)}.</span> : null}
           </label>
         ) : null}
       </Confirmar>
@@ -817,24 +1023,30 @@ function AbaLivro({ vendedor, onLimparVendedor }: { vendedor: Vendedor | null; o
       chamar<Resposta & { linhas: Movimento[]; total: number }>({ acao: "livro", user_id: vendedor?.user_id ?? null, busca: vendedor ? "" : busca, tipo: tipo || null, pagina }),
     placeholderData: keepPreviousData,
   });
-  const linhas = q.data?.linhas ?? [];
-  const cor = (v: number) => (v > 0 ? "var(--at-good)" : "var(--at-text)");
+  const linhas = q.data?.ok === false ? [] : q.data?.linhas ?? [];
+  const filtrando = !!(vendedor || busca || tipo);
+  const valor = (v: number) => (
+    <span className={v > 0 ? "c7w-pos" : undefined}>
+      {v > 0 ? "+" : ""}
+      {brl(v)}
+    </span>
+  );
   return (
-    <Cartao titulo="Livro-caixa">
-      <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+    <Cartao titulo="Livro-caixa" sub="Cada movimento do Saldo Velo, com o saldo depois dele.">
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row">
         {vendedor ? (
-          <div className="admin-pill flex h-10 min-w-0 flex-1 items-center justify-between gap-2 px-3 text-[13px]">
-            <span className="truncate">
-              <strong>{vendedor.nome}</strong> <span className="text-[var(--at-text-3)]">{vendedor.email}</span>
+          <div className="c7w-chip-person">
+            <span className="min-w-0 truncate text-[13px]">
+              <strong>{vendedor.nome}</strong> <span className="text-[var(--c7-text-3)]">{vendedor.email}</span>
             </span>
-            <button type="button" onClick={onLimparVendedor} aria-label="Ver todos" className="text-[var(--at-text-3)]">
+            <button type="button" onClick={onLimparVendedor} aria-label="Ver todos os vendedores" className="c7w-btn c7w-btn--ghost c7w-btn--icon">
               <X size={14} />
             </button>
           </div>
         ) : (
           <CampoBusca valor={texto} onMudar={setTexto} />
         )}
-        <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="admin-control h-10 text-[13px] sm:w-52" aria-label="Tipo de lançamento">
+        <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="c7w-select sm:w-52" aria-label="Tipo de lançamento">
           <option value="">Todos os tipos</option>
           {Object.entries(TIPOS_LIVRO).map(([k, v]) => (
             <option key={k} value={k}>
@@ -845,54 +1057,56 @@ function AbaLivro({ vendedor, onLimparVendedor }: { vendedor: Vendedor | null; o
       </div>
       {q.isLoading ? (
         <Carregando />
+      ) : q.isError || q.data?.ok === false ? (
+        <ErroCarga mensagem={mensagemDe(q.data, q.error)} onTentar={() => void q.refetch()} />
       ) : linhas.length === 0 ? (
-        <Vazio>Nenhum lançamento.</Vazio>
+        filtrando ? (
+          <Vazio icone={Search} titulo="Nada com esses filtros" texto="Tente outro tipo de lançamento ou limpe a busca." />
+        ) : (
+          <Vazio icone={BookOpen} titulo="Nenhum lançamento ainda" texto="Cada PIX recebido, pedido pago na C7 e devolução entra aqui, com o saldo depois." />
+        )
       ) : (
         <>
-          <table className="hidden w-full text-left text-[13px] md:table">
-            <thead>
-              <tr className="text-[11px] uppercase tracking-wide text-[var(--at-text-3)]">
-                <th className="pb-2 font-medium">Quando</th>
-                <th className="pb-2 font-medium">Vendedor</th>
-                <th className="pb-2 font-medium">Lançamento</th>
-                <th className="pb-2 text-right font-medium">Valor</th>
-                <th className="pb-2 text-right font-medium">Saldo depois</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--at-card-line)]">
-              {linhas.map((m) => (
-                <tr key={m.id}>
-                  <td className="py-2.5 text-[12px] text-[var(--at-text-3)]">{dataHora(m.created_at)}</td>
-                  <td className="py-2.5 text-[var(--at-text)]">{m.vendedor.nome}</td>
-                  <td className="py-2.5">
-                    <p className="text-[var(--at-text)]">{TIPOS_LIVRO[m.tipo] ?? m.tipo}</p>
-                    {m.observacao ? <p className="text-[12px] text-[var(--at-text-3)]">{m.observacao}</p> : null}
-                  </td>
-                  <td className="py-2.5 text-right font-semibold tabular-nums" style={{ color: cor(m.valor) }}>
-                    {m.valor > 0 ? "+" : ""}
-                    {brl(m.valor)}
-                  </td>
-                  <td className="py-2.5 text-right tabular-nums text-[var(--at-text-2)]">{brl(m.saldo_depois)}</td>
+          <div className="c7w-desk overflow-x-auto">
+            <table className="c7w-table">
+              <thead>
+                <tr>
+                  <th>Quando</th>
+                  <th>Vendedor</th>
+                  <th>Lançamento</th>
+                  <th className="c7w-num">Valor</th>
+                  <th className="c7w-num">Saldo depois</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="flex flex-col divide-y divide-[var(--at-card-line)] md:hidden">
+              </thead>
+              <tbody>
+                {linhas.map((m) => (
+                  <tr key={m.id}>
+                    <td className="c7w-muted whitespace-nowrap">{dataHora(m.created_at)}</td>
+                    <td>{m.vendedor.nome}</td>
+                    <td>
+                      <p>{TIPOS_LIVRO[m.tipo] ?? m.tipo}</p>
+                      {m.observacao ? <p className="c7w-muted">{m.observacao}</p> : null}
+                    </td>
+                    <td className="c7w-num font-semibold">{valor(m.valor)}</td>
+                    <td className="c7w-num text-[var(--c7-text-2)]">{brl(m.saldo_depois)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="c7w-list c7w-mob">
             {linhas.map((m) => (
-              <div key={m.id} className="flex items-start justify-between gap-3 py-2.5">
+              <div key={m.id} className="c7w-item flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-[13px] text-[var(--at-text)]">{TIPOS_LIVRO[m.tipo] ?? m.tipo}</p>
-                  <p className="truncate text-[12px] text-[var(--at-text-3)]">
+                  <p className="text-[13px]">{TIPOS_LIVRO[m.tipo] ?? m.tipo}</p>
+                  <p className="c7w-muted truncate">
                     {m.vendedor.nome} · {dataHora(m.created_at)}
                   </p>
-                  {m.observacao ? <p className="text-[12px] text-[var(--at-text-3)]">{m.observacao}</p> : null}
+                  {m.observacao ? <p className="c7w-muted">{m.observacao}</p> : null}
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-[13px] font-semibold tabular-nums" style={{ color: cor(m.valor) }}>
-                    {m.valor > 0 ? "+" : ""}
-                    {brl(m.valor)}
-                  </p>
-                  <p className="text-[11px] tabular-nums text-[var(--at-text-3)]">saldo {brl(m.saldo_depois)}</p>
+                  <p className="text-[13.5px] font-semibold tabular-nums">{valor(m.valor)}</p>
+                  <p className="c7w-muted tabular-nums">saldo {brl(m.saldo_depois)}</p>
                 </div>
               </div>
             ))}
@@ -906,7 +1120,6 @@ function AbaLivro({ vendedor, onLimparVendedor }: { vendedor: Vendedor | null; o
 
 // ── saques ──────────────────────────────────────────────────────────────────
 function AbaSaques() {
-  const qc = useQueryClient();
   const [data, setData] = useState(hojeSP());
   const [valor, setValor] = useState("");
   const [obs, setObs] = useState("");
@@ -915,64 +1128,79 @@ function AbaSaques() {
     queryKey: ["c7-carteira", "saques"],
     queryFn: () => chamar<Resposta & { linhas: Saque[]; adiantado: number; sacado: number; pendente: number }>({ acao: "saques" }),
   });
-  const registrar = useMutation({
-    mutationFn: () => chamar<Resposta>({ acao: "registrar_saque", valor: Number(valor.replace(",", ".")), data, observacao: obs }),
-    onSuccess: (r) => {
-      if (r.ok) {
-        veloToast.success("Saque registrado.");
-        setValor("");
-        setObs("");
-      } else veloToast.error(r.mensagem ?? "Não deu.");
+  const registrar = useAcaoDeDialogo(
+    () => chamar<Resposta>({ acao: "registrar_saque", valor: numero(valor), data, observacao: obs }),
+    "Saque registrado.",
+    () => {
       setConfirmando(false);
-      void qc.invalidateQueries({ queryKey: ["c7-carteira"] });
+      setValor("");
+      setObs("");
     },
-    onError: (e: Error) => veloToast.error(e.message),
-  });
-  const v = Number(valor.replace(",", "."));
+  );
+  const v = numero(valor);
+  const linhas = q.data?.ok === false ? [] : q.data?.linhas ?? [];
+  const pendente = q.data?.pendente ?? 0;
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-      <div className="flex flex-col gap-4">
-        <Cartao titulo="Adiantado × sacado">
-          <div className="grid grid-cols-3 gap-2">
-            <Numero rotulo="Adiantado" valor={brl(q.data?.adiantado)} nota="Reembolsos de pedido pagos" />
-            <Numero rotulo="Sacado" valor={brl(q.data?.sacado)} nota="Saques da C7" />
-            <Numero rotulo="Pendente" valor={brl(q.data?.pendente)} destaque={(q.data?.pendente ?? 0) > 0 ? "ruim" : undefined} nota="A C7 deve à Velo" />
-          </div>
+    <div className="c7w-split c7w-split--par">
+      <div className="flex min-w-0 flex-col gap-4">
+        <Cartao titulo="Adiantado × sacado" sub="Reembolsos de pedido que a Velo pagou antes da C7 devolver.">
+          {q.isError || q.data?.ok === false ? (
+            <ErroCarga mensagem={mensagemDe(q.data, q.error)} onTentar={() => void q.refetch()} />
+          ) : (
+            <div className="c7w-stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))" }}>
+              <Numero rotulo="Adiantado" valor={q.isLoading ? "…" : brl(q.data?.adiantado)} nota="Reembolsos de pedido pagos" />
+              <Numero rotulo="Sacado" valor={q.isLoading ? "…" : brl(q.data?.sacado)} nota="Saques da C7" />
+              <Numero
+                rotulo="Pendente"
+                valor={q.isLoading ? "…" : brl(pendente)}
+                tom={q.isLoading ? undefined : pendente > 0.009 ? "aviso" : "bom"}
+                nota={pendente > 0.009 ? "A C7 deve à Velo" : "Nada a sacar"}
+              />
+            </div>
+          )}
         </Cartao>
-        <Cartao titulo="Registrar saque da C7">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="text-[12px] text-[var(--at-text-2)]">
+        <Cartao titulo="Registrar saque da C7" sub="Só registra aqui; o saque em si é feito no painel da C7.">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="c7w-field">
               Data
-              <input type="date" value={data} max={hojeSP()} onChange={(e) => setData(e.target.value)} className="admin-control mt-1 h-10 w-full text-[13px]" />
+              <input type="date" value={data} max={hojeSP()} onChange={(e) => setData(e.target.value)} className="c7w-input" />
             </label>
-            <label className="text-[12px] text-[var(--at-text-2)]">
-              Valor
-              <input inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value.replace(/[^\d.,]/g, ""))} className="admin-control mt-1 h-10 w-full text-[13px] tabular-nums" />
+            <label className="c7w-field">
+              Valor (R$)
+              <input inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value.replace(/[^\d.,]/g, ""))} className="c7w-input" />
             </label>
           </div>
-          <label className="mt-2 block text-[12px] text-[var(--at-text-2)]">
+          <label className="c7w-field mt-3">
             Observação
-            <input value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Ex.: saque pelo painel da C7" className="admin-control mt-1 h-10 w-full text-[13px]" />
+            <input value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Ex.: saque pelo painel da C7" className="c7w-input" />
           </label>
-          <button type="button" disabled={!(v > 0) || !data} onClick={() => setConfirmando(true)} className="admin-btn-primary mt-3 h-10 w-full text-[13px] disabled:opacity-40">
-            Registrar saque
+          <button
+            type="button"
+            disabled={!(v > 0) || !data}
+            onClick={() => {
+              registrar.limparErro();
+              setConfirmando(true);
+            }}
+            className="c7w-btn c7w-btn--primary c7w-btn--lg mt-4 w-full"
+          >
+            <Landmark size={15} /> Registrar saque
           </button>
         </Cartao>
       </div>
       <Cartao titulo="Saques registrados">
         {q.isLoading ? (
-          <Carregando />
-        ) : (q.data?.linhas ?? []).length === 0 ? (
-          <Vazio>Nenhum saque registrado.</Vazio>
+          <Carregando linhas={2} />
+        ) : linhas.length === 0 ? (
+          <Vazio icone={Landmark} titulo="Nenhum saque registrado" texto="Quando você sacar o adiantado no painel da C7, registre aqui para o pendente fechar." />
         ) : (
-          <div className="flex flex-col divide-y divide-[var(--at-card-line)]">
-            {(q.data?.linhas ?? []).map((s) => (
-              <div key={s.id} className="flex items-start justify-between gap-3 py-2.5">
+          <div className="c7w-list">
+            {linhas.map((s) => (
+              <div key={s.id} className="c7w-item flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-[13px] text-[var(--at-text)]">{dataCurta(s.sacado_em)}</p>
-                  {s.observacao ? <p className="text-[12px] text-[var(--at-text-3)]">{s.observacao}</p> : null}
+                  <p className="text-[13px] font-medium">{dataCurta(s.sacado_em)}</p>
+                  {s.observacao ? <p className="c7w-muted break-words">{s.observacao}</p> : null}
                 </div>
-                <p className="shrink-0 text-[13px] font-semibold tabular-nums text-[var(--at-text)]">{brl(s.valor)}</p>
+                <p className="shrink-0 text-[14px] font-semibold tabular-nums">{brl(s.valor)}</p>
               </div>
             ))}
           </div>
@@ -980,11 +1208,17 @@ function AbaSaques() {
       </Cartao>
       <Confirmar
         aberto={confirmando}
+        icone={Landmark}
         titulo="Registrar este saque?"
-        texto={`${brl(v)} sacados da carteira da C7 em ${data ? dataCurta(data) : "—"}. Só registra; o saque em si é feito no painel da C7.`}
+        texto={
+          <>
+            <strong>{brl(v)}</strong> sacados da carteira da C7 em {data ? dataCurta(data) : "—"}. Depois de registrado, não dá para apagar pela página.
+          </>
+        }
         rotulo="Registrar"
         pendente={registrar.isPending}
-        onConfirmar={() => registrar.mutate()}
+        erro={registrar.erro}
+        onConfirmar={() => registrar.mutate(undefined)}
         onFechar={() => setConfirmando(false)}
       />
     </div>
@@ -1011,6 +1245,7 @@ export default function AdminC7WalletPage() {
     refetchOnWindowFocus: false,
   });
   const abertos = (resumo.data?.reembolsos_abertos ?? 0) + (resumo.data?.reembolsos_incertos ?? 0);
+  const atualizando = qc.isFetching({ queryKey: ["c7-carteira"] }) > 0;
 
   return (
     <AdminShell
@@ -1022,51 +1257,53 @@ export default function AdminC7WalletPage() {
         <button
           type="button"
           onClick={() => void qc.invalidateQueries({ queryKey: ["c7-carteira"] })}
+          disabled={atualizando}
           className="admin-pill inline-flex h-9 items-center gap-1.5 px-3 text-[13px]"
         >
-          <RefreshCw size={14} className={resumo.isFetching ? "animate-spin" : ""} /> Atualizar
+          <RefreshCw size={14} className={atualizando ? "animate-spin" : ""} /> {atualizando ? "Atualizando" : "Atualizar"}
         </button>
       }
     >
-      <div className="-mx-1 mb-4 flex gap-1 overflow-x-auto px-1 pb-1">
-        {ABAS.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            onClick={() => setAba(a.id)}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold transition"
-            style={aba === a.id ? { background: "var(--at-tab-on)", color: "var(--at-tab-on-text)" } : { background: "var(--at-chip-bg)", color: "var(--at-text-2)" }}
-          >
-            {a.rotulo}
-            {a.id === "reembolsos" && abertos > 0 ? (
-              <span className="rounded-full px-1.5 text-[11px]" style={{ background: "var(--at-orange)", color: "#fff" }}>
-                {abertos}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </div>
+      <div className="c7w" data-admin-native>
+        <div className="c7w-tabs" role="tablist" aria-label="Seções da carteira">
+          {ABAS.map((a) => (
+            <button key={a.id} type="button" role="tab" aria-selected={aba === a.id} onClick={() => setAba(a.id)} className="c7w-tab">
+              {a.rotulo}
+              {a.id === "reembolsos" && abertos > 0 ? <span className="c7w-count">{abertos}</span> : null}
+            </button>
+          ))}
+        </div>
 
-      {aba === "resumo" ? (
-        resumo.isLoading ? (
-          <Carregando />
-        ) : resumo.data?.ok ? (
-          <AbaResumo resumo={resumo.data} onAbrirReembolsos={() => setAba("reembolsos")} />
-        ) : (
-          <Vazio>{resumo.data?.mensagem ?? (resumo.error as Error | null)?.message ?? "Não deu para carregar."}</Vazio>
-        )
-      ) : null}
-      {aba === "reembolsos" ? <AbaReembolsos /> : null}
-      {aba === "saldos" ? (
-        <AbaSaldos
-          onVerLivro={(v) => {
-            setVendedorLivro(v);
-            setAba("livro");
-          }}
-        />
-      ) : null}
-      {aba === "livro" ? <AbaLivro vendedor={vendedorLivro} onLimparVendedor={() => setVendedorLivro(null)} /> : null}
-      {aba === "saques" ? <AbaSaques /> : null}
+        <div role="tabpanel" aria-label={ABAS.find((a) => a.id === aba)?.rotulo}>
+          {aba === "resumo" ? (
+            resumo.isLoading ? (
+              <div className="c7w-split">
+                <div className="c7w-card">
+                  <Carregando linhas={3} />
+                </div>
+                <div className="c7w-card">
+                  <Carregando linhas={2} />
+                </div>
+              </div>
+            ) : resumo.data?.ok ? (
+              <AbaResumo resumo={resumo.data} onAbrirReembolsos={() => setAba("reembolsos")} />
+            ) : (
+              <ErroCarga mensagem={mensagemDe(resumo.data, resumo.error)} onTentar={() => void resumo.refetch()} />
+            )
+          ) : null}
+          {aba === "reembolsos" ? <AbaReembolsos /> : null}
+          {aba === "saldos" ? (
+            <AbaSaldos
+              onVerLivro={(v) => {
+                setVendedorLivro(v);
+                setAba("livro");
+              }}
+            />
+          ) : null}
+          {aba === "livro" ? <AbaLivro vendedor={vendedorLivro} onLimparVendedor={() => setVendedorLivro(null)} /> : null}
+          {aba === "saques" ? <AbaSaques /> : null}
+        </div>
+      </div>
     </AdminShell>
   );
 }
