@@ -1,5 +1,5 @@
 ---
-fontes: [drizzle/migrations/0099_0100_c7_carteira.sql, drizzle/migrations/0101_c7_compra_fila.sql, supabase/functions/c7-webhook, supabase/functions/c7-compra, supabase/functions/c7-compras-cron, src/components/dashboard/compraC7, supabase/functions/_shared/c7Envio.ts, supabase/functions/_shared/c7CompraBanco.ts, supabase/functions/_shared/c7Compra.ts, supabase/functions/_shared/c7Webhook.ts, supabase/functions/_shared/c7Api.ts]
+fontes: [drizzle/migrations/0099_0100_c7_carteira.sql, drizzle/migrations/0101_c7_compra_fila.sql, supabase/functions/c7-webhook, supabase/functions/c7-compra, supabase/functions/c7-compras-cron, supabase/functions/c7-carteira-admin, drizzle/migrations/0102_c7_carteira_admin.sql, src/pages/admin/AdminC7WalletPage.tsx, src/components/dashboard/compraC7, supabase/functions/_shared/c7Envio.ts, supabase/functions/_shared/c7CompraBanco.ts, supabase/functions/_shared/c7Compra.ts, supabase/functions/_shared/c7Webhook.ts, supabase/functions/_shared/c7Api.ts]
 atualizado: 2026-12-18
 ---
 # Compra pela API da C7 (Etapa 2)
@@ -23,6 +23,15 @@ atualizado: 2026-12-18
 - **Tela:** lista (desktop e celular) troca o "Comprar" por "Pagar" quando o envio todo está ligado; tela do pedido tem o bloco "Compra na C7" (Pagar, estado, rastreio, Saldo Velo, devolução pelo WhatsApp com mensagem pronta). Janela: modal no desktop, folha de baixo no celular. `?pagar=1` abre a janela.
 - **Fora do ar:** `compra_api = 'desligada'` ou a sync com 3 falhas seguidas (`reserva_ativa`) → volta o "Comprar no fornecedor" (compra já começada continua visível).
 - **Endereço:** FAQ `endereco-cadastro` (0101) e a IA do suporte dizem o endereço da C7 com o nome do vendedor, envio e devolução; na Shopee, não marcar como padrão.
+
+## Admin: Carteira C7 (rodada 3)
+- Página `/admin/carteira-c7` (Financeiro; Mais no celular), função `c7-carteira-admin` (só admin). Abas: Resumo (conferência e interruptores, tudo com confirmação), Reembolsos, Saldos, Livro-caixa (busca e filtro por tipo), Saques.
+- **Conferência:** carteira da C7 (GET /carteira) × soma dos Saldos Velo; "em pedidos" = reservado em compras 'enviando'; "C7 deve à Velo" = adiantado − sacado; "sobra sem explicação" = diferença − em pedidos − C7 deve. Cron diário (modo `conferir`, padrão autenticado da Lovable) grava em `c7_sync_state.conferencia` e avisa os admins se a carteira ficar menor.
+- **Reembolso por PIX** em 3 funções do banco (0102), cada uma trava a linha: `c7_reembolso_iniciar` (pendente/falhou → enviando; exige chave Pix; pedido: valor ≤ o pago na C7; saldo: valor fixo) → `sendPixPayout` com `externalReference = c7reemb_<id>` → `c7_reembolso_concluir` (enviado; no tipo pedido lança pedido_volta + devolucao_pix, que se anulam) ou falhou. `c7_reembolso_recusar`: devolução de saldo volta ao Saldo Velo (devolucao_volta).
+- PIX sem resposta (rede/5xx/409) fica "Sem confirmação": nunca reenvia sozinho; o admin confere na ValidaPay e marca enviado ou não saiu. 4xx = falhou (nada saiu).
+- Sem chave Pix: continua pendente e o vendedor recebe aviso (no máximo 1 por reembolso a cada 24 h).
+- "Devolver" na aba Saldos: abre a devolução do Saldo Velo (valor ≤ saldo) e já manda o PIX. O pedido de devolução do vendedor (c7-compra `devolver_saldo`) aparece em Reembolsos com "Pedido pelo vendedor".
+- Saques da C7: só registro (data, valor, observação); relatório adiantado / sacado / pendente.
 
 **Rodadas:** 1) dinheiro (migration 0100, `c7Api` de escrita, `c7-webhook`) · 2) compra (`c7-compra`, `c7-compras-cron`, tela Pagar, devolução pelo WhatsApp (11) 94044-0067, endereço da C7 no FAQ e na IA) + teste real com `compra_api = 'admin'` · 3) admin (Carteira C7, reembolsos, saques, conferência diária) · 4) lançamento (`compra_api = 'todos'`, reembolso automático, `usar_preco_vip`, produtos novos pela API).
 

@@ -12,7 +12,8 @@ Migrations que estão no repositório e **ainda não foram aplicadas** no Supaba
 - `drizzle/migrations/0097_c7_ligacao_foto.sql` (18/12/2026): método `foto` no CHECK de `c7_link_method` → [[C7Drop]]. 
 - `drizzle/migrations/0098_c7_variacao.sql` (18/12/2026): coluna `c7_product_ids text[]` (GIN, preenchida com o `c7_product_id` atual) e método `variacao` no CHECK → [[C7Drop]]. A migration do Painel admin (`support_ai_usage`) passa para 0099.
 - `drizzle/migrations/0100_c7_carteira.sql` (18/12/2026): dinheiro da compra pela API da C7 (tabelas `c7_*`, livro-caixa, funções atômicas, interruptores) → [[Compra pela API da C7]]. Aplicada (a Lovable renomeou para `0099_0100_c7_carteira.sql`).
-- `drizzle/migrations/0101_c7_compra_fila.sql` (18/12/2026): `c7_compras.reserva_n`, token `c7-compras-cron` em `cron_tokens` e endereço da C7 no artigo `endereco-cadastro` → [[Compra pela API da C7]].
+- `drizzle/migrations/0102_c7_carteira_admin.sql` (18/12/2026): `c7_sync_state.conferencia_em/conferencia` e as funções `c7_reembolso_iniciar/concluir/recusar` → [[Compra pela API da C7]].
+- `drizzle/migrations/0101_c7_compra_fila.sql` (aplicada; a Lovable renomeou para `0100_0101_c7_compra_fila.sql`) (18/12/2026): `c7_compras.reserva_n`, token `c7-compras-cron` em `cron_tokens` e endereço da C7 no artigo `endereco-cadastro` → [[Compra pela API da C7]].
 
 **Já aplicada (Lovable, 18/12, commit `2a96b916`):** `0094_c7_sku_ligacao.sql` (coluna `c7_sku` e métodos `gtin`/`sku`/`gtin_sku`/`manual`).
 

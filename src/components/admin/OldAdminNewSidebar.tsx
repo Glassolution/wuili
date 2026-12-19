@@ -20,6 +20,7 @@ import {
   Search,
   ShoppingBag,
   UsersRound,
+  Wallet,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -186,6 +187,7 @@ export const OldAdminNewSidebar = () => {
       items: [
         { label: "Afiliados", icon: BadgeDollarSign, to: "/admin/comissoes" },
         { label: "Reembolsos", icon: RefreshCcw, to: "/admin/reembolsos" },
+        { label: "Carteira C7", icon: Wallet, to: "/admin/carteira-c7" },
       ],
     },
     {

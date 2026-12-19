@@ -21,6 +21,7 @@ import {
   Stethoscope,
   UsersRound,
   X,
+  Wallet,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -44,6 +45,7 @@ const ABAS: Item[] = [
 const MAIS: Item[] = [
   { label: "Usuários", icon: UsersRound, to: "/admin/usuarios" },
   { label: "Afiliados", icon: BadgeDollarSign, to: "/admin/comissoes" },
+  { label: "Carteira C7", icon: Wallet, to: "/admin/carteira-c7" },
   { label: "Evidências", icon: FileSearch, to: "/admin/evidencias" },
   { label: "Consulta", icon: Stethoscope, to: "/admin/consulta" },
   { label: "Rastreio", icon: Activity, to: "/admin/rastreio" },

@@ -216,6 +216,7 @@ export const AdminNewSidebar = ({
           to: "/admin/reembolsos",
           count: { value: pendingRefunds, tone: "accent", label: "esperando análise" },
         },
+        { label: "Carteira C7", to: "/admin/carteira-c7" },
       ],
     },
     {
