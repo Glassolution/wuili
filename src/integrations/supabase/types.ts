@@ -1264,6 +1264,8 @@ export type Database = {
           alertas_enviados: NonNullable<Json>
           compra_api: string
           compra_trava_ate: string | null
+          conferencia: Json | null
+          conferencia_em: string | null
           cursor_atualizado_desde: string | null
           diagnostico_token: string | null
           diagnostico_token_expira_em: string | null
@@ -1294,6 +1296,8 @@ export type Database = {
           alertas_enviados?: NonNullable<Json>
           compra_api?: string
           compra_trava_ate?: string | null
+          conferencia?: Json | null
+          conferencia_em?: string | null
           cursor_atualizado_desde?: string | null
           diagnostico_token?: string | null
           diagnostico_token_expira_em?: string | null
@@ -1323,6 +1327,8 @@ export type Database = {
           alertas_enviados?: NonNullable<Json>
           compra_api?: string
           compra_trava_ate?: string | null
+          conferencia?: Json | null
+          conferencia_em?: string | null
           cursor_atualizado_desde?: string | null
           diagnostico_token?: string | null
           diagnostico_token_expira_em?: string | null
@@ -6483,6 +6489,31 @@ export type Database = {
       }
       c7_recarga_paga: {
         Args: { p_c7_recarga_id: string; p_pago_em: string; p_valor: number }
+        Returns: Json
+      }
+      c7_reembolso_concluir: {
+        Args: {
+          p_admin: string
+          p_enviado: boolean
+          p_erro: string
+          p_id: string
+          p_ref: string
+          p_resposta: Json
+        }
+        Returns: Json
+      }
+      c7_reembolso_iniciar: {
+        Args: {
+          p_admin: string
+          p_automatico?: boolean
+          p_id: string
+          p_pix_chave: string
+          p_valor: number
+        }
+        Returns: Json
+      }
+      c7_reembolso_recusar: {
+        Args: { p_admin: string; p_id: string; p_motivo: string }
         Returns: Json
       }
       c7_reembolsos_automaticos_hoje: {

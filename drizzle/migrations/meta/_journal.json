@@ -708,6 +708,13 @@
       "when": 1797646478164,
       "tag": "0100_0101_c7_compra_fila",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797648095015,
+      "tag": "0101_0102_c7_carteira_admin",
+      "breakpoints": true
     }
   ]
 }
