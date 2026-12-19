@@ -2,3 +2,6 @@ project_id = "nqzpoioxvbqavrtphtoa"
 
 [functions.admin-work-translate]
 verify_jwt = true
+
+[functions.c7-webhook]
+verify_jwt = false

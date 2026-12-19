@@ -115,3 +115,80 @@ export type C7NovoPedido = {
 export function cotarPedidoC7(pedido: C7NovoPedido) {
   return c7Fetch<C7Cotacao>("/pedidos/cotacao", { method: "POST", body: pedido });
 }
+
+// ── Etapa 2: carteira, recargas e pedidos ──────────────────────────────────
+// POST /pedidos e POST /carteira/recargas COBRAM ou geram PIX de verdade: só a
+// compra (c7-compra / c7-compras-cron) chama. O diagnóstico nunca chama.
+
+export type C7Carteira = {
+  saldo: number;
+  limite_diario: number | null;
+  gasto_hoje: number;
+  disponivel_hoje: number | null;
+  limite_por_pedido: number | null;
+};
+
+export type C7Recarga = {
+  id: string;
+  status: "pendente" | "pago" | "expirado" | "cancelado" | "estornado";
+  valor: number;
+  pix?: { copia_e_cola: string | null; qr_code_url: string | null; expira_em: string } | null;
+  pago_em: string | null;
+  valor_estornado?: number;
+  criado_em?: string;
+};
+
+export type C7Pedido = {
+  id: string;
+  marketplace: string;
+  pedido_externo: string;
+  envio_id: string | null;
+  status: "NOVO" | "PAGO" | "EM_PROCESSAMENTO" | "ENVIADO" | "ENTREGUE" | "CANCELADO" | "DEVOLVIDO" | "ESTORNADO" | "REEMBOLSADO";
+  valor_pago: number;
+  taxa_flex: number;
+  pago_em: string | null;
+  itens: Array<Record<string, unknown>>;
+  etiqueta: { codigo: string; status: string; url: string | null } | null;
+  envio?: { codigo_rastreamento?: string | null; url_rastreamento?: string | null; [k: string]: unknown } | null;
+};
+
+/** Pedido da C7 que não vai sair: a Velo devolve o dinheiro ao vendedor. */
+export const C7_STATUS_SEM_ENVIO = new Set(["CANCELADO", "ESTORNADO", "REEMBOLSADO"]);
+/** Pedido que não muda mais: para de consultar. */
+export const C7_STATUS_FINAL = new Set(["ENTREGUE", "CANCELADO", "DEVOLVIDO", "ESTORNADO", "REEMBOLSADO"]);
+
+/** Limites da recarga pela API (R$ 10 a R$ 10.000). */
+export const C7_RECARGA_MIN = 10;
+export const C7_RECARGA_MAX = 10_000;
+
+/** Valor da recarga para cobrir `falta`: nunca menos que o mínimo da C7; o resto vira troco. */
+export function valorDaRecarga(falta: number): number {
+  const centavos = Math.ceil(Math.round(falta * 1000) / 10);
+  return Math.max(C7_RECARGA_MIN, centavos / 100);
+}
+
+export function lerCarteiraC7() {
+  return c7Fetch<C7Carteira>("/carteira");
+}
+
+/** Gera o PIX de recarga. A mesma `idempotencyKey` devolve o mesmo PIX (nunca gera 2). */
+export function criarRecargaC7(valor: number, idempotencyKey: string) {
+  return c7Fetch<C7Recarga>("/carteira/recargas", { method: "POST", body: { valor }, idempotencyKey });
+}
+
+export function consultarRecargaC7(id: string) {
+  return c7Fetch<C7Recarga>(`/carteira/recargas/${encodeURIComponent(id)}`);
+}
+
+/**
+ * Cria o pedido e paga com o saldo da carteira. Repetir a mesma
+ * `idempotencyKey` com o MESMO corpo devolve o mesmo pedido (nunca cobra 2x);
+ * com outro corpo dá 409. Por isso o corpo fica guardado em c7_compras.corpo_pedido.
+ */
+export function criarPedidoC7(pedido: C7NovoPedido, idempotencyKey: string) {
+  return c7Fetch<C7Pedido>("/pedidos", { method: "POST", body: pedido, idempotencyKey });
+}
+
+export function consultarPedidoC7(id: string) {
+  return c7Fetch<C7Pedido>(`/pedidos/${encodeURIComponent(id)}`);
+}

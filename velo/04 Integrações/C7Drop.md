@@ -45,7 +45,12 @@ Fornecedor brasileiro único do catálogo atual.
   - Tela `/admin/catalogo-c7` + função `c7-ligacao-admin` (só admin): `listar` (candidatos por foto/nome/preço e todos os produtos da API sem ligação, para a busca) e `ligar` (método `manual`, liga variações, aplica o produto da API com as regras da sync — custo >30% vai para revisão de preço — e repassa ao `ml-sync-stock`). Recusa produto da API já usado por outra linha.
 - Anatel da API não é usado (bloqueio atual continua). GTIN pode ser gerado: só liga quando é único dos dois lados.
 
-## Compra (dropshipping)
+## Compra pela API (Etapa 2, em andamento) → [[Compra pela API da C7]]
+- Rodada 1 (código pronto em 18/12): migration `0100_c7_carteira` (Saldo Velo `c7_saldos`, livro `c7_movimentos`, `c7_recargas`, `c7_compras` uma por envio, `c7_reembolsos`, `c7_saques`, `c7_webhook_eventos`; funções `c7_lancar`, `c7_recarga_paga`, `c7_recarga_estornada`, `c7_pegar_fila`/`c7_soltar_fila`, `c7_soma_saldos`, `c7_reembolsos_automaticos_hoje`; interruptores `compra_api`, `reembolso_automatico`, `reembolso_teto_diario` em `c7_sync_state`). Testada num Postgres local (PGlite): crédito, débito sem saldo recusado, nada lançado 2x, estorno parcial e total, saldo negativo segura pedido, fila, e o vendedor não escreve nem chama as funções.
+- `_shared/c7Api.ts` ganhou carteira, recarga e pedido (`criarPedidoC7` cobra de verdade: só a compra chama). Regras puras em `_shared/c7Compra.ts` (chave por envio, itens, erros do POST, FLEX, quanto falta); assinatura em `_shared/c7Webhook.ts`.
+- `c7-webhook` (sem JWT, `verify_jwt = false` no `config.toml`): confere `C7-Assinatura` com `C7_WEBHOOK_SECRET`, ignora repetidos e credita/estorna pelo banco.
+
+## Compra (dropshipping, fluxo atual pelo bot)
 - Venda no ML → `c7dropBotDispatch.ts` resolve o SKU e grava `dropship_orders`.
 - SKU real: `catalog_products.variants[].sku`; slug: `external_id`; link: `product_url`. **Nunca** usar o `seller_sku` do ML como SKU da C7.
 - Um **bot Node.js externo** (fora deste repo) compra na C7 e gera o Pix no checkout dela (45 min, até 3 renovações). Ele fala com o Supabase só via `dropship-worker` (header `x-worker-token` = `DROPSHIP_WORKER_TOKEN`).
