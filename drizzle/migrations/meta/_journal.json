@@ -694,6 +694,13 @@
       "when": 1797604788271,
       "tag": "0098_c7_variacao",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797642312615,
+      "tag": "0099_0100_c7_carteira",
+      "breakpoints": true
     }
   ]
 }

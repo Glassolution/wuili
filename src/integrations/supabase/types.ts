@@ -912,9 +912,355 @@ export type Database = {
         }
         Relationships: []
       }
+      c7_compras: {
+        Row: {
+          c7_etiqueta: Json | null
+          c7_pedido_id: string | null
+          c7_status: string | null
+          chave_envio: string
+          corpo_pedido: Json | null
+          cotacao: Json | null
+          created_at: string
+          dropship_order_ids: string[]
+          erro: Json | null
+          estado: string
+          feita_em: string | null
+          flex: boolean
+          id: string
+          idempotency_key: string
+          itens: NonNullable<Json>
+          ml_order_ids: string[]
+          ml_pack_id: string | null
+          ml_shipment_id: string | null
+          rastreio: string | null
+          rastreio_url: string | null
+          tentativas: number
+          total: number | null
+          ultima_consulta_em: string | null
+          updated_at: string
+          user_id: string
+          valor_pago: number | null
+          valor_reservado: number
+        }
+        ComputedFields: never
+        Insert: {
+          c7_etiqueta?: Json | null
+          c7_pedido_id?: string | null
+          c7_status?: string | null
+          chave_envio: string
+          corpo_pedido?: Json | null
+          cotacao?: Json | null
+          created_at?: string
+          dropship_order_ids?: string[]
+          erro?: Json | null
+          estado?: string
+          feita_em?: string | null
+          flex?: boolean
+          id?: string
+          idempotency_key: string
+          itens?: NonNullable<Json>
+          ml_order_ids?: string[]
+          ml_pack_id?: string | null
+          ml_shipment_id?: string | null
+          rastreio?: string | null
+          rastreio_url?: string | null
+          tentativas?: number
+          total?: number | null
+          ultima_consulta_em?: string | null
+          updated_at?: string
+          user_id: string
+          valor_pago?: number | null
+          valor_reservado?: number
+        }
+        Update: {
+          c7_etiqueta?: Json | null
+          c7_pedido_id?: string | null
+          c7_status?: string | null
+          chave_envio?: string
+          corpo_pedido?: Json | null
+          cotacao?: Json | null
+          created_at?: string
+          dropship_order_ids?: string[]
+          erro?: Json | null
+          estado?: string
+          feita_em?: string | null
+          flex?: boolean
+          id?: string
+          idempotency_key?: string
+          itens?: NonNullable<Json>
+          ml_order_ids?: string[]
+          ml_pack_id?: string | null
+          ml_shipment_id?: string | null
+          rastreio?: string | null
+          rastreio_url?: string | null
+          tentativas?: number
+          total?: number | null
+          ultima_consulta_em?: string | null
+          updated_at?: string
+          user_id?: string
+          valor_pago?: number | null
+          valor_reservado?: number
+        }
+        Relationships: []
+      }
+      c7_movimentos: {
+        Row: {
+          compra_id: string | null
+          created_at: string
+          criado_por: string | null
+          id: number
+          observacao: string | null
+          recarga_id: string | null
+          reembolso_id: string | null
+          ref: string
+          saldo_depois: number
+          tipo: string
+          user_id: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          compra_id?: string | null
+          created_at?: string
+          criado_por?: string | null
+          id?: never
+          observacao?: string | null
+          recarga_id?: string | null
+          reembolso_id?: string | null
+          ref: string
+          saldo_depois: number
+          tipo: string
+          user_id: string
+          valor: number
+        }
+        Update: {
+          compra_id?: string | null
+          created_at?: string
+          criado_por?: string | null
+          id?: never
+          observacao?: string | null
+          recarga_id?: string | null
+          reembolso_id?: string | null
+          ref?: string
+          saldo_depois?: number
+          tipo?: string
+          user_id?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "c7_movimentos_compra_id_fkey"
+            columns: ["compra_id"]
+            isOneToOne: false
+            referencedRelation: "c7_compras"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "c7_movimentos_recarga_id_fkey"
+            columns: ["recarga_id"]
+            isOneToOne: false
+            referencedRelation: "c7_recargas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "c7_movimentos_reembolso_id_fkey"
+            columns: ["reembolso_id"]
+            isOneToOne: false
+            referencedRelation: "c7_reembolsos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      c7_recargas: {
+        Row: {
+          c7_recarga_id: string | null
+          compra_id: string | null
+          copia_e_cola: string | null
+          created_at: string
+          erro: string | null
+          expira_em: string | null
+          id: string
+          idempotency_key: string
+          pago_em: string | null
+          qr_code_url: string | null
+          status: string
+          updated_at: string
+          user_id: string
+          valor: number
+          valor_creditado: number
+          valor_estornado: number
+        }
+        ComputedFields: never
+        Insert: {
+          c7_recarga_id?: string | null
+          compra_id?: string | null
+          copia_e_cola?: string | null
+          created_at?: string
+          erro?: string | null
+          expira_em?: string | null
+          id?: string
+          idempotency_key: string
+          pago_em?: string | null
+          qr_code_url?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+          valor: number
+          valor_creditado?: number
+          valor_estornado?: number
+        }
+        Update: {
+          c7_recarga_id?: string | null
+          compra_id?: string | null
+          copia_e_cola?: string | null
+          created_at?: string
+          erro?: string | null
+          expira_em?: string | null
+          id?: string
+          idempotency_key?: string
+          pago_em?: string | null
+          qr_code_url?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+          valor?: number
+          valor_creditado?: number
+          valor_estornado?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "c7_recargas_compra_fk"
+            columns: ["compra_id"]
+            isOneToOne: false
+            referencedRelation: "c7_compras"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      c7_reembolsos: {
+        Row: {
+          aprovado_em: string | null
+          aprovado_por: string | null
+          automatico: boolean
+          compra_id: string | null
+          created_at: string
+          enviado_em: string | null
+          erro: string | null
+          id: string
+          motivo: string
+          pedido_pelo_vendedor: boolean
+          pix_chave: string | null
+          status: string
+          tipo: string
+          updated_at: string
+          user_id: string
+          validapay_ref: string | null
+          validapay_resposta: Json | null
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
+          automatico?: boolean
+          compra_id?: string | null
+          created_at?: string
+          enviado_em?: string | null
+          erro?: string | null
+          id?: string
+          motivo: string
+          pedido_pelo_vendedor?: boolean
+          pix_chave?: string | null
+          status?: string
+          tipo: string
+          updated_at?: string
+          user_id: string
+          validapay_ref?: string | null
+          validapay_resposta?: Json | null
+          valor: number
+        }
+        Update: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
+          automatico?: boolean
+          compra_id?: string | null
+          created_at?: string
+          enviado_em?: string | null
+          erro?: string | null
+          id?: string
+          motivo?: string
+          pedido_pelo_vendedor?: boolean
+          pix_chave?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          user_id?: string
+          validapay_ref?: string | null
+          validapay_resposta?: Json | null
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "c7_reembolsos_compra_id_fkey"
+            columns: ["compra_id"]
+            isOneToOne: false
+            referencedRelation: "c7_compras"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      c7_saldos: {
+        Row: {
+          saldo: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          saldo?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          saldo?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      c7_saques: {
+        Row: {
+          created_at: string
+          id: string
+          observacao: string | null
+          registrado_por: string | null
+          sacado_em: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          observacao?: string | null
+          registrado_por?: string | null
+          sacado_em: string
+          valor: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          observacao?: string | null
+          registrado_por?: string | null
+          sacado_em?: string
+          valor?: number
+        }
+        Relationships: []
+      }
       c7_sync_state: {
         Row: {
           alertas_enviados: NonNullable<Json>
+          compra_api: string
+          compra_trava_ate: string | null
           cursor_atualizado_desde: string | null
           diagnostico_token: string | null
           diagnostico_token_expira_em: string | null
@@ -922,6 +1268,8 @@ export type Database = {
           falhas_seguidas: number
           id: number
           precos_liberados_ate: string | null
+          reembolso_automatico: boolean
+          reembolso_teto_diario: number
           reserva_ativa: boolean
           reserva_desde: string | null
           rodando_ate: string | null
@@ -941,6 +1289,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           alertas_enviados?: NonNullable<Json>
+          compra_api?: string
+          compra_trava_ate?: string | null
           cursor_atualizado_desde?: string | null
           diagnostico_token?: string | null
           diagnostico_token_expira_em?: string | null
@@ -948,6 +1298,8 @@ export type Database = {
           falhas_seguidas?: number
           id?: number
           precos_liberados_ate?: string | null
+          reembolso_automatico?: boolean
+          reembolso_teto_diario?: number
           reserva_ativa?: boolean
           reserva_desde?: string | null
           rodando_ate?: string | null
@@ -966,6 +1318,8 @@ export type Database = {
         }
         Update: {
           alertas_enviados?: NonNullable<Json>
+          compra_api?: string
+          compra_trava_ate?: string | null
           cursor_atualizado_desde?: string | null
           diagnostico_token?: string | null
           diagnostico_token_expira_em?: string | null
@@ -973,6 +1327,8 @@ export type Database = {
           falhas_seguidas?: number
           id?: number
           precos_liberados_ate?: string | null
+          reembolso_automatico?: boolean
+          reembolso_teto_diario?: number
           reserva_ativa?: boolean
           reserva_desde?: string | null
           rodando_ate?: string | null
@@ -988,6 +1344,37 @@ export type Database = {
           ultimo_sucesso_em?: string | null
           updated_at?: string
           usar_preco_vip?: boolean
+        }
+        Relationships: []
+      }
+      c7_webhook_eventos: {
+        Row: {
+          entrega_id: string
+          erro: string | null
+          evento: string
+          payload: NonNullable<Json>
+          processado_em: string | null
+          recebido_em: string
+          resultado: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          entrega_id: string
+          erro?: string | null
+          evento: string
+          payload: NonNullable<Json>
+          processado_em?: string | null
+          recebido_em?: string
+          resultado?: Json | null
+        }
+        Update: {
+          entrega_id?: string
+          erro?: string | null
+          evento?: string
+          payload?: NonNullable<Json>
+          processado_em?: string | null
+          recebido_em?: string
+          resultado?: Json | null
         }
         Relationships: []
       }
@@ -6063,10 +6450,44 @@ export type Database = {
       }
       apply_visitor_origin: { Args: { p_visitor_id: string }; Returns: boolean }
       auth_email_exists: { Args: { p_email: string }; Returns: boolean }
+      c7_lancar: {
+        Args: {
+          p_compra?: string
+          p_criado_por?: string
+          p_exigir_saldo?: boolean
+          p_observacao?: string
+          p_recarga?: string
+          p_reembolso?: string
+          p_ref: string
+          p_tipo: string
+          p_user: string
+          p_valor: number
+        }
+        Returns: Json
+      }
       c7_novo_token_diagnostico: {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      c7_pegar_fila: { Args: { p_segundos: number }; Returns: boolean }
+      c7_recarga_estornada: {
+        Args: {
+          p_c7_recarga_id: string
+          p_status: string
+          p_valor_estornado_total: number
+        }
+        Returns: Json
+      }
+      c7_recarga_paga: {
+        Args: { p_c7_recarga_id: string; p_pago_em: string; p_valor: number }
+        Returns: Json
+      }
+      c7_reembolsos_automaticos_hoje: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      c7_soltar_fila: { Args: Record<PropertyKey, never>; Returns: undefined }
+      c7_soma_saldos: { Args: Record<PropertyKey, never>; Returns: number }
       catalog_gallery_urls_hash: { Args: { p_images: Json }; Returns: string }
       catalog_payload_access_allowed: {
         Args: {
