@@ -701,6 +701,13 @@
       "when": 1797642312615,
       "tag": "0099_0100_c7_carteira",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797646478164,
+      "tag": "0100_0101_c7_compra_fila",
+      "breakpoints": true
     }
   ]
 }

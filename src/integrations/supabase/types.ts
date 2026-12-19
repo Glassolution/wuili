@@ -934,6 +934,7 @@ export type Database = {
           ml_shipment_id: string | null
           rastreio: string | null
           rastreio_url: string | null
+          reserva_n: number
           tentativas: number
           total: number | null
           ultima_consulta_em: string | null
@@ -964,6 +965,7 @@ export type Database = {
           ml_shipment_id?: string | null
           rastreio?: string | null
           rastreio_url?: string | null
+          reserva_n?: number
           tentativas?: number
           total?: number | null
           ultima_consulta_em?: string | null
@@ -993,6 +995,7 @@ export type Database = {
           ml_shipment_id?: string | null
           rastreio?: string | null
           rastreio_url?: string | null
+          reserva_n?: number
           tentativas?: number
           total?: number | null
           ultima_consulta_em?: string | null
