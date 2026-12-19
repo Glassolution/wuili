@@ -1,0 +1,41 @@
+/*
+  Landing do celular (src/components/landing/LandingCelular.tsx), 19/12/2026.
+  Fica fora do index.css de propósito: só é baixado quando a landing abre.
+*/
+
+/* Colagem de fotos do topo: colunas que sobem e descem devagar, em sentidos alternados. */
+@keyframes velo-cel-sobe {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(0, -50%, 0); }
+}
+
+@keyframes velo-cel-desce {
+  0% { transform: translate3d(0, -50%, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+.velo-cel-coluna {
+  animation: velo-cel-sobe 90s linear infinite;
+  will-change: transform;
+}
+
+.velo-cel-coluna[data-sentido="desce"] {
+  animation-name: velo-cel-desce;
+}
+
+/* Faixa de provas logo abaixo do topo (loop sem emenda: a lista vai duplicada). */
+@keyframes velo-cel-faixa {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+.velo-cel-faixa {
+  animation: velo-cel-faixa 36s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .velo-cel-coluna,
+  .velo-cel-faixa {
+    animation: none;
+  }
+}

@@ -6,6 +6,7 @@ import tiloTimido from "@/assets/mascote/timido.webp";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { ImagemResponsiva } from "@/components/landing/ImagemResponsiva";
+import LandingCelular from "@/components/landing/LandingCelular";
 import { tiktokCliqueCadastro } from "@/lib/tiktokPixel";
 import { metaVeloCliqueCadastro } from "@/lib/veloMetaPixel";
 import { urlComOrigem } from "@/lib/origemVisitante";
@@ -254,6 +255,7 @@ export default function Index() {
 
   const mainRef = useRevelarAoRolar();
   const ehDesktop = useEhDesktop();
+  const ehCelular = useEhCelular();
 
   const irPara = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start" });
 
@@ -280,6 +282,28 @@ export default function Index() {
       />
     </div>
   );
+
+  /*
+    Celular (< 640px), 19/12/2026: landing própria no molde da página de avaliação da
+    Shopify no celular (`LandingCelular`). Tablet e desktop seguem com a página abaixo,
+    sem mudança. Os eventos do funil são os mesmos (hero e chamada final).
+  */
+  if (ehCelular) {
+    return (
+      <LandingCelular
+        logado={logado}
+        lojistasAtivos={lojistasAtivos}
+        vendasMes={VENDAS_MES_LOJISTAS}
+        perguntas={FAQ}
+        depoimento={DEPOIMENTOS[0]}
+        aoEnviarEmail={enviarEmail}
+        aoEntrar={() => {
+          if (!logado) void registrarEvento("cta_header_login_click");
+          navigate(logado ? "/dashboard" : "/login");
+        }}
+      />
+    );
+  }
 
   return (
     // data-velo-flat-buttons: botões chapados (sem o relevo global do index.css).
@@ -911,6 +935,19 @@ function espalharAgua(botao: HTMLElement, toque: { clientX: number; clientY: num
   window.requestAnimationFrame(quadro);
 
   return ESPERA_AGUA_MS;
+}
+
+/* Celular (abaixo do `sm` do Tailwind): troca a página inteira pela `LandingCelular`. */
+function useEhCelular() {
+  const consulta = "(max-width: 639.98px)";
+  const [ehCelular, setEhCelular] = useState(() => typeof window !== "undefined" && window.matchMedia(consulta).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(consulta);
+    const mudou = () => setEhCelular(mq.matches);
+    mq.addEventListener("change", mudou);
+    return () => mq.removeEventListener("change", mudou);
+  }, []);
+  return ehCelular;
 }
 
 /* Largura do desktop da landing (breakpoint `lg` do Tailwind). Decide onde a esteira fica. */
