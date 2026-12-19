@@ -772,6 +772,15 @@ function mapMLError(mlData: Record<string, unknown>): { message: string; code?: 
   if (causeStr.includes('item.pictures.variation')) {
     return { message: 'Cada variação precisa ter entre 1 e 10 fotos. Verifique se o produto possui imagens suficientes.' }
   }
+  // Título recusado. O ML manda junto um aviso (não erro) de peso/medidas
+  // descartado; sem este desvio a pessoa lia "peso/medidas" quando o problema
+  // era o título curto.
+  if (causeArr.some((c) => String((c as { code?: unknown })?.code ?? '').startsWith('item.title') && (c as { type?: unknown })?.type !== 'warning')) {
+    return {
+      message: 'O Mercado Livre recusou o título do anúncio por estar curto ou incompleto. Volte ao passo Detalhes e escreva um título com o tipo de produto, a marca e o modelo.',
+      code: 'INVALID_TITLE',
+    }
+  }
   // Atributos recusados dentro da variação (ex.: peso/medidas por variação).
   // O ML cita "category_id" nesses erros, então isso precisa vir ANTES do
   // catch-all de categoria — senão o usuário recebe uma mensagem errada.

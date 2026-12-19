@@ -67,7 +67,10 @@ serve(async (req) => {
         model,
         messages: chatMessages,
         temperature: isProductTitleMode ? 0.9 : isProductDescriptionMode ? 0.7 : 0.8,
-        max_tokens: isProductTitleMode ? 120 : isProductDescriptionMode ? 1800 : 1024,
+        // O modelo gasta parte do limite "pensando" antes de escrever. Com 120
+        // o título voltava cortado no meio ("Fone Condução De", "/ FT-").
+        max_tokens: isProductTitleMode ? 2000 : isProductDescriptionMode ? 1800 : 1024,
+        ...(isProductTitleMode ? { reasoning_effort: "low" } : {}),
       }),
     });
 
@@ -94,9 +97,18 @@ serve(async (req) => {
     }
 
     const data = await response.json();
-    const aiMessage: string =
-      data.choices?.[0]?.message?.content ||
-      "Desculpe, não consegui processar sua mensagem.";
+    const finishReason = data.choices?.[0]?.finish_reason;
+    const content = data.choices?.[0]?.message?.content;
+    // Título cortado ou vazio nunca volta como se fosse resposta: a tela mantém
+    // o título original do produto quando recebe erro.
+    if (isProductTitleMode && (typeof content !== "string" || !content.trim() || (finishReason && finishReason !== "stop"))) {
+      console.warn("[chat] título incompleto descartado:", finishReason ?? "sem finish_reason");
+      return new Response(
+        JSON.stringify({ error: "A IA não devolveu um título completo." }),
+        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    const aiMessage: string = content || "Desculpe, não consegui processar sua mensagem.";
 
     return new Response(
       JSON.stringify({ response: aiMessage }),

@@ -457,6 +457,29 @@ export const normalizarTituloSugerido = (valor: unknown): string => {
   return (ultimoEspaco >= 35 ? corte.slice(0, ultimoEspaco) : corte).trim();
 };
 
+const semAcento = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const palavrasDoTitulo = (texto: string) =>
+  semAcento(texto).split(/[^a-z0-9]+/).filter((palavra) => palavra.length >= 3);
+
+/**
+ * A sugestão da IA só troca o título original se parecer um título inteiro do
+ * mesmo produto: tamanho mínimo, termina em letra ou número e repete pelo menos
+ * duas palavras do original. Resposta cortada ("/ FT-", "Fone Condução De")
+ * ou recado de erro fica de fora.
+ */
+export const tituloSugeridoEhConfiavel = (original: string, sugestao: string): boolean => {
+  const texto = sugestao.trim();
+  if (texto.length < 20) return false;
+  if (!/^[\p{L}\p{N}]/u.test(texto) || !/[\p{L}\p{N})]$/u.test(texto)) return false;
+  const palavras = palavrasDoTitulo(texto);
+  if (palavras.length < 3) return false;
+  const ultima = semAcento(texto).split(/\s+/).pop() ?? "";
+  if (["de", "da", "do", "das", "dos", "com", "sem", "para", "e", "em"].includes(ultima)) return false;
+  const doOriginal = new Set(palavrasDoTitulo(original));
+  const emComum = palavras.filter((palavra) => doOriginal.has(palavra)).length;
+  return emComum >= Math.min(2, doOriginal.size);
+};
+
 /**
  * Sugere um título diferente sem sair dos fatos do produto. A sugestão aparece
  * no campo editável; se a IA falhar, o título original continua preenchido.
@@ -483,7 +506,9 @@ Regras:
   });
   if (error) throw new Error("Não foi possível sugerir outro título agora.");
   const titulo = normalizarTituloSugerido(data?.response || data?.choices?.[0]?.message?.content);
-  if (!titulo) throw new Error("A IA não devolveu um título utilizável.");
+  if (!titulo || !tituloSugeridoEhConfiavel(dados.titulo, titulo)) {
+    throw new Error("A IA não devolveu um título utilizável.");
+  }
   return titulo;
 };
 

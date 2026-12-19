@@ -17,6 +17,7 @@ import {
   ErroDePublicacao,
   MAX_TITULO_ML,
   gerarTituloVariadoComIa,
+  tituloSugeridoEhConfiavel,
   inferProductBrand,
   listaDeImagens,
   mensagemDoErroDePublicacao,
@@ -211,6 +212,23 @@ describe("gerarTituloVariadoComIa", () => {
     expect(prompt).toContain("Preserve marca, modelo, quantidade");
     expect(prompt).toContain("Não invente atributos");
     expect(prompt).toContain(PRODUTO.title);
+  });
+});
+
+describe("tituloSugeridoEhConfiavel", () => {
+  const original = "Fone De Ouvido Sem Fio Ft-1825 Clip-on Condução De Ar";
+
+  it("aceita um título inteiro do mesmo produto", () => {
+    expect(tituloSugeridoEhConfiavel(original, "Fone Clip-on Sem Fio FT-1825 Condução de Ar")).toBe(true);
+  });
+
+  it("recusa resposta cortada, recado de erro e título de outro produto", () => {
+    expect(tituloSugeridoEhConfiavel(original, "/ FT-")).toBe(false);
+    expect(tituloSugeridoEhConfiavel(original, "Fone Condução De")).toBe(false);
+    expect(tituloSugeridoEhConfiavel(original, ", type (Fone de")).toBe(false);
+    expect(tituloSugeridoEhConfiavel(original, "Fone Sem Fio Clip-on Condução de")).toBe(false);
+    expect(tituloSugeridoEhConfiavel(original, "Desculpe, não consegui processar sua mensagem.")).toBe(false);
+    expect(tituloSugeridoEhConfiavel(original, "Relógio Digital Esportivo Masculino Preto")).toBe(false);
   });
 });
 
