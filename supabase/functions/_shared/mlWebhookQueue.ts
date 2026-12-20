@@ -12,6 +12,7 @@
  */
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { escolherDonoDaVenda, ordenarIntegracoes, type IntegracaoCandidata } from "./mlIntegrationOwner.ts";
 import { mlFetch } from "./mlClient.ts";
 import { dispatchOrderToBot, retryShippingLabel } from "./c7dropBotDispatch.ts";
 import { healPublicationLink, resolveCatalogLink } from "./catalogLink.ts";
@@ -191,16 +192,27 @@ async function handleOrdersTopic(
   const mlUserId = String(body?.user_id ?? "");
   if (!mlOrderId || !mlUserId) return "skipped_missing_ids";
 
-  const { data: integration } = await supabase
+  // A mesma conta ML pode estar ligada a mais de uma conta Velo; maybeSingle()
+  // falhava nesse caso e a venda era descartada sem virar pedido.
+  const { data: integracoes, error: integracoesErr } = await supabase
     .from("user_integrations")
-    .select("user_id, access_token, refresh_token, expires_at")
+    .select("user_id, updated_at, refresh_failed_at")
     .eq("platform", "mercadolivre")
-    .eq("ml_user_id", mlUserId)
-    .maybeSingle();
+    .eq("ml_user_id", mlUserId);
 
-  if (!integration) return "skipped_no_integration";
+  if (integracoesErr) throw new Error(`user_integrations: ${integracoesErr.message}`);
+  if (!integracoes?.length) return "skipped_no_integration";
 
-  const accessToken = await getFreshToken(supabase, integration.user_id as string);
+  const candidatas = ordenarIntegracoes(integracoes as IntegracaoCandidata[]);
+  let accessToken: string | null = null;
+  let contaDoToken = "";
+  for (const candidata of candidatas) {
+    accessToken = await getFreshToken(supabase, candidata.user_id);
+    if (accessToken) {
+      contaDoToken = candidata.user_id;
+      break;
+    }
+  }
   if (!accessToken) return "skipped_no_token";
 
   const orderRes = await mlFetch(`https://api.mercadolibre.com/orders/${mlOrderId}`, {
@@ -209,6 +221,23 @@ async function handleOrdersTopic(
   if (!orderRes.ok) return `ml_get_order_${orderRes.status}`;
 
   const mlOrder = await orderRes.json();
+
+  let donoDaVenda = contaDoToken;
+  const itemVendido = mlOrder?.order_items?.[0]?.item?.id as string | undefined;
+  if (candidatas.length > 1 && itemVendido) {
+    const { data: anuncios, error: anunciosErr } = await supabase
+      .from("user_publications")
+      .select("user_id")
+      .eq("ml_item_id", itemVendido)
+      .in("user_id", candidatas.map((c) => c.user_id));
+    if (anunciosErr) throw new Error(`user_publications: ${anunciosErr.message}`);
+    donoDaVenda = escolherDonoDaVenda(
+      candidatas,
+      (anuncios ?? []).map((a) => a.user_id as string),
+      contaDoToken,
+    );
+  }
+  const integration = { user_id: donoDaVenda };
 
   const normalizedStatus = normalizeMlOrderStatus(mlOrder);
 
@@ -727,7 +756,9 @@ export async function processQueue(
         .update({
           status: "done",
           attempts,
-          last_error: null,
+          // Evento encerrado sem virar pedido: guarda o motivo, que antes só
+          // existia na resposta do cron e se perdia.
+          last_error: /^(skipped_|ml_get_)/.test(result) ? result : null,
           processed_at: new Date().toISOString(),
         })
         .eq("id", row.id);
