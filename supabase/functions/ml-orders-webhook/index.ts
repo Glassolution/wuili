@@ -15,6 +15,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { healPublicationLink, resolveCatalogLink } from "../_shared/catalogLink.ts";
+import { escolherDonoDaVenda, ordenarIntegracoes } from "../_shared/mlIntegrationOwner.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -217,22 +218,40 @@ Deno.serve(async (req) => {
     }
 
     // ── 1. Find Velo user that owns this ML account ────────────────────────
-    const { data: integration } = await adminClient
+    // A mesma conta ML pode estar ligada a mais de uma conta Velo; maybeSingle()
+    // falhava nesse caso e a venda era descartada sem virar pedido.
+    const { data: integracoes, error: integracoesErr } = await adminClient
       .from("user_integrations")
-      .select("user_id, access_token, refresh_token, expires_at")
+      .select("user_id, access_token, refresh_token, expires_at, updated_at, refresh_failed_at")
       .eq("platform", "mercadolivre")
-      .eq("ml_user_id", mlUserId)
-      .maybeSingle();
+      .eq("ml_user_id", mlUserId);
 
-    if (!integration) {
+    if (integracoesErr) {
+      console.error("[ml-orders-webhook] falha ao ler user_integrations:", integracoesErr.message);
+      return new Response(JSON.stringify({ error: "integration lookup failed" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (!integracoes?.length) {
       console.warn("[ml-orders-webhook] no integration found for ml_user_id:", mlUserId);
       return ok(); // not a Velo user, ignore
     }
 
-    let accessToken: string = integration.access_token;
+    const candidatas = ordenarIntegracoes(integracoes);
+    let integration = candidatas[0];
+    let accessToken = "";
 
-    // Refresh token if expired
-    if (new Date(integration.expires_at) <= new Date()) {
+    // Usa a primeira conexão com token válido (renovando se preciso).
+    for (const candidata of candidatas) {
+      if (!candidata.access_token) continue;
+      if (new Date(candidata.expires_at) > new Date()) {
+        integration = candidata;
+        accessToken = candidata.access_token;
+        break;
+      }
+      if (candidata.refresh_failed_at) continue;
       const refreshRes = await fetch("https://api.mercadolibre.com/oauth/token", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -240,19 +259,26 @@ Deno.serve(async (req) => {
           grant_type:    "refresh_token",
           client_id:     Deno.env.get("ML_CLIENT_ID")!,
           client_secret: Deno.env.get("ML_CLIENT_SECRET")!,
-          refresh_token: integration.refresh_token,
+          refresh_token: candidata.refresh_token,
         }),
       });
-      const refreshData = await refreshRes.json();
+      const refreshData = await refreshRes.json().catch(() => ({}));
       if (refreshData.access_token) {
-        accessToken = refreshData.access_token;
         await adminClient.from("user_integrations").update({
           access_token:  refreshData.access_token,
-          refresh_token: refreshData.refresh_token ?? integration.refresh_token,
+          refresh_token: refreshData.refresh_token ?? candidata.refresh_token,
           expires_at:    new Date(Date.now() + (refreshData.expires_in ?? 21600) * 1000).toISOString(),
           updated_at:    new Date().toISOString(),
-        }).eq("user_id", integration.user_id).eq("platform", "mercadolivre");
+        }).eq("user_id", candidata.user_id).eq("platform", "mercadolivre");
+        integration = candidata;
+        accessToken = refreshData.access_token;
+        break;
       }
+    }
+
+    if (!accessToken) {
+      console.error("[ml-orders-webhook] nenhuma conexão com token válido para ml_user_id:", mlUserId);
+      return ok();
     }
 
     // ── 2. Fetch full order from ML API ────────────────────────────────────
@@ -289,6 +315,22 @@ Deno.serve(async (req) => {
     // ── 4. Extract order details ───────────────────────────────────────────
     const item      = mlOrder.order_items?.[0];
     const mlItemId  = item?.item?.id as string | undefined;
+
+    // Com a conta ML em mais de uma conta Velo, a venda é de quem publicou o anúncio.
+    if (candidatas.length > 1 && mlItemId) {
+      const { data: anuncios } = await adminClient
+        .from("user_publications")
+        .select("user_id")
+        .eq("ml_item_id", mlItemId)
+        .in("user_id", candidatas.map((c) => c.user_id));
+      const dono = escolherDonoDaVenda(
+        candidatas,
+        (anuncios ?? []).map((a) => a.user_id as string),
+        integration.user_id,
+      );
+      integration = candidatas.find((c) => c.user_id === dono) ?? integration;
+    }
+
     const buyer     = mlOrder.buyer ?? {};
     const shipping  = mlOrder.shipping ?? {};
     const shipmentId = shipping.id ? String(shipping.id) : null;
