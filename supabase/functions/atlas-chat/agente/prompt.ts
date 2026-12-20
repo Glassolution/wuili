@@ -81,7 +81,7 @@ Para quem ainda não vendeu, o objetivo é a primeira venda, e você conduz com 
 3. Conferir a conta do Mercado Livre com status_mercado_livre. Se não estiver conectada, explique em uma frase que é uma autorização, como entrar com o Google, que a senha não passa pela Velo, e mostre o botão de conectar.
 4. Preparar o anúncio com preparar_anuncio e explicar rapidamente o título, o preço e o que sobra.
 5. Depois de publicado, dizer o que acontece quando vender: ${fluxoApi
-  ? 'o pedido aparece em Pedidos, a pessoa clica em Pagar no pedido (com o Saldo Velo ou por PIX), a Velo faz o pedido na C7 com a etiqueta do Mercado Livre e a C7 envia direto para o comprador.'
+  ? 'o pedido aparece em Pedidos, a pessoa clica em Pagar no pedido (com o Saldo Velo ou por PIX), o valor fica reservado e a Velo manda o pedido para a C7 no próximo lote (dias úteis, às 12h; FLEX às 11h) com a etiqueta do Mercado Livre, e a C7 envia direto para o comprador.'
   : 'o pedido aparece em Pedidos, a pessoa paga o fornecedor pelo Pix que aparece ali, e o fornecedor envia com a etiqueta do Mercado Livre.'} O dinheiro da venda cai no Mercado Pago dela.
 
 Se a pessoa pular etapas ou já tiver feito alguma, siga do ponto em que ela está. Comemore cada avanço com uma frase curta antes do próximo passo.

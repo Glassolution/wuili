@@ -3,6 +3,7 @@
 // com uma etiqueta). Lê só o banco: orders.raw (pedido + envio do ML),
 // user_publications (anúncio → produto e variação), catalog_products (ligação
 // com a API) e dropship_orders (etiqueta já guardada, link assinado de 1 ano).
+import { prazoDoEnvio } from "./c7Lote.ts";
 import { situacaoDaVenda, type SituacaoMl } from "./c7Reembolso.ts";
 import { chaveDaCompra, ehFlex, type ItemDaVenda, itensParaC7, ligacaoDoItem, type ProdutoParaCompra, vendaAindaAtiva } from "./c7Compra.ts";
 
@@ -195,28 +196,30 @@ export function corpoDoPedido(e: Envio) {
  * não saiu nem foi cancelado; e se é FLEX. Sem token ou com o ML fora,
  * devolve `conferido: false` (quem chama não compra às cegas).
  */
-export async function conferirNoMl(supa: Supa, e: Envio): Promise<{ conferido: boolean; ativa: boolean; flex: boolean; motivo?: string }> {
+export async function conferirNoMl(supa: Supa, e: Envio): Promise<{ conferido: boolean; ativa: boolean; flex: boolean; prazo: string | null; motivo?: string }> {
   const { getMlAccessToken } = await import("./mlShippingLabel.ts");
   const { mlFetch } = await import("./mlClient.ts");
   const token = await getMlAccessToken(supa, e.userId);
-  if (!token) return { conferido: false, ativa: false, flex: e.flex, motivo: "sem_token_ml" };
+  if (!token) return { conferido: false, ativa: false, flex: e.flex, prazo: null, motivo: "sem_token_ml" };
   const h = { Authorization: `Bearer ${token}` };
   let statusEnvio: string | null = null;
   let flex = e.flex;
+  let prazo: string | null = null;
   if (e.envioId) {
     const r = await mlFetch(`https://api.mercadolibre.com/shipments/${encodeURIComponent(e.envioId)}`, { headers: h });
-    if (!r.ok) return { conferido: false, ativa: false, flex, motivo: `envio_http_${r.status}` };
+    if (!r.ok) return { conferido: false, ativa: false, flex, prazo, motivo: `envio_http_${r.status}` };
     const s = await r.json().catch(() => null) as { status?: string; logistic_type?: string; logistic?: { type?: string } } | null;
     statusEnvio = s?.status ?? null;
     flex = ehFlex(s?.logistic_type ?? s?.logistic?.type ?? null);
+    prazo = prazoDoEnvio(s);
   }
   for (const id of e.mlOrderIds) {
     const r = await mlFetch(`https://api.mercadolibre.com/orders/${encodeURIComponent(id)}`, { headers: h });
-    if (!r.ok) return { conferido: false, ativa: false, flex, motivo: `venda_http_${r.status}` };
+    if (!r.ok) return { conferido: false, ativa: false, flex, prazo, motivo: `venda_http_${r.status}` };
     const o = await r.json().catch(() => null) as { status?: string } | null;
-    if (!vendaAindaAtiva(o?.status ?? null, statusEnvio)) return { conferido: true, ativa: false, flex, motivo: "venda_encerrada" };
+    if (!vendaAindaAtiva(o?.status ?? null, statusEnvio)) return { conferido: true, ativa: false, flex, prazo, motivo: "venda_encerrada" };
   }
-  return { conferido: true, ativa: true, flex };
+  return { conferido: true, ativa: true, flex, prazo };
 }
 
 /**

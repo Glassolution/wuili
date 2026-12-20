@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  Archive,
   BookOpen,
   CheckCircle2,
   Clock3,
+  Copy,
   Inbox,
   Landmark,
   Loader2,
@@ -38,6 +40,11 @@ import "@/styles/admin-c7-carteira.css";
  * Rodada 5 (19/12/2026): aba "Reembolsos de pedidos" (venda cancelada/reembolsada
  * no ML, separada dos reembolsos do plano) e aba "Lançamento" (checklist da
  * Rodada 4, catálogo pela API, retirada dos não ligados e modo de teste).
+ *
+ * Saldo a entrar (20/12/2026): aba "Créditos da C7" com a Lista para o Caio (texto
+ * pronto para copiar), "C7 creditou" (a entrar → disponível), cancelar com motivo,
+ * destaque para mais de 15 dias, e "Achar pedido" (ETQ ou venda) para produto errado
+ * ou indisponível e devolução sem defeito guardada na C7 (60 dias).
  */
 
 type Vendedor = { user_id: string; nome: string; email: string | null; tem_pix: boolean };
@@ -51,6 +58,7 @@ type Conferencia = {
   soma_saldos: number;
   diferenca: number | null;
   em_pedidos: number;
+  a_entrar?: number;
   adiantado: number;
   sacado: number;
   pendente_c7: number;
@@ -71,6 +79,7 @@ type Resumo = {
   };
   checklist?: ItemChecklist[];
   reembolsos_venda_abertos?: number;
+  creditos?: { a_entrar: number; quantidade: number; hoje: number; antigos: number };
   conferencia: Conferencia;
   ultima_conferencia: { em: string; menor: boolean } | null;
   reembolsos_abertos: number;
@@ -102,7 +111,7 @@ type Movimento = {
 };
 type Saque = { id: string; valor: number; sacado_em: string; observacao: string | null };
 
-type Aba = "resumo" | "pedidos" | "reembolsos" | "saldos" | "livro" | "saques" | "lancamento";
+type Aba = "resumo" | "pedidos" | "creditos" | "reembolsos" | "saldos" | "livro" | "saques" | "lancamento";
 type Tom = "bom" | "ruim" | "aviso" | "info";
 
 const TIPOS_LIVRO: Record<string, string> = {
@@ -390,7 +399,7 @@ function useAcaoDeDialogo<A>(fn: (a: A) => Promise<Resposta>, sucesso: string, a
 // ── resumo ──────────────────────────────────────────────────────────────────
 type Mudanca = { campo: "compra_api" | "reembolso_automatico" | "reembolso_teto_diario"; valor: string | boolean | number; titulo: string; texto: string };
 
-function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos }: { resumo: Resumo; onAbrirReembolsos: () => void; onAbrirPedidos: () => void }) {
+function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos }: { resumo: Resumo; onAbrirReembolsos: () => void; onAbrirPedidos: () => void; onAbrirCreditos: () => void }) {
   const qc = useQueryClient();
   const [mudanca, setMudanca] = useState<Mudanca | null>(null);
   const [teto, setTeto] = useState(String(resumo.interruptores.reembolso_teto_diario).replace(".", ","));
@@ -429,6 +438,23 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos }: { resumo: Resu
             <Inbox size={16} />
             <span className="c7w-alert-body">
               <strong>{resumo.reembolsos_venda_abertos}</strong> {resumo.reembolsos_venda_abertos === 1 ? "reembolso de pedido esperando" : "reembolsos de pedidos esperando"} você
+            </span>
+            <span className="text-[12.5px] font-semibold text-[var(--c7-accent)]">Ver</span>
+          </button>
+        ) : null}
+        {(resumo.creditos?.antigos ?? 0) > 0 ? (
+          <button type="button" onClick={onAbrirCreditos} className="c7w-alert" data-tom="ruim">
+            <Clock3 size={16} />
+            <span className="c7w-alert-body">
+              <strong>{resumo.creditos?.antigos}</strong> {resumo.creditos?.antigos === 1 ? "crédito espera" : "créditos esperam"} a C7 há mais de 15 dias: decida
+            </span>
+            <span className="text-[12.5px] font-semibold text-[var(--c7-accent)]">Ver</span>
+          </button>
+        ) : (resumo.creditos?.hoje ?? 0) > 0 ? (
+          <button type="button" onClick={onAbrirCreditos} className="c7w-alert">
+            <Copy size={16} />
+            <span className="c7w-alert-body">
+              <strong>{resumo.creditos?.hoje}</strong> {resumo.creditos?.hoje === 1 ? "crédito novo" : "créditos novos"} hoje na Lista para o Caio
             </span>
             <span className="text-[12.5px] font-semibold text-[var(--c7-accent)]">Ver</span>
           </button>
@@ -485,15 +511,20 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos }: { resumo: Resu
             />
           </div>
           <div className="c7w-stats mt-2.5">
-            <Numero rotulo="Em pedidos agora" valor={brl(c.em_pedidos)} nota="Reservado, a C7 ainda não cobrou" />
+            <Numero rotulo="Reservado para os lotes" valor={brl(c.em_pedidos)} nota="Pago pelos vendedores, a C7 ainda não cobrou" />
             <Numero rotulo="C7 deve à Velo" valor={brl(c.pendente_c7)} nota="Adiantado − sacado" />
             <Numero
               rotulo="Sobra sem explicação"
               valor={brl(sobra)}
               tom={sobra === null ? undefined : Math.abs(sobra) >= 0.01 ? "ruim" : "bom"}
-              nota="Diferença − em pedidos − C7 deve (o certo é R$ 0,00)"
+              nota="Diferença − reservado − C7 deve (o certo é R$ 0,00)"
             />
           </div>
+          {(c.a_entrar ?? 0) > 0 ? (
+            <p className="c7w-muted mt-2.5">
+              A entrar: <strong className="c7w-strong">{brl(c.a_entrar)}</strong> que a C7 ainda vai creditar aos vendedores. Não conta na conferência nem na trava da fila; se a C7 já creditou e você não marcou, aparece como sobra.
+            </p>
+          ) : null}
           <div className="c7w-meta">
             <span>
               <Send size={12} /> Chave hoje: {brl(c.gasto_hoje)} de {brl(c.limite_diario)}
@@ -1264,11 +1295,11 @@ type ReembolsoVenda = {
   created_at: string;
   verificacao: { em?: string; horas_desde?: number; conferencias?: string[]; ml?: Array<{ ml_order_id: string; situacao: string; status: string | null; mudou_em: string | null }> } | null;
   vendedor: Vendedor;
-  compra: { c7_pedido_id: string | null; c7_status: string | null; estado: string; flex: boolean; valor_pago: number | null; taxa_flex: number; itens: string[]; feita_em: string | null; devolvida: boolean } | null;
+  compra: { c7_pedido_id: string | null; etq?: string | null; c7_status: string | null; estado: string; flex: boolean; valor_pago: number | null; taxa_flex: number; itens: string[]; feita_em: string | null; devolvida: boolean } | null;
 };
 const STATUS_VENDA: Record<ReembolsoVenda["status"], { rotulo: string; tom?: Tom }> = {
   pendente: { rotulo: "Esperando você", tom: "aviso" },
-  aprovado: { rotulo: "Aprovado · no Saldo Velo", tom: "bom" },
+  aprovado: { rotulo: "Aprovado · a entrar", tom: "bom" },
   recusado: { rotulo: "Recusado" },
 };
 type AcaoVenda = { tipo: "aprovar"; r: ReembolsoVenda } | { tipo: "recusar"; r: ReembolsoVenda; motivo: string };
@@ -1326,7 +1357,7 @@ function AbaReembolsosPedidos() {
         </p>
         {c ? (
           <p className="mt-1 break-words text-[13px] text-[var(--c7-text-2)]">
-            C7 nº {c.c7_pedido_id ?? "—"} · {c.c7_status ?? c.estado} · pago {brl(c.valor_pago)}
+            Pedido C7 {c.etq ?? c.c7_pedido_id ?? "—"} · {c.c7_status ?? c.estado} · pago {brl(c.valor_pago)}
             {c.flex ? ` (produto ${brl(produto)} + FLEX ${brl(c.taxa_flex)})` : ""}
             {c.itens.length ? ` · ${c.itens.join(", ")}` : ""}
           </p>
@@ -1335,7 +1366,7 @@ function AbaReembolsosPedidos() {
           <p className="c7w-muted mt-1 break-words">Verificação: {r.verificacao.conferencias.map((t) => `✓ ${t}`).join(" · ")}</p>
         ) : null}
         {c?.devolvida && r.status === "pendente" ? (
-          <p className="mt-1 text-[12px]" style={{ color: "var(--c7-bad)" }}>O valor desta compra já voltou ao saldo por outro caminho.</p>
+          <p className="mt-1 text-[12px]" style={{ color: "var(--c7-bad)" }}>Esta compra já tem crédito aberto por outro caminho (C7 cancelou ou produto errado).</p>
         ) : null}
         {r.status === "recusado" && r.motivo_recusa ? <p className="c7w-muted mt-1">Motivo: {r.motivo_recusa}</p> : null}
       </>
@@ -1345,7 +1376,7 @@ function AbaReembolsosPedidos() {
   return (
     <Cartao
       titulo="Reembolsos de pedidos"
-      sub="Vendas canceladas ou reembolsadas no Mercado Livre que passaram na verificação (até 48 h, um por venda, até o que foi pago). Aprovado, o valor volta ao Saldo Velo do vendedor."
+      sub="Vendas canceladas ou reembolsadas no Mercado Livre que passaram na verificação (até 48 h, um por venda, até o que foi pago). Aprovado, o valor fica a entrar no Saldo Velo do vendedor e vai para a Lista para o Caio."
       acao={
         <div className="c7w-filter" role="group" aria-label="Filtro">
           {(["abertos", "todos"] as const).map((f) => (
@@ -1414,10 +1445,10 @@ function AbaReembolsosPedidos() {
         titulo={acao?.tipo === "aprovar" ? `Aprovar ${brl(acao.r.valor)} para ${acao.r.vendedor.nome}?` : "Recusar este reembolso?"}
         texto={
           acao?.tipo === "aprovar"
-            ? "O valor volta para o Saldo Velo do vendedor, que recebe o aviso “pode sacar por PIX quando quiser”. Se a C7 não devolveu esse dinheiro à carteira, a conferência vai mostrar a diferença."
+            ? "O valor fica “a entrar” no Saldo Velo do vendedor e entra na Lista para o Caio de hoje. Quando a C7 creditar, marque “C7 creditou” em Créditos da C7: aí o valor fica disponível e o vendedor pode sacar por PIX."
             : "Nenhum dinheiro se move. O vendedor recebe o motivo."
         }
-        rotulo={acao?.tipo === "aprovar" ? "Aprovar e creditar" : "Recusar"}
+        rotulo={acao?.tipo === "aprovar" ? "Aprovar" : "Recusar"}
         perigo={acao?.tipo === "recusar"}
         pendente={executar.isPending}
         erro={executar.erro}
@@ -1439,6 +1470,391 @@ function AbaReembolsosPedidos() {
         ) : null}
       </Confirmar>
     </Cartao>
+  );
+}
+
+// ── créditos da C7 (saldo "a entrar") e Lista para o Caio ──────────────────
+type Credito = {
+  id: string;
+  origem: string;
+  origem_texto: string;
+  valor: number;
+  status: "a_entrar" | "creditado" | "cancelado";
+  observacao: string | null;
+  prova_texto: string;
+  dias: number;
+  destaque: boolean;
+  created_at: string;
+  creditado_em: string | null;
+  cancelado_motivo: string | null;
+  vendedor: Vendedor;
+  compra: { etq: string | null; c7_pedido_id: string | null; ml_order_ids: string[]; valor_pago: number | null; c7_status: string | null } | null;
+};
+type ListaCaio = Resposta & { dia?: string; linhas?: Credito[]; texto?: string; total?: number };
+type CompraAchada = {
+  id: string;
+  estado: string;
+  etq: string | null;
+  c7_pedido_id: string | null;
+  c7_status: string | null;
+  ml_order_ids: string[];
+  valor_pago: number | null;
+  feita_em: string | null;
+  guardado_ate: string | null;
+  vendedor: Vendedor;
+  credito: { status: string; valor: number; origem: string } | null;
+};
+const STATUS_CREDITO: Record<Credito["status"], { rotulo: string; tom?: Tom }> = {
+  a_entrar: { rotulo: "A entrar", tom: "aviso" },
+  creditado: { rotulo: "C7 creditou", tom: "bom" },
+  cancelado: { rotulo: "Cancelado" },
+};
+type AcaoCredito =
+  | { tipo: "creditou"; k: Credito }
+  | { tipo: "cancelar"; k: Credito; motivo: string }
+  | { tipo: "abrir"; c: CompraAchada; origem: "produto_errado" | "indisponivel"; valor: string; observacao: string }
+  | { tipo: "guardado"; c: CompraAchada; observacao: string };
+
+/** Copia pela área de transferência; sem permissão (alguns navegadores), cai no jeito antigo. */
+function copiarAntigo(texto: string): boolean {
+  const area = document.createElement("textarea");
+  area.value = texto;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
+}
+
+async function copiarTexto(texto: string) {
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(texto);
+    ok = true;
+  } catch {
+    ok = copiarAntigo(texto);
+  }
+  if (ok) veloToast.success("Texto copiado.");
+  else veloToast.error("Não deu para copiar. Selecione o texto e copie.");
+}
+
+function CartaoListaCaio() {
+  const [todos, setTodos] = useState(false);
+  const q = useQuery({
+    queryKey: ["c7-carteira", "lista-caio", todos],
+    queryFn: () => chamar<ListaCaio>({ acao: "lista_caio", todos }),
+    placeholderData: keepPreviousData,
+  });
+  const linhas = q.data?.linhas ?? [];
+  return (
+    <Cartao
+      titulo="Lista para o Caio"
+      sub="Créditos que a C7 precisa fazer na carteira da Velo: pedido (ETQ), venda do ML, valor e prova do cancelamento. Copie e mande para o Caio."
+      acao={
+        <div className="c7w-filter" role="group" aria-label="Quais créditos">
+          {([false, true] as const).map((t) => (
+            <button key={String(t)} type="button" aria-pressed={todos === t} onClick={() => setTodos(t)}>
+              {t ? "Todos a entrar" : "De hoje"}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {q.isLoading ? (
+        <Carregando linhas={2} />
+      ) : q.isError || q.data?.ok === false ? (
+        <ErroCarga mensagem={mensagemDe(q.data, q.error)} onTentar={() => void q.refetch()} />
+      ) : linhas.length === 0 ? (
+        <Vazio icone={CheckCircle2} tom="bom" titulo={todos ? "Nada a entrar" : "Nada novo hoje"} texto="Reembolsos de pedidos aprovados, pedidos cancelados pela C7 e créditos de produto errado ou indisponível entram aqui." />
+      ) : (
+        <>
+          <pre className="c7w-caio">{q.data?.texto}</pre>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="c7w-muted">
+              {linhas.length} {linhas.length === 1 ? "crédito" : "créditos"} · {brl(q.data?.total)}
+            </span>
+            <button type="button" onClick={() => void copiarTexto(q.data?.texto ?? "")} className="c7w-btn c7w-btn--sm c7w-btn--primary">
+              <Copy size={13} /> Copiar texto
+            </button>
+          </div>
+        </>
+      )}
+    </Cartao>
+  );
+}
+
+function AbaCreditos() {
+  const [filtro, setFiltro] = useState<"a_entrar" | "todos">("a_entrar");
+  const [pagina, setPagina] = useState(0);
+  const [acao, setAcao] = useState<AcaoCredito | null>(null);
+  const [busca, setBusca] = useState("");
+  const [buscado, setBuscado] = useState("");
+  const q = useQuery({
+    queryKey: ["c7-carteira", "creditos", filtro, pagina],
+    queryFn: () => chamar<Resposta & { linhas: Credito[]; total: number }>({ acao: "creditos", filtro, pagina }),
+    placeholderData: keepPreviousData,
+  });
+  const achadas = useQuery({
+    queryKey: ["c7-carteira", "buscar-compra", buscado],
+    enabled: buscado.length >= 4,
+    queryFn: () => chamar<Resposta & { compras?: CompraAchada[] }>({ acao: "buscar_compra", busca: buscado }),
+  });
+  const executar = useAcaoDeDialogo(
+    (a: AcaoCredito) =>
+      a.tipo === "creditou"
+        ? chamar<Resposta>({ acao: "credito_creditado", id: a.k.id })
+        : a.tipo === "cancelar"
+          ? chamar<Resposta>({ acao: "credito_cancelar", id: a.k.id, motivo: a.motivo })
+          : a.tipo === "abrir"
+            ? chamar<Resposta>({ acao: "abrir_credito", compra_id: a.c.id, origem: a.origem, valor: numero(a.valor), observacao: a.observacao })
+            : chamar<Resposta>({ acao: "registrar_guardado", compra_id: a.c.id, observacao: a.observacao }),
+    "Feito.",
+    () => setAcao(null),
+  );
+  const abrir = (a: AcaoCredito) => {
+    executar.limparErro();
+    setAcao(a);
+  };
+  const linhas = q.data?.ok === false ? [] : q.data?.linhas ?? [];
+  const motivoCurto = acao?.tipo === "cancelar" && acao.motivo.trim().length < 5;
+  const valorRuim =
+    acao?.tipo === "abrir" && (!(numero(acao.valor) > 0) || (acao.c.valor_pago !== null && numero(acao.valor) > acao.c.valor_pago));
+
+  const botoes = (k: Credito) =>
+    k.status === "a_entrar" ? (
+      <>
+        <button type="button" onClick={() => abrir({ tipo: "creditou", k })} className="c7w-btn c7w-btn--sm c7w-btn--primary">
+          <CheckCircle2 size={13} /> C7 creditou
+        </button>
+        <button type="button" onClick={() => abrir({ tipo: "cancelar", k, motivo: "" })} className="c7w-btn c7w-btn--sm">
+          Cancelar
+        </button>
+      </>
+    ) : null;
+
+  const detalhe = (k: Credito) => (
+    <>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Etiqueta tom={STATUS_CREDITO[k.status].tom} ponto>
+          {STATUS_CREDITO[k.status].rotulo}
+        </Etiqueta>
+        <Etiqueta>{k.origem_texto}</Etiqueta>
+        {k.destaque ? <Etiqueta tom="ruim">Há {k.dias} dias · decida</Etiqueta> : k.status === "a_entrar" ? <Etiqueta>{k.dias === 0 ? "Hoje" : `Há ${k.dias} ${k.dias === 1 ? "dia" : "dias"}`}</Etiqueta> : null}
+      </div>
+      <p className="mt-2 break-words text-[13px] text-[var(--c7-text-2)]">
+        Pedido <strong className="c7w-strong">{k.compra?.etq ?? k.compra?.c7_pedido_id ?? "sem ETQ"}</strong> · venda ML {k.compra?.ml_order_ids.join(", ") ?? "—"} · pago {brl(k.compra?.valor_pago)}
+      </p>
+      <p className="c7w-muted mt-1 break-words">Prova: {k.prova_texto}</p>
+      {k.status === "creditado" ? <p className="c7w-muted mt-1">Creditado em {dataHora(k.creditado_em)}</p> : null}
+      {k.status === "cancelado" && k.cancelado_motivo ? <p className="c7w-muted mt-1">Motivo: {k.cancelado_motivo}</p> : null}
+    </>
+  );
+
+  const compras = achadas.data?.compras ?? [];
+  const tituloDialogo =
+    acao?.tipo === "creditou"
+      ? `A C7 creditou ${brl(acao.k.valor)}?`
+      : acao?.tipo === "cancelar"
+        ? "Cancelar este crédito?"
+        : acao?.tipo === "abrir"
+          ? "Abrir crédito a entrar"
+          : acao?.tipo === "guardado"
+            ? "Registrar produto guardado na C7"
+            : "";
+  const textoDialogo =
+    acao?.tipo === "creditou"
+      ? `Confira na carteira da C7 que o valor entrou. O valor passa de "a entrar" para o disponível de ${acao.k.vendedor.nome}, que recebe o aviso de que pode usar ou sacar por PIX.`
+      : acao?.tipo === "cancelar"
+        ? "A C7 não vai creditar. O valor sai do \"a entrar\" do vendedor, que recebe o motivo. Nenhum dinheiro se move."
+        : acao?.tipo === "abrir"
+          ? `Pedido ${acao.c.etq ?? acao.c.c7_pedido_id ?? "—"} de ${acao.c.vendedor.nome}. O valor fica "a entrar" (até ${brl(acao.c.valor_pago)}) e entra na Lista para o Caio de hoje.`
+          : acao?.tipo === "guardado"
+            ? "Devolução sem defeito: não gera dinheiro. O pedido do vendedor passa a mostrar \"produto guardado na C7 até dd/mm\" (60 dias)."
+            : "";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <CartaoListaCaio />
+
+      <Cartao
+        titulo="Créditos da C7"
+        sub="Saldo &quot;a entrar&quot; dos vendedores: só vira disponível quando você marca &quot;C7 creditou&quot;. A conferência e a fila nunca contam com ele. Mais de 15 dias parado aparece em destaque."
+        acao={
+          <div className="c7w-filter" role="group" aria-label="Filtro">
+            {(["a_entrar", "todos"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={filtro === f}
+                onClick={() => {
+                  setFiltro(f);
+                  setPagina(0);
+                }}
+              >
+                {f === "a_entrar" ? "A entrar" : "Todos"}
+              </button>
+            ))}
+          </div>
+        }
+      >
+        {q.isLoading ? (
+          <Carregando />
+        ) : q.isError || q.data?.ok === false ? (
+          <ErroCarga mensagem={mensagemDe(q.data, q.error)} onTentar={() => void q.refetch()} />
+        ) : linhas.length === 0 ? (
+          <Vazio icone={CheckCircle2} tom="bom" titulo={filtro === "a_entrar" ? "Nenhum crédito esperando a C7" : "Nenhum crédito ainda"} />
+        ) : (
+          <>
+            <div className="c7w-list c7w-desk">
+              {linhas.map((k) => (
+                <div key={k.id} className="c7w-item flex items-start gap-4" data-destaque={k.destaque || undefined}>
+                  <div className="w-44 shrink-0">
+                    <p className="c7w-strong truncate">{k.vendedor.nome}</p>
+                    <p className="c7w-muted truncate">{k.vendedor.email}</p>
+                  </div>
+                  <div className="min-w-0 flex-1">{detalhe(k)}</div>
+                  <div className="w-24 shrink-0 text-right text-[16px] font-semibold tabular-nums">{brl(k.valor)}</div>
+                  <div className="c7w-actions w-52 shrink-0 justify-end">{botoes(k)}</div>
+                </div>
+              ))}
+            </div>
+            <div className="c7w-mcards c7w-mob">
+              {linhas.map((k) => (
+                <div key={k.id} className="c7w-mcard" data-destaque={k.destaque || undefined}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="c7w-strong truncate">{k.vendedor.nome}</p>
+                      <p className="c7w-muted truncate">{k.vendedor.email}</p>
+                    </div>
+                    <p className="shrink-0 text-[16px] font-semibold tabular-nums">{brl(k.valor)}</p>
+                  </div>
+                  <div className="mt-2.5">{detalhe(k)}</div>
+                  {botoes(k) ? <div className="c7w-actions c7w-actions--fill mt-3">{botoes(k)}</div> : null}
+                </div>
+              ))}
+            </div>
+            <Paginacao pagina={pagina} total={q.data?.total ?? 0} onPagina={setPagina} />
+          </>
+        )}
+      </Cartao>
+
+      <Cartao titulo="Achar pedido" sub="Pelo número ETQ da C7 ou pelo número da venda do Mercado Livre. Para produto errado ou indisponível, ou para registrar a devolução sem defeito.">
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setBuscado(busca.trim());
+          }}
+        >
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">ETQ ou venda do ML</span>
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--c7-text-3)]" />
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} className="c7w-input c7w-input--bare pl-9" placeholder="ETQ-004812 ou 2000012345678901" />
+          </label>
+          <button type="submit" disabled={busca.trim().length < 4} className="c7w-btn">
+            Buscar
+          </button>
+        </form>
+        {buscado.length >= 4 ? (
+          achadas.isLoading ? (
+            <div className="mt-3"><Carregando linhas={1} /></div>
+          ) : achadas.data?.ok === false ? (
+            <p className="c7w-muted mt-3">{achadas.data.mensagem}</p>
+          ) : compras.length === 0 ? (
+            <p className="c7w-muted mt-3">Nenhum pedido pago pela Velo com esse número.</p>
+          ) : (
+            <div className="c7w-list mt-3">
+              {compras.map((c) => (
+                <div key={c.id} className="c7w-item">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="c7w-strong">
+                        {c.etq ?? c.c7_pedido_id ?? "Sem ETQ"} · {c.vendedor.nome}
+                      </p>
+                      <p className="c7w-muted break-words">
+                        Venda ML {c.ml_order_ids.join(", ")} · {c.c7_status ?? c.estado} · pago {brl(c.valor_pago)}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {c.credito ? <Etiqueta tom={c.credito.status === "creditado" ? "bom" : "aviso"}>{c.credito.status === "creditado" ? "C7 creditou" : "A entrar"} {brl(c.credito.valor)}</Etiqueta> : null}
+                        {c.guardado_ate ? <Etiqueta>Guardado até {dataCurta(c.guardado_ate)}</Etiqueta> : null}
+                      </div>
+                    </div>
+                    {c.estado === "feita" ? (
+                      <div className="c7w-actions">
+                        {!c.credito ? (
+                          <button type="button" onClick={() => abrir({ tipo: "abrir", c, origem: "produto_errado", valor: c.valor_pago !== null ? c.valor_pago.toFixed(2).replace(".", ",") : "", observacao: "" })} className="c7w-btn c7w-btn--sm">
+                            Produto errado ou indisponível
+                          </button>
+                        ) : null}
+                        <button type="button" onClick={() => abrir({ tipo: "guardado", c, observacao: "" })} className="c7w-btn c7w-btn--sm">
+                          <Archive size={13} /> Devolução guardada
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : null}
+      </Cartao>
+
+      <Confirmar
+        aberto={acao !== null}
+        icone={acao?.tipo === "cancelar" ? X : acao?.tipo === "guardado" ? Archive : CheckCircle2}
+        titulo={tituloDialogo}
+        texto={textoDialogo}
+        rotulo={acao?.tipo === "creditou" ? "C7 creditou" : acao?.tipo === "cancelar" ? "Cancelar crédito" : acao?.tipo === "abrir" ? "Abrir crédito" : "Registrar"}
+        perigo={acao?.tipo === "cancelar"}
+        pendente={executar.isPending}
+        erro={executar.erro}
+        bloqueado={motivoCurto || valorRuim}
+        onConfirmar={() => acao && !motivoCurto && !valorRuim && executar.mutate(acao)}
+        onFechar={() => setAcao(null)}
+      >
+        {acao?.tipo === "cancelar" ? (
+          <label className="c7w-field">
+            Motivo (o vendedor vai ler)
+            <input value={acao.motivo} onChange={(e) => setAcao({ ...acao, motivo: e.target.value.slice(0, 300) })} className="c7w-input" placeholder="Ex.: a C7 recebeu o produto de volta com defeito de uso" />
+            {motivoCurto ? <span className="c7w-field-error">Escreva o motivo.</span> : null}
+          </label>
+        ) : null}
+        {acao?.tipo === "abrir" ? (
+          <div className="flex flex-col gap-3">
+            <label className="c7w-field">
+              Motivo
+              <select value={acao.origem} onChange={(e) => setAcao({ ...acao, origem: e.target.value as "produto_errado" | "indisponivel" })} className="c7w-select mt-1.5 w-full">
+                <option value="produto_errado">Produto errado</option>
+                <option value="indisponivel">Produto indisponível</option>
+              </select>
+            </label>
+            <label className="c7w-field">
+              Valor (até {brl(acao.c.valor_pago)})
+              <input value={acao.valor} inputMode="decimal" onChange={(e) => setAcao({ ...acao, valor: e.target.value })} className="c7w-input" aria-invalid={valorRuim || undefined} />
+              {valorRuim ? <span className="c7w-field-error">Valor entre R$ 0,01 e o que foi pago na C7.</span> : null}
+            </label>
+            <label className="c7w-field">
+              Observação (vai na Lista para o Caio)
+              <input value={acao.observacao} onChange={(e) => setAcao({ ...acao, observacao: e.target.value.slice(0, 300) })} className="c7w-input" placeholder="Ex.: chegou a cor azul no lugar da preta" />
+            </label>
+          </div>
+        ) : null}
+        {acao?.tipo === "guardado" ? (
+          <label className="c7w-field">
+            Observação (opcional)
+            <input value={acao.observacao} onChange={(e) => setAcao({ ...acao, observacao: e.target.value.slice(0, 300) })} className="c7w-input" placeholder="Ex.: chegou lacrado em 20/12" />
+          </label>
+        ) : null}
+      </Confirmar>
+    </div>
   );
 }
 
@@ -1728,6 +2144,7 @@ function AbaLancamento({ resumo }: { resumo: Resumo }) {
 const ABAS: Array<{ id: Aba; rotulo: string }> = [
   { id: "resumo", rotulo: "Resumo" },
   { id: "pedidos", rotulo: "Reembolsos de pedidos" },
+  { id: "creditos", rotulo: "Créditos da C7" },
   { id: "reembolsos", rotulo: "PIX e devoluções" },
   { id: "saldos", rotulo: "Saldos" },
   { id: "livro", rotulo: "Livro-caixa" },
@@ -1747,6 +2164,7 @@ export default function AdminC7WalletPage() {
   });
   const abertos = (resumo.data?.reembolsos_abertos ?? 0) + (resumo.data?.reembolsos_incertos ?? 0);
   const pedidosAbertos = resumo.data?.reembolsos_venda_abertos ?? 0;
+  const creditosAEntrar = resumo.data?.creditos?.quantidade ?? 0;
   const atualizando = qc.isFetching({ queryKey: ["c7-carteira"] }) > 0;
 
   return (
@@ -1773,6 +2191,7 @@ export default function AdminC7WalletPage() {
               {a.rotulo}
               {a.id === "reembolsos" && abertos > 0 ? <span className="c7w-count">{abertos}</span> : null}
               {a.id === "pedidos" && pedidosAbertos > 0 ? <span className="c7w-count">{pedidosAbertos}</span> : null}
+              {a.id === "creditos" && creditosAEntrar > 0 ? <span className="c7w-count">{creditosAEntrar}</span> : null}
             </button>
           ))}
         </div>
@@ -1789,12 +2208,13 @@ export default function AdminC7WalletPage() {
                 </div>
               </div>
             ) : resumo.data?.ok ? (
-              <AbaResumo resumo={resumo.data} onAbrirReembolsos={() => setAba("reembolsos")} onAbrirPedidos={() => setAba("pedidos")} />
+              <AbaResumo resumo={resumo.data} onAbrirReembolsos={() => setAba("reembolsos")} onAbrirPedidos={() => setAba("pedidos")} onAbrirCreditos={() => setAba("creditos")} />
             ) : (
               <ErroCarga mensagem={mensagemDe(resumo.data, resumo.error)} onTentar={() => void resumo.refetch()} />
             )
           ) : null}
           {aba === "pedidos" ? <AbaReembolsosPedidos /> : null}
+          {aba === "creditos" ? <AbaCreditos /> : null}
           {aba === "reembolsos" ? <AbaReembolsos /> : null}
           {aba === "lancamento" ? (
             resumo.data?.ok ? <AbaLancamento resumo={resumo.data} /> : resumo.isLoading ? <div className="c7w-card"><Carregando /></div> : <ErroCarga mensagem={mensagemDe(resumo.data, resumo.error)} onTentar={() => void resumo.refetch()} />

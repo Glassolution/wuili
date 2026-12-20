@@ -1,5 +1,5 @@
 // Carteira do vendedor (Saldo Velo) no topo de Pedidos:
-//  • saldo e histórico (livro do vendedor);
+//  • saldo disponível (usa e saca) e "a entrar" (a C7 ainda vai creditar) e histórico;
 //  • "Colocar dinheiro": PIX de recarga dentro da Velo (mínimo R$ 10);
 //  • "Pagar automaticamente" (padrão desligado): ligado, a Velo paga sozinha com o
 //    saldo as vendas com etiqueta pronta e envio todo ligado à C7; sem saldo, o
@@ -18,7 +18,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import ColocarDinheiroJanela from "./ColocarDinheiroJanela";
 import { BotoesJanela, classeBotao, JanelaCarteira, type Variante } from "./JanelaCarteira";
 import PedirReembolsoJanela from "./PedirReembolsoJanela";
-import { type AcessoC7, CHAVE_ACESSO_C7, chamarC7, formatBRL, type LivroSaldo, TIPOS_DO_SALDO, useAcessoC7 } from "./compraC7";
+import { type AcessoC7, CHAVE_ACESSO_C7, chamarC7, formatBRL, type LivroSaldo, ORIGENS_DO_CREDITO, TIPOS_DO_SALDO, useAcessoC7 } from "./compraC7";
 
 const dataCurta = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -32,6 +32,7 @@ function Historico({ variante, onFechar }: { variante: Variante; onFechar: () =>
     queryFn: () => chamarC7<LivroSaldo>({ acao: "livro", pagina }),
   });
   const movimentos = q.data?.ok ? q.data.movimentos : [];
+  const creditos = q.data?.ok ? q.data.creditos ?? [] : [];
   const total = q.data?.total ?? 0;
   const porPagina = q.data?.por_pagina ?? 30;
   return (
@@ -40,9 +41,30 @@ function Historico({ variante, onFechar }: { variante: Variante; onFechar: () =>
         <div className="flex justify-center py-10"><Loader2 className="animate-spin text-[#A3A3A3]" size={20} /></div>
       ) : q.data && !q.data.ok ? (
         <p className="py-8 text-center text-[13px] text-[#737373]">{q.data.mensagem ?? "Não deu para abrir o histórico agora."}</p>
-      ) : movimentos.length === 0 ? (
+      ) : movimentos.length === 0 && creditos.length === 0 ? (
         <p className="py-8 text-center text-[13px] text-[#737373]">Nenhuma movimentação ainda.</p>
       ) : (
+        <>
+        {pagina === 0 && creditos.length > 0 && (
+          <div className="mt-3 rounded-xl bg-[#FFFBEB] px-3 py-1 dark:bg-[#422006]">
+            <p className="pt-2 text-[12px] font-semibold text-[#92400E] dark:text-[#FDE68A]">A entrar · ficam disponíveis quando a C7 creditar</p>
+            <ul className="divide-y divide-[#92400E]/10 dark:divide-white/10">
+              {creditos.map((k) => (
+                <li key={k.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block truncate text-[14px] text-[#111111] dark:text-white">{ORIGENS_DO_CREDITO[k.origem] ?? "Crédito da C7"}</span>
+                    <span className="block text-[12px] text-[#8E8E93]">
+                      {dataCurta(k.created_at)}{k.status === "cancelado" ? ` · não creditado${k.cancelado_motivo ? `: ${k.cancelado_motivo}` : ""}` : " · aguardando a C7"}
+                    </span>
+                  </span>
+                  <span className={`shrink-0 text-[14px] font-semibold tabular-nums ${k.status === "cancelado" ? "text-[#A1A1AA] line-through" : "text-[#92400E] dark:text-[#FDE68A]"}`}>
+                    {formatBRL(k.valor)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <ul className="mt-3 divide-y divide-black/[0.06] dark:divide-white/10">
           {movimentos.map((m) => (
             <li key={m.id} className="flex items-center justify-between gap-3 py-3">
@@ -56,6 +78,7 @@ function Historico({ variante, onFechar }: { variante: Variante; onFechar: () =>
             </li>
           ))}
         </ul>
+        </>
       )}
       {total > porPagina && (
         <div className="mt-3 flex items-center justify-between text-[13px]">
@@ -99,6 +122,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
   const a = acesso.data;
   if (!a?.ativo) return null;
   const saldo = Number(a.saldo ?? 0);
+  const aEntrar = Number(a.a_entrar?.valor ?? 0);
   const devolucao = a.devolucao ?? null;
   const podePedirDevolucao = saldo >= 1 && !devolucao;
   const automatico = a.pagar_automatico === true;
@@ -163,7 +187,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
         <CircleAlert size={16} className="mt-0.5 shrink-0" />
         <span className="min-w-0 flex-1">
           {espera.quantidade === 1 ? "1 pedido espera" : `${espera.quantidade} pedidos esperam`} saldo para o pagamento automático.
-          {espera.falta > 0 ? ` Faltam ${formatBRL(espera.falta)}.` : " O saldo já cobre: o pedido sai na próxima rodada."}
+          {espera.falta > 0 ? ` Faltam ${formatBRL(espera.falta)}.` : " O saldo já cobre: o pedido entra no próximo lote."}
         </span>
         {espera.falta > 0 && (
           <button type="button" onClick={() => setJanela("colocar")} className="shrink-0 font-semibold underline underline-offset-2">
@@ -172,6 +196,13 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
         )}
       </div>
     ) : null;
+
+  const linhaAEntrar = aEntrar > 0 ? (
+    <button type="button" onClick={() => setJanela("historico")} className={`block text-left text-[12px] leading-snug ${textoFraco}`}>
+      + <span className="font-semibold tabular-nums text-[#B45309] dark:text-[#FCD34D]">{formatBRL(aEntrar)}</span> a entrar
+      <span className="hidden sm:inline"> · aguardando a C7 creditar</span>
+    </button>
+  ) : null;
 
   const linhaDevolucao = devolucao ? (
     <p className={`mt-2 text-[12px] ${textoFraco}`}>Devolução de {formatBRL(devolucao.valor)} em análise. O PIX cai na sua chave quando a Velo aprovar.</p>
@@ -190,7 +221,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
         <span className={`block font-semibold text-[#18181B] dark:text-white ${mobile ? "text-[14px]" : "text-[13px]"}`}>Pagar automaticamente</span>
         <span className={`block text-[12px] leading-snug ${textoFraco}`}>
           {automatico
-            ? "A Velo paga sozinha, com o seu saldo, as vendas com etiqueta pronta."
+            ? "A Velo paga sozinha, com o seu saldo, as vendas com etiqueta pronta, no próximo lote."
             : "Desligado: você clica em Pagar em cada pedido."}
         </span>
       </span>
@@ -211,7 +242,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
       {janela === "automatico" && (
         <JanelaCarteira variante={variante} titulo="Ligar o pagamento automático?" onFechar={() => !mudandoAuto && setJanela(null)}>
           <ul className={`mt-3 space-y-2 text-[14px] leading-relaxed ${mobile ? "text-[#3C3C43] dark:text-[#D4D4D8]" : "text-[#525252] dark:text-[#D4D4D8]"}`}>
-            <li>• Quando uma venda chega e a etiqueta do Mercado Livre fica pronta, a Velo faz o pedido na C7 sozinha, pagando com o seu Saldo Velo.</li>
+            <li>• Quando uma venda chega e a etiqueta do Mercado Livre fica pronta, a Velo reserva o valor no seu Saldo Velo e manda o pedido no próximo lote da C7 (dias úteis: 12h; FLEX 11h).</li>
             <li>• Só vale para vendas com todos os produtos ligados à C7.</li>
             <li>• Sem saldo suficiente, o pedido espera e você recebe um aviso para colocar dinheiro.</li>
             <li>• Dá para desligar quando quiser.</li>
@@ -227,7 +258,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
       {janela === "devolucao" && (
         <JanelaCarteira variante={variante} titulo="Pedir devolução por PIX" onFechar={() => !pedindo && setJanela(null)}>
           <p className="mt-2 text-[14px] leading-relaxed text-[#525252] dark:text-[#D4D4D8]">
-            Os <strong className="font-semibold text-[#111111] dark:text-white">{formatBRL(saldo)}</strong> do seu Saldo Velo saem agora do saldo e vão para a sua chave Pix depois da análise da Velo. Se a devolução não for aprovada, o valor volta para o saldo.
+            Os <strong className="font-semibold text-[#111111] dark:text-white">{formatBRL(saldo)}</strong> disponíveis no seu Saldo Velo saem agora do saldo e vão para a sua chave Pix depois da análise da Velo. Se a devolução não for aprovada, o valor volta para o saldo.
           </p>
           <BotoesJanela variante={variante}>
             <button type="button" disabled={pedindo} onClick={() => setJanela(null)} className={classeBotao(variante, "secundario")}>Agora não</button>
@@ -249,8 +280,9 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
             <Wallet size={15} strokeWidth={1.8} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[12px] text-[#8E8E93]">Saldo Velo</span>
+            <span className="block text-[12px] text-[#8E8E93]">Saldo Velo disponível</span>
             <span className="block text-[17px] font-semibold tabular-nums text-[#111111] dark:text-white">{formatBRL(saldo)}</span>
+            {linhaAEntrar}
           </span>
           <button type="button" onClick={() => setJanela("historico")} className="inline-flex shrink-0 items-center gap-0.5 text-[13px] font-semibold text-[#2563EB] active:opacity-70 dark:text-[#60A5FA]">
             Histórico <ChevronRight size={14} strokeWidth={2} />
@@ -285,8 +317,9 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
           <Wallet size={16} strokeWidth={1.8} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className={`text-[13px] ${textoFraco}`}>Saldo Velo</p>
+          <p className={`text-[13px] ${textoFraco}`}>Saldo Velo disponível</p>
           <p className="text-[20px] font-semibold tabular-nums text-[#18181B] dark:text-white">{formatBRL(saldo)}</p>
+          {linhaAEntrar}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button type="button" onClick={() => setJanela("historico")} className="h-9 rounded-lg px-3 text-[13px] font-semibold text-[#2563EB] hover:bg-[#F5F9FF] dark:text-[#60A5FA] dark:hover:bg-white/5">

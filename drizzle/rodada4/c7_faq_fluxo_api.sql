@@ -4,6 +4,10 @@
 -- dinheiro" por PIX dentro da Velo), o "Pagar automaticamente" e o "Pedir reembolso"
 -- de venda cancelada/reembolsada no Mercado Livre (até 48 horas). Pedido que a C7 não
 -- fez ou cancelou volta para o Saldo Velo (não mais por PIX automático).
+-- Ajuste final (20/12/2026), com as respostas da C7: pedidos em lote só em dia útil
+-- (12h; FLEX 11h), Saldo Velo disponível × "a entrar" (o que a C7 ainda vai creditar:
+-- reembolso aprovado, C7 cancelou, produto errado/indisponível), número do pedido na
+-- C7 = código da etiqueta (ETQ-…) e devolução sem defeito = produto guardado 60 dias.
 --
 -- NÃO APLICAR ANTES DA RODADA 4. Fica fora de drizzle/migrations de propósito:
 -- só vai para lá (com o próximo número) no dia em que compra_api virar 'todos'.
@@ -19,18 +23,22 @@ SET summary = 'Quando a etiqueta do Mercado Livre sai, clique em Pagar no pedido
     content = $artigo$1. Quando alguém compra, a venda aparece em **Pedidos**, na Velo.
 2. Assim que o Mercado Livre gera a etiqueta da venda, aparece o botão **Pagar** no pedido. Você não precisa baixar a etiqueta nem entrar no site da fornecedora.
 3. Clique em **Pagar** e confira o valor do produto na C7.
-4. O pagamento sai do seu **Saldo Velo**. Se faltar, a Velo gera um **PIX** só do que falta, ali mesmo. Para deixar saldo guardado, use **Colocar dinheiro** no cartão Saldo Velo, no topo de Pedidos (mínimo de R$ 10).
-5. A Velo faz o pedido na C7 já com a etiqueta do Mercado Livre e os dados de entrega. O andamento (pedido feito, separação, envio e rastreio) aparece no próprio pedido.
-6. A C7 despacha o produto com a etiqueta colada, e o status no Mercado Livre muda sozinho para "enviado" quando ela é escaneada na postagem.
-7. O valor que você pagou volta junto com o lucro quando o Mercado Livre libera o pagamento da venda. Veja [Preciso pagar o fornecedor antes de receber?](/ajuda/pos-venda/pagar-fornecedor-antes).
+4. O pagamento sai do seu **Saldo Velo** na hora: o valor fica reservado para o pedido. Se faltar, a Velo gera um **PIX** só do que falta, ali mesmo. Para deixar saldo guardado, use **Colocar dinheiro** no cartão Saldo Velo, no topo de Pedidos (mínimo de R$ 10).
+5. A Velo manda os pedidos para a C7 **em lote, só em dias úteis**: às **12h** (FLEX às **11h**). O pedido mostra quando vai, por exemplo "O pedido vai para a C7 hoje às 12h". Pagou depois desse horário, no sábado, no domingo ou em feriado: vai no próximo dia útil. Se o prazo de despacho do Mercado Livre vencer antes do lote, o pedido sai na hora.
+6. Antes de comprar, a Velo confere se a venda continua ativa no Mercado Livre. Se ela foi cancelada antes do lote, o pedido não é feito e o valor volta para o seu Saldo Velo disponível.
+7. A Velo faz o pedido na C7 já com a etiqueta do Mercado Livre e os dados de entrega. O andamento (pedido feito, separação, envio e rastreio) aparece no próprio pedido. O número do pedido na C7 é o código da etiqueta (**ETQ-…**), que também aparece no pedido: é ele que a C7 usa no atendimento.
+8. A C7 despacha o produto com a etiqueta colada (só em dias úteis), e o status no Mercado Livre muda sozinho para "enviado" quando ela é escaneada na postagem.
+9. O valor que você pagou volta junto com o lucro quando o Mercado Livre libera o pagamento da venda. Veja [Preciso pagar o fornecedor antes de receber?](/ajuda/pos-venda/pagar-fornecedor-antes).
 
-> **Pagar automaticamente:** no cartão Saldo Velo dá para ligar o **Pagar automaticamente** (vem desligado). Ligado, a Velo faz o pedido sozinha assim que a etiqueta sai, pagando com o seu Saldo Velo, nas vendas com todos os produtos comprados pela Velo. Se o saldo não cobrir, o pedido espera e você recebe um aviso para colocar dinheiro.
+> **Pagar automaticamente:** no cartão Saldo Velo dá para ligar o **Pagar automaticamente** (vem desligado). Ligado, a Velo paga sozinha com o seu Saldo Velo assim que a etiqueta sai, e o pedido entra no próximo lote, nas vendas com todos os produtos comprados pela Velo. Se o saldo não cobrir, o pedido espera e você recebe um aviso para colocar dinheiro.
 
 > **Se aparecer "Comprar no fornecedor" em vez de "Pagar":** aquele envio tem um produto que ainda não é comprado pela Velo. Nesse caso, faça o pedido no site da fornecedora, anexe a etiqueta do Mercado Livre e escolha "Embalagem" no frete. Veja [Como funciona o frete](/ajuda/pos-venda/frete-venda).
 
-> **Se o pedido não sair:** quando a C7 não consegue fazer o pedido (sem estoque, por exemplo) ou cancela um pedido já pago, o valor volta sozinho para o seu Saldo Velo. Você não precisa pedir nada. Para sacar, use **Pedir devolução por PIX** no cartão Saldo Velo.
+> **Saldo Velo disponível e a entrar:** o **disponível** você usa nos pedidos e saca por PIX quando quiser (**Pedir devolução por PIX**, com análise da Velo). O **a entrar** é o dinheiro que a C7 ainda vai devolver à Velo; ele aparece no cartão, mas só dá para usar ou sacar depois que a C7 creditar.
 
-> **Venda cancelada ou reembolsada no Mercado Livre depois do pagamento:** no cartão Saldo Velo, toque em **Pedir reembolso**, escolha a venda e clique em **Verificar reembolso**, em até 48 horas do cancelamento. Veja [Pedido pago e quero cancelar ou ser reembolsado](/ajuda/pos-venda/reembolso-fornecedora).$artigo$,
+> **Se o pedido não sair:** quando a C7 não consegue fazer o pedido (sem estoque, por exemplo), o valor volta sozinho para o seu disponível. Quando a C7 cancela um pedido já pago, ou o produto veio errado ou ficou indisponível, o valor fica **a entrar** até a C7 creditar. Você não precisa pedir nada.
+
+> **Venda cancelada ou reembolsada no Mercado Livre depois do pagamento:** no cartão Saldo Velo, toque em **Pedir reembolso**, escolha a venda e clique em **Verificar reembolso**, em até 48 horas do cancelamento. Aprovado, o valor fica **a entrar** até a C7 creditar. Veja [Pedido pago e quero cancelar ou ser reembolsado](/ajuda/pos-venda/reembolso-fornecedora).$artigo$,
     updated_at = now()
 WHERE slug = 'pos-venda-fluxo';
 
@@ -58,8 +66,8 @@ SET summary = 'O pedido na C7 é pago com o Saldo Velo (e PIX do que faltar). Se
     content = $artigo$1. Depois de cada venda, clique em **Pagar** no pedido. O valor sai do seu Saldo Velo e, se faltar, você paga a diferença por PIX ali mesmo. O pedido na C7 só é feito depois do pagamento.
 2. Você recupera o valor, junto com o lucro após as taxas, quando o Mercado Livre liberar o pagamento. Veja [Onde vejo o dinheiro](/ajuda/mercado-livre/dinheiro-das-vendas).
 3. Sem pagar, o pedido não é feito e o prazo de envio da venda continua correndo. Se não conseguir cumprir, veja [Cancelar uma venda](/ajuda/pos-venda/cancelar-venda-ml).
-4. Dá para deixar dinheiro guardado no **Saldo Velo** (no topo de Pedidos) com **Colocar dinheiro**, por PIX, a partir de R$ 10. Valores de pedidos que não saíram e reembolsos aprovados também voltam para lá. Se preferir, peça a devolução por PIX ali mesmo.
-5. Com **Pagar automaticamente** ligado e saldo suficiente, a Velo paga sozinha assim que a etiqueta sai. Sem saldo, o pedido espera e você recebe um aviso.
+4. Dá para deixar dinheiro guardado no **Saldo Velo** (no topo de Pedidos) com **Colocar dinheiro**, por PIX, a partir de R$ 10. Valores de pedidos que não saíram voltam para lá; reembolsos aprovados entram como **a entrar** e ficam disponíveis quando a C7 creditar. Se preferir, peça a devolução por PIX do disponível ali mesmo.
+5. Com **Pagar automaticamente** ligado e saldo suficiente, a Velo paga sozinha assim que a etiqueta sai, e o pedido vai no próximo lote da C7 (dias úteis, 12h; FLEX 11h). Sem saldo, o pedido espera e você recebe um aviso.
 6. Para reduzir risco, considere produtos de custo menor e uma reserva para as primeiras vendas.
 7. Veja [Preciso pagar antes de receber](/ajuda/pos-venda/pagar-fornecedor-antes).$artigo$,
     updated_at = now()
@@ -69,9 +77,9 @@ UPDATE public.help_articles
 SET summary = 'O andamento do pedido na C7 e o rastreio aparecem no próprio pedido, na Velo. A postagem é feita pela C7.',
     content = $artigo$1. O andamento do pedido na C7 (pedido feito, em separação, enviado) e o rastreio aparecem no próprio pedido, em **Pedidos**, na Velo.
 2. O status da venda no Mercado Livre muda pra "enviado" quando a etiqueta é escaneada na postagem. Você não precisa marcar nada.
-3. Se ainda não está como enviado, confira no pedido se ele já foi pago pelo botão **Pagar**. Enquanto aparecer "A pagar", o pedido ainda não foi feito na C7.
+3. Se ainda não está como enviado, confira no pedido se ele já foi pago pelo botão **Pagar**. Enquanto aparecer "A pagar", o pedido ainda não foi feito na C7. Se aparecer "Pago · vai para a C7 hoje às 12h", ele está no lote: a C7 recebe os pedidos em dias úteis, às 12h (FLEX às 11h), e só despacha em dias úteis.
 4. Se o pedido já foi postado e atrasou, responda o comprador pela mensagem da venda no Mercado Livre, avisando que está acompanhando.
-5. Se a C7 não postou ou o prazo estourou, abra um chamado com o número da venda. Se a C7 cancelar o pedido, o valor volta sozinho para o seu Saldo Velo.$artigo$,
+5. Se a C7 não postou ou o prazo estourou, abra um chamado com o número da venda e o número do pedido na C7 (ETQ-…). Se a C7 cancelar o pedido, o valor fica a entrar no seu Saldo Velo e fica disponível quando a C7 creditar.$artigo$,
     updated_at = now()
 WHERE slug = 'rastreio-atraso';
 
@@ -79,8 +87,8 @@ UPDATE public.help_articles
 SET summary = 'Oriente o cliente a abrir uma reclamação no Mercado Livre. O produto volta para a C7, e você pede a devolução ou o reembolso pelo botão no pedido.',
     content = $artigo$1. Peça desculpa pelo transtorno e oriente o cliente a abrir uma reclamação direto no pedido do Mercado Livre relatando o problema.
 2. Se o cliente devolver o produto, ele volta direto para a C7, que é o seu endereço de devolução. Veja [Qual endereço usar](/ajuda/pos-venda/endereco-cadastro).
-3. Para pedir à C7 a troca, a devolução ou o reembolso da sua compra, use o botão **Devolução ou reembolso** na tela do pedido, na Velo. Ele abre o WhatsApp da C7 com o número do pedido e o produto já escritos; é só contar o motivo.
-4. Como a C7 costuma tratar: sem defeito, crédito em mercadoria; com defeito, troca; produto errado ou indisponível, reembolso ou saldo. A decisão é da C7, depois de receber o produto.$artigo$,
+3. Para pedir à C7 a troca, a devolução ou o reembolso da sua compra, use o botão **Devolução ou reembolso** na tela do pedido, na Velo. Ele abre o WhatsApp da C7 com o número do pedido (ETQ-…) e o produto já escritos; é só contar o motivo.
+4. Como a C7 trata: **sem defeito**, não gera dinheiro: o produto fica guardado na C7 por 60 dias e o pedido mostra "Produto guardado na C7 até dd/mm"; **com defeito**, troca; **produto errado ou indisponível**, o valor fica a entrar no seu Saldo Velo até a C7 creditar. A decisão é da C7, depois de receber o produto.$artigo$,
     updated_at = now()
 WHERE slug = 'defeito-devolucao';
 
@@ -98,7 +106,7 @@ SET summary = 'Você paga o plano da Velo, as tarifas do Mercado Livre e o produ
 
 **Pra saber quanto sobra em cada venda,** veja [Como calcular a margem de um produto](/ajuda/aprenda-a-vender/como-calcular-margem) e [O que significam o preço sugerido e a sobra bruta?](/ajuda/catalogo-e-produtos/preco-sugerido-e-sobra-bruta).
 
-**Dúvida comum:** o pós-venda não tem custo à parte da Velo. O que você paga é o produto na C7, pelo botão **Pagar**, e o dinheiro volta quando o Mercado Livre libera o pagamento da venda. Pedidos que não saíram e reembolsos aprovados voltam para o seu Saldo Velo. Veja [E se eu não tiver o dinheiro pra pagar a fornecedora?](/ajuda/pos-venda/sem-dinheiro-fornecedor).$artigo$,
+**Dúvida comum:** o pós-venda não tem custo à parte da Velo. O que você paga é o produto na C7, pelo botão **Pagar**, e o dinheiro volta quando o Mercado Livre libera o pagamento da venda. Pedidos que não saíram voltam para o seu Saldo Velo; reembolsos aprovados ficam a entrar até a C7 creditar. Veja [E se eu não tiver o dinheiro pra pagar a fornecedora?](/ajuda/pos-venda/sem-dinheiro-fornecedor).$artigo$,
     updated_at = now()
 WHERE slug = 'quanto-custa-vender';
 
@@ -118,12 +126,12 @@ WHERE slug = 'checklist-primeira-venda';
 
 UPDATE public.help_articles
 SET title = 'Pedido pago e quero cancelar ou ser reembolsado',
-    summary = 'Pedido que a C7 não fez ou cancelou volta sozinho para o Saldo Velo. Venda cancelada ou reembolsada no Mercado Livre: Pedir reembolso no Saldo Velo, em até 48 horas.',
-    content = $artigo$1. **A C7 não conseguiu fazer o pedido ou cancelou um pedido já pago:** o valor volta sozinho para o seu Saldo Velo. Na lista de reembolsos, essa venda aparece como **Já devolvido ao saldo**. Você não precisa pedir nada.
-2. **A venda foi cancelada no Mercado Livre antes de a Velo fazer o pedido na C7:** o pedido não é feito e o valor fica no seu Saldo Velo, para a próxima compra.
-3. **A venda foi cancelada ou reembolsada no Mercado Livre depois de a Velo pagar o pedido na C7:** em **Pedidos**, no cartão Saldo Velo, toque em **Pedir reembolso**. Escolha a venda e clique em **Verificar reembolso**. O reembolso vale para vendas canceladas ou reembolsadas no Mercado Livre, pedido em até 48 horas. A Velo confere na hora se a venda é sua, se foi paga pela Velo, se o Mercado Livre mostra o cancelamento ou o reembolso e se ainda não houve reembolso dessa venda (é um por venda). O valor máximo é o que você pagou pelo pedido (produto + FLEX). Se passar, a Velo analisa; aprovado, o valor entra no seu Saldo Velo. Se não passar, aparece o motivo.
-4. **O produto já foi enviado e voltou, ou veio com defeito:** use o botão **Devolução ou reembolso** na tela do pedido. Ele abre o WhatsApp da C7 com o número do pedido e o produto já escritos; é só contar o motivo. A forma da devolução segue as regras da C7.
-5. **Quer o Saldo Velo de volta:** no cartão Saldo Velo, toque em **Pedir devolução por PIX**. O PIX cai na sua chave depois da análise da Velo.
+    summary = 'Pedido que não chegou a sair volta ao Saldo Velo disponível. C7 cancelou, produto errado ou indisponível: fica a entrar até a C7 creditar. Venda cancelada no Mercado Livre depois da compra: Pedir reembolso em até 48 horas.',
+    content = $artigo$1. **A venda foi cancelada no Mercado Livre antes de o pedido ir para a C7 (antes do lote), ou a C7 não conseguiu fazer o pedido:** o pedido não é feito e o valor volta sozinho para o seu Saldo Velo **disponível**. Na lista de reembolsos, essa venda aparece como **Já devolvido ao saldo**. Você não precisa pedir nada.
+2. **A C7 cancelou um pedido já pago, ou o produto veio errado ou ficou indisponível:** o valor fica **a entrar** no seu Saldo Velo até a C7 creditar; aí passa para o disponível e você recebe um aviso. Você não precisa pedir nada.
+3. **A venda foi cancelada ou reembolsada no Mercado Livre depois de a Velo pagar o pedido na C7:** em **Pedidos**, no cartão Saldo Velo, toque em **Pedir reembolso**. Escolha a venda e clique em **Verificar reembolso**. O reembolso vale para vendas canceladas ou reembolsadas no Mercado Livre, pedido em até 48 horas. A Velo confere na hora se a venda é sua, se foi paga pela Velo, se o Mercado Livre mostra o cancelamento ou o reembolso e se ainda não houve reembolso dessa venda (é um por venda). O valor máximo é o que você pagou pelo pedido (produto + FLEX). Se passar, a Velo analisa; aprovado, o valor fica **a entrar** no seu Saldo Velo até a C7 creditar, e depois fica disponível. Se não passar, aparece o motivo.
+4. **O produto já foi enviado e voltou:** sem defeito, não gera dinheiro: o produto fica guardado na C7 por 60 dias e o pedido mostra "Produto guardado na C7 até dd/mm". Com defeito, use o botão **Devolução ou reembolso** na tela do pedido: ele abre o WhatsApp da C7 com o número do pedido (ETQ-…) e o produto já escritos; é só contar o motivo.
+5. **Quer o Saldo Velo de volta:** no cartão Saldo Velo, toque em **Pedir devolução por PIX**. Só sai o **disponível**; o que está a entrar só pode ser sacado depois que a C7 creditar. O PIX cai na sua chave depois da análise da Velo.
 6. Se a venda no Mercado Livre foi cancelada pelo comprador, o dinheiro dessa venda não é liberado pra você. Se a venda ainda está de pé, veja [Cancelar uma venda no Mercado Livre](/ajuda/pos-venda/cancelar-venda-ml) antes de cancelar, porque cancelamento feito por você pesa na reputação.$artigo$,
     updated_at = now()
 WHERE slug = 'reembolso-fornecedora';
@@ -131,7 +139,7 @@ WHERE slug = 'reembolso-fornecedora';
 UPDATE public.help_articles
 SET summary = 'Sim: o pedido na C7 é pago pelo botão Pagar, logo depois da venda. O valor volta com o lucro quando o Mercado Livre libera o pagamento.',
     content = $artigo$1. Você só paga depois que vende. Antes da venda, não há custo nenhum com o produto.
-2. A C7 não espera a liberação do Mercado Livre, então o pedido é pago na hora com o seu Saldo Velo, pelo botão **Pagar** no pedido (e PIX do que faltar) ou sozinho, com o **Pagar automaticamente** ligado.
+2. A C7 não espera a liberação do Mercado Livre, então o pedido é pago na hora com o seu Saldo Velo, pelo botão **Pagar** no pedido (e PIX do que faltar) ou sozinho, com o **Pagar automaticamente** ligado. O valor fica reservado e o pedido vai para a C7 no próximo lote (dias úteis, 12h; FLEX 11h).
 3. O dinheiro da venda fica retido no Mercado Pago e só libera depois da entrega e do prazo do Mercado Livre, que varia conforme sua reputação. Por isso não dá pra pagar o pedido com o dinheiro da própria venda.
 4. Quando o dinheiro libera, você recupera o que pagou, junto com o lucro, descontadas as tarifas do Mercado Livre.
 5. Por isso vale ter uma reserva de caixa, principalmente no início. Deixar dinheiro no Saldo Velo (**Colocar dinheiro**, no topo de Pedidos) evita ficar gerando PIX a cada venda. Veja [Onde vejo o dinheiro das vendas](/ajuda/mercado-livre/dinheiro-das-vendas).$artigo$,
@@ -151,7 +159,7 @@ WHERE slug = 'problemas-etiqueta';
 
 UPDATE public.help_articles
 SET summary = $r$Esse artigo cobre o caso em que a C7 fica sem o produto depois que a venda já aconteceu. O que você pagou volta para o seu Saldo Velo.$r$,
-    content = $artigo$1. Se a C7 ficar sem estoque, ela não faz o pedido e o valor que você pagou volta sozinho para o seu Saldo Velo. O pedido mostra o que aconteceu.
+    content = $artigo$1. Se a C7 ficar sem estoque na hora do pedido, ela não faz o pedido e o valor que você pagou volta sozinho para o seu Saldo Velo disponível. Se o pedido já tinha sido feito e a C7 cancelar por falta do produto, o valor fica a entrar no seu Saldo Velo até a C7 creditar. O pedido mostra o que aconteceu.
 2. Entre em contato com o cliente que comprou, explicando que o produto ficou sem estoque.
 3. Pergunte se ele prefere aguardar a reposição ou cancelar a compra com reembolso.
 4. Se ele preferir cancelar, processe isso direto pela Central de Vendedores do Mercado Livre.

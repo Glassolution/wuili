@@ -3,12 +3,12 @@
 // da C7. Só aparece quando o envio todo está ligado à C7 e o pagamento pela Velo
 // está liberado; senão a tela segue com o "Comprar no fornecedor".
 import { useState } from "react";
-import { MessageCircle, Truck, Wallet } from "lucide-react";
+import { Archive, Clock, MessageCircle, Truck, Wallet } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import PixKeyModal from "@/components/dashboard/PixKeyModal";
 import { veloToast } from "@/components/ui/velo-toast";
 import PagarC7Janela from "./PagarC7Janela";
-import { chamarC7, formatBRL, linkDevolucaoC7, MOTIVOS_C7, rotuloDaCompra, useListaC7 } from "./compraC7";
+import { chamarC7, diaMes, esperandoLote, formatBRL, linkDevolucaoC7, MOTIVOS_C7, rotuloDaCompra, textoDoLote, useListaC7 } from "./compraC7";
 
 /** Situação da venda para a C7 (a mesma consulta da lista; o React Query junta as duas). */
 export function useVendaC7(mlOrderId: string | null | undefined) {
@@ -25,7 +25,7 @@ export function useVendaC7(mlOrderId: string | null | undefined) {
   };
 }
 
-const REGRAS_DEVOLUCAO = "Sem defeito: crédito em mercadoria (a C7 guarda o produto por 60 dias). Com defeito: troca. Produto errado ou indisponível: reembolso ou saldo.";
+const REGRAS_DEVOLUCAO = "Sem defeito: não gera dinheiro; o produto fica guardado na C7 por 60 dias. Com defeito: troca. Produto errado ou indisponível: o valor fica a entrar no seu Saldo Velo até a C7 creditar. Venda cancelada no Mercado Livre: peça o reembolso em até 48 horas em Pedidos › Saldo Velo.";
 
 export default function CompraC7Bloco({
   mlOrderId,
@@ -78,7 +78,8 @@ export default function CompraC7Bloco({
     }
   };
 
-  const linkWhats = linkDevolucaoC7({ c7PedidoId: compra?.c7_pedido_id ?? null, mlOrderIds: compra?.ml_order_ids ?? [mlOrderId], produtos: [produto] });
+  const linkWhats = linkDevolucaoC7({ etq: compra?.etq ?? null, mlOrderIds: compra?.ml_order_ids ?? [mlOrderId], produtos: [produto] });
+  const noLote = esperandoLote(compra);
   const botaoPrincipal = feita ? null : (
     <button
       type="button"
@@ -117,6 +118,23 @@ export default function CompraC7Bloco({
         </p>
       )}
       {motivo && !rotulo && <p className="text-[13px] text-[#737373]">{motivo}</p>}
+      {noLote && (
+        <p className="flex items-start gap-1.5 text-[12px] leading-relaxed text-[#737373]">
+          <Clock size={13} strokeWidth={1.8} className="mt-[2px] shrink-0" />
+          <span>O valor já está reservado no seu Saldo Velo. O pedido vai para a C7 <span className="font-semibold text-[#0A0A0A]">{textoDoLote(compra?.lote_em)}</span>, junto com os outros do lote.</span>
+        </p>
+      )}
+      {compra?.etq && (
+        <p className="text-[12px] text-[#737373]">
+          Pedido na C7: <span className="font-semibold tabular-nums text-[#0A0A0A]">{compra.etq}</span>
+        </p>
+      )}
+      {compra?.guardado_ate && (
+        <p className="flex items-start gap-1.5 rounded-lg bg-[#F5F5F5] px-2.5 py-2 text-[12px] leading-relaxed text-[#525252]">
+          <Archive size={13} strokeWidth={1.8} className="mt-[2px] shrink-0" />
+          <span>Devolução sem defeito: produto guardado na C7 até <span className="font-semibold text-[#0A0A0A]">{diaMes(compra.guardado_ate)}</span>. Não gera dinheiro.</span>
+        </p>
+      )}
       {compra?.rastreio && (
         <p className="flex items-center gap-1.5 text-[12px] text-[#737373]">
           <Truck size={13} strokeWidth={1.8} /> Rastreio{" "}

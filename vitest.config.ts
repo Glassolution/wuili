@@ -9,7 +9,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}", "supabase/functions/_shared/subscriptionLifecycle*.test.ts", "supabase/functions/_shared/c7Link.test.ts", "supabase/functions/_shared/c7Sync.test.ts", "supabase/functions/_shared/c7Foto.test.ts",
-      "supabase/functions/_shared/c7Variacao.test.ts", "supabase/functions/_shared/c7Perfil.test.ts", "supabase/functions/_shared/c7Compra.test.ts", "supabase/functions/_shared/c7Webhook.test.ts", "supabase/functions/_shared/c7Api.test.ts", "supabase/functions/_shared/mlIntegrationOwner.test.ts", "supabase/functions/_shared/c7Reembolso.test.ts", "supabase/functions/_shared/c7Criar.test.ts"],
+      "supabase/functions/_shared/c7Variacao.test.ts", "supabase/functions/_shared/c7Perfil.test.ts", "supabase/functions/_shared/c7Compra.test.ts", "supabase/functions/_shared/c7Webhook.test.ts", "supabase/functions/_shared/c7Api.test.ts", "supabase/functions/_shared/mlIntegrationOwner.test.ts", "supabase/functions/_shared/c7Reembolso.test.ts", "supabase/functions/_shared/c7Criar.test.ts", "supabase/functions/_shared/c7Lote.test.ts"],
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },

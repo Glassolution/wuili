@@ -169,7 +169,7 @@ export const descreverPedido = (p: LinhaDePedido, fluxoApi = false): PedidoResum
   situacao: SITUACAO[String(p.status ?? "")] ?? String(p.status ?? "sem situação"),
   falta: precisaPagarFornecedor(p)
     ? fluxoApi
-      ? "clicar em Pagar no pedido, em Pedidos (com o Saldo Velo ou por PIX), para a Velo fazer o pedido na C7 e o envio sair no prazo"
+      ? "clicar em Pagar no pedido, em Pedidos (com o Saldo Velo ou por PIX), para o pedido entrar no próximo lote da C7 (dias úteis, 12h; FLEX 11h) e o envio sair no prazo"
       : "pagar o fornecedor pelo Pix que aparece em Pedidos, para o envio sair no prazo"
     : p.status === "shipped"
       ? "nada: está a caminho do comprador"

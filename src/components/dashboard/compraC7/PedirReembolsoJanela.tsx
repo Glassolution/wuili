@@ -20,7 +20,7 @@ const dataCurta = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { d
 
 function LinhaVenda({ v, escolhida, onEscolher }: { v: VendaDaCarteira; escolhida: boolean; onEscolher: () => void }) {
   const r = rotuloDaVendaNaCarteira(v);
-  const bloqueada = v.reembolso?.estado === "ja_devolvido" || v.reembolso?.estado === "aprovado" || v.reembolso?.estado === "pendente";
+  const bloqueada = ["ja_devolvido", "aprovado", "pendente", "a_entrar", "creditado"].includes(v.reembolso?.estado ?? "");
   return (
     <li>
       <button
@@ -49,7 +49,7 @@ function LinhaVenda({ v, escolhida, onEscolher }: { v: VendaDaCarteira; escolhid
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium text-[#111111] dark:text-white">{v.titulo}</span>
           <span className="block text-[11px] text-[#8E8E93]">
-            #{v.ml_order_id} · {dataCurta(v.data)}
+            #{v.ml_order_id}{v.etq ? ` · ${v.etq}` : ""} · {dataCurta(v.data)}
             {v.valor_pago_c7 !== null ? ` · pago ${formatBRL(v.valor_pago_c7)}` : ""}
           </span>
           <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${TOM[r.tom]}`}>{r.texto}</span>
@@ -102,7 +102,10 @@ export default function PedirReembolsoJanela({ variante, onFechar }: { variante:
     <JanelaCarteira variante={variante} titulo="Pedir reembolso" onFechar={() => !verificando && onFechar()} larga>
       <div className="mt-3 flex gap-2.5 rounded-xl bg-[#EFF6FF] px-3 py-2.5 text-[13px] leading-snug text-[#1E3A8A] dark:bg-[#1E3A8A]/30 dark:text-[#BFDBFE]">
         <Info size={16} className="mt-0.5 shrink-0" />
-        <span>O reembolso vale para vendas canceladas ou reembolsadas no Mercado Livre, pedido em até 48 horas.</span>
+        <span>
+          O reembolso vale para vendas canceladas ou reembolsadas no Mercado Livre, pedido em até 48 horas.
+          <span className="mt-1 block text-[12px] opacity-80">Aprovado, o valor fica “a entrar” no seu Saldo Velo até a C7 creditar; depois fica disponível para usar ou sacar por PIX.</span>
+        </span>
       </div>
 
       {resultado && (

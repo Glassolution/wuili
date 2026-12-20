@@ -18,6 +18,14 @@
 //        quando quiser pelo "Pedir devolução por PIX").
 //     0. Pagar automaticamente (rodada 5): antes da fila, cota e enfileira as
 //        vendas novas dos vendedores com o automático ligado (ver automaticos).
+//
+//  Lote (20/12/2026): pagar (clique, PIX pago ou automático) já RESERVA o total no
+//  Saldo Velo (c7_compra_reservar) e grava lote_em (FLEX 11h, normal 12h, dia útil).
+//  A fila só pega 'na_fila' com lote_em vencido. Antes da compra confere a venda no
+//  ML; cancelada → c7_compra_soltar_reserva (o valor volta ao disponível). A trava
+//  da carteira compara com disponível + reservado; o "a entrar" nunca entra na conta.
+//  C7 cancelou/estornou depois de pagar → crédito "a entrar" (o Caio credita; o admin
+//  marca "C7 creditou" na Carteira C7).
 //  • "acompanhar" (cron a cada 30 min): GET /pedidos/{id} das compras feitas que
 //     ainda mudam (status, etiqueta, rastreio). CANCELADO/ESTORNADO/REEMBOLSADO →
 //     o valor pago volta ao Saldo Velo (c7_compra_devolver_ao_saldo, uma vez só)
@@ -38,7 +46,7 @@ import {
 } from "../_shared/c7Api.ts";
 import { desfechoDoErro } from "../_shared/c7Compra.ts";
 import { carregarEnvios, conferirNoMl, filtroDono, sellersDoUsuario } from "../_shared/c7Envio.ts";
-import { avisarAdmins, COLUNAS_COMPRA, type Compra, lerModoCompra, lerSaldo } from "../_shared/c7CompraBanco.ts";
+import { avisarAdmins, COLUNAS_COMPRA, type Compra, entrarNoLote, lerModoCompra, lerSaldo } from "../_shared/c7CompraBanco.ts";
 import { gravarCotacao } from "../_shared/c7CompraFluxo.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -83,6 +91,16 @@ async function atualizar(supa: Supa, id: string, campos: Record<string, unknown>
   return (data?.length ?? 0) === 1;
 }
 
+/** Compra que esperava o lote e não vai (venda cancelada, envio mudou): a reserva volta ao disponível. */
+async function soltarReserva(supa: Supa, c: Compra, estado: "cancelada" | "cotada", motivo: string) {
+  if (Number(c.valor_reservado) > 0) {
+    const { data, error } = await supa.rpc("c7_compra_soltar_reserva", { p_compra: c.id, p_estado: estado, p_motivo: motivo });
+    if (error) throw new Error(`c7_compra_soltar_reserva: ${error.message}`);
+    return data;
+  }
+  await atualizar(supa, c.id, { estado, erro: { mensagem: motivo } }, "na_fila");
+}
+
 /** Devolve ao Saldo Velo a reserva da tentativa atual (a C7 não cobrou). */
 async function devolverReserva(supa: Supa, c: Compra & { reserva_n: number }, motivo: string) {
   if (!(Number(c.valor_reservado) > 0)) return;
@@ -120,9 +138,7 @@ async function conferirRecargas(supa: Supa, resumo: Record<string, number>) {
     if (!c.ok) continue;
     if (c.dados.status === "pago") {
       const { data: pago } = await supa.rpc("c7_recarga_paga", { p_c7_recarga_id: r.c7_recarga_id, p_valor: Number(c.dados.valor), p_pago_em: c.dados.pago_em });
-      if (pago?.ok && r.compra_id) {
-        await supa.from("c7_compras").update({ estado: "na_fila", updated_at: agoraIso() }).eq("id", r.compra_id).eq("estado", "aguardando_pix");
-      }
+      if (pago?.ok && r.compra_id) await pixDaCompraPago(supa, r.compra_id);
       resumo.recargas_pagas_pela_consulta++;
     } else if (["expirado", "cancelado"].includes(c.dados.status)) {
       await supa.from("c7_recargas").update({ status: c.dados.status, copia_e_cola: null, qr_code_url: null }).eq("id", r.id);
@@ -131,6 +147,25 @@ async function conferirRecargas(supa: Supa, resumo: Record<string, number>) {
       }
       resumo.recargas_expiradas++;
     }
+  }
+}
+
+/** PIX da compra caiu: reserva no Saldo Velo e entra no próximo lote. */
+async function pixDaCompraPago(supa: Supa, compraId: string) {
+  const { data: c } = await supa.from("c7_compras").select("id,flex,prazo_despacho,automatica,estado").eq("id", compraId).maybeSingle();
+  if (!c || c.estado !== "aguardando_pix") return;
+  const lote = await entrarNoLote(supa, { id: c.id, flex: c.flex === true }, c.prazo_despacho ?? null, c.automatica === true);
+  if (!lote.ok && lote.erro === "saldo_insuficiente") {
+    await atualizar(supa, c.id, { estado: "cotada", erro: { mensagem: "O PIX caiu, mas o Saldo Velo não cobre o total. Pague de novo." } }, "aguardando_pix");
+  }
+}
+
+/** Compras esperando o PIX cujo PIX já foi creditado (webhook) e ninguém pôs no lote. */
+async function pixPagosSemLote(supa: Supa) {
+  const { data } = await supa.from("c7_compras").select("id").eq("estado", "aguardando_pix").order("updated_at").limit(50);
+  for (const { id } of (data ?? []) as Array<{ id: string }>) {
+    const { data: rec } = await supa.from("c7_recargas").select("status").eq("compra_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (rec?.status === "pago") await pixDaCompraPago(supa, id);
   }
 }
 
@@ -186,9 +221,12 @@ async function automaticos(supa: Supa, resumo: Record<string, number>, inicio: n
       }
       const total = Number(g.compra.total ?? 0);
       if (total > 0 && saldo + 0.009 >= total) {
-        await atualizar(supa, g.compra.id, { estado: "na_fila", automatica: true, espera_saldo_desde: null, erro: null }, "cotada");
-        resumo.auto_na_fila++;
-        continue;
+        // Reserva no Saldo Velo agora; a compra vai no próximo lote (mesma fila, mesmas travas).
+        const lote = await entrarNoLote(supa, { id: g.compra.id, flex: ml.flex }, ml.prazo, true);
+        if (lote.ok) {
+          resumo.auto_na_fila++;
+          continue;
+        }
       }
       const jaAvisou = !!atual?.aviso_saldo_em;
       await atualizar(supa, g.compra.id, {
@@ -221,7 +259,7 @@ async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: 
     // A venda ainda vale? (cancelada ou despachada no ML → não compra)
     const envio = (await carregarEnvios(supa, c.user_id, c.ml_order_ids)).get(c.ml_order_ids[0]);
     if (!envio || envio.chave !== c.chave_envio || envio.motivo === "item_nao_ligado") {
-      await atualizar(supa, c.id, { estado: "cotada", erro: { mensagem: "O envio mudou. Abra o pedido e pague de novo." } }, "na_fila");
+      await soltarReserva(supa, c, "cotada", "O envio mudou. O valor voltou para o seu Saldo Velo; abra o pedido e pague de novo.");
       return "seguir";
     }
     const ml = await conferirNoMl(supa, envio);
@@ -233,23 +271,26 @@ async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: 
       return "seguir";
     }
     if (!ml.ativa) {
-      // O dinheiro fica no Saldo Velo do vendedor (nada foi reservado ainda).
-      await atualizar(supa, c.id, { estado: "cancelada", erro: { mensagem: "A venda foi cancelada ou despachada no Mercado Livre. O valor ficou no seu Saldo Velo." } }, "na_fila");
+      // Cancelada antes da compra: a reserva volta ao disponível do vendedor.
+      const msg = "A venda foi cancelada ou despachada no Mercado Livre antes do lote. O valor voltou para o seu Saldo Velo (disponível).";
+      await soltarReserva(supa, c, "cancelada", msg);
+      await avisarVendedor(supa, c.user_id, "Pedido não foi para a C7", `Venda ${c.ml_order_ids.join(", ")}: ${msg}`, { compra_id: c.id });
       resumo.canceladas++;
       return "seguir";
     }
 
-    // Carteira da C7: tem que cobrir TODOS os Saldos Velo (dinheiro de um nunca paga o pedido de outro).
+    // Carteira da C7: tem que cobrir TODOS os Saldos Velo disponíveis + o já reservado para os
+    // lotes (dinheiro de um nunca paga o pedido de outro). O "a entrar" não conta: a C7 ainda não creditou.
     const cart = await lerCarteiraC7();
     if (!cart.ok) {
       resumo.carteira_sem_resposta++;
       return "parar";
     }
-    const { data: soma } = await supa.rpc("c7_soma_saldos");
-    const somaSaldos = Number(soma ?? 0);
+    const [{ data: soma }, { data: reservada }] = await Promise.all([supa.rpc("c7_soma_saldos"), supa.rpc("c7_soma_reservada")]);
+    const somaSaldos = Math.round((Number(soma ?? 0) + Number(reservada ?? 0)) * 100) / 100;
     if (Number(cart.dados.saldo) + 0.009 < somaSaldos) {
       await avisarAdmins(supa, "c7-carteira-menor", 2, "Carteira C7 menor que os Saldos Velo",
-        `A carteira da C7 tem ${brl(Number(cart.dados.saldo))}, mas a soma dos Saldos Velo é ${brl(somaSaldos)}. A fila de compras parou até conferir.`);
+        `A carteira da C7 tem ${brl(Number(cart.dados.saldo))}, mas os Saldos Velo disponíveis + o reservado para os lotes somam ${brl(somaSaldos)}. A fila de compras parou até conferir.`);
       resumo.parada_carteira_menor++;
       return "parar";
     }
@@ -261,7 +302,12 @@ async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: 
       return "parar";
     }
 
-    // Reserva o total no Saldo Velo do vendedor (trava a linha; recusa sem saldo).
+    // Já reservado no Pagar (lote): só passa para 'enviando'.
+    if (Number(c.valor_reservado) > 0) {
+      if (!(await atualizar(supa, c.id, { estado: "enviando", erro: null }, "na_fila"))) return "seguir";
+      c = { ...c, estado: "enviando" };
+    } else {
+    // Compra antiga, de antes do lote: reserva agora (trava a linha; recusa sem saldo).
     const n = Number(c.reserva_n ?? 0) + 1;
     const res = await lancar(supa, {
       p_user: c.user_id, p_tipo: "pedido", p_valor: -total, p_ref: `${c.id}:${n}`, p_exigir_saldo: true, p_compra: c.id,
@@ -279,6 +325,7 @@ async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: 
       return "seguir";
     }
     c = { ...c, estado: "enviando", valor_reservado: total, reserva_n: n };
+    }
   }
 
   // estado 'enviando': cria o pedido (mesma chave e mesmo corpo = nunca cobra 2x).
@@ -312,15 +359,16 @@ async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: 
     return r.status === 429 ? "parar" : "seguir";
   }
 
-  // A C7 não criou o pedido: a reserva volta ao Saldo Velo.
-  await devolverReserva(supa, c, `C7 recusou: ${r.erro.codigo}`);
   if (d === "sem_saldo_c7" || d === "limite_gasto") {
-    await atualizar(supa, c.id, { estado: "na_fila", valor_reservado: 0, erro }, "enviando");
+    // Não é culpa do vendedor: a reserva continua e a compra volta para a fila.
+    await atualizar(supa, c.id, { estado: "na_fila", erro }, "enviando");
     await avisarAdmins(supa, `c7-${d}`, 2, d === "sem_saldo_c7" ? "Carteira C7 sem saldo" : "Limite da chave da C7",
       `A C7 recusou a compra ${c.id} (${r.erro.mensagem}). A fila parou; a compra espera na fila.`);
     resumo.parada_c7++;
     return "parar";
   }
+  // A C7 não criou o pedido: a reserva volta ao Saldo Velo.
+  await devolverReserva(supa, c, `C7 recusou: ${r.erro.codigo}`);
   if (d === "ja_paga") {
     await atualizar(supa, c.id, { estado: "ja_paga_fora", valor_reservado: 0, erro: { ...erro, mensagem: "A C7 já tem um pedido pago para esta venda. O valor voltou para o seu Saldo Velo." } }, "enviando");
     await avisarAdmins(supa, `c7-ja-paga-${c.id}`, 24, "Venda já paga na C7", `A C7 recusou a compra ${c.id} porque a venda já está paga lá (${r.erro.codigo}). Confira se o vendedor comprou no site.`);
@@ -358,9 +406,12 @@ async function fila(supa: Supa, inicio: number) {
     } catch (e) {
       console.error("[c7-compras-cron] automáticos:", e instanceof Error ? e.message : String(e));
     }
-    // 'enviando' primeiro (tentativa sem desfecho), depois a fila por ordem de chegada.
+    await pixPagosSemLote(supa);
+    // 'enviando' primeiro (tentativa sem desfecho), depois a fila do lote que já venceu.
     for (const estado of ["enviando", "na_fila"]) {
-      const { data } = await supa.from("c7_compras").select(`${COLUNAS_COMPRA},reserva_n`).eq("estado", estado).order("updated_at").limit(25);
+      let q = supa.from("c7_compras").select(`${COLUNAS_COMPRA},reserva_n`).eq("estado", estado);
+      if (estado === "na_fila") q = q.or(`lote_em.is.null,lote_em.lte.${agoraIso()}`).order("lote_em", { ascending: true, nullsFirst: true });
+      const { data } = await q.order("updated_at").limit(estado === "na_fila" ? 60 : 25);
       for (const c of (data ?? []) as Array<Compra & { reserva_n: number }>) {
         if (Date.now() - inicio > ORCAMENTO_MS) return { ok: true, resumo, sem_tempo: true };
         try {
@@ -400,20 +451,21 @@ async function acompanhar(supa: Supa, inicio: number) {
       ultima_consulta_em: agoraIso(), updated_at: agoraIso(),
     }).eq("id", c.id);
     if (C7_STATUS_SEM_ENVIO.has(p.status)) {
-      // O pedido pago não vai sair: a C7 devolve à carteira e o valor volta ao Saldo Velo do vendedor (uma vez só).
+      // O pedido pago não vai sair: o valor fica "a entrar" no Saldo Velo do vendedor até a C7
+      // creditar a carteira (o admin marca "C7 creditou"). Uma vez só por compra.
       const valor = Number(p.valor_pago ?? c.valor_pago ?? 0);
       if (valor > 0) {
         const { data: dev, error } = await supa.rpc("c7_compra_devolver_ao_saldo", { p_compra: c.id, p_valor: valor, p_motivo: `Pedido ${p.status} na C7` });
         if (error) console.error(`[c7-compras-cron] devolver ao saldo ${c.id}: ${error.message}`);
         else if (dev?.ok && !dev.repetido) {
           resumo.sem_envio++;
-          await avisarVendedor(supa, c.user_id, "Valor de volta ao Saldo Velo",
-            `O pedido da venda ${c.ml_order_ids.join(", ")} ficou ${p.status.toLowerCase()} na C7. ${brl(Number(dev.valor))} voltaram para o seu Saldo Velo; você pode sacar por PIX quando quiser.`, { compra_id: c.id });
+          await avisarVendedor(supa, c.user_id, "Valor a entrar no Saldo Velo",
+            `O pedido da venda ${c.ml_order_ids.join(", ")} ficou ${p.status.toLowerCase()} na C7. ${brl(Number(dev.valor))} estão "a entrar" no seu Saldo Velo: ficam disponíveis assim que a C7 creditar.`, { compra_id: c.id });
           await avisarAdmins(supa, `c7-sem-envio-${c.id}`, 24, "Pedido da C7 não vai sair",
-            `O pedido ${c.c7_pedido_id} ficou ${p.status} na C7. ${brl(Number(dev.valor))} voltaram ao Saldo Velo do vendedor.`);
+            `O pedido ${p.etiqueta?.codigo ?? c.c7_pedido_id} ficou ${p.status} na C7. ${brl(Number(dev.valor))} ficaram "a entrar" para o vendedor: veja a Lista para o Caio na Carteira C7.`);
         } else if (dev && !dev.ok) {
           await avisarAdmins(supa, `c7-sem-envio-${c.id}`, 24, "Pedido da C7 não vai sair",
-            `O pedido ${c.c7_pedido_id} ficou ${p.status} na C7 e não voltou ao saldo sozinho (${dev.erro}). Confira na Carteira C7.`);
+            `O pedido ${p.etiqueta?.codigo ?? c.c7_pedido_id} ficou ${p.status} na C7 e o crédito não abriu sozinho (${dev.erro}). Confira na Carteira C7.`);
         }
       }
     }

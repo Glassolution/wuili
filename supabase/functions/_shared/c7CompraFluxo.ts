@@ -117,7 +117,7 @@ export async function atualizarRecarga(supa: Supa, rec: RecargaLinha): Promise<{
  */
 export async function gravarCotacao(supa: Supa, userId: string, envio: Envio, flex: boolean, automatica: boolean):
   Promise<{ ok: true; compra: Compra } | { ok: false; erro: string }> {
-  const { data: existente } = await supa.from("c7_compras").select(`${COLUNAS_COMPRA},automatica`).eq("chave_envio", envio.chave).maybeSingle();
+  const { data: existente } = await supa.from("c7_compras").select(COLUNAS_COMPRA).eq("chave_envio", envio.chave).maybeSingle();
   const atual = existente as (Compra & { automatica: boolean }) | null;
   if (atual && atual.user_id !== userId) return { ok: false, erro: "outro_usuario" };
   if (atual && !["cotada", "recusada", "cancelada"].includes(atual.estado)) return { ok: false, erro: `estado_${atual.estado}` };

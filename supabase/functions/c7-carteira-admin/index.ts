@@ -33,13 +33,26 @@
 //  • interruptor também aceita usar_preco_vip, criar_produtos_api e scraper_so_reserva.
 //  • resumo traz o checklist da Rodada 4 e os reembolsos de pedidos abertos.
 //
+// Saldo a entrar e lote (20/12/2026):
+//  • creditos { filtro: a_entrar|todos, pagina } → créditos que a C7 deve (reembolso de venda
+//                                              aprovado, C7 cancelou, produto errado/indisponível).
+//  • lista_caio { todos? }                  → "Lista para o Caio" do dia (ou todos a entrar): ETQ,
+//                                              venda do ML, valor e prova do cancelamento, com texto pronto.
+//  • credito_creditado { id }               → "C7 creditou": passa do "a entrar" para o disponível.
+//  • credito_cancelar { id, motivo }        → a C7 não vai creditar; o vendedor é avisado.
+//  • buscar_compra { busca }                → acha a compra pelo ETQ ou pela venda do ML.
+//  • abrir_credito { compra_id, origem, valor, observacao } → produto errado ou indisponível.
+//  • registrar_guardado { compra_id, observacao } → devolução sem defeito: produto guardado na
+//                                              C7 por 60 dias (não gera dinheiro).
+//  • aprovar_reembolso_venda agora deixa o valor "a entrar" (não vai direto ao disponível).
+//
 // Dinheiro só se move pelas funções do banco (c7_lancar e c7_reembolso_*: trava,
 // chave única, livro). Um PIX com erro de rede fica "enviando" (não reenvia sozinho).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { C7SemChave, cotarPedidoC7, lerCarteiraC7 } from "../_shared/c7Api.ts";
 import { ligacaoDoItem } from "../_shared/c7Compra.ts";
-import { abrirDevolucaoDeSaldo, avisarAdmins } from "../_shared/c7CompraBanco.ts";
+import { abrirDevolucaoDeSaldo, avisarAdmins, etqDaCompra } from "../_shared/c7CompraBanco.ts";
 import { atualizarRecarga, COLUNAS_RECARGA, criarRecargaAvulsa, type RecargaLinha, vistaRecarga } from "../_shared/c7CompraFluxo.ts";
 import { FILTRO_NAO_LIGADO } from "../_shared/c7Sync.ts";
 import { sendPixPayout, ValidaPayError } from "../_shared/validapay.ts";
@@ -115,14 +128,17 @@ async function somar(supa: Supa, tabela: string, coluna: string, filtros: (q: Su
 
 // ── conferência ─────────────────────────────────────────────────────────────
 async function conferencia(supa: Supa) {
-  const [cart, somaRpc, adiantado, sacado, emPedidos] = await Promise.all([
+  const [cart, somaRpc, adiantado, sacado, reservadaRpc, aEntrarRpc] = await Promise.all([
     lerCarteiraC7(),
     supa.rpc("c7_soma_saldos"),
     somar(supa, "c7_reembolsos", "valor", (q) => q.eq("tipo", "pedido").eq("status", "enviado")),
     somar(supa, "c7_saques", "valor", (q) => q),
-    somar(supa, "c7_compras", "valor_reservado", (q) => q.eq("estado", "enviando")),
+    supa.rpc("c7_soma_reservada"),
+    supa.rpc("c7_soma_a_entrar"),
   ]);
   const somaSaldos = Number(somaRpc?.data ?? 0);
+  // Reservado para os lotes (na fila ou enviando): ainda está na carteira da C7 e já tem dono.
+  const emPedidos = r2(Number(reservadaRpc?.data ?? 0));
   const carteira = cart.ok ? Number(cart.dados.saldo) : null;
   const pendenteC7 = r2(adiantado - sacado);
   return {
@@ -135,10 +151,13 @@ async function conferencia(supa: Supa) {
     soma_saldos: somaSaldos,
     diferenca: carteira === null ? null : r2(carteira - somaSaldos),
     em_pedidos: emPedidos,
+    // O que a C7 ainda vai creditar (não entra na conta: só vira disponível quando o admin marca).
+    a_entrar: r2(Number(aEntrarRpc?.data ?? 0)),
     adiantado,
     sacado,
     pendente_c7: pendenteC7,
-    menor: carteira !== null && carteira + 0.009 < somaSaldos,
+    // Trava = disponível + reservado. O "a entrar" nunca conta.
+    menor: carteira !== null && carteira + 0.009 < somaSaldos + emPedidos,
     em: new Date().toISOString(),
   };
 }
@@ -151,7 +170,12 @@ async function conferir(supa: Supa) {
       `Não deu para ler a carteira da C7 (${c.erro}). Confira na página Carteira C7.`);
   } else if (c.menor) {
     await avisarAdmins(supa, "c7-conferencia-menor", 20, "Carteira C7 menor que os Saldos Velo",
-      `A carteira da C7 tem ${brl(c.carteira_c7 ?? 0)} e a soma dos Saldos Velo é ${brl(c.soma_saldos)} (faltam ${brl(-(c.diferenca ?? 0))}). Veja a página Carteira C7.`);
+      `A carteira da C7 tem ${brl(c.carteira_c7 ?? 0)}; os Saldos Velo disponíveis somam ${brl(c.soma_saldos)} e o reservado para os lotes ${brl(c.em_pedidos)}. Veja a página Carteira C7.`);
+  }
+  const antigos = await creditosAntigos(supa);
+  if (antigos.quantidade > 0) {
+    await avisarAdmins(supa, "c7-creditos-antigos", 20, "Créditos da C7 parados há mais de 15 dias",
+      `${antigos.quantidade} crédito(s) somando ${brl(antigos.valor)} esperam a C7 creditar há mais de 15 dias. Decida em Carteira C7 › Créditos da C7.`);
   }
   return c;
 }
@@ -178,6 +202,7 @@ async function resumo(supa: Supa) {
     },
     checklist: await checklist(supa, estado ?? null),
     reembolsos_venda_abertos: vendaAbertos ?? 0,
+    creditos: await resumoCreditos(supa),
     conferencia: conf,
     ultima_conferencia: estado?.conferencia_em ? { em: estado.conferencia_em, menor: estado.conferencia?.menor === true } : null,
     reembolsos_abertos: abertos ?? 0,
@@ -393,7 +418,7 @@ async function reembolsosVenda(supa: Supa, filtro: string, pagina: number) {
   const ps = await perfis(supa, linhas.map((l) => l.user_id));
   const compras = new Map<string, Record<string, unknown>>();
   if (linhas.length) {
-    const { data: cs } = await supa.from("c7_compras").select("id,c7_pedido_id,c7_status,valor_pago,total,flex,estado,cotacao,devolvida_ao_saldo_em,feita_em")
+    const { data: cs } = await supa.from("c7_compras").select("id,c7_pedido_id,c7_status,c7_etiqueta,valor_pago,total,flex,estado,cotacao,devolvida_ao_saldo_em,feita_em")
       .in("id", linhas.map((l) => l.compra_id));
     for (const c of cs ?? []) compras.set(c.id, c);
   }
@@ -410,7 +435,7 @@ async function reembolsosVenda(supa: Supa, filtro: string, pagina: number) {
         valor: Number(l.valor),
         vendedor: vendedor(ps.get(l.user_id), l.user_id),
         compra: c ? {
-          c7_pedido_id: c.c7_pedido_id, c7_status: c.c7_status, estado: c.estado, flex: c.flex === true,
+          c7_pedido_id: c.c7_pedido_id, etq: etqDaCompra(c as { c7_etiqueta?: { codigo?: string } | null }), c7_status: c.c7_status, estado: c.estado, flex: c.flex === true,
           valor_pago: c.valor_pago === null ? null : Number(c.valor_pago),
           taxa_flex: Number((c.cotacao as Record<string, unknown> | null)?.taxa_flex ?? 0),
           itens, feita_em: c.feita_em, devolvida: !!c.devolvida_ao_saldo_em,
@@ -424,7 +449,9 @@ const MENSAGENS_VENDA: Record<string, string> = {
   nao_encontrado: "Pedido de reembolso não encontrado.",
   status_aprovado: "Este reembolso já foi aprovado.",
   status_recusado: "Este reembolso já foi recusado.",
-  ja_devolvido: "O valor desta venda já voltou ao Saldo Velo do vendedor (C7 cancelou ou outro reembolso).",
+  ja_devolvido: "Esta venda já tem crédito aberto (a entrar ou creditado): C7 cancelou ou outro reembolso.",
+  nao_paga_na_c7: "Esta compra não foi paga na C7.",
+  valor_invalido: "Valor inválido.",
   reembolso_pix_aberto: "Esta venda já tem um reembolso por PIX do fluxo antigo.",
   acima_do_pago: "O valor passa do que o vendedor pagou na C7.",
   compra_invalida: "A compra desta venda não confere.",
@@ -438,11 +465,11 @@ async function aprovarReembolsoVenda(supa: Supa, adminId: string, id: string) {
   await supa.from("notifications").insert({
     user_id: data.user_id,
     title: "Reembolso aprovado",
-    message: `${brl(Number(data.valor))} voltaram para o seu Saldo Velo. Você pode sacar por PIX quando quiser (Pedidos › Saldo Velo).`,
+    message: `${brl(Number(data.valor))} estão "a entrar" no seu Saldo Velo. Assim que a C7 creditar, o valor fica disponível e você pode sacar por PIX quando quiser (Pedidos › Saldo Velo).`,
     type: "success",
     metadata: { origem: "c7-carteira", reembolso_venda_id: id },
   });
-  return json({ ok: true, status: "aprovado", mensagem: `Aprovado: ${brl(Number(data.valor))} no Saldo Velo do vendedor.` });
+  return json({ ok: true, status: "aprovado", mensagem: `Aprovado: ${brl(Number(data.valor))} a entrar para o vendedor. Já está na Lista para o Caio de hoje.` });
 }
 
 async function recusarReembolsoVenda(supa: Supa, adminId: string, id: string, motivo: string) {
@@ -457,6 +484,200 @@ async function recusarReembolsoVenda(supa: Supa, adminId: string, id: string, mo
     metadata: { origem: "c7-carteira", reembolso_venda_id: id },
   });
   return json({ ok: true, status: "recusado" });
+}
+
+// ── créditos da C7 (saldo "a entrar") e Lista para o Caio ───────────────────
+const DIAS_DESTAQUE = 15;
+const ORIGENS: Record<string, string> = {
+  reembolso_venda: "Venda cancelada/reembolsada no ML",
+  c7_cancelou: "C7 cancelou o pedido",
+  produto_errado: "Produto errado",
+  indisponivel: "Produto indisponível",
+};
+const dataSp = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "sem data";
+const hojeSp = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
+
+type Credito = {
+  id: string; user_id: string; compra_id: string; origem: string; valor: number; status: string; observacao: string | null;
+  // deno-lint-ignore no-explicit-any -- prova guardada como jsonb (ML ou C7)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
+  prova: any; created_at: string; creditado_em: string | null; cancelado_motivo: string | null;
+};
+const COLUNAS_CREDITO = "id,user_id,compra_id,origem,valor,status,observacao,prova,created_at,creditado_em,cancelado_motivo";
+
+async function creditosAntigos(supa: Supa) {
+  const corte = new Date(Date.now() - DIAS_DESTAQUE * 86_400_000).toISOString();
+  const { data } = await supa.from("c7_creditos").select("valor").eq("status", "a_entrar").lt("created_at", corte).limit(1000);
+  const vs = ((data ?? []) as Array<{ valor: number }>).map((k) => Number(k.valor));
+  return { quantidade: vs.length, valor: r2(vs.reduce((a, b) => a + b, 0)) };
+}
+
+async function resumoCreditos(supa: Supa) {
+  const { data } = await supa.from("c7_creditos").select("valor,created_at").eq("status", "a_entrar").limit(2000);
+  const linhas = (data ?? []) as Array<{ valor: number; created_at: string }>;
+  const hoje = hojeSp();
+  const corte = Date.now() - DIAS_DESTAQUE * 86_400_000;
+  return {
+    a_entrar: r2(linhas.reduce((a, k) => a + Number(k.valor), 0)),
+    quantidade: linhas.length,
+    hoje: linhas.filter((k) => new Date(Date.parse(k.created_at) - 3 * 3_600_000).toISOString().slice(0, 10) === hoje).length,
+    antigos: linhas.filter((k) => Date.parse(k.created_at) < corte).length,
+  };
+}
+
+/** Prova do cancelamento em uma linha: situação e data vindas do ML (ou o status da C7). */
+function provaEmTexto(k: Credito): string {
+  const p = k.prova ?? {};
+  if (k.origem === "reembolso_venda") {
+    const quais = Array.isArray(p.ml) ? p.ml.map((v: Record<string, unknown>) => `${v.ml_order_id ?? ""} ${v.status ?? v.situacao ?? ""}`.trim()).join(", ") : "";
+    return `Mercado Livre: venda ${p.ml_situacao ?? "cancelada"} em ${dataSp(p.ml_mudou_em)}${quais ? ` (${quais})` : ""}`;
+  }
+  if (k.origem === "c7_cancelou") return `C7: pedido ${String(p.c7_status ?? "cancelado").toLowerCase()} (${dataSp(p.em ?? k.created_at)})`;
+  return `${ORIGENS[k.origem] ?? k.origem}${k.observacao ? `: ${k.observacao}` : ""}`;
+}
+
+async function compraDosCreditos(supa: Supa, ids: string[]) {
+  const m = new Map<string, { id: string; ml_order_ids: string[]; c7_pedido_id: string | null; c7_etiqueta: { codigo?: string } | null; valor_pago: number | null; c7_status: string | null }>();
+  if (ids.length === 0) return m;
+  const { data } = await supa.from("c7_compras").select("id,ml_order_ids,c7_pedido_id,c7_etiqueta,valor_pago,c7_status").in("id", [...new Set(ids)]);
+  for (const c of data ?? []) m.set(c.id, c);
+  return m;
+}
+
+async function vistaCreditos(supa: Supa, ks: Credito[]) {
+  const [ps, cs] = await Promise.all([perfis(supa, ks.map((k) => k.user_id)), compraDosCreditos(supa, ks.map((k) => k.compra_id))]);
+  return ks.map((k) => {
+    const c = cs.get(k.compra_id);
+    const dias = Math.floor((Date.now() - Date.parse(k.created_at)) / 86_400_000);
+    return {
+      ...k,
+      valor: Number(k.valor),
+      origem_texto: ORIGENS[k.origem] ?? k.origem,
+      prova_texto: provaEmTexto(k),
+      dias,
+      destaque: k.status === "a_entrar" && dias >= DIAS_DESTAQUE,
+      vendedor: vendedor(ps.get(k.user_id), k.user_id),
+      compra: c ? { etq: etqDaCompra(c), c7_pedido_id: c.c7_pedido_id, ml_order_ids: c.ml_order_ids, valor_pago: c.valor_pago === null ? null : Number(c.valor_pago), c7_status: c.c7_status } : null,
+    };
+  });
+}
+
+async function creditos(supa: Supa, filtro: string, pagina: number) {
+  let q = supa.from("c7_creditos").select(COLUNAS_CREDITO, { count: "exact" }).order("created_at", { ascending: filtro === "a_entrar" });
+  if (filtro === "a_entrar") q = q.eq("status", "a_entrar");
+  const { data, count } = await q.range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
+  return { ok: true, total: count ?? 0, linhas: await vistaCreditos(supa, (data ?? []) as Credito[]) };
+}
+
+async function listaCaio(supa: Supa, todos: boolean) {
+  let q = supa.from("c7_creditos").select(COLUNAS_CREDITO).eq("status", "a_entrar").order("created_at", { ascending: true }).limit(300);
+  if (!todos) q = q.gte("created_at", new Date(Date.parse(`${hojeSp()}T00:00:00-03:00`)).toISOString());
+  const linhas = await vistaCreditos(supa, ((await q).data ?? []) as Credito[]);
+  const dia = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  const texto = linhas.length === 0 ? "" : [
+    `Créditos para a carteira da Velo${todos ? " (todos pendentes)" : ` – ${dia}`}`,
+    "",
+    ...linhas.map((l, i) => [
+      `${i + 1}) Pedido ${l.compra?.etq ?? l.compra?.c7_pedido_id ?? "sem ETQ"} · Venda ML ${l.compra?.ml_order_ids?.join(", ") ?? "-"} · ${brl(l.valor)}`,
+      `   Motivo: ${l.origem_texto}. Prova: ${l.prova_texto}`,
+    ].join("\n")),
+    "",
+    `Total: ${brl(r2(linhas.reduce((a, l) => a + l.valor, 0)))}`,
+  ].join("\n");
+  return { ok: true, dia, linhas, texto, total: r2(linhas.reduce((a, l) => a + l.valor, 0)) };
+}
+
+async function avisar(supa: Supa, userId: string, titulo: string, mensagem: string, tipo: "success" | "warning", metadata: Record<string, unknown>) {
+  await supa.from("notifications").insert({ user_id: userId, title: titulo, message: mensagem, type: tipo, metadata: { origem: "c7-carteira", ...metadata } });
+}
+
+const MENSAGENS_CREDITO: Record<string, string> = {
+  nao_encontrado: "Crédito não encontrado.",
+  status_creditado: "Este crédito já foi marcado como creditado.",
+  status_cancelado: "Este crédito foi cancelado.",
+  sem_motivo: "Escreva o motivo: o vendedor vai ler.",
+  nao_encontrada: "Compra não encontrada.",
+  nao_paga_na_c7: "Esta compra não foi paga na C7.",
+  reembolso_pix_aberto: "Esta compra tem reembolso por PIX do fluxo antigo.",
+  valor_invalido: "Valor inválido.",
+  acima_do_pago: "O valor passa do que foi pago na C7.",
+};
+
+async function creditoCreditado(supa: Supa, adminId: string, id: string) {
+  const { data, error } = await supa.rpc("c7_credito_creditar", { p_id: id, p_admin: adminId });
+  if (error) throw new Error(`c7_credito_creditar: ${error.message}`);
+  if (!data?.ok) return json({ ok: false, mensagem: MENSAGENS_CREDITO[data?.erro] ?? `Não deu: ${data?.erro}` });
+  await avisar(supa, data.user_id, "Valor disponível no Saldo Velo",
+    `A C7 creditou ${brl(Number(data.valor))}. O valor está disponível no seu Saldo Velo: pode usar nos pedidos ou sacar por PIX quando quiser.`, "success", { credito_id: id });
+  return json({ ok: true, mensagem: `${brl(Number(data.valor))} passaram para o disponível do vendedor.` });
+}
+
+async function creditoCancelar(supa: Supa, adminId: string, id: string, motivo: string) {
+  const { data, error } = await supa.rpc("c7_credito_cancelar", { p_id: id, p_admin: adminId, p_motivo: motivo });
+  if (error) throw new Error(`c7_credito_cancelar: ${error.message}`);
+  if (!data?.ok) return json({ ok: false, mensagem: MENSAGENS_CREDITO[data?.erro] ?? `Não deu: ${data?.erro}` });
+  await avisar(supa, data.user_id, "Crédito não confirmado pela C7",
+    `Os ${brl(Number(data.valor))} que estavam "a entrar" no seu Saldo Velo não foram creditados. Motivo: ${motivo.trim().slice(0, 300)}`, "warning", { credito_id: id });
+  return json({ ok: true, mensagem: "Crédito cancelado e vendedor avisado." });
+}
+
+const COLUNAS_BUSCA = "id,user_id,estado,ml_order_ids,c7_pedido_id,c7_etiqueta,c7_status,valor_pago,total,flex,feita_em,guardado_ate,guardado_obs,devolvida_ao_saldo_em";
+async function buscarCompra(supa: Supa, busca: string) {
+  const b = busca.trim().replace(/[%,()"'\\]/g, "").slice(0, 60);
+  if (b.length < 4) return { ok: false, mensagem: "Digite o ETQ ou o número da venda." };
+  const achadas = new Map<string, Record<string, unknown>>();
+  const { data: porEtq } = await supa.from("c7_compras").select(COLUNAS_BUSCA).ilike("c7_etiqueta->>codigo", `%${b}%`).limit(10);
+  for (const c of porEtq ?? []) achadas.set(c.id, c);
+  if (/^\d{6,}$/.test(b)) {
+    const { data: porVenda } = await supa.from("c7_compras").select(COLUNAS_BUSCA).contains("ml_order_ids", [b]).limit(10);
+    for (const c of porVenda ?? []) achadas.set(c.id, c);
+  }
+  const lista = [...achadas.values()];
+  const ps = await perfis(supa, lista.map((c) => String(c.user_id)));
+  const ks = new Map<string, Credito>();
+  if (lista.length) {
+    const { data } = await supa.from("c7_creditos").select(COLUNAS_CREDITO).in("compra_id", lista.map((c) => String(c.id))).in("status", ["a_entrar", "creditado"]);
+    for (const k of (data ?? []) as Credito[]) ks.set(k.compra_id, k);
+  }
+  return {
+    ok: true,
+    compras: lista.map((c) => ({
+      ...c,
+      etq: etqDaCompra(c as { c7_etiqueta?: { codigo?: string } | null }),
+      valor_pago: c.valor_pago === null ? null : Number(c.valor_pago),
+      vendedor: vendedor(ps.get(String(c.user_id)), String(c.user_id)),
+      credito: ks.get(String(c.id)) ? { status: ks.get(String(c.id))!.status, valor: Number(ks.get(String(c.id))!.valor), origem: ks.get(String(c.id))!.origem } : null,
+    })),
+  };
+}
+
+async function abrirCredito(supa: Supa, adminId: string, compraId: string, origem: string, valor: number, observacao: string) {
+  if (!["produto_errado", "indisponivel"].includes(origem)) return json({ ok: false, mensagem: "Escolha: produto errado ou indisponível." });
+  if (!(valor > 0)) return json({ ok: false, mensagem: "Informe o valor." });
+  const { data, error } = await supa.rpc("c7_credito_abrir", {
+    p_compra: compraId, p_valor: valor, p_origem: origem, p_observacao: observacao, p_prova: { registrado_em: new Date().toISOString() }, p_admin: adminId, p_reembolso_venda: null,
+  });
+  if (error) throw new Error(`c7_credito_abrir: ${error.message}`);
+  if (!data?.ok) return json({ ok: false, mensagem: MENSAGENS_CREDITO[data?.erro] ?? `Não deu: ${data?.erro}` });
+  if (data.repetido) return json({ ok: false, mensagem: "Esta compra já tem crédito aberto ou creditado." });
+  await avisar(supa, data.user_id, "Valor a entrar no Saldo Velo",
+    `${ORIGENS[origem]}: ${brl(Number(data.valor))} estão "a entrar" no seu Saldo Velo. Ficam disponíveis assim que a C7 creditar.`, "success", { credito_id: data.credito_id, compra_id: compraId });
+  return json({ ok: true, mensagem: `Crédito de ${brl(Number(data.valor))} aberto: entra na Lista para o Caio de hoje.` });
+}
+
+const DIAS_GUARDADO = 60;
+async function registrarGuardado(supa: Supa, compraId: string, observacao: string) {
+  const ate = new Date(Date.now() - 3 * 3_600_000 + DIAS_GUARDADO * 86_400_000).toISOString().slice(0, 10);
+  const { data, error } = await supa.from("c7_compras").update({
+    guardado_ate: ate, guardado_em: new Date().toISOString(), guardado_obs: observacao.trim().slice(0, 300) || null, updated_at: new Date().toISOString(),
+  }).eq("id", compraId).eq("estado", "feita").select("id,user_id,ml_order_ids").maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return json({ ok: false, mensagem: "Compra não encontrada ou não paga na C7." });
+  const br = ate.split("-").reverse().join("/");
+  await avisar(supa, data.user_id, "Produto guardado na C7",
+    `A devolução da venda ${data.ml_order_ids.join(", ")} chegou sem defeito: o produto fica guardado na C7 até ${br}. Devolução sem defeito não gera dinheiro.`, "success", { compra_id: compraId });
+  return json({ ok: true, guardado_ate: ate, mensagem: `Registrado: guardado na C7 até ${br}.` });
 }
 
 // ── modo de teste (só admin; nunca POST /pedidos) ───────────────────────────
@@ -503,7 +724,7 @@ async function checklist(supa: Supa, estado: Record<string, unknown> | null): Pr
     supa.from("help_articles").select("content").eq("slug", "pos-venda-fluxo").maybeSingle(),
   ]);
   const botLigado = bot?.enabled !== false; // sem linha = ligado (como o dropship-worker lê)
-  const faqNovo = /Pagar automaticamente/i.test(String(faq?.content ?? ""));
+  const faqNovo = /em lote/i.test(String(faq?.content ?? ""));
   return [
     { id: "bot", titulo: "Bot de compra desligado", ok: !botLigado, detalhe: botLigado ? "O bot ainda está ligado. Desligue antes de liberar para todos." : "Desligado." },
     { id: "faq", titulo: "FAQ do fluxo novo na Central", ok: faqNovo, detalhe: faqNovo ? "Artigos de pós-venda já falam do Saldo Velo." : "Peça à Lovable para aplicar a migration do FAQ (drizzle/rodada4)." },
@@ -627,6 +848,13 @@ Deno.serve(async (req) => {
       case "teste_recarga": return await testeRecarga(supa, adminId);
       case "teste_recarga_estado": return await testeRecargaEstado(supa, adminId, String(b.id));
       case "desligar_bot": return await desligarBot(supa);
+      case "creditos": return json(await creditos(supa, b.filtro === "todos" ? "todos" : "a_entrar", pagina));
+      case "lista_caio": return json(await listaCaio(supa, b.todos === true));
+      case "credito_creditado": return await creditoCreditado(supa, adminId, String(b.id));
+      case "credito_cancelar": return await creditoCancelar(supa, adminId, String(b.id), String(b.motivo ?? ""));
+      case "buscar_compra": return json(await buscarCompra(supa, String(b.busca ?? "")));
+      case "abrir_credito": return await abrirCredito(supa, adminId, String(b.compra_id), String(b.origem ?? ""), Number(b.valor), String(b.observacao ?? ""));
+      case "registrar_guardado": return await registrarGuardado(supa, String(b.compra_id), String(b.observacao ?? ""));
       case "retirar_nao_ligados": return await retirarNaoLigados(supa, b.simular !== false);
       default: return json({ ok: false, mensagem: "Ação desconhecida" }, 400);
     }

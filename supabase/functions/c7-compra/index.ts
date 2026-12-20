@@ -36,10 +36,19 @@
 //                cancelada/reembolsada no ML, uma por venda, até 48 h, valor ≤ o
 //                pago) e, se passar, abre o pedido para o admin (c7_reembolsos_venda).
 //
+// Lote e saldo a entrar (20/12/2026):
+//  • Pagar (com o saldo ou depois do PIX) RESERVA o total no Saldo Velo na hora e a
+//    compra espera o próximo lote (FLEX 11h, normal 12h, dia útil; ver _shared/c7Lote.ts).
+//    A tela mostra "O pedido vai para a C7 hoje às 12h". Prazo de despacho do ML antes
+//    do lote → sai na hora.
+//  • Saldo Velo = disponível (c7_saldos) + a entrar (c7_creditos 'a_entrar': reembolso
+//    aprovado ou C7 cancelou, esperando a C7 creditar). Saque só do disponível.
+//  • O número do pedido na C7 para o vendedor é o código da etiqueta (ETQ-…).
+//
 // Na C7 só cota e gera PIX de recarga. Quem cria o pedido é a c7-compras-cron.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { C7SemChave, consultarRecargaC7, cotarPedidoC7, criarRecargaC7, valorDaRecarga } from "../_shared/c7Api.ts";
-import { depoisDoCorteFlex, quantoFalta } from "../_shared/c7Compra.ts";
+import { quantoFalta } from "../_shared/c7Compra.ts";
 import { carregarEnvios, conferirNoMl, corpoDoPedido, type Envio, filtroDono, sellersDoUsuario, situacoesNoMl } from "../_shared/c7Envio.ts";
 import { atualizarRecarga, COLUNAS_RECARGA, criarRecargaAvulsa, type RecargaLinha, vistaRecarga } from "../_shared/c7CompraFluxo.ts";
 import { jaDevolvidoAoSaldo, situacaoGuardada, verificarReembolso } from "../_shared/c7Reembolso.ts";
@@ -49,6 +58,8 @@ import {
   chamarFila,
   COLUNAS_COMPRA,
   type Compra,
+  entrarNoLote,
+  etqDaCompra,
   lerModoCompra,
   lerSaldo,
 } from "../_shared/c7CompraBanco.ts";
@@ -109,6 +120,9 @@ function vistaDaCompra(c: Compra, recarga: Recarga | null) {
       : [],
     ml_order_ids: c.ml_order_ids,
     c7_pedido_id: c.c7_pedido_id,
+    etq: etqDaCompra(c),
+    lote_em: c.estado === "na_fila" ? c.lote_em ?? null : null,
+    guardado_ate: c.guardado_ate ?? null,
     c7_status: c.c7_status,
     etiqueta_status: c.c7_etiqueta?.status ?? null,
     rastreio: c.rastreio,
@@ -231,7 +245,6 @@ async function cotar(supa: Supa, userId: string, mlOrderId: string) {
     falta,
     recarga_valor: falta > 0 ? valorDaRecarga(falta) : 0,
     etiqueta_pronta: !!envio.etiquetaUrl,
-    depois_do_corte_flex: flex && depoisDoCorteFlex(new Date()),
   });
 }
 
@@ -263,7 +276,7 @@ async function pagar(supa: Supa, userId: string, compraId: string, totalVisto: n
   const total = Number(r.dados.total);
   const { data: atualizada } = await supa.from("c7_compras").update({
     cotacao: r.dados, total, corpo_pedido: corpo, flex: ml.flex, itens: envio.itens,
-    dropship_order_ids: envio.dropshipIds, updated_at: new Date().toISOString(),
+    dropship_order_ids: envio.dropshipIds, prazo_despacho: ml.prazo, updated_at: new Date().toISOString(),
   }).eq("id", compra.id).in("estado", ["cotada", "aguardando_pix"]).select(COLUNAS_COMPRA).maybeSingle();
   const c = (atualizada as Compra | null) ?? compra;
   if (Math.abs(total - Number(totalVisto)) >= 0.01) {
@@ -273,10 +286,13 @@ async function pagar(supa: Supa, userId: string, compraId: string, totalVisto: n
   const saldo = await lerSaldo(supa, userId);
   const falta = quantoFalta(total, saldo);
   if (falta === 0) {
-    await supa.from("c7_compras").update({ estado: "na_fila", erro: null, updated_at: new Date().toISOString() })
-      .eq("id", c.id).in("estado", ["cotada", "aguardando_pix"]);
-    chamarFila();
-    return json({ ok: true, compra: vistaDaCompra({ ...c, estado: "na_fila" }, null), saldo });
+    // Reserva o total no Saldo Velo agora; o pedido vai para a C7 no próximo lote.
+    const lote = await entrarNoLote(supa, { id: c.id, flex: ml.flex }, ml.prazo, false);
+    if (!lote.ok) {
+      return json({ ok: false, motivo: lote.erro, mensagem: lote.erro === "saldo_insuficiente" ? "Seu Saldo Velo mudou e não cobre mais o total. Abra o pedido de novo." : "Não deu para pagar agora. Tente de novo." });
+    }
+    const depois = (await lerCompra(supa, c.id, userId)) ?? c;
+    return json({ ok: true, compra: vistaDaCompra(depois, null), saldo: await lerSaldo(supa, userId) });
   }
 
   // PIX de recarga da carteira C7 no valor que falta.
@@ -324,10 +340,7 @@ async function estado(supa: Supa, userId: string, compraId: string) {
     const r = await consultarRecargaC7(rec.c7_recarga_id);
     if (r.ok && r.dados.status === "pago") {
       const { data: pago } = await supa.rpc("c7_recarga_paga", { p_c7_recarga_id: rec.c7_recarga_id, p_valor: Number(r.dados.valor), p_pago_em: r.dados.pago_em });
-      if (pago?.ok) {
-        await supa.from("c7_compras").update({ estado: "na_fila", updated_at: new Date().toISOString() }).eq("id", compra.id).eq("estado", "aguardando_pix");
-        chamarFila();
-      }
+      if (pago?.ok) await entrarNoLote(supa, { id: compra.id, flex: compra.flex }, compra.prazo_despacho, compra.automatica);
     } else if (r.ok && ["expirado", "cancelado"].includes(r.dados.status)) {
       await supa.from("c7_recargas").update({ status: r.dados.status, copia_e_cola: null, qr_code_url: null }).eq("id", rec.id);
       await supa.from("c7_compras").update({ estado: "cotada", updated_at: new Date().toISOString() }).eq("id", compra.id).eq("estado", "aguardando_pix");
@@ -337,10 +350,9 @@ async function estado(supa: Supa, userId: string, compraId: string) {
   }
   // O webhook já creditou, mas a compra ainda espera o PIX: manda para a fila.
   if (compra.estado === "aguardando_pix" && rec?.status === "pago") {
-    await supa.from("c7_compras").update({ estado: "na_fila", updated_at: new Date().toISOString() }).eq("id", compra.id).eq("estado", "aguardando_pix");
-    compra = { ...compra, estado: "na_fila" };
-    chamarFila();
-  } else if (compra.estado === "na_fila" && Date.now() - Date.parse(compra.updated_at) > 90_000) {
+    await entrarNoLote(supa, { id: compra.id, flex: compra.flex }, compra.prazo_despacho, compra.automatica);
+    compra = (await lerCompra(supa, compraId, userId)) ?? compra;
+  } else if (compra.estado === "na_fila" && (!compra.lote_em || Date.parse(compra.lote_em) <= Date.now()) && Date.now() - Date.parse(compra.updated_at) > 90_000) {
     chamarFila();
   }
   return json({ ok: true, compra: vistaDaCompra(compra, rec), saldo: await lerSaldo(supa, userId) });
@@ -358,6 +370,7 @@ async function acesso(supa: Supa, userId: string, liberadoNoModo: boolean, liber
     ativo: true,
     liberado,
     saldo,
+    a_entrar: await aEntrar(supa, userId),
     devolucao: await devolucaoPendente(supa, userId),
     tem_chave_pix: !!perfil?.pix_key,
     pagar_automatico: await lerPagarAutomatico(supa, userId),
@@ -374,6 +387,13 @@ async function esperaDeSaldo(supa: Supa, userId: string, saldo: number) {
   if (totais.length === 0) return null;
   const soma = totais.reduce((a, b) => a + b, 0);
   return { quantidade: totais.length, falta: Math.max(0, Math.round((soma - saldo) * 100) / 100) };
+}
+
+/** Saldo "a entrar": créditos que a C7 ainda vai fazer (não dá para usar nem sacar até lá). */
+async function aEntrar(supa: Supa, userId: string): Promise<{ valor: number; quantidade: number }> {
+  const { data } = await supa.from("c7_creditos").select("valor").eq("user_id", userId).eq("status", "a_entrar").limit(500);
+  const vs = ((data ?? []) as Array<{ valor: number }>).map((k) => Number(k.valor));
+  return { valor: Math.round(vs.reduce((a, b) => a + b, 0) * 100) / 100, quantidade: vs.length };
 }
 
 async function reembolsosAbertos(supa: Supa, userId: string): Promise<number> {
@@ -414,7 +434,8 @@ async function preferencias(supa: Supa, userId: string, valor: unknown) {
 
 // ── vendas e reembolso ──────────────────────────────────────────────────────
 const POR_PAGINA_VENDAS = 20;
-type CompraDaVenda = { id: string; user_id: string; estado: string; valor_pago: number | null; c7_status: string | null; devolvida_ao_saldo_em: string | null; ml_order_ids: string[]; total: number | null };
+type CompraDaVenda = { id: string; user_id: string; estado: string; valor_pago: number | null; c7_status: string | null; devolvida_ao_saldo_em: string | null; ml_order_ids: string[]; total: number | null; c7_etiqueta: { codigo?: string } | null };
+type CreditoDaVenda = { compra_id: string; status: string; valor: number; origem: string; created_at: string; creditado_em: string | null; cancelado_motivo: string | null };
 type ReembolsoVenda = { id: string; compra_id: string; status: string; valor: number; motivo_recusa: string | null; created_at: string; decidido_em: string | null };
 
 async function vendas(supa: Supa, userId: string, pagina: unknown) {
@@ -429,7 +450,7 @@ async function vendas(supa: Supa, userId: string, pagina: unknown) {
   const ids = linhas.map((l) => String(l.ml_order_id));
   const compras: CompraDaVenda[] = [];
   if (ids.length > 0) {
-    const { data: cs } = await supa.from("c7_compras").select("id,user_id,estado,valor_pago,c7_status,devolvida_ao_saldo_em,ml_order_ids,total")
+    const { data: cs } = await supa.from("c7_compras").select("id,user_id,estado,valor_pago,c7_status,devolvida_ao_saldo_em,ml_order_ids,total,c7_etiqueta")
       .eq("user_id", userId).overlaps("ml_order_ids", ids);
     compras.push(...((cs ?? []) as CompraDaVenda[]));
   }
@@ -439,6 +460,12 @@ async function vendas(supa: Supa, userId: string, pagina: unknown) {
       .in("compra_id", compras.map((c) => c.id)).order("created_at", { ascending: true });
     for (const rv of (rs ?? []) as ReembolsoVenda[]) reembolsos.set(rv.compra_id, rv); // fica o mais recente
   }
+  const creditos = new Map<string, CreditoDaVenda>();
+  if (compras.length > 0) {
+    const { data: ks } = await supa.from("c7_creditos").select("compra_id,status,valor,origem,created_at,creditado_em,cancelado_motivo")
+      .in("compra_id", compras.map((c) => c.id)).order("created_at", { ascending: true });
+    for (const k of (ks ?? []) as CreditoDaVenda[]) creditos.set(k.compra_id, k); // fica o mais recente
+  }
   const lista = linhas.map((l) => {
     const id = String(l.ml_order_id);
     const c = compras.find((x) => x.ml_order_ids.includes(id)) ?? null;
@@ -446,9 +473,15 @@ async function vendas(supa: Supa, userId: string, pagina: unknown) {
     const situacao = situacaoGuardada(l.status, l.raw);
     const pagaPelaVelo = c?.estado === "feita";
     const devolvido = jaDevolvidoAoSaldo(c);
-    const reembolso = devolvido && rv?.status !== "aprovado"
-      ? { estado: "ja_devolvido" as const }
-      : rv ? { estado: rv.status, valor: Number(rv.valor), motivo_recusa: rv.motivo_recusa, em: rv.decidido_em ?? rv.created_at } : null;
+    const k = c ? creditos.get(c.id) ?? null : null;
+    // Crédito vivo manda: "a entrar" (esperando a C7) ou já creditado no disponível.
+    const reembolso = k && k.status === "a_entrar"
+      ? { estado: "a_entrar" as const, valor: Number(k.valor), origem: k.origem, em: k.created_at }
+      : k && k.status === "creditado"
+        ? { estado: "creditado" as const, valor: Number(k.valor), origem: k.origem, em: k.creditado_em ?? k.created_at }
+        : devolvido && rv?.status !== "aprovado"
+          ? { estado: "ja_devolvido" as const }
+          : rv ? { estado: rv.status, valor: Number(rv.valor), motivo_recusa: rv.motivo_recusa, em: rv.decidido_em ?? rv.created_at } : null;
     return {
       ml_order_id: id,
       titulo: l.product_title,
@@ -460,6 +493,7 @@ async function vendas(supa: Supa, userId: string, pagina: unknown) {
       paga_pela_velo: pagaPelaVelo,
       valor_pago_c7: pagaPelaVelo ? Number(c?.valor_pago ?? 0) : null,
       compra_estado: c?.estado ?? null,
+      etq: c ? etqDaCompra(c) : null,
       reembolso,
       pode_verificar: situacao !== "vendida" && pagaPelaVelo && !devolvido && !(rv && ["pendente", "aprovado"].includes(rv.status)),
     };
@@ -470,7 +504,7 @@ async function vendas(supa: Supa, userId: string, pagina: unknown) {
 async function verificarReembolsoVenda(supa: Supa, userId: string, mlOrderId: string) {
   const envio = (await carregarEnvios(supa, userId, [mlOrderId])).get(mlOrderId);
   if (!envio) return json({ ok: false, motivo: "nao_encontrada", mensagem: "Venda não encontrada na sua conta." });
-  const { data: c } = await supa.from("c7_compras").select("id,user_id,estado,valor_pago,c7_status,devolvida_ao_saldo_em,ml_order_ids,c7_pedido_id")
+  const { data: c } = await supa.from("c7_compras").select("id,user_id,estado,valor_pago,c7_status,devolvida_ao_saldo_em,ml_order_ids,c7_pedido_id,c7_etiqueta")
     .eq("chave_envio", envio.chave).maybeSingle();
   const compra = c && c.user_id === userId ? c : null;
   let pedidoExistente: "pendente" | "aprovado" | null = null;
@@ -490,7 +524,7 @@ async function verificarReembolsoVenda(supa: Supa, userId: string, mlOrderId: st
 
   const verificacao = {
     em: new Date().toISOString(),
-    compra: { id: compra!.id, estado: compra!.estado, valor_pago: compra!.valor_pago, c7_status: compra!.c7_status, c7_pedido_id: compra!.c7_pedido_id },
+    compra: { id: compra!.id, estado: compra!.estado, valor_pago: compra!.valor_pago, c7_status: compra!.c7_status, c7_pedido_id: compra!.c7_pedido_id, etq: etqDaCompra(compra) },
     ml,
     horas_desde: resultado.horas,
     conferencias: ["venda paga pela Velo", "cancelada ou reembolsada no Mercado Livre", "um pedido por venda", "até 48 horas", "valor até o pago na C7"],
@@ -507,7 +541,7 @@ async function verificarReembolsoVenda(supa: Supa, userId: string, mlOrderId: st
   return json({
     ok: true,
     reembolso: { ...novo, estado: "pendente" },
-    mensagem: "Reembolso verificado e enviado para a Velo analisar. Quando aprovar, o valor entra no seu Saldo Velo.",
+    mensagem: "Reembolso verificado e enviado para a Velo analisar. Aprovado, o valor fica \"a entrar\" no seu Saldo Velo até a C7 creditar; aí fica disponível para usar ou sacar.",
   });
 }
 
@@ -519,7 +553,12 @@ async function livro(supa: Supa, userId: string, pagina: unknown) {
     .select("id,tipo,valor,saldo_depois,created_at", { count: "exact" })
     .eq("user_id", userId).order("id", { ascending: false })
     .range(p * POR_PAGINA_LIVRO, p * POR_PAGINA_LIVRO + POR_PAGINA_LIVRO - 1);
-  return { ok: true, movimentos: data ?? [], total: count ?? 0, pagina: p, por_pagina: POR_PAGINA_LIVRO };
+  // Na 1ª página, também o que está "a entrar" (créditos que a C7 ainda vai fazer).
+  const creditos = p === 0
+    ? ((await supa.from("c7_creditos").select("id,valor,origem,status,created_at,creditado_em,cancelado_motivo")
+      .eq("user_id", userId).in("status", ["a_entrar", "cancelado"]).order("created_at", { ascending: false }).limit(30)).data ?? [])
+    : [];
+  return { ok: true, movimentos: data ?? [], creditos, total: count ?? 0, pagina: p, por_pagina: POR_PAGINA_LIVRO };
 }
 
 // ── devolver saldo ──────────────────────────────────────────────────────────

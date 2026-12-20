@@ -1,6 +1,7 @@
 // Partes da compra pela API da C7 que leem/gravam o banco e são usadas pela
 // c7-compra (vendedor) e pela c7-compras-cron (fila). Sem regra de dinheiro
 // aqui: o saldo só muda por public.c7_lancar / c7_recarga_paga (migration 0100).
+import { quandoComprar } from "./c7Lote.ts";
 
 // deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
@@ -93,7 +94,7 @@ export async function abrirDevolucaoDeSaldo(
 }
 
 export const COLUNAS_COMPRA =
-  "id,user_id,chave_envio,idempotency_key,ml_order_ids,ml_pack_id,ml_shipment_id,dropship_order_ids,itens,flex,cotacao,total,corpo_pedido,estado,valor_reservado,c7_pedido_id,c7_status,c7_etiqueta,rastreio,rastreio_url,valor_pago,feita_em,ultima_consulta_em,tentativas,erro,created_at,updated_at";
+  "id,user_id,chave_envio,idempotency_key,ml_order_ids,ml_pack_id,ml_shipment_id,dropship_order_ids,itens,flex,cotacao,total,corpo_pedido,estado,valor_reservado,c7_pedido_id,c7_status,c7_etiqueta,rastreio,rastreio_url,valor_pago,feita_em,ultima_consulta_em,tentativas,erro,created_at,updated_at,lote_em,prazo_despacho,guardado_ate,automatica";
 
 export type Compra = {
   id: string;
@@ -127,4 +128,36 @@ export type Compra = {
   erro: { codigo?: string; mensagem?: string; desfecho?: string } | null;
   created_at: string;
   updated_at: string;
+  /** Quando a compra vai para a C7 (lote de 11h FLEX / 12h normal, dia útil). */
+  lote_em: string | null;
+  /** Prazo de despacho do ML guardado no Pagar (vence antes do lote → compra na hora). */
+  prazo_despacho: string | null;
+  /** Devolução sem defeito: produto guardado na C7 até esta data (60 dias). */
+  guardado_ate: string | null;
+  automatica: boolean;
 };
+
+/** Número do pedido na C7 que o vendedor e a C7 usam: o código da etiqueta (ETQ-…), não o id da API. */
+export const etqDaCompra = (c: { c7_etiqueta?: { codigo?: string } | null } | null | undefined): string | null =>
+  typeof c?.c7_etiqueta?.codigo === "string" && c.c7_etiqueta.codigo.trim() ? c.c7_etiqueta.codigo.trim() : null;
+
+/**
+ * Pagar = reservar o total no Saldo Velo agora e esperar o próximo lote (c7_compra_reservar,
+ * trava e chave única). Prazo de despacho do ML antes do lote → lote = agora e a fila é chamada.
+ */
+export async function entrarNoLote(
+  supa: Supa,
+  compra: { id: string; flex: boolean },
+  prazo: string | null,
+  automatica: boolean,
+): Promise<{ ok: true; lote_em: string; na_hora: boolean } | { ok: false; erro: string }> {
+  const q = quandoComprar(new Date(), compra.flex, prazo);
+  const { data, error } = await supa.rpc("c7_compra_reservar", {
+    p_compra: compra.id, p_lote_em: q.lote_em.toISOString(), p_prazo: prazo, p_automatica: automatica,
+  });
+  if (error) throw new Error(`c7_compra_reservar: ${error.message}`);
+  if (!data?.ok) return { ok: false, erro: String(data?.erro ?? "falhou") };
+  const loteEm = String(data.lote_em ?? q.lote_em.toISOString());
+  if (Date.parse(loteEm) <= Date.now() + 1000) chamarFila();
+  return { ok: true, lote_em: loteEm, na_hora: q.na_hora };
+}

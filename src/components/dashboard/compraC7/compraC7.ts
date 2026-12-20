@@ -14,6 +14,12 @@ export type CompraC7 = {
   itens: Array<{ nome: string; quantidade: number; preco_total: number }>;
   ml_order_ids: string[];
   c7_pedido_id: string | null;
+  /** Número do pedido na C7 que o vendedor e a C7 usam: o código da etiqueta (ETQ-…). */
+  etq?: string | null;
+  /** Pago e esperando o lote: quando vai para a C7. */
+  lote_em?: string | null;
+  /** Devolução sem defeito: produto guardado na C7 até esta data (AAAA-MM-DD). */
+  guardado_ate?: string | null;
   c7_status: string | null;
   etiqueta_status: string | null;
   rastreio: string | null;
@@ -50,7 +56,6 @@ export type RespostaC7 = {
   falta?: number;
   recarga_valor?: number;
   etiqueta_pronta?: boolean;
-  depois_do_corte_flex?: boolean;
   devolucao?: { id: string; valor: number; status: string } | null;
 };
 
@@ -86,9 +91,33 @@ export function useListaC7(mlOrderIds: Array<string | null | undefined>, habilit
 export const formatBRL = (v: number | null | undefined) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(v ?? 0));
 
+const FUSO_MS = 3 * 3_600_000; // São Paulo = UTC−3 (sem horário de verão)
+
+/** "hoje às 12h", "amanhã às 11h", "segunda (22/12) às 12h" (mesma regra da c7-compras-cron). */
+export function textoDoLote(loteEm: string | null | undefined, agora = new Date()): string | null {
+  if (!loteEm) return null;
+  const t = Date.parse(loteEm);
+  if (!Number.isFinite(t)) return null;
+  const l = new Date(t - FUSO_MS), a = new Date(agora.getTime() - FUSO_MS);
+  const dias = Math.round((Date.UTC(l.getUTCFullYear(), l.getUTCMonth(), l.getUTCDate()) - Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate())) / 86_400_000);
+  const hora = `${l.getUTCHours()}h`;
+  if (dias <= 0) return `hoje às ${hora}`;
+  if (dias === 1) return `amanhã às ${hora}`;
+  const nomes = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+  return `${nomes[l.getUTCDay()]} (${String(l.getUTCDate()).padStart(2, "0")}/${String(l.getUTCMonth() + 1).padStart(2, "0")}) às ${hora}`;
+}
+
+/** Pago e esperando o lote (o horário ainda não chegou). */
+export const esperandoLote = (c: { estado: string; lote_em?: string | null } | null | undefined) =>
+  !!c && c.estado === "na_fila" && !!c.lote_em && Date.parse(c.lote_em) > Date.now();
+
+/** AAAA-MM-DD → dd/mm. */
+export const diaMes = (d: string | null | undefined) => (d ? d.slice(0, 10).split("-").reverse().slice(0, 2).join("/") : "");
+
 /** Rótulo curto do estado da compra, para lista e bloco do pedido. */
-export function rotuloDaCompra(c: { estado: CompraC7["estado"]; c7_status?: string | null } | null | undefined): string | null {
+export function rotuloDaCompra(c: { estado: CompraC7["estado"]; c7_status?: string | null; lote_em?: string | null } | null | undefined): string | null {
   if (!c) return null;
+  if (esperandoLote(c)) return `Pago · vai para a C7 ${textoDoLote(c.lote_em)}`;
   if (c.estado === "feita") {
     const s = (c.c7_status ?? "").toUpperCase();
     const mapa: Record<string, string> = {
@@ -110,11 +139,11 @@ export const MOTIVOS_C7: Record<string, string> = {
   item_nao_ligado: "Item sem ligação com a C7",
 };
 
-/** WhatsApp de devoluções da C7, com a mensagem pronta. */
-export function linkDevolucaoC7(p: { c7PedidoId: string | null; mlOrderIds: string[]; produtos: string[] }): string {
+/** WhatsApp de devoluções da C7, com a mensagem pronta. O número do pedido para a C7 é o ETQ da etiqueta. */
+export function linkDevolucaoC7(p: { etq: string | null; mlOrderIds: string[]; produtos: string[] }): string {
   const linhas = [
     "Olá! Sou lojista e preciso de uma devolução ou reembolso.",
-    p.c7PedidoId ? `Pedido na C7: ${p.c7PedidoId}` : null,
+    p.etq ? `Pedido na C7: ${p.etq}` : null,
     p.mlOrderIds.length ? `Venda no Mercado Livre: ${p.mlOrderIds.join(", ")}` : null,
     p.produtos.length ? `Produto: ${p.produtos.join("; ")}` : null,
     "Motivo: ",
@@ -130,7 +159,10 @@ export type AcessoC7 = {
   ativo: boolean;
   /** E a API da C7 está no ar: só aí as telas escondem os links do fornecedor. */
   liberado: boolean;
+  /** Disponível: usa nos pedidos e saca por PIX. */
   saldo?: number;
+  /** A entrar: a C7 ainda vai creditar (reembolso aprovado, C7 cancelou...). Não usa nem saca até lá. */
+  a_entrar?: { valor: number; quantidade: number } | null;
   devolucao?: DevolucaoSaldo | null;
   tem_chave_pix?: boolean;
   /** "Pagar automaticamente" (padrão desligado). */
@@ -163,15 +195,18 @@ export type VendaDaCarteira = {
   paga_pela_velo: boolean;
   valor_pago_c7: number | null;
   compra_estado: string | null;
-  reembolso: { estado: "ja_devolvido" | "pendente" | "aprovado" | "recusado"; valor?: number; motivo_recusa?: string | null; em?: string } | null;
+  etq?: string | null;
+  reembolso: { estado: "ja_devolvido" | "pendente" | "aprovado" | "recusado" | "a_entrar" | "creditado"; valor?: number; motivo_recusa?: string | null; em?: string; origem?: string } | null;
   pode_verificar: boolean;
 };
 export type ListaVendasCarteira = { ok: boolean; vendas: VendaDaCarteira[]; total: number; pagina: number; por_pagina: number; mensagem?: string };
 
 /** Situação da venda no ML e do reembolso, na língua do vendedor. */
 export function rotuloDaVendaNaCarteira(v: VendaDaCarteira): { texto: string; tom: "neutro" | "bom" | "aviso" | "ruim" } {
+  if (v.reembolso?.estado === "a_entrar") return { texto: "A entrar no saldo", tom: "aviso" };
+  if (v.reembolso?.estado === "creditado") return { texto: "Devolvido ao saldo", tom: "bom" };
   if (v.reembolso?.estado === "ja_devolvido") return { texto: "Já devolvido ao saldo", tom: "bom" };
-  if (v.reembolso?.estado === "aprovado") return { texto: "Reembolso aprovado", tom: "bom" };
+  if (v.reembolso?.estado === "aprovado") return { texto: "Aprovado · a entrar", tom: "aviso" };
   if (v.reembolso?.estado === "pendente") return { texto: "Reembolso em análise", tom: "aviso" };
   if (v.reembolso?.estado === "recusado") return { texto: "Reembolso recusado", tom: "ruim" };
   if (v.situacao === "cancelada") return { texto: "Cancelada no Mercado Livre", tom: "ruim" };
@@ -204,16 +239,24 @@ export const produtoPelaApi = (liberado: boolean, c7LinkStatus: string | null | 
   liberado && c7LinkStatus === "ligado";
 
 export type MovimentoSaldo = { id: number; tipo: string; valor: number; saldo_depois: number; created_at: string };
-export type LivroSaldo = { ok: boolean; movimentos: MovimentoSaldo[]; total: number; pagina: number; por_pagina: number; mensagem?: string };
+export type CreditoAEntrar = { id: string; valor: number; origem: string; status: "a_entrar" | "cancelado" | string; created_at: string; cancelado_motivo: string | null };
+export type LivroSaldo = { ok: boolean; movimentos: MovimentoSaldo[]; creditos?: CreditoAEntrar[]; total: number; pagina: number; por_pagina: number; mensagem?: string };
+
+export const ORIGENS_DO_CREDITO: Record<string, string> = {
+  reembolso_venda: "Reembolso de venda aprovado",
+  c7_cancelou: "Pedido cancelado na C7",
+  produto_errado: "Produto errado",
+  indisponivel: "Produto indisponível",
+};
 
 /** O que cada lançamento do Saldo Velo quer dizer, na língua do vendedor. */
 export const TIPOS_DO_SALDO: Record<string, string> = {
   recarga: "PIX recebido",
   estorno_recarga: "PIX estornado",
   pedido: "Pedido pago na C7",
-  pedido_volta: "Pedido que não saiu (valor de volta)",
+  pedido_volta: "Valor de volta (pedido não saiu ou C7 creditou)",
   devolucao_pix: "Devolvido por PIX",
   devolucao_volta: "Devolução não concluída (valor de volta)",
   ajuste: "Ajuste da Velo",
-  reembolso_venda: "Reembolso de venda aprovado",
+  reembolso_venda: "Reembolso de venda (C7 creditou)",
 };

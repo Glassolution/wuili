@@ -4,13 +4,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Copy, Loader2, X } from "lucide-react";
 import { veloToast } from "@/components/ui/velo-toast";
-import { chamarC7, type CompraC7, formatBRL, type RespostaC7 } from "./compraC7";
+import { chamarC7, type CompraC7, esperandoLote, formatBRL, type RespostaC7, textoDoLote } from "./compraC7";
 
-type Fase = "carregando" | "cotacao" | "pix" | "processando" | "feita" | "fim" | "erro";
+type Fase = "carregando" | "cotacao" | "pix" | "lote" | "processando" | "feita" | "fim" | "erro";
 
 const faseDaCompra = (c: CompraC7 | undefined): Fase => {
   if (!c) return "erro";
   if (c.estado === "aguardando_pix") return c.recarga ? "pix" : "cotacao";
+  if (esperandoLote(c)) return "lote";
   if (c.estado === "na_fila" || c.estado === "enviando") return "processando";
   if (c.estado === "feita") return "feita";
   if (c.estado === "cotada") return "cotacao";
@@ -149,7 +150,7 @@ export default function PagarC7Janela({
         <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-[#737373]">Compra na C7</p>
           <h2 className="mt-1 text-[18px] font-semibold tracking-tight text-[#0A0A0A]">
-            {fase === "pix" ? "Pague o PIX" : fase === "processando" ? "Fazendo o pedido" : fase === "feita" ? "Pedido feito" : "Pagar pedido"}
+            {fase === "pix" ? "Pague o PIX" : fase === "lote" ? "Pedido pago" : fase === "processando" ? "Fazendo o pedido" : fase === "feita" ? "Pedido feito" : "Pagar pedido"}
           </h2>
         </div>
         <button type="button" onClick={onFechar} aria-label="Fechar" className="-mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#737373] hover:bg-[#F5F5F5] hover:text-[#0A0A0A]">
@@ -194,11 +195,13 @@ export default function PagarC7Janela({
             <>
               {compra.erro && <p className="mt-4 rounded-xl bg-[#FEF2F2] p-3 text-[12px] text-[#B91C1C]">{compra.erro}</p>}
               {aviso && <p className="mt-4 rounded-xl bg-[#FFFBEB] p-3 text-[12px] text-[#92400E]">{aviso}</p>}
-              {resp?.depois_do_corte_flex && (
-                <p className="mt-4 flex gap-2 rounded-xl bg-[#FFFBEB] p-3 text-[12px] leading-relaxed text-[#92400E]">
-                  <AlertTriangle size={14} className="mt-0.5 shrink-0" /> Passou do horário de corte do FLEX (14h; sábado, 12h). A C7 despacha no próximo dia útil.
-                </p>
-              )}
+              <p className="mt-4 flex gap-2 rounded-xl bg-[#F5F5F5] p-3 text-[12px] leading-relaxed text-[#525252]">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                <span>
+                  A Velo manda os pedidos para a C7 em lote, só em dia útil: {compra.flex ? "FLEX às 11h" : "às 12h"}. O valor fica reservado no seu Saldo Velo até lá.
+                  Se o prazo de despacho do Mercado Livre vencer antes, o pedido sai na hora.
+                </span>
+              </p>
               {falta > 0 && (
                 <p className="mt-4 text-[12px] leading-relaxed text-[#737373]">
                   Falta {formatBRL(falta)}. O PIX mínimo é de R$ 10,00{recargaValor > falta ? `; os ${formatBRL(recargaValor - falta)} que sobrarem ficam no seu Saldo Velo para a próxima compra` : ""}.
@@ -242,8 +245,19 @@ export default function PagarC7Janela({
             </button>
           )}
           <p className="mt-4 flex items-center justify-center gap-2 text-[12px] text-[#737373]">
-            <Loader2 size={13} className="animate-spin" /> Assim que o PIX cair, a Velo faz o pedido na C7.
+            <Loader2 size={13} className="animate-spin" /> Assim que o PIX cair, o valor fica reservado e o pedido entra no próximo lote da C7.
           </p>
+        </div>
+      )}
+
+      {compra && fase === "lote" && (
+        <div className="flex flex-col items-center py-8 text-center">
+          <div className="grid h-12 w-12 place-items-center rounded-full bg-[#0A0A0A] text-white"><Check size={22} strokeWidth={2.5} /></div>
+          <p className="mt-3 text-[15px] font-semibold text-[#0A0A0A]">O pedido vai para a C7 {textoDoLote(compra.lote_em)}</p>
+          <p className="mt-1 max-w-[320px] text-[12px] leading-relaxed text-[#737373]">
+            {formatBRL(compra.total)} reservados no seu Saldo Velo. Antes de comprar, a Velo confere se a venda continua ativa no Mercado Livre; se for cancelada, o valor volta para o seu saldo.
+          </p>
+          <p className="mt-3 text-[12px] text-[#737373]">Pode fechar esta janela.</p>
         </div>
       )}
 
@@ -259,7 +273,7 @@ export default function PagarC7Janela({
         <div className="flex flex-col items-center py-8 text-center">
           <div className="grid h-12 w-12 place-items-center rounded-full bg-[#0A0A0A] text-white"><Check size={22} strokeWidth={2.5} /></div>
           <p className="mt-3 text-[15px] font-semibold text-[#0A0A0A]">Pedido feito na C7</p>
-          {compra.c7_pedido_id && <p className="mt-1 text-[12px] text-[#737373]">Nº {compra.c7_pedido_id} · {formatBRL(compra.valor_pago ?? compra.total)}</p>}
+          {(compra.etq || compra.c7_pedido_id) && <p className="mt-1 text-[12px] text-[#737373]">Pedido {compra.etq ?? compra.c7_pedido_id} · {formatBRL(compra.valor_pago ?? compra.total)}</p>}
           {saldo > 0 && <p className="mt-3 text-[12px] text-[#737373]">Ficaram {formatBRL(saldo)} no seu Saldo Velo para a próxima compra.</p>}
         </div>
       )}

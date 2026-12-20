@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-19
+atualizado: 2026-12-20
 ---
 
 > **01/12/2026: Velo v2 publicada na `main`** (merge `e48529605`, pedido do dono). A v2 ficou como base, então a volta da main para `d3129bb` (Lucas, 29/11) **não** vale mais; por cima entraram tudo o que a main ganhou depois (Utmify, `visitor_origins`/origem entre navegadores, conferência de anúncios, prévia de variações, 1ª compra no webhook) e as escolhas da volta (contato nos reembolsos, opções da fornecedora, guia pós-venda, Ver tutorial). Falta no Supabase: publicar as functions da v2 (`validapay-checkout`, `funil-numeros --no-verify-jwt`, `atlas-search`, `atlas-chat`, `support-chat`, `support-assistant`, `generate-product-image`, `generate-store-banner`, `ml-publish`, `admin-sandbox-subscription`), conferir os preços da ValidaPay (`VALIDAPAY_PRICE_BASE` = R$ 49,90, `VALIDAPAY_PRICE_PRO` = R$ 89,90; o voucher de 44,4939% só dá R$ 49,90 em cima de R$ 89,90) e as URLs de retorno do Auth.
@@ -19,6 +19,7 @@ atualizado: 2026-12-19
 - [ ] (19/12) Preparo da Rodada 4 pronto: Lovable publicar `c7-compra`, `support-assistant` e `atlas-chat` (podem ir já; só mudam para quem tem a API liberada). **Na Rodada 4:** mover `drizzle/rodada4/c7_faq_fluxo_api.sql` para `drizzle/migrations` com o próximo número e aplicar (14 artigos). **Antes de `compra_api = todos`: desligar o bot de compra** (Admin → Bot de compra), porque com a API liberada Pedidos esconde a conta C7 Drop que o bot usa nos pedidos mistos. Loja própria continua no fluxo antigo (decisão do dono, 19/12) → [[Compra pela API da C7]].
 - [ ] (19/12) **Rodada 5** pronta no código (carteira do vendedor, pagar automaticamente, reembolso de venda 48 h, modo de teste, aba Lançamento): Lovable aplicar a migration `0103_c7_carteira_vendedor` (vai renumerar) e publicar `c7-compra`, `c7-compras-cron`, `c7-webhook`, `c7-carteira-admin`, `c7-sync-catalogo`, `scrape-c7drop`. Depois seguir o checklist da aba **Lançamento** da Carteira C7. Pendentes: criar produtos **com variação** pela API (ficam de fora nesta etapa) e rodar o modo `criar` sozinho no completo diário → [[Compra pela API da C7]].
 - [ ] Ligar `c7_sync_state.usar_preco_vip` só quando a Etapa 2 (pagar dentro da Velo) estiver pronta → [[Custo DROPSHIPPING até a Etapa 2]].
+- [ ] (20/12) **Ajuste final do reembolso** pronto no código (lote em dia útil, saldo a entrar, Lista para o Caio, ETQ, produto guardado): Lovable aplicar `0104_c7_lote_creditos` e publicar `c7-compra`, `c7-compras-cron`, `c7-carteira-admin`, `support-assistant`, `atlas-chat`. Depois: **reuso da unidade guardada na C7** (vender de novo o produto devolvido sem defeito antes dos 60 dias) → [[Compra pela API da C7]].
 - [ ] O scraper grava a variação falsa de faixa ("Compra: Atacado…") quando a C7 cadastra assim; conferir se isso chega ao ML como variação.
 
 ## Fotos principais e títulos variados (09/12)
