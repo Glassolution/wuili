@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-21
+atualizado: 2026-12-20
 fontes: [supabase/functions/]
 ---
 # Edge Functions (mapa por domínio)
@@ -9,7 +9,7 @@ Pasta `supabase/functions/<nome>/index.ts`. Regras: `supabase/functions/AGENTS.m
 ## Mercado Livre → [[Mercado Livre]]
 - Conta: `ml-connect`, `ml-callback` (salva token), `ml-account-info`, `ml-seller-status`, `ml-seller-readiness-refresh`, `ml-setup-webhook`
 - Anúncios: `ml-publish`, `ml-update-listing`, `ml-delete-listing`, `ml-item-details`, `ml-search`, `ml-sync-listings-status`, `ml-sync-stock` (estoque e custo C7; pausa por preço recusado volta ao ar quando o custo deixa de estar acima do custo do anúncio; fila por prioridade em `priority.ts` → [[Mercado Livre]]), `auto-publish-pending`
-- Pedidos: `ml-orders-webhook-v2` (ack rápido → fila), `ml-webhook-processor` (cron 1 min), `ml-orders-webhook` (antigo), `ml-sync-orders`, `ml-retry-shipping-labels`, `ml-backfill-*`
+- Pedidos: `ml-orders-webhook-v2` (ack rápido → fila), `ml-webhook-processor` (cron 1 min), `ml-orders-webhook` (antigo), `ml-sync-orders`, `ml-sync-shipments` (cron 15 min, situação do envio), `ml-retry-shipping-labels`, `ml-backfill-*`
 - Conformidade/ajustes: `ml-compliance-*`, `ml-catalog-*`, `ml-fix-*`, `ml-audit-variations`, `ml-variation-completion-preview` (admin, somente leitura, até 10 IDs), `ml-republish-legacy-shipping`, `cleanup-ml-duplicates`
 
 ## Pagamentos e assinatura → [[ValidaPay]]

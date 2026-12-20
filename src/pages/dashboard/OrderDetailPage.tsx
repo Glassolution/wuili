@@ -17,6 +17,7 @@ import CompraC7Bloco, { useVendaC7 } from "@/components/dashboard/compraC7/Compr
 import { veloToast } from "@/components/ui/velo-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { statusComEnvio } from "@/lib/statusDoPedido";
 import type { Database } from "@/integrations/supabase/types";
 
 type MlOrderRow = Database["public"]["Views"]["ml_orders_view"]["Row"];
@@ -231,7 +232,7 @@ const OrderDetailPage = () => {
     { label: "Entregue", date: order.date_delivered },
   ];
 
-  const statusKey = (order.status ?? "pending").toLowerCase();
+  const statusKey = (statusComEnvio(order.status, order.shipment_status) ?? "pending").toLowerCase();
   const statusLabel = statusLabels[statusKey] ?? clean(order.status);
   const isRefunded = REFUND_STATUSES.has(statusKey);
 

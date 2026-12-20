@@ -14,6 +14,7 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { escolherDonoDaVenda, ordenarIntegracoes, type IntegracaoCandidata } from "./mlIntegrationOwner.ts";
 import { mlFetch } from "./mlClient.ts";
+import { camposDeRastreio } from "./mlShipmentTracking.ts";
 import { dispatchOrderToBot, retryShippingLabel } from "./c7dropBotDispatch.ts";
 import { healPublicationLink, resolveCatalogLink } from "./catalogLink.ts";
 
@@ -282,6 +283,8 @@ async function handleOrdersTopic(
   let shipmentAddr: Record<string, any> = shipping.receiver_address ?? {};
   let shipmentReceiverName: string | null = null;
   let shipmentReceiverPhone: string | null = null;
+  // Situação do envio ("a caminho", "entregue"), datas e rastreio — ver mlShipmentTracking.ts
+  let rastreio: Record<string, unknown> = {};
 
   if (shipmentId) {
     try {
@@ -290,6 +293,7 @@ async function handleOrdersTopic(
       });
       if (shipRes.ok) {
         const shipData = await shipRes.json();
+        rastreio = camposDeRastreio(shipData);
         if (shipData?.receiver_address) {
           shipmentAddr = { ...shipmentAddr, ...shipData.receiver_address };
         }
@@ -317,6 +321,7 @@ async function handleOrdersTopic(
         status: normalizedStatus,
         raw: { ...mlOrder, shipping: { ...shipping, receiver_address: shipmentAddr } },
         updated_at: new Date().toISOString(),
+        ...rastreio,
       })
       .eq("id", existing.id);
 
@@ -487,6 +492,7 @@ async function handleOrdersTopic(
       fulfillment_error: stockIssue,
       ordered_at: mlOrder.date_created ?? new Date().toISOString(),
       raw: fullMlOrder,
+      ...rastreio,
     })
     .select("id")
     .single();
@@ -715,6 +721,47 @@ async function markDropshipMlCancellation(
 }
 
 
+/**
+ * Aviso de envio do Mercado Livre (tópico `shipments`): atualiza a situação do
+ * envio nos pedidos que já existem na Velo. Não cria pedido nem muda `status`.
+ */
+async function handleShipmentsTopic(
+  supabase: SupabaseClient,
+  body: Record<string, unknown>,
+): Promise<string> {
+  const shipmentId = String((body?.resource ?? "") as string).replace(/^\/shipments\//, "").trim();
+  if (!/^\d+$/.test(shipmentId)) return "skipped_missing_ids";
+
+  const { data: pedidos, error } = await supabase
+    .from("orders")
+    .select("id, user_id")
+    .eq("platform", "mercadolivre")
+    .eq("shipment_id", shipmentId);
+  if (error) throw new Error(`orders: ${error.message}`);
+  if (!pedidos?.length) return "skipped_shipment_without_local_order";
+
+  let accessToken: string | null = null;
+  for (const userId of new Set(pedidos.map((p) => p.user_id as string))) {
+    accessToken = await getFreshToken(supabase, userId);
+    if (accessToken) break;
+  }
+  if (!accessToken) return "skipped_no_token";
+
+  const res = await mlFetch(`https://api.mercadolibre.com/shipments/${shipmentId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return `ml_get_shipment_${res.status}`;
+  const campos = camposDeRastreio(await res.json().catch(() => null));
+  if (!Object.keys(campos).length) return "skipped_shipment_without_status";
+
+  const { error: updErr } = await supabase
+    .from("orders")
+    .update({ ...campos, updated_at: new Date().toISOString() })
+    .in("id", pedidos.map((p) => p.id as string));
+  if (updErr) throw new Error(`update_shipment_failed: ${updErr.message}`);
+  return `shipment_${campos.shipment_status}_${pedidos.length}`;
+}
+
 export async function processQueueEvent(
   supabase: SupabaseClient,
   body: Record<string, unknown>,
@@ -722,6 +769,7 @@ export async function processQueueEvent(
   const topic = parseTopic(body);
   if (topic.includes("item")) return await handleItemsTopic(supabase, body);
   if (topic.includes("order")) return await handleOrdersTopic(supabase, body);
+  if (topic.includes("shipment")) return await handleShipmentsTopic(supabase, body);
   return "ignored_topic";
 }
 

@@ -12,6 +12,8 @@ import GuiaPosVenda from "@/components/dashboard/GuiaPosVenda";
 import { rotuloDaCompra, type VendaC7 } from "@/components/dashboard/compraC7/compraC7";
 import SaldoVeloCartao from "@/components/dashboard/compraC7/SaldoVeloCartao";
 
+import { statusComEnvio } from "@/lib/statusDoPedido";
+
 type MlOrderRow = Database["public"]["Views"]["ml_orders_view"]["Row"];
 
 
@@ -177,7 +179,7 @@ const mlParaItem = (
   extras: Record<string, string[]> = {},
   extrasPorTitulo: Record<string, string[]> = {},
 ): PedidoMobile => {
-  const status = String(order.status ?? "pending");
+  const status = String(statusComEnvio(order.status, order.shipment_status) ?? "pending");
   const codigo = texto(order.ml_order_id ?? order.external_order_id ?? order.id) || order.id;
   return {
     id: String(order.id),

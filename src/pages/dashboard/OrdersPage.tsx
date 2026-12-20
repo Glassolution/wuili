@@ -38,6 +38,7 @@ import GuiaPosVenda from "@/components/dashboard/GuiaPosVenda";
 import { isAdminEmail } from "@/lib/adminAccess";
 import { usePlan, type PlanName } from "@/hooks/usePlan";
 import MascoteVelo from "@/components/MascoteVelo";
+import { statusComEnvio } from "@/lib/statusDoPedido";
 
 
 type MlOrderRow = Database["public"]["Views"]["ml_orders_view"]["Row"];
@@ -1524,8 +1525,8 @@ const OrderRow = ({
           </div>
           <div className="min-w-0">
             <p className="text-[11px] font-semibold text-[#8E8E87]">Status</p>
-            <span className={`mt-1 inline-flex h-7 items-center rounded-full border px-2.5 text-[11px] font-semibold ${getStatusStyle(order.status)}`}>
-              {getStatusLabel(order.status)}
+            <span className={`mt-1 inline-flex h-7 items-center rounded-full border px-2.5 text-[11px] font-semibold ${getStatusStyle(statusComEnvio(order.status, order.shipment_status))}`}>
+              {getStatusLabel(statusComEnvio(order.status, order.shipment_status))}
             </span>
           </div>
           <div className="min-w-0">
@@ -1578,9 +1579,9 @@ const OrderRow = ({
 
         <div className="min-w-0 md:flex md:justify-center">
           <p className="text-[12px] font-medium uppercase text-[#A3A3A3] md:hidden">Status</p>
-          <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[14px] ${coresDoStatus(order.status).texto}`}>
-            <span className={`h-2 w-2 shrink-0 rounded-full ${coresDoStatus(order.status).ponto}`} />
-            {getStatusLabel(order.status)}
+          <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[14px] ${coresDoStatus(statusComEnvio(order.status, order.shipment_status)).texto}`}>
+            <span className={`h-2 w-2 shrink-0 rounded-full ${coresDoStatus(statusComEnvio(order.status, order.shipment_status)).ponto}`} />
+            {getStatusLabel(statusComEnvio(order.status, order.shipment_status))}
           </span>
         </div>
 

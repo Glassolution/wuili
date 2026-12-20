@@ -37,7 +37,7 @@ export function makeMlWebhookHandler(source: string, tag: string) {
       if (!body || typeof body !== "object") return json({ ok: true, ignored: "bad_payload" });
 
       const topic = parseTopic(body as Record<string, unknown>);
-      if (!topic || (!topic.includes("item") && !topic.includes("order"))) {
+      if (!topic || (!topic.includes("item") && !topic.includes("order") && !topic.includes("shipment"))) {
         return json({ ok: true, ignored: "topic" });
       }
 

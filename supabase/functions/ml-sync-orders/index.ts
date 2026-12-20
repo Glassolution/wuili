@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { dispatchOrderToBot, retryShippingLabel } from "../_shared/c7dropBotDispatch.ts";
 import { healPublicationLink, resolveCatalogLink } from "../_shared/catalogLink.ts";
 import { isDeadRefreshError, markRefreshTokenDead } from "../_shared/mlSellerToken.ts";
+import { camposDeRastreio } from "../_shared/mlShipmentTracking.ts";
 
 
 const corsHeaders = {
@@ -310,6 +311,7 @@ async function syncUserOrders(
           tracking_code: resolvedTrackingCode,
           raw: { ...fullOrder, shipping },
           updated_at: new Date().toISOString(),
+          ...camposDeRastreio(shipping),
         };
         // Backfill buyer/shipping fields when we now have them
         if (buyerName && buyerName !== "Comprador") updatePayload.buyer_name = buyerName;

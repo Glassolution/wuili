@@ -3668,6 +3668,9 @@ export type Database = {
           cj_variant_id: string | null
           cost_price: number | null
           created_at: string | null
+          date_delivered: string | null
+          date_ready_to_ship: string | null
+          date_shipped: string | null
           external_order_id: string | null
           fulfilled_at: string | null
           fulfillment_error: string | null
@@ -3686,7 +3689,10 @@ export type Database = {
           quantity: number
           raw: Json | null
           sale_price: number
+          shipment_checked_at: string | null
           shipment_id: string | null
+          shipment_status: string | null
+          shipment_substatus: string | null
           status: string
           supplier_url: string | null
           total_amount: number | null
@@ -3715,6 +3721,9 @@ export type Database = {
           cj_variant_id?: string | null
           cost_price?: number | null
           created_at?: string | null
+          date_delivered?: string | null
+          date_ready_to_ship?: string | null
+          date_shipped?: string | null
           external_order_id?: string | null
           fulfilled_at?: string | null
           fulfillment_error?: string | null
@@ -3733,7 +3742,10 @@ export type Database = {
           quantity?: number
           raw?: Json | null
           sale_price?: number
+          shipment_checked_at?: string | null
           shipment_id?: string | null
+          shipment_status?: string | null
+          shipment_substatus?: string | null
           status?: string
           supplier_url?: string | null
           total_amount?: number | null
@@ -3761,6 +3773,9 @@ export type Database = {
           cj_variant_id?: string | null
           cost_price?: number | null
           created_at?: string | null
+          date_delivered?: string | null
+          date_ready_to_ship?: string | null
+          date_shipped?: string | null
           external_order_id?: string | null
           fulfilled_at?: string | null
           fulfillment_error?: string | null
@@ -3779,7 +3794,10 @@ export type Database = {
           quantity?: number
           raw?: Json | null
           sale_price?: number
+          shipment_checked_at?: string | null
           shipment_id?: string | null
+          shipment_status?: string | null
+          shipment_substatus?: string | null
           status?: string
           supplier_url?: string | null
           total_amount?: number | null
@@ -6536,6 +6554,9 @@ export type Database = {
           catalog_title: string | null
           cost_price: number | null
           created_at: string | null
+          date_delivered: string | null
+          date_ready_to_ship: string | null
+          date_shipped: string | null
           external_order_id: string | null
           fulfillment_status: string | null
           id: string | null
@@ -6548,6 +6569,8 @@ export type Database = {
           quantity: number | null
           sale_price: number | null
           shipment_id: string | null
+          shipment_status: string | null
+          shipment_substatus: string | null
           status: string | null
           supplier_name: string | null
           supplier_url: string | null
