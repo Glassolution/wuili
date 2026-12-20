@@ -80,7 +80,7 @@ export async function gerarPixComVaga(supa: Supa, recId: string, valor: number, 
     if (!ehLimiteDePendentes(g.status, g.erro)) return { ok: false, cheio: false, erro: ultimo, mensagem: g.erro.mensagem };
   }
   await avisarAdmins(supa, "c7-chaves-recarga-cheias", 6, "Chaves de recarga cheias",
-    `Todas as ${vagas.length} chaves da C7 estão com 5 PIX de recarga abertos. Vendedores não conseguem gerar PIX até algum vencer (1 h). Cadastre mais chaves (C7_API_KEY_RECARGA_<n>).`);
+    `Todas as ${vagas.length} chaves da C7 estão com 5 PIX de recarga abertos. Vendedores não conseguem gerar PIX até algum vencer (1 h). Cadastre mais chaves (C7_API_KEY_<n>, com o segredo C7_WEBHOOK_SECRET_<n>).`);
   return { ok: false, cheio: true, erro: ultimo || "todas as chaves com 5 PIX abertos", mensagem: MENSAGEM_CHAVES_CHEIAS };
 }
 

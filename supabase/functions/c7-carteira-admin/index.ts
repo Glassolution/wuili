@@ -58,7 +58,7 @@ import { C7SemChave, cotarPedidoC7, lerCarteiraC7 } from "../_shared/c7Api.ts";
 import { ligacaoDoItem } from "../_shared/c7Compra.ts";
 import { abrirDevolucaoDeSaldo, avisarAdmins, etqDaCompra } from "../_shared/c7CompraBanco.ts";
 import { abertosPorVaga, atualizarRecarga, COLUNAS_RECARGA, criarRecargaAvulsa, type RecargaLinha, vistaRecarga } from "../_shared/c7CompraFluxo.ts";
-import { MAX_PENDENTES_POR_CHAVE, nomeDoSegredo, vagasDeRecarga, vagasSemSegredo } from "../_shared/c7Chaves.ts";
+import { MAX_PENDENTES_POR_CHAVE, nomeDaChave, nomeDoSegredo, vagasDeRecarga, vagasSemSegredo } from "../_shared/c7Chaves.ts";
 import { diaDoSaque, textoDoDia } from "../_shared/c7Lote.ts";
 import { FILTRO_NAO_LIGADO } from "../_shared/c7Sync.ts";
 import { mlFetch } from "../_shared/mlClient.ts";
@@ -816,10 +816,10 @@ async function checklist(supa: Supa, estado: Record<string, unknown> | null): Pr
   const semSegredo = vagasSemSegredo();
   const abertos = Object.values(await abertosPorVaga(supa)).reduce((a, b) => a + b, 0);
   const detalheChaves = extras === 0
-    ? "Só a chave principal: 5 PIX abertos travam os depósitos de todos por até 1 h. Cadastre C7_API_KEY_RECARGA_2 (e o segredo do webhook dela) em diante."
+    ? "Só a chave principal: 5 PIX abertos travam os depósitos de todos por até 1 h. Cadastre C7_API_KEY_2 (e o segredo do webhook dela, C7_WEBHOOK_SECRET_2) em diante."
     : semSegredo.length
       ? `Falta o segredo do webhook de: ${semSegredo.map(nomeDoSegredo).join(", ")}. Sem ele o PIX só cai pela consulta (mais lento).`
-      : `${extras} ${extras === 1 ? "chave extra" : "chaves extras"} + a principal: até ${vagas.length * MAX_PENDENTES_POR_CHAVE} PIX abertos ao mesmo tempo. Agora: ${abertos}.`;
+      : `${extras} ${extras === 1 ? "chave extra" : "chaves extras"} (${vagas.filter((n) => n !== 1).map(nomeDaChave).join(", ")}) + a principal: até ${vagas.length * MAX_PENDENTES_POR_CHAVE} PIX abertos ao mesmo tempo. Agora: ${abertos}.`;
   return [
     { id: "bot", titulo: "Bot de compra desligado", ok: !botLigado, detalhe: botLigado ? "O bot ainda está ligado. Desligue antes de liberar para todos." : "Desligado." },
     { id: "faq", titulo: "FAQ do fluxo novo na Central", ok: faqNovo, detalhe: faqNovo ? "Artigos de pós-venda já falam do lote, do saldo a entrar e do saque semanal." : "Peça à Lovable para aplicar a migration do FAQ (drizzle/rodada4)." },

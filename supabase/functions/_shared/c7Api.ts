@@ -1,10 +1,10 @@
 // Cliente da API da C7 Integra (https://www.c7integra.com.br/api/v1).
 // Docs: https://www.c7integra.com.br/developers
 // Chave no secret C7_API_KEY. Nunca logar a chave. Recargas PIX usam também as chaves
-// extras em rodízio (C7_API_KEY_RECARGA_<n>, ver c7Chaves.ts): `vaga` escolhe a chave.
+// extras em rodízio (C7_API_KEY_<n>, ver c7Chaves.ts): `vaga` escolhe a chave.
 // Limite: 120 req/min por chave; no 429 respeitamos o Retry-After.
 import type { C7Produto } from "./c7Link.ts";
-import { lerVar, nomeDaChave } from "./c7Chaves.ts";
+import { lerChave, nomeDaChave } from "./c7Chaves.ts";
 
 export const C7_API_BASE = "https://www.c7integra.com.br/api/v1";
 const MAX_TENTATIVAS_429 = 3;
@@ -28,9 +28,9 @@ export async function c7Fetch<T>(
   caminho: string,
   init: { method?: "GET" | "POST"; body?: unknown; idempotencyKey?: string; vaga?: number } = {},
 ): Promise<C7Resposta<T>> {
-  const nome = nomeDaChave(init.vaga ?? 1);
-  const chave = lerVar(nome);
-  if (!chave) throw new C7SemChave(nome);
+  const vaga = init.vaga ?? 1;
+  const chave = lerChave(vaga);
+  if (!chave) throw new C7SemChave(nomeDaChave(vaga));
   const headers: Record<string, string> = {
     Authorization: `Bearer ${chave}`,
     Accept: "application/json",

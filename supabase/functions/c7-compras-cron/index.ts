@@ -44,7 +44,7 @@ import {
   criarRecargaC7,
   lerCarteiraC7,
 } from "../_shared/c7Api.ts";
-import { lerVar, nomeDaChave } from "../_shared/c7Chaves.ts";
+import { lerChave } from "../_shared/c7Chaves.ts";
 import { desfechoDoErro } from "../_shared/c7Compra.ts";
 import { carregarEnvios, conferirNoMl, filtroDono, sellersDoUsuario } from "../_shared/c7Envio.ts";
 import { avisarAdmins, COLUNAS_COMPRA, type Compra, entrarNoLote, lerModoCompra, lerSaldo } from "../_shared/c7CompraBanco.ts";
@@ -120,7 +120,7 @@ async function conferirRecargas(supa: Supa, resumo: Record<string, number>) {
     await supa.from("c7_recargas").update({ updated_at: agoraIso() }).eq("id", r.id);
     // Sempre a chave que gerou o PIX (rodízio de chaves, c7Chaves.ts). Chave tirada do ar: pula.
     const vaga = r.chave_n ?? 1;
-    if (!lerVar(nomeDaChave(vaga))) continue;
+    if (!lerChave(vaga)) continue;
     if (r.status === "criando") {
       // Caiu entre gravar e gerar o PIX: a mesma chave devolve o mesmo PIX (ou gera agora).
       if (Date.now() - Date.parse(r.created_at) > 50 * 60_000) {
