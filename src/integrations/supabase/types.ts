@@ -930,12 +930,17 @@ export type Database = {
           estado: string
           feita_em: string | null
           flex: boolean
+          guardado_ate: string | null
+          guardado_em: string | null
+          guardado_obs: string | null
           id: string
           idempotency_key: string
           itens: NonNullable<Json>
+          lote_em: string | null
           ml_order_ids: string[]
           ml_pack_id: string | null
           ml_shipment_id: string | null
+          prazo_despacho: string | null
           rastreio: string | null
           rastreio_url: string | null
           reserva_n: number
@@ -965,12 +970,17 @@ export type Database = {
           estado?: string
           feita_em?: string | null
           flex?: boolean
+          guardado_ate?: string | null
+          guardado_em?: string | null
+          guardado_obs?: string | null
           id?: string
           idempotency_key: string
           itens?: NonNullable<Json>
+          lote_em?: string | null
           ml_order_ids?: string[]
           ml_pack_id?: string | null
           ml_shipment_id?: string | null
+          prazo_despacho?: string | null
           rastreio?: string | null
           rastreio_url?: string | null
           reserva_n?: number
@@ -999,12 +1009,17 @@ export type Database = {
           estado?: string
           feita_em?: string | null
           flex?: boolean
+          guardado_ate?: string | null
+          guardado_em?: string | null
+          guardado_obs?: string | null
           id?: string
           idempotency_key?: string
           itens?: NonNullable<Json>
+          lote_em?: string | null
           ml_order_ids?: string[]
           ml_pack_id?: string | null
           ml_shipment_id?: string | null
+          prazo_despacho?: string | null
           rastreio?: string | null
           rastreio_url?: string | null
           reserva_n?: number
@@ -1017,6 +1032,76 @@ export type Database = {
           valor_reservado?: number
         }
         Relationships: []
+      }
+      c7_creditos: {
+        Row: {
+          aberto_por: string | null
+          cancelado_motivo: string | null
+          compra_id: string
+          created_at: string
+          creditado_em: string | null
+          creditado_por: string | null
+          id: string
+          observacao: string | null
+          origem: string
+          prova: NonNullable<Json>
+          reembolso_venda_id: string | null
+          status: string
+          updated_at: string
+          user_id: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          aberto_por?: string | null
+          cancelado_motivo?: string | null
+          compra_id: string
+          created_at?: string
+          creditado_em?: string | null
+          creditado_por?: string | null
+          id?: string
+          observacao?: string | null
+          origem: string
+          prova?: NonNullable<Json>
+          reembolso_venda_id?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+          valor: number
+        }
+        Update: {
+          aberto_por?: string | null
+          cancelado_motivo?: string | null
+          compra_id?: string
+          created_at?: string
+          creditado_em?: string | null
+          creditado_por?: string | null
+          id?: string
+          observacao?: string | null
+          origem?: string
+          prova?: NonNullable<Json>
+          reembolso_venda_id?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "c7_creditos_compra_id_fkey"
+            columns: ["compra_id"]
+            isOneToOne: false
+            referencedRelation: "c7_compras"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "c7_creditos_reembolso_venda_id_fkey"
+            columns: ["reembolso_venda_id"]
+            isOneToOne: true
+            referencedRelation: "c7_reembolsos_venda"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       c7_movimentos: {
         Row: {
@@ -6566,6 +6651,39 @@ export type Database = {
         Args: { p_compra: string; p_motivo: string; p_valor: number }
         Returns: Json
       }
+      c7_compra_reservar: {
+        Args: {
+          p_automatica: boolean
+          p_compra: string
+          p_lote_em: string
+          p_prazo: string
+        }
+        Returns: Json
+      }
+      c7_compra_soltar_reserva: {
+        Args: { p_compra: string; p_estado: string; p_motivo: string }
+        Returns: Json
+      }
+      c7_credito_abrir: {
+        Args: {
+          p_admin: string
+          p_compra: string
+          p_observacao: string
+          p_origem: string
+          p_prova: Json
+          p_reembolso_venda: string
+          p_valor: number
+        }
+        Returns: Json
+      }
+      c7_credito_cancelar: {
+        Args: { p_admin: string; p_id: string; p_motivo: string }
+        Returns: Json
+      }
+      c7_credito_creditar: {
+        Args: { p_admin: string; p_id: string }
+        Returns: Json
+      }
       c7_lancar: {
         Args: {
           p_compra?: string
@@ -6636,6 +6754,8 @@ export type Database = {
         Returns: number
       }
       c7_soltar_fila: { Args: Record<PropertyKey, never>; Returns: undefined }
+      c7_soma_a_entrar: { Args: Record<PropertyKey, never>; Returns: number }
+      c7_soma_reservada: { Args: Record<PropertyKey, never>; Returns: number }
       c7_soma_saldos: { Args: Record<PropertyKey, never>; Returns: number }
       catalog_gallery_urls_hash: { Args: { p_images: Json }; Returns: string }
       catalog_payload_access_allowed: {

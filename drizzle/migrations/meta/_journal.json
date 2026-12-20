@@ -722,6 +722,13 @@
       "when": 1797749913600,
       "tag": "0102_0103_c7_carteira_vendedor",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1797773552694,
+      "tag": "0103_0104_c7_lote_creditos",
+      "breakpoints": true
     }
   ]
 }
