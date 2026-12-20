@@ -1193,6 +1193,7 @@ export type Database = {
       c7_recargas: {
         Row: {
           c7_recarga_id: string | null
+          chave_n: number
           compra_id: string | null
           copia_e_cola: string | null
           created_at: string
@@ -1212,6 +1213,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           c7_recarga_id?: string | null
+          chave_n?: number
           compra_id?: string | null
           copia_e_cola?: string | null
           created_at?: string
@@ -1230,6 +1232,7 @@ export type Database = {
         }
         Update: {
           c7_recarga_id?: string | null
+          chave_n?: number
           compra_id?: string | null
           copia_e_cola?: string | null
           created_at?: string
@@ -1703,6 +1706,7 @@ export type Database = {
           c7_preco_revisao: Json | null
           c7_product_id: string | null
           c7_product_ids: string[] | null
+          c7_retirado_em: string | null
           c7_sincronizado_em: string | null
           c7_sku: string | null
           c7drop_id: string | null
@@ -1759,6 +1763,7 @@ export type Database = {
           c7_preco_revisao?: Json | null
           c7_product_id?: string | null
           c7_product_ids?: string[] | null
+          c7_retirado_em?: string | null
           c7_sincronizado_em?: string | null
           c7_sku?: string | null
           c7drop_id?: string | null
@@ -1814,6 +1819,7 @@ export type Database = {
           c7_preco_revisao?: Json | null
           c7_product_id?: string | null
           c7_product_ids?: string[] | null
+          c7_retirado_em?: string | null
           c7_sincronizado_em?: string | null
           c7_sku?: string | null
           c7drop_id?: string | null
