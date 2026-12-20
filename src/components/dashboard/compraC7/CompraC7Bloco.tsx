@@ -25,7 +25,9 @@ export function useVendaC7(mlOrderId: string | null | undefined) {
   };
 }
 
-const REGRAS_DEVOLUCAO = "Sem defeito: não gera dinheiro; o produto fica guardado na C7 por 60 dias. Com defeito: troca. Produto errado ou indisponível: o valor fica a entrar no seu Saldo Velo até a C7 creditar. Venda cancelada no Mercado Livre: peça o reembolso em até 48 horas em Pedidos › Saldo Velo.";
+const DICA_PAGAR = "Os pedidos vão para a fornecedora em dias úteis: às 12h (às 11h no FLEX). Vendas depois desse horário vão no próximo dia útil.";
+const DICA_GUARDADO = "Devolução sem defeito não gera reembolso em dinheiro. O produto fica guardado na fornecedora por 60 dias.";
+const REGRAS_DEVOLUCAO = "Sem defeito: não gera dinheiro; o produto fica guardado na fornecedora por 60 dias. Com defeito: troca. Produto errado ou indisponível: o valor fica a entrar no seu Saldo Velo até a C7 creditar. Venda cancelada no Mercado Livre: peça o reembolso em até 48 horas em Pedidos › Saldo Velo.";
 
 export default function CompraC7Bloco({
   mlOrderId,
@@ -68,7 +70,7 @@ export default function CompraC7Bloco({
         veloToast.error(r.mensagem ?? "Cadastre sua chave Pix.");
       } else if (!r.ok) veloToast.error(r.mensagem ?? "Não deu para pedir agora.");
       else {
-        veloToast.success("Devolução pedida. O PIX cai na sua chave depois da análise.");
+        veloToast.success(r.mensagem ?? "Saque pedido. O PIX é pago na sexta-feira, na sua chave Pix.");
         atualizar();
       }
     } catch (e) {
@@ -91,17 +93,21 @@ export default function CompraC7Bloco({
       {emAndamento ? (compra?.estado === "aguardando_pix" ? "Ver PIX" : "Acompanhar pagamento") : podePagar || compra?.estado === "cotada" ? "Pagar pedido" : motivo ?? "Pagar pedido"}
     </button>
   );
+  // Texto miúdo embaixo do Pagar (some quando a compra já está em andamento).
+  const dicaPagar = botaoPrincipal && !emAndamento ? (
+    <p className={`mt-1.5 text-[11.5px] leading-snug text-[#737373] ${variante === "mobile" ? "text-center" : "max-w-[260px]"}`}>{DICA_PAGAR}</p>
+  ) : null;
 
   const linhaSaldo = (saldo > 0 || devolucao) && (
     <p className="text-[12px] text-[#737373]">
       Saldo Velo: <span className="font-semibold text-[#0A0A0A]">{formatBRL(saldo)}</span>
       {devolucao ? (
-        <span> · devolução de {formatBRL(devolucao.valor)} em análise</span>
+        <span> · saque de {formatBRL(devolucao.valor)} pedido{devolucao.previsto_texto ? `, pago na ${devolucao.previsto_texto}` : ""}</span>
       ) : saldo >= 1 ? (
         <>
           {" · "}
           <button type="button" onClick={pedirDevolucao} disabled={pedindo} className="font-semibold text-[#0A0A0A] underline underline-offset-2 disabled:opacity-50">
-            pedir devolução por PIX
+            sacar
           </button>
         </>
       ) : null}
@@ -132,7 +138,7 @@ export default function CompraC7Bloco({
       {compra?.guardado_ate && (
         <p className="flex items-start gap-1.5 rounded-lg bg-[#F5F5F5] px-2.5 py-2 text-[12px] leading-relaxed text-[#525252]">
           <Archive size={13} strokeWidth={1.8} className="mt-[2px] shrink-0" />
-          <span>Devolução sem defeito: produto guardado na C7 até <span className="font-semibold text-[#0A0A0A]">{diaMes(compra.guardado_ate)}</span>. Não gera dinheiro.</span>
+          <span>{DICA_GUARDADO} Guardado até <span className="font-semibold text-[#0A0A0A]">{diaMes(compra.guardado_ate)}</span>.</span>
         </p>
       )}
       {compra?.rastreio && (
@@ -174,6 +180,7 @@ export default function CompraC7Bloco({
     return (
       <div>
         {botaoPrincipal}
+        {dicaPagar}
         {detalhes}
         {devolucaoC7}
         {janela}
@@ -188,7 +195,7 @@ export default function CompraC7Bloco({
           <h2 className="text-[16px] font-semibold text-[#0A0A0A]">Compra na C7</h2>
           <div className="mt-2">{detalhes}</div>
         </div>
-        {botaoPrincipal && <div className="shrink-0">{botaoPrincipal}</div>}
+        {botaoPrincipal && <div className="shrink-0">{botaoPrincipal}{dicaPagar}</div>}
       </div>
       {devolucaoC7}
       {janela}

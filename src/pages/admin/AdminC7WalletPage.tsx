@@ -662,6 +662,105 @@ type AcaoReembolso =
   | { tipo: "recusar"; r: Reembolso; motivo: string }
   | { tipo: "marcar"; r: Reembolso; enviado: boolean };
 
+// ── saques da semana (21/12/2026) ───────────────────────────────────────────
+// Saque semanal: pedido até quinta é pago na sexta. Agrupa os saques abertos pelo dia
+// de pagamento, com o total, e "Pagar todos" manda os PIX daquele dia (e atrasados).
+type SaqueDaSemana = { id: string; valor: number; status: string; erro: string | null; pedido_em: string; pix_atual: string | null; vendedor: Vendedor };
+type GrupoSaques = { dia: string; dia_texto: string; vencido: boolean; hoje: boolean; total: number; quantidade: number; a_pagar: number; sem_chave: number; linhas: SaqueDaSemana[] };
+
+function CartaoSaquesSemana() {
+  const [pagar, setPagar] = useState<GrupoSaques | null>(null);
+  const [abertos, setAbertos] = useState<Record<string, boolean>>({});
+  const q = useQuery({
+    queryKey: ["c7-carteira", "saques-semana"],
+    queryFn: () => chamar<Resposta & { grupos: GrupoSaques[] }>({ acao: "saques_semana" }),
+  });
+  const executar = useAcaoDeDialogo((g: GrupoSaques) => chamar<Resposta>({ acao: "pagar_saques_semana", dia: g.dia }), "Saques pagos.", () => setPagar(null));
+  const grupos = q.data?.ok === false ? [] : q.data?.grupos ?? [];
+
+  return (
+    <Cartao
+      titulo="Saques da semana"
+      sub="Pedidos até quinta são pagos na sexta, todos de uma vez. Sexta feriado: no próximo dia útil."
+    >
+      {q.isLoading ? (
+        <Carregando />
+      ) : q.isError || q.data?.ok === false ? (
+        <ErroCarga mensagem={mensagemDe(q.data, q.error)} onTentar={() => void q.refetch()} />
+      ) : grupos.length === 0 ? (
+        <Vazio icone={CheckCircle2} tom="bom" titulo="Nenhum saque esperando" texto="Quando um vendedor pedir o saque do saldo disponível, ele entra no pagamento da sexta." />
+      ) : (
+        <div className="c7w-list">
+          {grupos.map((g) => (
+            <div key={g.dia} className="c7w-item">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
+                  <p className="c7w-strong flex flex-wrap items-center gap-2">
+                    <span className="capitalize">{g.dia_texto}</span>
+                    {g.vencido ? <Etiqueta tom="ruim" ponto>Atrasado</Etiqueta> : g.hoje ? <Etiqueta tom="info" ponto>Hoje</Etiqueta> : null}
+                  </p>
+                  <p className="c7w-muted mt-0.5">
+                    {g.quantidade} {g.quantidade === 1 ? "saque" : "saques"}
+                    {g.a_pagar < g.quantidade ? ` · ${g.quantidade - g.a_pagar} sem confirmação da ValidaPay` : ""}
+                    {g.sem_chave ? ` · ${g.sem_chave} sem chave Pix` : ""}
+                  </p>
+                </div>
+                <p className="mr-auto text-[18px] font-semibold tabular-nums sm:mr-0">{brl(g.total)}</p>
+                <div className="c7w-actions">
+                  <button type="button" onClick={() => setAbertos((a) => ({ ...a, [g.dia]: !a[g.dia] }))} className="c7w-btn c7w-btn--sm">
+                    {abertos[g.dia] ? "Esconder" : "Ver"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={g.a_pagar === 0}
+                    onClick={() => {
+                      executar.limparErro();
+                      setPagar(g);
+                    }}
+                    className="c7w-btn c7w-btn--sm c7w-btn--primary"
+                  >
+                    <Send size={13} /> Pagar todos
+                  </button>
+                </div>
+              </div>
+              {abertos[g.dia] ? (
+                <ul className="mt-3 divide-y divide-[var(--c7-line)]">
+                  {g.linhas.map((l) => (
+                    <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2 text-[13px]">
+                      <span className="min-w-0 flex-1">
+                        <span className="c7w-strong block truncate">{l.vendedor.nome}</span>
+                        <span className="c7w-muted block truncate">
+                          Pix: {l.pix_atual ?? <span className="c7w-neg-alert font-semibold">sem chave</span>} · pedido {dataHora(l.pedido_em)}
+                          {l.status === "enviando" ? " · sem confirmação: confira na ValidaPay" : l.status === "falhou" && l.erro ? ` · ${l.erro}` : ""}
+                        </span>
+                      </span>
+                      <span className="font-semibold tabular-nums">{brl(l.valor)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      )}
+      <Confirmar
+        aberto={pagar !== null}
+        titulo={pagar ? `Pagar ${pagar.a_pagar} saques de ${pagar.dia_texto}?` : ""}
+        texto={
+          pagar
+            ? `${brl(pagar.total)} deste dia, mais os saques atrasados que ainda estiverem abertos. A Velo manda um PIX por vendedor, pela ValidaPay, na chave cadastrada. Quem não tem chave recebe um aviso e fica para depois. PIX sem resposta nunca é reenviado sozinho.`
+            : ""
+        }
+        rotulo="Pagar todos"
+        pendente={executar.isPending}
+        erro={executar.erro}
+        onConfirmar={() => pagar && executar.mutate(pagar)}
+        onFechar={() => setPagar(null)}
+      />
+    </Cartao>
+  );
+}
+
 function AbaReembolsos() {
   const [filtro, setFiltro] = useState<"abertos" | "todos">("abertos");
   const [pagina, setPagina] = useState(0);
@@ -730,7 +829,7 @@ function AbaReembolsos() {
         <Etiqueta tom={STATUS_REEMBOLSO[r.status].tom} ponto>
           {STATUS_REEMBOLSO[r.status].rotulo}
         </Etiqueta>
-        <Etiqueta>{r.tipo === "pedido" ? "Pedido não saiu" : "Devolução de saldo"}</Etiqueta>
+        <Etiqueta>{r.tipo === "pedido" ? "Pedido não saiu" : "Saque do saldo"}</Etiqueta>
         {r.pedido_pelo_vendedor ? <Etiqueta tom="info">Pedido pelo vendedor</Etiqueta> : null}
       </div>
       <p className="mt-2 text-[13px] text-[var(--c7-text-2)]">{r.motivo}</p>
@@ -1863,7 +1962,7 @@ type ItemChecklist = { id: string; titulo: string; ok: boolean | null; detalhe: 
 type RecargaTeste = { id: string; valor: number; status: string; copia_e_cola: string | null; qr_code_url: string | null; expira_em: string | null; valor_creditado: number };
 type CotacaoTeste = Resposta & { produto?: string; cotacao?: { total?: number; subtotal?: number; taxa_flex?: number; itens?: Array<{ nome?: string; quantidade?: number; preco_unitario?: number }> } };
 type SimulacaoCriar = Resposta & { simulado?: boolean; erro?: string; para_criar?: number; bloqueados?: number; criados?: number; restam?: number; fora?: Record<string, number>; campos_da_api?: string[]; exemplos?: Array<{ external_id: string; title: string; custo: number; estoque: number; fotos: number; bloqueado: boolean; tem_descricao: boolean }> };
-type SimulacaoRetirar = Resposta & { simulado?: boolean; produtos?: number; anuncios?: number; vendedores?: number; exemplos?: string[] };
+type SimulacaoRetirar = Resposta & { simulado?: boolean; produtos?: number; anuncios?: number; a_pausar?: number; ja_pausados?: number; vendedores?: number; exemplos?: string[] };
 type AcaoLancamento =
   | { tipo: "flag"; campo: "usar_preco_vip" | "criar_produtos_api" | "scraper_so_reserva"; valor: boolean; titulo: string; texto: string }
   | { tipo: "bot" }
@@ -2035,7 +2134,7 @@ function AbaLancamento({ resumo }: { resumo: Resumo }) {
           <div className="c7w-sep" />
           <p className="text-[13px] font-semibold">Tirar do catálogo os não ligados</p>
           <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--c7-text-3)]">
-            Marca como inativos (nunca bloqueia) os produtos C7 que não estão ligados à API e avisa quem anuncia algum deles. Os anúncios no Mercado Livre não são pausados.
+            Marca como inativos (nunca bloqueia) os produtos C7 que não estão ligados à API, pausa os anúncios deles no Mercado Livre (não voltam sozinhos com o estoque) e avisa cada vendedor, anúncio por anúncio.
           </p>
           <div className="c7w-actions mt-3">
             <button type="button" onClick={() => simularRetirar.mutate()} disabled={simularRetirar.isPending} className="c7w-btn c7w-btn--sm">
@@ -2047,7 +2146,7 @@ function AbaLancamento({ resumo }: { resumo: Resumo }) {
           </div>
           {simRetirar ? (
             <p className="c7w-muted mt-2">
-              {simRetirar.produtos ?? 0} produtos · {simRetirar.anuncios ?? 0} anúncios de {simRetirar.vendedores ?? 0} vendedores
+              {simRetirar.produtos ?? 0} produtos · {simRetirar.anuncios ?? 0} anúncios de {simRetirar.vendedores ?? 0} vendedores · {simRetirar.a_pausar ?? 0} a pausar
               {simRetirar.exemplos?.length ? ` · ex.: ${simRetirar.exemplos.slice(0, 3).join("; ")}` : ""}
             </p>
           ) : null}
@@ -2126,10 +2225,10 @@ function AbaLancamento({ resumo }: { resumo: Resumo }) {
               : acao?.tipo === "criar"
                 ? "Entram já ligados à API (c7-<id>), com as mesmas travas do scraper. Até 200 por vez; produtos que já existem não mudam."
                 : acao?.tipo === "retirar"
-                  ? `Ficam inativos (não bloqueados). ${acao.sim.vendedores ?? 0} vendedores com ${acao.sim.anuncios ?? 0} anúncios recebem aviso. Os anúncios no Mercado Livre continuam no ar.`
+                  ? `Ficam inativos (não bloqueados). ${acao.sim.a_pausar ?? 0} anúncios ativos de ${acao.sim.vendedores ?? 0} vendedores são pausados no Mercado Livre (motivo próprio: não voltam sozinhos) e cada vendedor recebe o aviso "Produto saiu do catálogo". O que não der para pausar agora a sincronização de estoque pausa nos próximos minutos.`
                   : ""
         }
-        rotulo={acao?.tipo === "retirar" ? "Retirar e avisar" : acao?.tipo === "criar" ? "Criar" : "Confirmar"}
+        rotulo={acao?.tipo === "retirar" ? "Retirar e pausar" : acao?.tipo === "criar" ? "Criar" : "Confirmar"}
         perigo={acao?.tipo === "retirar" || acao?.tipo === "bot"}
         pendente={executar.isPending}
         erro={executar.erro}
@@ -2145,10 +2244,10 @@ const ABAS: Array<{ id: Aba; rotulo: string }> = [
   { id: "resumo", rotulo: "Resumo" },
   { id: "pedidos", rotulo: "Reembolsos de pedidos" },
   { id: "creditos", rotulo: "Créditos da C7" },
-  { id: "reembolsos", rotulo: "PIX e devoluções" },
+  { id: "reembolsos", rotulo: "Saques e PIX" },
   { id: "saldos", rotulo: "Saldos" },
   { id: "livro", rotulo: "Livro-caixa" },
-  { id: "saques", rotulo: "Saques" },
+  { id: "saques", rotulo: "Saques da C7" },
   { id: "lancamento", rotulo: "Lançamento" },
 ];
 
@@ -2215,7 +2314,12 @@ export default function AdminC7WalletPage() {
           ) : null}
           {aba === "pedidos" ? <AbaReembolsosPedidos /> : null}
           {aba === "creditos" ? <AbaCreditos /> : null}
-          {aba === "reembolsos" ? <AbaReembolsos /> : null}
+          {aba === "reembolsos" ? (
+            <div className="grid gap-4">
+              <CartaoSaquesSemana />
+              <AbaReembolsos />
+            </div>
+          ) : null}
           {aba === "lancamento" ? (
             resumo.data?.ok ? <AbaLancamento resumo={resumo.data} /> : resumo.isLoading ? <div className="c7w-card"><Carregando /></div> : <ErroCarga mensagem={mensagemDe(resumo.data, resumo.error)} onTentar={() => void resumo.refetch()} />
           ) : null}

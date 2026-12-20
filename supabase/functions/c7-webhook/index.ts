@@ -4,6 +4,10 @@
 // webhook.teste. Sem login (verify_jwt = false): quem prova que é a C7 é a
 // assinatura C7-Assinatura (HMAC-SHA256 com o secret C7_WEBHOOK_SECRET, janela
 // de 5 min). Avisos repetidos (mesmo C7-Entrega) são ignorados.
+// Rodízio de chaves (21/12/2026): a C7 assina com o segredo da chave que criou a
+// recarga; vale o segredo de qualquer chave cadastrada (C7_WEBHOOK_SECRET e
+// C7_WEBHOOK_SECRET_RECARGA_<n>, ver _shared/c7Chaves.ts). Cada chave extra precisa
+// ter, no painel da C7, a mesma URL de webhook desta função.
 //
 // recarga.paga      → credita o valor no Saldo Velo do dono da recarga
 //                     (public.c7_recarga_paga, idempotente) e chama a fila de
@@ -17,6 +21,7 @@
 // 5 min e 30 min). Erro nosso → 500, para a C7 mandar de novo.
 // Nunca loga o segredo nem a chave da API.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { segredosDoWebhook } from "../_shared/c7Chaves.ts";
 import { verificarAssinaturaC7 } from "../_shared/c7Webhook.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -44,15 +49,19 @@ function chamarFila() {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ erro: "método não permitido" }, 405);
-  const segredo = Deno.env.get("C7_WEBHOOK_SECRET");
+  const segredos = segredosDoWebhook();
   // Sem o segredo não dá para conferir nada: 503 faz a C7 tentar de novo depois.
-  if (!segredo) {
+  if (segredos.length === 0) {
     console.error("[c7-webhook] C7_WEBHOOK_SECRET não configurado");
     return json({ erro: "webhook não configurado" }, 503);
   }
 
   const corpo = await req.text();
-  const assinatura = await verificarAssinaturaC7(corpo, req.headers.get("C7-Assinatura"), segredo);
+  let assinatura = await verificarAssinaturaC7(corpo, req.headers.get("C7-Assinatura"), segredos[0]);
+  for (const s of segredos.slice(1)) {
+    if (assinatura.ok || assinatura.motivo !== "assinatura_invalida") break;
+    assinatura = await verificarAssinaturaC7(corpo, req.headers.get("C7-Assinatura"), s);
+  }
   if (!assinatura.ok) {
     console.warn(`[c7-webhook] recusado: ${assinatura.motivo}`);
     return json({ erro: assinatura.motivo }, 401);

@@ -81,6 +81,27 @@ export function prazoDoEnvio(envio: unknown): string | null {
   return typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null;
 }
 
+/**
+ * Saque semanal (21/12/2026): pedido de saque até quinta (dia de São Paulo) é pago na
+ * sexta da mesma semana; de sexta a domingo, na sexta seguinte. Sexta feriado → próximo
+ * dia útil. Devolve o dia de São Paulo (AAAA-MM-DD).
+ */
+export function diaDoSaque(pedidoEm: Date): string {
+  const d = diaSp(pedidoEm.getTime());
+  const ate = d.semana >= 1 && d.semana <= 4 ? 5 - d.semana : d.semana === 5 ? 7 : d.semana === 6 ? 6 : 5;
+  let t = Date.UTC(d.ano, d.mes - 1, d.dia + ate, 12) + FUSO_MS;
+  while (!ehDiaUtil(t)) t += 24 * 3_600_000;
+  const s = diaSp(t);
+  return chaveDia(s.ano, s.mes, s.dia);
+}
+
+/** "sexta, 26/12" (ou "segunda, 29/12" se a sexta for feriado). */
+export function textoDoDia(dia: string): string {
+  const [ano, mes, d] = dia.split("-").map(Number);
+  const nomes = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+  return `${nomes[new Date(Date.UTC(ano, mes - 1, d)).getUTCDay()]}, ${String(d).padStart(2, "0")}/${String(mes).padStart(2, "0")}`;
+}
+
 /** "hoje às 12h", "amanhã às 11h", "segunda (22/12) às 12h" — o mesmo texto da tela. */
 export function textoDoLote(loteEm: Date, agora: Date): string {
   const l = diaSp(loteEm.getTime()), a = diaSp(agora.getTime());

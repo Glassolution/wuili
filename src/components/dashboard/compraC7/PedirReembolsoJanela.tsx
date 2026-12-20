@@ -103,8 +103,8 @@ export default function PedirReembolsoJanela({ variante, onFechar }: { variante:
       <div className="mt-3 flex gap-2.5 rounded-xl bg-[#EFF6FF] px-3 py-2.5 text-[13px] leading-snug text-[#1E3A8A] dark:bg-[#1E3A8A]/30 dark:text-[#BFDBFE]">
         <Info size={16} className="mt-0.5 shrink-0" />
         <span>
-          O reembolso vale para vendas canceladas ou reembolsadas no Mercado Livre, pedido em até 48 horas.
-          <span className="mt-1 block text-[12px] opacity-80">Aprovado, o valor fica “a entrar” no seu Saldo Velo até a C7 creditar; depois fica disponível para usar ou sacar por PIX.</span>
+          Vale para vendas canceladas ou reembolsadas no Mercado Livre, pedido em até 48 horas.
+          <span className="mt-1 block text-[12px] opacity-80">O valor fica “a entrar” até a fornecedora confirmar.</span>
         </span>
       </div>
 

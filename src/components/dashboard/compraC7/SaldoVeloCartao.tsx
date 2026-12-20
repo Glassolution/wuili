@@ -1,11 +1,12 @@
 // Carteira do vendedor (Saldo Velo) no topo de Pedidos:
-//  • saldo disponível (usa e saca) e "a entrar" (a C7 ainda vai creditar) e histórico;
+//  • disponível (usa e saca), a entrar (a C7 ainda vai creditar) e reservado (pedidos
+//    pagos esperando o envio), cada um com um texto miúdo explicando; histórico;
 //  • "Colocar dinheiro": PIX de recarga dentro da Velo (mínimo R$ 10);
 //  • "Pagar automaticamente" (padrão desligado): ligado, a Velo paga sozinha com o
 //    saldo as vendas com etiqueta pronta e envio todo ligado à C7; sem saldo, o
 //    pedido espera e o vendedor é avisado;
 //  • "Pedir reembolso" (venda cancelada/reembolsada no ML, até 48 h);
-//  • "Pedir devolução por PIX" (saque, com aprovação do admin).
+//  • "Sacar": saque semanal (pedido até quinta é pago na sexta), com a data prevista.
 // Só aparece com a compra pela API liberada para o usuário (c7-compra "acesso").
 // Desktop = cartão com borda e janelas no centro; celular = cartão cinza e folhas
 // que sobem de baixo (experiências separadas). Claro e escuro.
@@ -123,6 +124,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
   if (!a?.ativo) return null;
   const saldo = Number(a.saldo ?? 0);
   const aEntrar = Number(a.a_entrar?.valor ?? 0);
+  const reservado = Number(a.reservado?.valor ?? 0);
   const devolucao = a.devolucao ?? null;
   const podePedirDevolucao = saldo >= 1 && !devolucao;
   const automatico = a.pagar_automatico === true;
@@ -167,7 +169,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
       } else if (!r.ok) veloToast.error(r.mensagem ?? "Não deu para pedir agora.");
       else {
         setJanela(null);
-        veloToast.success(r.mensagem ?? "Devolução pedida. O PIX cai na sua chave depois da análise da Velo.");
+        veloToast.success(r.mensagem ?? "Saque pedido. O PIX é pago na sexta-feira, na sua chave Pix.");
         void queryClient.invalidateQueries({ queryKey: ["c7-compra-lista"] });
         void queryClient.invalidateQueries({ queryKey: ["c7-saldo-livro"] });
       }
@@ -197,15 +199,44 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
       </div>
     ) : null;
 
-  const linhaAEntrar = aEntrar > 0 ? (
-    <button type="button" onClick={() => setJanela("historico")} className={`block text-left text-[12px] leading-snug ${textoFraco}`}>
-      + <span className="font-semibold tabular-nums text-[#B45309] dark:text-[#FCD34D]">{formatBRL(aEntrar)}</span> a entrar
-      <span className="hidden sm:inline"> · aguardando a C7 creditar</span>
-    </button>
-  ) : null;
+  // Textos miúdos de cada item (pedido do dono, 21/12/2026).
+  const DICA_DISPONIVEL = "Dinheiro que você pode usar nos pedidos ou sacar.";
+  const DICA_A_ENTRAR = "Valor de venda cancelada esperando a confirmação da fornecedora. Pode levar alguns dias úteis. Depois de confirmado, vai para o disponível.";
+  const DICA_RESERVADO = "Separado para pedidos pagos que vão para a fornecedora no próximo envio.";
+  const DICA_AUTOMATICO = "Ligado: quando a etiqueta sair, a Velo paga o pedido sozinha com o seu saldo. Sem saldo, o pedido espera e você é avisado.";
+  const DICA_SACAR = "Os saques são pagos uma vez por semana, toda sexta-feira, na chave Pix cadastrada. Pedidos até quinta entram no pagamento da semana. Só o saldo disponível pode ser sacado.";
+
+  const outrosItens: Array<{ rotulo: string; valor: number; dica: string; cor: string; onClick?: () => void }> = [
+    { rotulo: "A entrar", valor: aEntrar, dica: DICA_A_ENTRAR, cor: aEntrar > 0 ? "text-[#B45309] dark:text-[#FCD34D]" : "text-[#18181B] dark:text-white", onClick: () => setJanela("historico") },
+    { rotulo: "Reservado", valor: reservado, dica: DICA_RESERVADO, cor: "text-[#18181B] dark:text-white" },
+  ];
+  const itensSecundarios = (
+    <div className={mobile ? "mt-3 space-y-2" : "mt-4 grid grid-cols-2 gap-3"}>
+      {outrosItens.map((it) => {
+        const Tag = it.onClick ? "button" : "div";
+        return (
+          <Tag
+            key={it.rotulo}
+            {...(it.onClick ? { type: "button" as const, onClick: it.onClick } : {})}
+            className={`block w-full text-left ${mobile ? "rounded-xl bg-white px-3 py-2.5 active:opacity-80 dark:bg-white/5" : "rounded-xl bg-[#FAFAFA] px-3.5 py-3 dark:bg-white/[0.04]"}`}
+          >
+            <span className="flex items-baseline justify-between gap-3">
+              <span className={`font-semibold text-[#18181B] dark:text-white ${mobile ? "text-[14px]" : "text-[13px]"}`}>{it.rotulo}</span>
+              <span className={`font-semibold tabular-nums ${mobile ? "text-[15px]" : "text-[15px]"} ${it.cor}`}>{formatBRL(it.valor)}</span>
+            </span>
+            <span className={`mt-0.5 block text-[12px] leading-snug ${textoFraco}`}>{it.dica}</span>
+          </Tag>
+        );
+      })}
+    </div>
+  );
 
   const linhaDevolucao = devolucao ? (
-    <p className={`mt-2 text-[12px] ${textoFraco}`}>Devolução de {formatBRL(devolucao.valor)} em análise. O PIX cai na sua chave quando a Velo aprovar.</p>
+    <p className={`mt-2 text-[12px] leading-snug ${textoFraco}`}>
+      {devolucao.status === "falhou"
+        ? `O PIX do saque de ${formatBRL(devolucao.valor)} não foi. A Velo confere a sua chave e paga de novo.`
+        : `Saque de ${formatBRL(devolucao.valor)} pedido. Pagamento previsto: ${devolucao.previsto_texto ?? "sexta-feira"}, na sua chave Pix.`}
+    </p>
   ) : null;
 
   const linhaReembolsos =
@@ -219,11 +250,8 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
     <div className={`flex items-center gap-3 ${mobile ? "mt-3 rounded-xl bg-white px-3 py-2.5 dark:bg-white/5" : "mt-4 border-t border-black/[0.06] pt-4 dark:border-white/10"}`}>
       <span className="min-w-0 flex-1">
         <span className={`block font-semibold text-[#18181B] dark:text-white ${mobile ? "text-[14px]" : "text-[13px]"}`}>Pagar automaticamente</span>
-        <span className={`block text-[12px] leading-snug ${textoFraco}`}>
-          {automatico
-            ? "A Velo paga sozinha, com o seu saldo, as vendas com etiqueta pronta, no próximo lote."
-            : "Desligado: você clica em Pagar em cada pedido."}
-        </span>
+        <span className={`block text-[12px] leading-snug ${textoFraco}`}>{DICA_AUTOMATICO}</span>
+        {!automatico && <span className={`mt-0.5 block text-[12px] leading-snug ${textoFraco}`}>Desligado: você clica em Pagar em cada pedido.</span>}
       </span>
       <Interruptor
         ligado={automatico}
@@ -256,14 +284,16 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
         </JanelaCarteira>
       )}
       {janela === "devolucao" && (
-        <JanelaCarteira variante={variante} titulo="Pedir devolução por PIX" onFechar={() => !pedindo && setJanela(null)}>
+        <JanelaCarteira variante={variante} titulo="Sacar o saldo disponível" onFechar={() => !pedindo && setJanela(null)}>
           <p className="mt-2 text-[14px] leading-relaxed text-[#525252] dark:text-[#D4D4D8]">
-            Os <strong className="font-semibold text-[#111111] dark:text-white">{formatBRL(saldo)}</strong> disponíveis no seu Saldo Velo saem agora do saldo e vão para a sua chave Pix depois da análise da Velo. Se a devolução não for aprovada, o valor volta para o saldo.
+            Os <strong className="font-semibold text-[#111111] dark:text-white">{formatBRL(saldo)}</strong> disponíveis saem agora do saldo e são pagos{" "}
+            <strong className="font-semibold text-[#111111] dark:text-white">{a.saque?.previsto_texto ? `na ${a.saque.previsto_texto}` : "na sexta-feira"}</strong>, na sua chave Pix.
           </p>
+          <p className={`mt-2 text-[12px] leading-snug ${textoFraco}`}>{DICA_SACAR}</p>
           <BotoesJanela variante={variante}>
             <button type="button" disabled={pedindo} onClick={() => setJanela(null)} className={classeBotao(variante, "secundario")}>Agora não</button>
             <button type="button" disabled={pedindo} onClick={pedirDevolucao} className={classeBotao(variante, "principal")}>
-              {pedindo && <Loader2 size={15} className="animate-spin" />} Pedir devolução
+              {pedindo && <Loader2 size={15} className="animate-spin" />} Sacar
             </button>
           </BotoesJanela>
         </JanelaCarteira>
@@ -282,12 +312,13 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
           <span className="min-w-0 flex-1">
             <span className="block text-[12px] text-[#8E8E93]">Saldo Velo disponível</span>
             <span className="block text-[17px] font-semibold tabular-nums text-[#111111] dark:text-white">{formatBRL(saldo)}</span>
-            {linhaAEntrar}
           </span>
           <button type="button" onClick={() => setJanela("historico")} className="inline-flex shrink-0 items-center gap-0.5 text-[13px] font-semibold text-[#2563EB] active:opacity-70 dark:text-[#60A5FA]">
             Histórico <ChevronRight size={14} strokeWidth={2} />
           </button>
         </div>
+        <p className={`mt-1.5 text-[12px] leading-snug ${textoFraco}`}>{DICA_DISPONIVEL}</p>
+        {itensSecundarios}
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button type="button" onClick={() => setJanela("colocar")} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] text-[14px] font-semibold text-white active:opacity-80">
             <Plus size={15} strokeWidth={2.2} /> Colocar dinheiro
@@ -302,7 +333,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
         {linhaReembolsos}
         {podePedirDevolucao && (
           <button type="button" onClick={abrirDevolucao} className="mt-2 h-10 w-full rounded-xl text-[14px] font-semibold text-[#2563EB] active:opacity-70 dark:text-[#60A5FA]">
-            Pedir devolução por PIX
+            Sacar
           </button>
         )}
         {janelas}
@@ -319,7 +350,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
         <div className="min-w-0 flex-1">
           <p className={`text-[13px] ${textoFraco}`}>Saldo Velo disponível</p>
           <p className="text-[20px] font-semibold tabular-nums text-[#18181B] dark:text-white">{formatBRL(saldo)}</p>
-          {linhaAEntrar}
+          <p className={`text-[12px] leading-snug ${textoFraco}`}>{DICA_DISPONIVEL}</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button type="button" onClick={() => setJanela("historico")} className="h-9 rounded-lg px-3 text-[13px] font-semibold text-[#2563EB] hover:bg-[#F5F9FF] dark:text-[#60A5FA] dark:hover:bg-white/5">
@@ -327,7 +358,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
           </button>
           {podePedirDevolucao && (
             <button type="button" onClick={abrirDevolucao} className="h-9 rounded-lg px-3 text-[13px] font-semibold text-[#2563EB] hover:bg-[#F5F9FF] dark:text-[#60A5FA] dark:hover:bg-white/5">
-              Pedir devolução por PIX
+              Sacar
             </button>
           )}
           <button type="button" onClick={() => setJanela("reembolso")} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3.5 text-[13px] font-semibold text-[#18181B] hover:bg-[#FAFAFA] dark:border-white/15 dark:bg-transparent dark:text-white dark:hover:bg-white/5">
@@ -338,6 +369,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
           </button>
         </div>
       </div>
+      {itensSecundarios}
       {avisoEspera}
       {linhaDevolucao}
       {linhaReembolsos}

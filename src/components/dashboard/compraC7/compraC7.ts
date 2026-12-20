@@ -43,7 +43,7 @@ export type ListaC7 = {
   ok: boolean;
   ativo: boolean;
   saldo?: number;
-  devolucao?: { id: string; valor: number; status: string } | null;
+  devolucao?: DevolucaoSaldo | null;
   vendas: Record<string, VendaC7>;
 };
 
@@ -56,7 +56,7 @@ export type RespostaC7 = {
   falta?: number;
   recarga_valor?: number;
   etiqueta_pronta?: boolean;
-  devolucao?: { id: string; valor: number; status: string } | null;
+  devolucao?: DevolucaoSaldo | null;
 };
 
 /** Chama a c7-compra. Erro de regra (ok:false) volta como resposta, não como exceção. */
@@ -151,7 +151,8 @@ export function linkDevolucaoC7(p: { etq: string | null; mlOrderIds: string[]; p
   return `https://wa.me/5511940440067?text=${encodeURIComponent(linhas.join("\n"))}`;
 }
 
-export type DevolucaoSaldo = { id: string; valor: number; status: string; created_at?: string };
+/** Saque em andamento. previsto_em: sexta em que é pago (pedido até quinta entra na semana). */
+export type DevolucaoSaldo = { id: string; valor: number; status: string; created_at?: string; previsto_em?: string; previsto_texto?: string };
 
 export type AcessoC7 = {
   ok: boolean;
@@ -163,7 +164,11 @@ export type AcessoC7 = {
   saldo?: number;
   /** A entrar: a C7 ainda vai creditar (reembolso aprovado, C7 cancelou...). Não usa nem saca até lá. */
   a_entrar?: { valor: number; quantidade: number } | null;
+  /** Reservado: pedidos pagos esperando o próximo envio para a fornecedora. */
+  reservado?: { valor: number; quantidade: number } | null;
   devolucao?: DevolucaoSaldo | null;
+  /** Quando um saque pedido agora seria pago. */
+  saque?: { previsto_em: string; previsto_texto: string } | null;
   tem_chave_pix?: boolean;
   /** "Pagar automaticamente" (padrão desligado). */
   pagar_automatico?: boolean;
@@ -255,8 +260,8 @@ export const TIPOS_DO_SALDO: Record<string, string> = {
   estorno_recarga: "PIX estornado",
   pedido: "Pedido pago na C7",
   pedido_volta: "Valor de volta (pedido não saiu ou C7 creditou)",
-  devolucao_pix: "Devolvido por PIX",
-  devolucao_volta: "Devolução não concluída (valor de volta)",
+  devolucao_pix: "Saque por PIX",
+  devolucao_volta: "Saque não concluído (valor de volta)",
   ajuste: "Ajuste da Velo",
   reembolso_venda: "Reembolso de venda (C7 creditou)",
 };

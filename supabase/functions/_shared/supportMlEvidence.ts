@@ -26,6 +26,7 @@ type Publication = { ml_item_id: string | null; title: string | null; status: st
   paused_reason: string | null; updated_at: string | null };
 const PAUSE_REASONS: Record<string, string> = {
   velo_out_of_stock: "A Velo registrou pausa por falta de estoque na fornecedora.",
+  velo_fora_do_catalogo: "A Velo pausou porque o produto saiu do catálogo (não volta sozinho).",
 };
 export function publicationEvidence(rows: Publication[]) {
   return rows.filter(row => row.status === "paused").map(row => ({

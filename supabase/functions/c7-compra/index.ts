@@ -17,6 +17,10 @@
 //  • "estado"  { compra_id }     → estado da compra e do PIX (a janela consulta a
 //                cada poucos segundos); de reserva, consulta a recarga na C7 se o
 //                webhook não chegou.
+// Antes do lançamento (21/12/2026): saque SEMANAL (pedido até quinta é pago na sexta;
+// "acesso" devolve saque.previsto_em e a devolução em andamento com previsto_em),
+// "reservado" no acesso, PIX de recarga em rodízio de chaves e um PIX aberto por vendedor.
+//
 //  • "devolver_saldo"            → pede a devolução do Saldo Velo por PIX (chave
 //                Pix do perfil). Fica pendente para o admin enquanto
 //                reembolso_automatico = false.
@@ -47,10 +51,21 @@
 //
 // Na C7 só cota e gera PIX de recarga. Quem cria o pedido é a c7-compras-cron.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
-import { C7SemChave, consultarRecargaC7, cotarPedidoC7, criarRecargaC7, valorDaRecarga } from "../_shared/c7Api.ts";
+import { C7SemChave, consultarRecargaC7, cotarPedidoC7, valorDaRecarga } from "../_shared/c7Api.ts";
 import { quantoFalta } from "../_shared/c7Compra.ts";
 import { carregarEnvios, conferirNoMl, corpoDoPedido, type Envio, filtroDono, sellersDoUsuario, situacoesNoMl } from "../_shared/c7Envio.ts";
-import { atualizarRecarga, COLUNAS_RECARGA, criarRecargaAvulsa, type RecargaLinha, vistaRecarga } from "../_shared/c7CompraFluxo.ts";
+import {
+  atualizarRecarga,
+  COLUNAS_RECARGA,
+  criarRecargaAvulsa,
+  gerarPixComVaga,
+  gravarPixGerado,
+  mensagemPixAberto,
+  pixAbertoDoVendedor,
+  type RecargaLinha,
+  vistaRecarga,
+} from "../_shared/c7CompraFluxo.ts";
+import { diaDoSaque, textoDoDia } from "../_shared/c7Lote.ts";
 import { jaDevolvidoAoSaldo, situacaoGuardada, verificarReembolso } from "../_shared/c7Reembolso.ts";
 import {
   abrirDevolucaoDeSaldo,
@@ -78,6 +93,7 @@ type Supa = any;
 type Recarga = {
   id: string;
   c7_recarga_id: string | null;
+  chave_n?: number | null;
   valor: number;
   status: string;
   copia_e_cola: string | null;
@@ -138,16 +154,32 @@ function vistaDaCompra(c: Compra, recarga: Recarga | null) {
 
 async function ultimaRecarga(supa: Supa, compraId: string): Promise<Recarga | null> {
   const { data } = await supa.from("c7_recargas")
-    .select("id,c7_recarga_id,valor,status,copia_e_cola,qr_code_url,expira_em,updated_at")
+    .select("id,c7_recarga_id,chave_n,valor,status,copia_e_cola,qr_code_url,expira_em,updated_at")
     .eq("compra_id", compraId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   return (data as Recarga | null) ?? null;
 }
 
+/** Saque em andamento, com o dia previsto do pagamento (saque semanal: ver diaDoSaque). */
 async function devolucaoPendente(supa: Supa, userId: string) {
   const { data } = await supa.from("c7_reembolsos").select("id,valor,status,created_at")
-    .eq("user_id", userId).eq("tipo", "saldo").in("status", ["pendente", "enviando"])
+    .eq("user_id", userId).eq("tipo", "saldo").in("status", ["pendente", "enviando", "falhou"])
     .order("created_at", { ascending: false }).limit(1).maybeSingle();
-  return data ?? null;
+  if (!data) return null;
+  const previsto = diaDoSaque(new Date(data.created_at));
+  return { ...data, valor: Number(data.valor), previsto_em: previsto, previsto_texto: textoDoDia(previsto) };
+}
+
+/** Quando um saque pedido agora seria pago. */
+function saqueSePedirAgora() {
+  const dia = diaDoSaque(new Date());
+  return { previsto_em: dia, previsto_texto: textoDoDia(dia) };
+}
+
+/** Reservado: pedidos pagos que esperam o lote (o valor já saiu do disponível). */
+async function reservado(supa: Supa, userId: string): Promise<{ valor: number; quantidade: number }> {
+  const { data } = await supa.from("c7_compras").select("valor_reservado").eq("user_id", userId).in("estado", ["na_fila", "enviando"]).limit(200);
+  const vs = ((data ?? []) as Array<{ valor_reservado: number | null }>).map((c) => Number(c.valor_reservado ?? 0)).filter((v) => v > 0);
+  return { valor: Math.round(vs.reduce((a, b) => a + b, 0) * 100) / 100, quantidade: vs.length };
 }
 
 async function lerCompra(supa: Supa, id: string, userId: string): Promise<Compra | null> {
@@ -295,7 +327,12 @@ async function pagar(supa: Supa, userId: string, compraId: string, totalVisto: n
     return json({ ok: true, compra: vistaDaCompra(depois, null), saldo: await lerSaldo(supa, userId) });
   }
 
-  // PIX de recarga da carteira C7 no valor que falta.
+  // Um PIX aberto por vendedor: outro PIX ainda válido (de outro pedido ou de
+  // "Colocar dinheiro") segura este. Cada chave da C7 aceita só 5 PIX pendentes.
+  const outroPix = await pixAbertoDoVendedor(supa, userId, c.id);
+  if (outroPix) return json({ ok: false, motivo: "pix_aberto", mensagem: mensagemPixAberto(outroPix) });
+
+  // PIX de recarga da carteira C7 no valor que falta (chave em rodízio).
   const valor = valorDaRecarga(falta);
   const { count } = await supa.from("c7_recargas").select("id", { count: "exact", head: true }).eq("compra_id", c.id);
   const chave = `velo-rec-${c.id}-${(count ?? 0) + 1}`;
@@ -305,24 +342,12 @@ async function pagar(supa: Supa, userId: string, compraId: string, totalVisto: n
     // Clique duplo: a outra chamada já está gerando o PIX.
     return json({ ok: false, motivo: "repetido", mensagem: "O PIX já está sendo gerado. Aguarde um instante." }, 409);
   }
-  const g = await criarRecargaC7(valor, chave);
+  const g = await gerarPixComVaga(supa, nova.id, valor, chave);
   if (!g.ok) {
-    await supa.from("c7_recargas").update({ status: "erro", erro: `${g.erro.codigo}: ${g.erro.mensagem}`, updated_at: new Date().toISOString() }).eq("id", nova.id);
-    const muitos = g.status === 429 || /pendente/i.test(g.erro.mensagem);
-    return json({
-      ok: false,
-      motivo: "pix_falhou",
-      mensagem: muitos ? "Muitos PIX abertos agora. Tente de novo em alguns minutos." : `Não deu para gerar o PIX: ${g.erro.mensagem}`,
-    });
+    await supa.from("c7_recargas").update({ status: "erro", erro: g.erro, updated_at: new Date().toISOString() }).eq("id", nova.id);
+    return json({ ok: false, motivo: "pix_falhou", mensagem: g.cheio ? g.mensagem : `Não deu para gerar o PIX: ${g.mensagem}` });
   }
-  const { data: rec2 } = await supa.from("c7_recargas").update({
-    c7_recarga_id: g.dados.id,
-    status: g.dados.status === "pago" ? "pendente" : g.dados.status,
-    copia_e_cola: g.dados.pix?.copia_e_cola ?? null,
-    qr_code_url: g.dados.pix?.qr_code_url ?? null,
-    expira_em: g.dados.pix?.expira_em ?? null,
-    updated_at: new Date().toISOString(),
-  }).eq("id", nova.id).select("id,c7_recarga_id,valor,status,copia_e_cola,qr_code_url,expira_em,updated_at").single();
+  const rec2 = await gravarPixGerado(supa, nova.id, g.dados);
   await supa.from("c7_compras").update({ estado: "aguardando_pix", erro: null, updated_at: new Date().toISOString() })
     .eq("id", c.id).in("estado", ["cotada", "aguardando_pix"]);
   return json({ ok: true, compra: vistaDaCompra({ ...c, estado: "aguardando_pix" }, rec2 as Recarga), saldo, falta, recarga_valor: valor });
@@ -337,7 +362,7 @@ async function estado(supa: Supa, userId: string, compraId: string) {
   // Reserva do webhook: consulta a recarga na C7 (no máximo a cada 15 s).
   if (rec?.status === "pendente" && rec.c7_recarga_id && Date.now() - Date.parse(rec.updated_at) > 15_000) {
     await supa.from("c7_recargas").update({ updated_at: new Date().toISOString() }).eq("id", rec.id);
-    const r = await consultarRecargaC7(rec.c7_recarga_id);
+    const r = await consultarRecargaC7(rec.c7_recarga_id, rec.chave_n ?? 1);
     if (r.ok && r.dados.status === "pago") {
       const { data: pago } = await supa.rpc("c7_recarga_paga", { p_c7_recarga_id: rec.c7_recarga_id, p_valor: Number(r.dados.valor), p_pago_em: r.dados.pago_em });
       if (pago?.ok) await entrarNoLote(supa, { id: compra.id, flex: compra.flex }, compra.prazo_despacho, compra.automatica);
@@ -371,7 +396,9 @@ async function acesso(supa: Supa, userId: string, liberadoNoModo: boolean, liber
     liberado,
     saldo,
     a_entrar: await aEntrar(supa, userId),
+    reservado: await reservado(supa, userId),
     devolucao: await devolucaoPendente(supa, userId),
+    saque: saqueSePedirAgora(),
     tem_chave_pix: !!perfil?.pix_key,
     pagar_automatico: await lerPagarAutomatico(supa, userId),
     espera: await esperaDeSaldo(supa, userId, Number(saldo)),
@@ -564,14 +591,20 @@ async function livro(supa: Supa, userId: string, pagina: unknown) {
 // ── devolver saldo ──────────────────────────────────────────────────────────
 async function devolverSaldo(supa: Supa, userId: string) {
   const pendente = await devolucaoPendente(supa, userId);
-  if (pendente) return json({ ok: true, devolucao: pendente, mensagem: "Você já tem uma devolução em andamento." });
+  if (pendente) return json({ ok: true, devolucao: pendente, mensagem: `Você já tem um saque pedido. Pagamento previsto: ${pendente.previsto_texto}.` });
   const { data: perfil } = await supa.from("profiles").select("pix_key").eq("user_id", userId).maybeSingle();
-  if (!perfil?.pix_key) return json({ ok: false, motivo: "sem_chave_pix", mensagem: "Cadastre sua chave Pix para receber a devolução." });
+  if (!perfil?.pix_key) return json({ ok: false, motivo: "sem_chave_pix", mensagem: "Cadastre sua chave Pix para receber o saque." });
   const saldo = await lerSaldo(supa, userId);
-  if (saldo < 1) return json({ ok: false, motivo: "sem_saldo", mensagem: "Você não tem Saldo Velo para devolver." });
+  if (saldo < 1) return json({ ok: false, motivo: "sem_saldo", mensagem: "Você não tem saldo disponível para sacar." });
   const r = await abrirDevolucaoDeSaldo(supa, { userId, valor: saldo, motivo: "Devolução do Saldo Velo pedida pelo vendedor", pedidoPeloVendedor: true });
-  if (!r.ok) return json({ ok: false, mensagem: "Não deu para pedir a devolução agora. Tente de novo." }, 409);
-  return json({ ok: true, devolucao: await devolucaoPendente(supa, userId), saldo: await lerSaldo(supa, userId) });
+  if (!r.ok) return json({ ok: false, mensagem: "Não deu para pedir o saque agora. Tente de novo." }, 409);
+  const dev = await devolucaoPendente(supa, userId);
+  return json({
+    ok: true,
+    devolucao: dev,
+    saldo: await lerSaldo(supa, userId),
+    mensagem: dev ? `Saque pedido. Pagamento previsto: ${dev.previsto_texto}, na sua chave Pix.` : "Saque pedido.",
+  });
 }
 
 Deno.serve(async (req) => {

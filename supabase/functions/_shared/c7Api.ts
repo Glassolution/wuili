@@ -1,8 +1,10 @@
 // Cliente da API da C7 Integra (https://www.c7integra.com.br/api/v1).
 // Docs: https://www.c7integra.com.br/developers
-// Chave no secret C7_API_KEY. Nunca logar a chave.
+// Chave no secret C7_API_KEY. Nunca logar a chave. Recargas PIX usam também as chaves
+// extras em rodízio (C7_API_KEY_RECARGA_<n>, ver c7Chaves.ts): `vaga` escolhe a chave.
 // Limite: 120 req/min por chave; no 429 respeitamos o Retry-After.
 import type { C7Produto } from "./c7Link.ts";
+import { lerVar, nomeDaChave } from "./c7Chaves.ts";
 
 export const C7_API_BASE = "https://www.c7integra.com.br/api/v1";
 const MAX_TENTATIVAS_429 = 3;
@@ -15,8 +17,8 @@ export type C7Resposta<T> =
   | { ok: false; status: number; erro: C7Erro };
 
 export class C7SemChave extends Error {
-  constructor() {
-    super("C7_API_KEY não configurada");
+  constructor(nome = "C7_API_KEY") {
+    super(`${nome} não configurada`);
   }
 }
 
@@ -24,10 +26,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function c7Fetch<T>(
   caminho: string,
-  init: { method?: "GET" | "POST"; body?: unknown; idempotencyKey?: string } = {},
+  init: { method?: "GET" | "POST"; body?: unknown; idempotencyKey?: string; vaga?: number } = {},
 ): Promise<C7Resposta<T>> {
-  const chave = Deno.env.get("C7_API_KEY");
-  if (!chave) throw new C7SemChave();
+  const nome = nomeDaChave(init.vaga ?? 1);
+  const chave = lerVar(nome);
+  if (!chave) throw new C7SemChave(nome);
   const headers: Record<string, string> = {
     Authorization: `Bearer ${chave}`,
     Accept: "application/json",
@@ -171,13 +174,17 @@ export function lerCarteiraC7() {
   return c7Fetch<C7Carteira>("/carteira");
 }
 
-/** Gera o PIX de recarga. A mesma `idempotencyKey` devolve o mesmo PIX (nunca gera 2). */
-export function criarRecargaC7(valor: number, idempotencyKey: string) {
-  return c7Fetch<C7Recarga>("/carteira/recargas", { method: "POST", body: { valor }, idempotencyKey });
+/**
+ * Gera o PIX de recarga. A mesma `idempotencyKey` devolve o mesmo PIX (nunca gera 2).
+ * `vaga`: qual chave (1 = principal; 2..10 = extras de recarga). Até 5 pendentes por chave.
+ */
+export function criarRecargaC7(valor: number, idempotencyKey: string, vaga = 1) {
+  return c7Fetch<C7Recarga>("/carteira/recargas", { method: "POST", body: { valor }, idempotencyKey, vaga });
 }
 
-export function consultarRecargaC7(id: string) {
-  return c7Fetch<C7Recarga>(`/carteira/recargas/${encodeURIComponent(id)}`);
+/** Consulta com a MESMA chave que criou a recarga (`vaga` gravada em c7_recargas.chave_n). */
+export function consultarRecargaC7(id: string, vaga = 1) {
+  return c7Fetch<C7Recarga>(`/carteira/recargas/${encodeURIComponent(id)}`, { vaga });
 }
 
 /**

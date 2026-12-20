@@ -44,6 +44,7 @@ import {
   criarRecargaC7,
   lerCarteiraC7,
 } from "../_shared/c7Api.ts";
+import { lerVar, nomeDaChave } from "../_shared/c7Chaves.ts";
 import { desfechoDoErro } from "../_shared/c7Compra.ts";
 import { carregarEnvios, conferirNoMl, filtroDono, sellersDoUsuario } from "../_shared/c7Envio.ts";
 import { avisarAdmins, COLUNAS_COMPRA, type Compra, entrarNoLote, lerModoCompra, lerSaldo } from "../_shared/c7CompraBanco.ts";
@@ -113,17 +114,20 @@ async function devolverReserva(supa: Supa, c: Compra & { reserva_n: number }, mo
 // ── recargas (reserva do webhook) ───────────────────────────────────────────
 async function conferirRecargas(supa: Supa, resumo: Record<string, number>) {
   const umMinuto = new Date(Date.now() - 60_000).toISOString();
-  const { data } = await supa.from("c7_recargas").select("id,user_id,compra_id,c7_recarga_id,valor,status,idempotency_key,created_at")
+  const { data } = await supa.from("c7_recargas").select("id,user_id,compra_id,c7_recarga_id,chave_n,valor,status,idempotency_key,created_at")
     .in("status", ["pendente", "criando"]).lt("updated_at", umMinuto).order("updated_at").limit(20);
-  for (const r of (data ?? []) as Array<{ id: string; compra_id: string | null; c7_recarga_id: string | null; valor: number; status: string; idempotency_key: string; created_at: string }>) {
+  for (const r of (data ?? []) as Array<{ id: string; compra_id: string | null; c7_recarga_id: string | null; chave_n: number | null; valor: number; status: string; idempotency_key: string; created_at: string }>) {
     await supa.from("c7_recargas").update({ updated_at: agoraIso() }).eq("id", r.id);
+    // Sempre a chave que gerou o PIX (rodízio de chaves, c7Chaves.ts). Chave tirada do ar: pula.
+    const vaga = r.chave_n ?? 1;
+    if (!lerVar(nomeDaChave(vaga))) continue;
     if (r.status === "criando") {
       // Caiu entre gravar e gerar o PIX: a mesma chave devolve o mesmo PIX (ou gera agora).
       if (Date.now() - Date.parse(r.created_at) > 50 * 60_000) {
         await supa.from("c7_recargas").update({ status: "erro", erro: "não terminou de gerar" }).eq("id", r.id);
         continue;
       }
-      const g = await criarRecargaC7(Number(r.valor), r.idempotency_key);
+      const g = await criarRecargaC7(Number(r.valor), r.idempotency_key, vaga);
       if (g.ok) {
         await supa.from("c7_recargas").update({
           c7_recarga_id: g.dados.id, status: "pendente", copia_e_cola: g.dados.pix?.copia_e_cola ?? null,
@@ -134,7 +138,7 @@ async function conferirRecargas(supa: Supa, resumo: Record<string, number>) {
       continue;
     }
     if (!r.c7_recarga_id) continue;
-    const c = await consultarRecargaC7(r.c7_recarga_id);
+    const c = await consultarRecargaC7(r.c7_recarga_id, vaga);
     if (!c.ok) continue;
     if (c.dados.status === "pago") {
       const { data: pago } = await supa.rpc("c7_recarga_paga", { p_c7_recarga_id: r.c7_recarga_id, p_valor: Number(c.dados.valor), p_pago_em: c.dados.pago_em });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehDiaUtil, feriadosNacionais, prazoDoEnvio, proximoLote, quandoComprar, textoDoLote } from "./c7Lote";
+import { diaDoSaque, ehDiaUtil, feriadosNacionais, prazoDoEnvio, proximoLote, quandoComprar, textoDoDia, textoDoLote } from "./c7Lote";
 
 // Horário de São Paulo = UTC−3.
 const sp = (iso: string) => new Date(`${iso}-03:00`);
@@ -39,5 +39,23 @@ describe("lotes da C7", () => {
     expect(textoDoLote(sp("2026-12-21T12:00:00"), sp("2026-12-21T09:00:00"))).toBe("hoje às 12h");
     expect(textoDoLote(sp("2026-12-22T11:00:00"), sp("2026-12-21T20:00:00"))).toBe("amanhã às 11h");
     expect(textoDoLote(sp("2026-12-28T12:00:00"), sp("2026-12-24T13:00:00"))).toBe("segunda (28/12) às 12h");
+  });
+});
+
+describe("saque semanal", () => {
+  it("até quinta: sexta da mesma semana", () => {
+    expect(diaDoSaque(sp("2027-01-04T10:00:00"))).toBe("2027-01-08"); // segunda
+    expect(diaDoSaque(sp("2027-01-07T23:30:00"))).toBe("2027-01-08"); // quinta à noite (já é sexta em UTC)
+  });
+  it("de sexta a domingo: sexta seguinte", () => {
+    expect(diaDoSaque(sp("2027-01-08T00:30:00"))).toBe("2027-01-15");
+    expect(diaDoSaque(sp("2027-01-09T15:00:00"))).toBe("2027-01-15");
+    expect(diaDoSaque(sp("2027-01-10T15:00:00"))).toBe("2027-01-15");
+  });
+  it("sexta feriado: próximo dia útil", () => {
+    expect(diaDoSaque(sp("2026-12-21T10:00:00"))).toBe("2026-12-28"); // 25/12
+    expect(diaDoSaque(sp("2026-12-26T10:00:00"))).toBe("2027-01-04"); // 01/01
+    expect(textoDoDia("2026-12-28")).toBe("segunda, 28/12");
+    expect(textoDoDia("2027-01-08")).toBe("sexta, 08/01");
   });
 });

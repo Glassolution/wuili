@@ -38,6 +38,9 @@ const corsHeaders = {
 
 const PAUSED_BY_VELO = "velo_out_of_stock";
 const PAUSED_PRICE_SYNC = "velo_price_sync_failed";
+// Produto que saiu do catálogo (retirada dos C7 não ligados, c7_retirado_em): pausa com
+// motivo próprio e NÃO reativa sozinho, mesmo que o produto volte a ter estoque.
+const PAUSED_FORA_DO_CATALOGO = "velo_fora_do_catalogo";
 // Sem teto artificial: enviamos o estoque real do catálogo (mínimo 1, que é o
 // que o ML aceita para um anúncio ativo).
 const qtyParaEnviar = (stock: number) => Math.max(1, Math.floor(stock));
@@ -77,6 +80,8 @@ type CatalogRow = {
   title: string | null;
   variants?: unknown;
   cost_price: number | null;
+  /** Retirado do catálogo de propósito (C7 não ligado): pausa sem volta automática. */
+  c7_retirado_em?: string | null;
 };
 
 // deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
@@ -421,6 +426,16 @@ async function syncUser(
     // Mutirão pontual de preços: não toca em estoque ou disponibilidade.
     if (onlyPrices) continue;
 
+    // ---- 0b. Saiu do catálogo (retirada dos não ligados) e já estava pausado pela Velo:
+    // troca o motivo para não reativar quando o estoque voltar.
+    const foraDoCatalogo = product.is_active === false && !!product.c7_retirado_em;
+    if (foraDoCatalogo && isPaused && (pausedByVelo || pausedByPrice)) {
+      if (!dryRun) {
+        await supabase.from("user_publications").update({ paused_reason: PAUSED_FORA_DO_CATALOGO, stock_synced_at: new Date().toISOString() }).eq("id", pub.id);
+      }
+      continue;
+    }
+
     // ---- 1. Indisponível no fornecedor → pausar
     if (!available && !isPaused) {
       result.details.push({ ml_item_id: pub.ml_item_id, action: "pause", stock, is_active: product.is_active });
@@ -442,7 +457,7 @@ async function syncUser(
         .from("user_publications")
         .update({
           status: "paused",
-          paused_reason: PAUSED_BY_VELO,
+          paused_reason: foraDoCatalogo ? PAUSED_FORA_DO_CATALOGO : PAUSED_BY_VELO,
           stock_synced_at: new Date().toISOString(),
         })
         .eq("id", pub.id);
@@ -450,8 +465,10 @@ async function syncUser(
       await notify(
         supabase,
         userId,
-        "Anúncio pausado por falta de estoque",
-        `O produto "${product.title ?? pub.ml_item_id}" ficou indisponível no fornecedor e o anúncio foi pausado no Mercado Livre. Ele volta ao ar automaticamente quando o estoque retornar.`,
+        foraDoCatalogo ? "Produto saiu do catálogo" : "Anúncio pausado por falta de estoque",
+        foraDoCatalogo
+          ? `O produto "${product.title ?? pub.ml_item_id}" saiu do catálogo da Velo e não está mais disponível para venda. Por isso, o seu anúncio no Mercado Livre foi pausado. Você pode escolher outro produto no Catálogo para anunciar.`
+          : `O produto "${product.title ?? pub.ml_item_id}" ficou indisponível no fornecedor e o anúncio foi pausado no Mercado Livre. Ele volta ao ar automaticamente quando o estoque retornar.`,
       );
       continue;
     }
@@ -618,14 +635,15 @@ Deno.serve(async (req) => {
       const slice = ids.slice(i, i + 200);
       const { data, error } = await supabase
         .from("catalog_products")
-        .select("external_id,stock_quantity,is_active,title,variants,cost_price")
+        .select("external_id,stock_quantity,is_active,title,variants,cost_price,c7_retirado_em")
         .in("external_id", slice);
       if (error) throw error;
       for (const row of (data ?? []) as CatalogRow[]) catalog.set(row.external_id, row);
     }
 
     // ---- Guarda de segurança: catálogo zerado em massa = provável falha do scraper
-    const tracked = Array.from(catalog.values());
+    // Produtos retirados do catálogo de propósito não são sinal de falha do scraper.
+    const tracked = Array.from(catalog.values()).filter((p) => !p.c7_retirado_em);
     const outOfStock = tracked.filter(
       (p) => p.is_active === false || Number(p.stock_quantity ?? 0) <= 0,
     ).length;

@@ -12,7 +12,7 @@ const VALORES = [10, 50, 100, 200];
 const MINIMO = 10;
 const MAXIMO = 10_000;
 
-type RespostaRecarga = { ok: boolean; recarga?: RecargaAvulsa; saldo?: number; mensagem?: string };
+type RespostaRecarga = { ok: boolean; recarga?: RecargaAvulsa; saldo?: number; mensagem?: string; reaproveitado?: boolean };
 
 const lerValor = (t: string) => Number(t.replace(/[^\d,]/g, "").replace(",", "."));
 
@@ -54,7 +54,11 @@ export default function ColocarDinheiroJanela({ variante, sugestao, onFechar }: 
     try {
       const r = await chamarC7<RespostaRecarga>({ acao: "recarregar", valor: Math.round(valor * 100) / 100 });
       if (!r.ok || !r.recarga) veloToast.error(r.mensagem ?? "Não deu para gerar o PIX agora.");
-      else setRecarga(r.recarga);
+      else {
+        setRecarga(r.recarga);
+        // Um PIX aberto por vez: se já havia um, a Velo mostra o mesmo.
+        if (r.reaproveitado) veloToast.info(r.mensagem ?? "Você já tinha um PIX aberto. Use este.");
+      }
     } catch (e) {
       veloToast.error((e as Error).message);
     } finally {
@@ -126,7 +130,10 @@ export default function ColocarDinheiroJanela({ variante, sugestao, onFechar }: 
   return (
     <JanelaCarteira variante={variante} titulo="Colocar dinheiro no Saldo Velo" onFechar={() => !gerando && onFechar()}>
       <p className={`mt-2 text-[13px] leading-relaxed ${textoFraco}`}>
-        Os pedidos são pagos com o Saldo Velo. Coloque dinheiro por PIX aqui mesmo, na Velo. Mínimo de {formatBRL(MINIMO)}.
+        Os pedidos são pagos com o Saldo Velo. Coloque dinheiro por PIX aqui mesmo, na Velo.
+      </p>
+      <p className={`mt-1 text-[12px] leading-snug ${textoFraco}`}>
+        PIX mínimo de R$ 10. O valor entra no saldo em poucos segundos depois do pagamento.
       </p>
       <div className="mt-4 grid grid-cols-4 gap-2">
         {VALORES.map((v) => {

@@ -534,10 +534,10 @@ Deno.serve(async (req) => {
 
     // Detecta insert vs update + preserva o bloqueio da auditoria visual.
     // Explicitly paginate: default REST row caps otherwise omit existing blocks.
-    const existing: Array<{ external_id: string; is_blocked: boolean; images: unknown; ml_vision_clean_count: number | null; variants: unknown; c7_link_status?: string | null }> = [];
+    const existing: Array<{ external_id: string; is_blocked: boolean; images: unknown; ml_vision_clean_count: number | null; variants: unknown; c7_link_status?: string | null; c7_retirado_em?: string | null }> = [];
     for (let offset = 0; ; offset += 500) {
       const { data, error } = await supabase.from('catalog_products')
-        .select(`external_id,is_blocked,images,ml_vision_clean_count,variants${estadoErr ? '' : ',c7_link_status'}`)
+        .select(`external_id,is_blocked,images,ml_vision_clean_count,variants${estadoErr ? '' : ',c7_link_status,c7_retirado_em'}`)
         .eq('source', SOURCE).order('id').range(offset, offset + 499);
       if (error) throw new Error(`Falha ao ler bloqueios existentes: ${error.message}`);
       existing.push(...(data ?? []));
@@ -602,7 +602,10 @@ Deno.serve(async (req) => {
         if (!usarPrecoVip) precosDropLigados++;
       });
     }
-    rows.splice(0, rows.length, ...rows.filter((r) => !ligadosSet.has(r.external_id as string)));
+    // Retirados do catálogo de propósito (C7 não ligado, c7_retirado_em): o scraper não
+    // os traz de volta. Só voltam se forem ligados à API (aí a c7-sync-catalogo cuida).
+    const retirados = new Set(existing.filter((r) => r.c7_retirado_em).map((r) => r.external_id));
+    rows.splice(0, rows.length, ...rows.filter((r) => !ligadosSet.has(r.external_id as string) && !retirados.has(r.external_id as string)));
 
     let inserted = 0;
     let updated = 0;
