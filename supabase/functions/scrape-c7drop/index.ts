@@ -28,6 +28,9 @@
 // a Etapa 2), o scraper grava custo, preço sugerido e preço das variações
 // (DROPSHIPPING) também nos ligados; o estoque deles continua vindo só da API
 // (fora da reserva). Ligado, o preço dos ligados é da API e o scraper não toca.
+// Só reserva (Rodada 4): com c7_sync_state.scraper_so_reserva ligado, o modo full
+// só roda com a reserva ativa (API fora); fora disso responde "pulado" sem ler a C7.
+// O catálogo passa a vir da API (c7-sync-catalogo, inclusive o modo "criar").
 //   • `backfill_images`  — só atualiza `images` das linhas c7drop existentes,
 //                          preservando preço/título/link/estoque/etc. Usa
 //                          o mesmo endpoint por slug (nossa `external_id`).
@@ -340,6 +343,16 @@ Deno.serve(async (req) => {
     const { data: chaveVip, error: chaveVipErr } = await supabase
       .from("c7_sync_state").select("usar_preco_vip").eq("id", 1).maybeSingle();
     const usarPrecoVip = !chaveVipErr && (chaveVip as { usar_preco_vip?: boolean } | null)?.usar_preco_vip === true;
+    // Só reserva: sem a coluna (antes da migration) ou com erro, vale desligado (scraper roda como hoje).
+    const { data: chaveReserva, error: chaveReservaErr } = await supabase
+      .from("c7_sync_state").select("scraper_so_reserva").eq("id", 1).maybeSingle();
+    const soReserva = !chaveReservaErr && (chaveReserva as { scraper_so_reserva?: boolean } | null)?.scraper_so_reserva === true;
+    if (soReserva && !reservaC7 && mode !== "backfill_images" && mode !== "backfill") {
+      console.log("[scrape-c7drop] pulado: scraper só de reserva e a API da C7 está no ar");
+      return new Response(JSON.stringify({ ok: true, pulado: "scraper só de reserva; API da C7 no ar" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     // ------------------------------------------------------------------
     // Modo backfill_images: só atualiza a coluna `images` das linhas

@@ -13,12 +13,15 @@
 //        confere a venda no ML → confere a carteira da C7 (tem que cobrir a soma
 //        de todos os Saldos Velo e caber no limite) → reserva o total no Saldo
 //        Velo do vendedor (c7_lancar, ref '<compra>:<n>') → POST /pedidos com a
-//        Idempotency-Key e o corpo guardados. Pedido recusado → a reserva volta;
-//        sem estoque/recusado → devolução do saldo por PIX (espera o admin
-//        enquanto reembolso_automatico = false).
+//        Idempotency-Key e o corpo guardados. Pedido recusado → a reserva volta
+//        e fica no Saldo Velo (rodada 5: sem PIX automático; o vendedor saca
+//        quando quiser pelo "Pedir devolução por PIX").
+//     0. Pagar automaticamente (rodada 5): antes da fila, cota e enfileira as
+//        vendas novas dos vendedores com o automático ligado (ver automaticos).
 //  • "acompanhar" (cron a cada 30 min): GET /pedidos/{id} das compras feitas que
 //     ainda mudam (status, etiqueta, rastreio). CANCELADO/ESTORNADO/REEMBOLSADO →
-//     reembolso do tipo 'pedido' (adiantamento) pendente + aviso ao admin.
+//     o valor pago volta ao Saldo Velo (c7_compra_devolver_ao_saldo, uma vez só)
+//     + aviso ao vendedor e ao admin.
 //
 // Nunca cobra 2x: a Idempotency-Key é fixa por compra e o corpo é o guardado.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
@@ -34,8 +37,9 @@ import {
   lerCarteiraC7,
 } from "../_shared/c7Api.ts";
 import { desfechoDoErro } from "../_shared/c7Compra.ts";
-import { carregarEnvios, conferirNoMl } from "../_shared/c7Envio.ts";
-import { abrirDevolucaoDeSaldo, avisarAdmins, COLUNAS_COMPRA, type Compra } from "../_shared/c7CompraBanco.ts";
+import { carregarEnvios, conferirNoMl, filtroDono, sellersDoUsuario } from "../_shared/c7Envio.ts";
+import { avisarAdmins, COLUNAS_COMPRA, type Compra, lerModoCompra, lerSaldo } from "../_shared/c7CompraBanco.ts";
+import { gravarCotacao } from "../_shared/c7CompraFluxo.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -126,6 +130,79 @@ async function conferirRecargas(supa: Supa, resumo: Record<string, number>) {
         await supa.from("c7_compras").update({ estado: "cotada", updated_at: agoraIso() }).eq("id", r.compra_id).eq("estado", "aguardando_pix");
       }
       resumo.recargas_expiradas++;
+    }
+  }
+}
+
+// ── pagar automaticamente (rodada 5) ────────────────────────────────────────
+// Vendedores com c7_preferencias.pagar_automatico: venda nova (últimos 3 dias) +
+// etiqueta do ML pronta + envio todo ligado à C7 → cota e põe na fila, pagando com
+// o Saldo Velo. Sem saldo: a compra fica 'cotada' esperando e o vendedor recebe UM
+// aviso para colocar dinheiro. Mesma fila e mesmas travas do clique em "Pagar".
+const MAX_COTACOES_AUTO = 10;
+
+async function avisarVendedor(supa: Supa, userId: string, titulo: string, mensagem: string, metadata: Record<string, unknown>) {
+  await supa.from("notifications").insert({ user_id: userId, title: titulo, message: mensagem, type: "warning", metadata: { origem: "c7-carteira", ...metadata } });
+}
+
+async function automaticos(supa: Supa, resumo: Record<string, number>, inicio: number) {
+  const modo = await lerModoCompra(supa);
+  if (modo.modo === "desligada" || modo.apiFora) return;
+  const { data: prefs } = await supa.from("c7_preferencias").select("user_id").eq("pagar_automatico", true).limit(300);
+  let cotacoes = 0;
+  for (const { user_id: userId } of (prefs ?? []) as Array<{ user_id: string }>) {
+    if (Date.now() - inicio > ORCAMENTO_MS / 2 || cotacoes >= MAX_COTACOES_AUTO) return;
+    if (modo.modo === "admin") {
+      const { data: adm } = await supa.rpc("is_admin", { _user_id: userId });
+      if (adm !== true) continue;
+    }
+    const sellers = await sellersDoUsuario(supa, userId);
+    const desde = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    const { data: vendas } = await supa.from("orders").select("ml_order_id").eq("platform", "mercadolivre").or(filtroDono(userId, sellers))
+      .not("ml_order_id", "is", null).gte("created_at", desde).order("created_at", { ascending: true }).limit(60);
+    const ids = ((vendas ?? []) as Array<{ ml_order_id: string }>).map((v) => String(v.ml_order_id));
+    if (ids.length === 0) continue;
+    const envios = [...new Map([...(await carregarEnvios(supa, userId, ids)).values()].map((e) => [e.chave, e])).values()]
+      .filter((e) => e.motivo === null && !!e.etiquetaUrl && e.ativa);
+    if (envios.length === 0) continue;
+    const { data: existentes } = await supa.from("c7_compras").select("id,user_id,chave_envio,estado,total,espera_saldo_desde,aviso_saldo_em")
+      .in("chave_envio", envios.map((e) => e.chave));
+    const porChave = new Map(((existentes ?? []) as Array<{ id: string; user_id: string; chave_envio: string; estado: string; total: number | null; espera_saldo_desde: string | null; aviso_saldo_em: string | null }>).map((c) => [c.chave_envio, c]));
+    for (const envio of envios) {
+      const atual = porChave.get(envio.chave);
+      // Só venda sem compra, ou compra só cotada (nunca refaz recusada, cancelada ou já paga).
+      if (atual && (atual.user_id !== userId || atual.estado !== "cotada")) continue;
+      const saldo = await lerSaldo(supa, userId);
+      // Esperando saldo e o saldo ainda não cobre o total já cotado: nem cota de novo.
+      if (atual?.espera_saldo_desde && atual.total !== null && saldo + 0.009 < Number(atual.total)) continue;
+      if (cotacoes >= MAX_COTACOES_AUTO || Date.now() - inicio > ORCAMENTO_MS / 2) return;
+      const ml = await conferirNoMl(supa, envio);
+      if (!ml.conferido || !ml.ativa) continue;
+      cotacoes++;
+      const g = await gravarCotacao(supa, userId, envio, ml.flex, true);
+      if (!g.ok) {
+        resumo.auto_sem_cotacao++;
+        continue;
+      }
+      const total = Number(g.compra.total ?? 0);
+      if (total > 0 && saldo + 0.009 >= total) {
+        await atualizar(supa, g.compra.id, { estado: "na_fila", automatica: true, espera_saldo_desde: null, erro: null }, "cotada");
+        resumo.auto_na_fila++;
+        continue;
+      }
+      const jaAvisou = !!atual?.aviso_saldo_em;
+      await atualizar(supa, g.compra.id, {
+        automatica: true,
+        espera_saldo_desde: atual?.espera_saldo_desde ?? agoraIso(),
+        ...(jaAvisou ? {} : { aviso_saldo_em: agoraIso() }),
+        erro: { mensagem: `Pagamento automático esperando saldo: faltam ${brl(Math.max(0, total - saldo))}.` },
+      }, "cotada");
+      if (!jaAvisou) {
+        await avisarVendedor(supa, userId, "Coloque dinheiro no Saldo Velo",
+          `Uma venda (${envio.mlOrderIds.join(", ")}) está pronta para o pagamento automático, mas faltam ${brl(Math.max(0, total - saldo))} no seu Saldo Velo. Coloque dinheiro em Pedidos › Saldo Velo e o pedido sai sozinho.`,
+          { compra_id: g.compra.id });
+      }
+      resumo.auto_esperando_saldo++;
     }
   }
 }
@@ -256,17 +333,11 @@ async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: 
     resumo.recusadas++;
     return "seguir";
   }
-  // Sem estoque ou recusado: não sai. A Velo devolve ao vendedor por PIX (espera o admin no modo de teste).
-  await atualizar(supa, c.id, {
-    estado: "recusada", valor_reservado: 0,
-    erro: { ...erro, mensagem: d === "sem_estoque" ? "A C7 está sem estoque deste produto. O valor volta para você por PIX." : `A C7 recusou o pedido: ${r.erro.mensagem}. O valor volta para você por PIX.` },
-  }, "enviando");
-  const dev = await abrirDevolucaoDeSaldo(supa, {
-    userId: c.user_id, valor: Number(c.valor_reservado), compraId: c.id, pedidoPeloVendedor: false,
-    motivo: `Compra recusada pela C7 (${r.erro.codigo})`,
-  });
-  if (!dev.ok) console.warn(`[c7-compras-cron] devolução da compra ${c.id} não abriu: ${dev.erro}`);
-  await avisarAdmins(supa, `c7-recusada-${c.id}`, 24, "Compra recusada pela C7", `Compra ${c.id}: ${r.erro.mensagem}. Devolução por PIX de ${brl(Number(c.valor_reservado))} aberta.`);
+  // Sem estoque ou recusado: não sai. A reserva já voltou ao Saldo Velo (acima) e fica lá.
+  const msg = d === "sem_estoque" ? "A C7 está sem estoque deste produto. O valor voltou para o seu Saldo Velo." : `A C7 recusou o pedido: ${r.erro.mensagem}. O valor voltou para o seu Saldo Velo.`;
+  await atualizar(supa, c.id, { estado: "recusada", valor_reservado: 0, erro: { ...erro, mensagem: msg } }, "enviando");
+  await avisarVendedor(supa, c.user_id, "Pedido não saiu na C7", `Venda ${c.ml_order_ids.join(", ")}: ${msg}`, { compra_id: c.id });
+  await avisarAdmins(supa, `c7-recusada-${c.id}`, 24, "Compra recusada pela C7", `Compra ${c.id}: ${r.erro.mensagem}. ${brl(Number(c.valor_reservado))} voltaram ao Saldo Velo do vendedor.`);
   resumo.recusadas++;
   return "seguir";
 }
@@ -276,11 +347,17 @@ async function fila(supa: Supa, inicio: number) {
     feitas: 0, recusadas: 0, ja_pagas: 0, canceladas: 0, sem_saldo: 0, tentar_de_novo: 0, ml_sem_resposta: 0,
     carteira_sem_resposta: 0, parada_carteira_menor: 0, parada_limite: 0, parada_c7: 0,
     recargas_pagas_pela_consulta: 0, recargas_expiradas: 0, recargas_refeitas: 0,
+    auto_na_fila: 0, auto_esperando_saldo: 0, auto_sem_cotacao: 0,
   };
   const { data: pegou } = await supa.rpc("c7_pegar_fila", { p_segundos: 150 });
   if (pegou !== true) return { ok: true, ocupada: true };
   try {
     await conferirRecargas(supa, resumo);
+    try {
+      await automaticos(supa, resumo, inicio);
+    } catch (e) {
+      console.error("[c7-compras-cron] automáticos:", e instanceof Error ? e.message : String(e));
+    }
     // 'enviando' primeiro (tentativa sem desfecho), depois a fila por ordem de chegada.
     for (const estado of ["enviando", "na_fila"]) {
       const { data } = await supa.from("c7_compras").select(`${COLUNAS_COMPRA},reserva_n`).eq("estado", estado).order("updated_at").limit(25);
@@ -323,18 +400,20 @@ async function acompanhar(supa: Supa, inicio: number) {
       ultima_consulta_em: agoraIso(), updated_at: agoraIso(),
     }).eq("id", c.id);
     if (C7_STATUS_SEM_ENVIO.has(p.status)) {
-      // O pedido pago não vai sair: a Velo adianta o dinheiro ao vendedor (a C7 deve à Velo até o saque).
+      // O pedido pago não vai sair: a C7 devolve à carteira e o valor volta ao Saldo Velo do vendedor (uma vez só).
       const valor = Number(p.valor_pago ?? c.valor_pago ?? 0);
       if (valor > 0) {
-        const { data: perfil } = await supa.from("profiles").select("pix_key").eq("user_id", c.user_id).maybeSingle();
-        const { error } = await supa.from("c7_reembolsos").insert({
-          user_id: c.user_id, compra_id: c.id, tipo: "pedido", valor, motivo: `Pedido ${p.status} na C7`,
-          pix_chave: perfil?.pix_key ?? null,
-        });
-        if (!error) {
+        const { data: dev, error } = await supa.rpc("c7_compra_devolver_ao_saldo", { p_compra: c.id, p_valor: valor, p_motivo: `Pedido ${p.status} na C7` });
+        if (error) console.error(`[c7-compras-cron] devolver ao saldo ${c.id}: ${error.message}`);
+        else if (dev?.ok && !dev.repetido) {
           resumo.sem_envio++;
+          await avisarVendedor(supa, c.user_id, "Valor de volta ao Saldo Velo",
+            `O pedido da venda ${c.ml_order_ids.join(", ")} ficou ${p.status.toLowerCase()} na C7. ${brl(Number(dev.valor))} voltaram para o seu Saldo Velo; você pode sacar por PIX quando quiser.`, { compra_id: c.id });
           await avisarAdmins(supa, `c7-sem-envio-${c.id}`, 24, "Pedido da C7 não vai sair",
-            `O pedido ${c.c7_pedido_id} ficou ${p.status} na C7. Reembolso de ${brl(valor)} ao vendedor aberto.`);
+            `O pedido ${c.c7_pedido_id} ficou ${p.status} na C7. ${brl(Number(dev.valor))} voltaram ao Saldo Velo do vendedor.`);
+        } else if (dev && !dev.ok) {
+          await avisarAdmins(supa, `c7-sem-envio-${c.id}`, 24, "Pedido da C7 não vai sair",
+            `O pedido ${c.c7_pedido_id} ficou ${p.status} na C7 e não voltou ao saldo sozinho (${dev.erro}). Confira na Carteira C7.`);
         }
       }
     }

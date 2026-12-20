@@ -34,6 +34,10 @@ import "@/styles/admin-c7-carteira.css";
  * data-admin-native (fora das normalizações antigas do admin), claro e escuro.
  * O diálogo de confirmação tem fundo sólido próprio, overlay escurecido e foco
  * preso; erro do servidor aparece dentro dele, sem fechar.
+ *
+ * Rodada 5 (19/12/2026): aba "Reembolsos de pedidos" (venda cancelada/reembolsada
+ * no ML, separada dos reembolsos do plano) e aba "Lançamento" (checklist da
+ * Rodada 4, catálogo pela API, retirada dos não ligados e modo de teste).
  */
 
 type Vendedor = { user_id: string; nome: string; email: string | null; tem_pix: boolean };
@@ -56,7 +60,17 @@ type Conferencia = {
 type Resumo = {
   ok: boolean;
   mensagem?: string;
-  interruptores: { compra_api: "desligada" | "admin" | "todos"; reembolso_automatico: boolean; reembolso_teto_diario: number; api_fora: boolean };
+  interruptores: {
+    compra_api: "desligada" | "admin" | "todos";
+    reembolso_automatico: boolean;
+    reembolso_teto_diario: number;
+    api_fora: boolean;
+    usar_preco_vip: boolean;
+    criar_produtos_api: boolean;
+    scraper_so_reserva: boolean;
+  };
+  checklist?: ItemChecklist[];
+  reembolsos_venda_abertos?: number;
   conferencia: Conferencia;
   ultima_conferencia: { em: string; menor: boolean } | null;
   reembolsos_abertos: number;
@@ -88,7 +102,7 @@ type Movimento = {
 };
 type Saque = { id: string; valor: number; sacado_em: string; observacao: string | null };
 
-type Aba = "resumo" | "reembolsos" | "saldos" | "livro" | "saques";
+type Aba = "resumo" | "pedidos" | "reembolsos" | "saldos" | "livro" | "saques" | "lancamento";
 type Tom = "bom" | "ruim" | "aviso" | "info";
 
 const TIPOS_LIVRO: Record<string, string> = {
@@ -99,6 +113,7 @@ const TIPOS_LIVRO: Record<string, string> = {
   devolucao_pix: "Devolução por PIX",
   devolucao_volta: "Devolução recusada",
   ajuste: "Ajuste",
+  reembolso_venda: "Reembolso de venda",
 };
 const STATUS_REEMBOLSO: Record<Reembolso["status"], { rotulo: string; tom?: Tom }> = {
   pendente: { rotulo: "Pendente", tom: "aviso" },
@@ -375,7 +390,7 @@ function useAcaoDeDialogo<A>(fn: (a: A) => Promise<Resposta>, sucesso: string, a
 // ── resumo ──────────────────────────────────────────────────────────────────
 type Mudanca = { campo: "compra_api" | "reembolso_automatico" | "reembolso_teto_diario"; valor: string | boolean | number; titulo: string; texto: string };
 
-function AbaResumo({ resumo, onAbrirReembolsos }: { resumo: Resumo; onAbrirReembolsos: () => void }) {
+function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos }: { resumo: Resumo; onAbrirReembolsos: () => void; onAbrirPedidos: () => void }) {
   const qc = useQueryClient();
   const [mudanca, setMudanca] = useState<Mudanca | null>(null);
   const [teto, setTeto] = useState(String(resumo.interruptores.reembolso_teto_diario).replace(".", ","));
@@ -409,6 +424,15 @@ function AbaResumo({ resumo, onAbrirReembolsos }: { resumo: Resumo; onAbrirReemb
   return (
     <div className="c7w-split">
       <div className="flex min-w-0 flex-col gap-4">
+        {(resumo.reembolsos_venda_abertos ?? 0) > 0 ? (
+          <button type="button" onClick={onAbrirPedidos} className="c7w-alert">
+            <Inbox size={16} />
+            <span className="c7w-alert-body">
+              <strong>{resumo.reembolsos_venda_abertos}</strong> {resumo.reembolsos_venda_abertos === 1 ? "reembolso de pedido esperando" : "reembolsos de pedidos esperando"} você
+            </span>
+            <span className="text-[12.5px] font-semibold text-[var(--c7-accent)]">Ver</span>
+          </button>
+        ) : null}
         {resumo.reembolsos_abertos + resumo.reembolsos_incertos > 0 ? (
           <button type="button" onClick={onAbrirReembolsos} className="c7w-alert" data-tom={resumo.reembolsos_incertos > 0 ? "ruim" : undefined}>
             <Inbox size={16} />
@@ -1225,13 +1249,490 @@ function AbaSaques() {
   );
 }
 
+// ── reembolsos de pedidos (venda cancelada/reembolsada no ML) ──────────────
+// Separado dos reembolsos do plano (página Reembolsos das assinaturas) e dos PIX.
+type ReembolsoVenda = {
+  id: string;
+  ml_order_id: string;
+  ml_order_ids: string[];
+  valor: number;
+  ml_situacao: "cancelada" | "reembolsada";
+  ml_mudou_em: string | null;
+  status: "pendente" | "aprovado" | "recusado";
+  motivo_recusa: string | null;
+  decidido_em: string | null;
+  created_at: string;
+  verificacao: { em?: string; horas_desde?: number; conferencias?: string[]; ml?: Array<{ ml_order_id: string; situacao: string; status: string | null; mudou_em: string | null }> } | null;
+  vendedor: Vendedor;
+  compra: { c7_pedido_id: string | null; c7_status: string | null; estado: string; flex: boolean; valor_pago: number | null; taxa_flex: number; itens: string[]; feita_em: string | null; devolvida: boolean } | null;
+};
+const STATUS_VENDA: Record<ReembolsoVenda["status"], { rotulo: string; tom?: Tom }> = {
+  pendente: { rotulo: "Esperando você", tom: "aviso" },
+  aprovado: { rotulo: "Aprovado · no Saldo Velo", tom: "bom" },
+  recusado: { rotulo: "Recusado" },
+};
+type AcaoVenda = { tipo: "aprovar"; r: ReembolsoVenda } | { tipo: "recusar"; r: ReembolsoVenda; motivo: string };
+
+function AbaReembolsosPedidos() {
+  const [filtro, setFiltro] = useState<"abertos" | "todos">("abertos");
+  const [pagina, setPagina] = useState(0);
+  const [acao, setAcao] = useState<AcaoVenda | null>(null);
+  const q = useQuery({
+    queryKey: ["c7-carteira", "reembolsos-venda", filtro, pagina],
+    queryFn: () => chamar<Resposta & { linhas: ReembolsoVenda[]; total: number }>({ acao: "reembolsos_venda", filtro, pagina }),
+    placeholderData: keepPreviousData,
+  });
+  const executar = useAcaoDeDialogo(
+    (a: AcaoVenda) =>
+      a.tipo === "aprovar"
+        ? chamar<Resposta>({ acao: "aprovar_reembolso_venda", id: a.r.id })
+        : chamar<Resposta>({ acao: "recusar_reembolso_venda", id: a.r.id, motivo: a.motivo }),
+    "Feito.",
+    () => setAcao(null),
+  );
+  const abrir = (a: AcaoVenda) => {
+    executar.limparErro();
+    setAcao(a);
+  };
+  const linhas = q.data?.ok === false ? [] : q.data?.linhas ?? [];
+  const motivoCurto = acao?.tipo === "recusar" && acao.motivo.trim().length < 5;
+
+  const botoes = (r: ReembolsoVenda) =>
+    r.status === "pendente" ? (
+      <>
+        <button type="button" onClick={() => abrir({ tipo: "aprovar", r })} className="c7w-btn c7w-btn--sm c7w-btn--primary">
+          <CheckCircle2 size={13} /> Aprovar
+        </button>
+        <button type="button" onClick={() => abrir({ tipo: "recusar", r, motivo: "" })} className="c7w-btn c7w-btn--sm">
+          Recusar
+        </button>
+      </>
+    ) : null;
+
+  const detalhe = (r: ReembolsoVenda) => {
+    const c = r.compra;
+    const produto = c?.valor_pago !== null && c?.valor_pago !== undefined ? Math.max(0, c.valor_pago - (c.flex ? c.taxa_flex : 0)) : null;
+    return (
+      <>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Etiqueta tom={STATUS_VENDA[r.status].tom} ponto>
+            {STATUS_VENDA[r.status].rotulo}
+          </Etiqueta>
+          <Etiqueta tom="ruim">{r.ml_situacao === "cancelada" ? "Cancelada no ML" : "Reembolsada no ML"}</Etiqueta>
+          {r.verificacao?.horas_desde !== undefined ? <Etiqueta>{Math.round(r.verificacao.horas_desde)} h após o ML</Etiqueta> : null}
+        </div>
+        <p className="c7w-muted mt-2 break-words">
+          Venda ML {r.ml_order_ids.join(", ")} · no ML desde {dataHora(r.ml_mudou_em)} · pedido {dataHora(r.created_at)}
+        </p>
+        {c ? (
+          <p className="mt-1 break-words text-[13px] text-[var(--c7-text-2)]">
+            C7 nº {c.c7_pedido_id ?? "—"} · {c.c7_status ?? c.estado} · pago {brl(c.valor_pago)}
+            {c.flex ? ` (produto ${brl(produto)} + FLEX ${brl(c.taxa_flex)})` : ""}
+            {c.itens.length ? ` · ${c.itens.join(", ")}` : ""}
+          </p>
+        ) : null}
+        {r.verificacao?.conferencias?.length ? (
+          <p className="c7w-muted mt-1 break-words">Verificação: {r.verificacao.conferencias.map((t) => `✓ ${t}`).join(" · ")}</p>
+        ) : null}
+        {c?.devolvida && r.status === "pendente" ? (
+          <p className="mt-1 text-[12px]" style={{ color: "var(--c7-bad)" }}>O valor desta compra já voltou ao saldo por outro caminho.</p>
+        ) : null}
+        {r.status === "recusado" && r.motivo_recusa ? <p className="c7w-muted mt-1">Motivo: {r.motivo_recusa}</p> : null}
+      </>
+    );
+  };
+
+  return (
+    <Cartao
+      titulo="Reembolsos de pedidos"
+      sub="Vendas canceladas ou reembolsadas no Mercado Livre que passaram na verificação (até 48 h, um por venda, até o que foi pago). Aprovado, o valor volta ao Saldo Velo do vendedor."
+      acao={
+        <div className="c7w-filter" role="group" aria-label="Filtro">
+          {(["abertos", "todos"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filtro === f}
+              onClick={() => {
+                setFiltro(f);
+                setPagina(0);
+              }}
+            >
+              {f === "abertos" ? "Abertos" : "Todos"}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {q.isLoading ? (
+        <Carregando />
+      ) : q.isError || q.data?.ok === false ? (
+        <ErroCarga mensagem={mensagemDe(q.data, q.error)} onTentar={() => void q.refetch()} />
+      ) : linhas.length === 0 ? (
+        filtro === "abertos" ? (
+          <Vazio icone={CheckCircle2} tom="bom" titulo="Nenhum reembolso de pedido esperando" texto="Quando um vendedor pedir reembolso de uma venda cancelada no Mercado Livre e passar na verificação, aparece aqui." />
+        ) : (
+          <Vazio icone={Inbox} titulo="Nenhum reembolso de pedido ainda" />
+        )
+      ) : (
+        <>
+          <div className="c7w-list c7w-desk">
+            {linhas.map((r) => (
+              <div key={r.id} className="c7w-item flex items-start gap-4">
+                <div className="w-44 shrink-0">
+                  <p className="c7w-strong truncate">{r.vendedor.nome}</p>
+                  <p className="c7w-muted truncate">{r.vendedor.email}</p>
+                </div>
+                <div className="min-w-0 flex-1">{detalhe(r)}</div>
+                <div className="w-24 shrink-0 text-right text-[16px] font-semibold tabular-nums">{brl(r.valor)}</div>
+                <div className="c7w-actions w-44 shrink-0 justify-end">{botoes(r)}</div>
+              </div>
+            ))}
+          </div>
+          <div className="c7w-mcards c7w-mob">
+            {linhas.map((r) => (
+              <div key={r.id} className="c7w-mcard">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="c7w-strong truncate">{r.vendedor.nome}</p>
+                    <p className="c7w-muted truncate">{r.vendedor.email}</p>
+                  </div>
+                  <p className="shrink-0 text-[16px] font-semibold tabular-nums">{brl(r.valor)}</p>
+                </div>
+                <div className="mt-2.5">{detalhe(r)}</div>
+                {botoes(r) ? <div className="c7w-actions c7w-actions--fill mt-3">{botoes(r)}</div> : null}
+              </div>
+            ))}
+          </div>
+          <Paginacao pagina={pagina} total={q.data?.total ?? 0} onPagina={setPagina} />
+        </>
+      )}
+
+      <Confirmar
+        aberto={acao !== null}
+        icone={acao?.tipo === "aprovar" ? CheckCircle2 : X}
+        titulo={acao?.tipo === "aprovar" ? `Aprovar ${brl(acao.r.valor)} para ${acao.r.vendedor.nome}?` : "Recusar este reembolso?"}
+        texto={
+          acao?.tipo === "aprovar"
+            ? "O valor volta para o Saldo Velo do vendedor, que recebe o aviso “pode sacar por PIX quando quiser”. Se a C7 não devolveu esse dinheiro à carteira, a conferência vai mostrar a diferença."
+            : "Nenhum dinheiro se move. O vendedor recebe o motivo."
+        }
+        rotulo={acao?.tipo === "aprovar" ? "Aprovar e creditar" : "Recusar"}
+        perigo={acao?.tipo === "recusar"}
+        pendente={executar.isPending}
+        erro={executar.erro}
+        bloqueado={motivoCurto}
+        onConfirmar={() => acao && !motivoCurto && executar.mutate(acao)}
+        onFechar={() => setAcao(null)}
+      >
+        {acao?.tipo === "recusar" ? (
+          <label className="c7w-field">
+            Motivo (o vendedor vai ler)
+            <input
+              value={acao.motivo}
+              onChange={(e) => setAcao({ ...acao, motivo: e.target.value.slice(0, 300) })}
+              className="c7w-input"
+              placeholder="Ex.: o comprador devolveu o produto e a C7 não reembolsou"
+            />
+            {motivoCurto ? <span className="c7w-field-error">Escreva o motivo.</span> : null}
+          </label>
+        ) : null}
+      </Confirmar>
+    </Cartao>
+  );
+}
+
+// ── lançamento: checklist da Rodada 4 e modo de teste (só admin) ───────────
+type ItemChecklist = { id: string; titulo: string; ok: boolean | null; detalhe: string };
+type RecargaTeste = { id: string; valor: number; status: string; copia_e_cola: string | null; qr_code_url: string | null; expira_em: string | null; valor_creditado: number };
+type CotacaoTeste = Resposta & { produto?: string; cotacao?: { total?: number; subtotal?: number; taxa_flex?: number; itens?: Array<{ nome?: string; quantidade?: number; preco_unitario?: number }> } };
+type SimulacaoCriar = Resposta & { simulado?: boolean; erro?: string; para_criar?: number; bloqueados?: number; criados?: number; restam?: number; fora?: Record<string, number>; campos_da_api?: string[]; exemplos?: Array<{ external_id: string; title: string; custo: number; estoque: number; fotos: number; bloqueado: boolean; tem_descricao: boolean }> };
+type SimulacaoRetirar = Resposta & { simulado?: boolean; produtos?: number; anuncios?: number; vendedores?: number; exemplos?: string[] };
+type AcaoLancamento =
+  | { tipo: "flag"; campo: "usar_preco_vip" | "criar_produtos_api" | "scraper_so_reserva"; valor: boolean; titulo: string; texto: string }
+  | { tipo: "bot" }
+  | { tipo: "criar" }
+  | { tipo: "retirar"; sim: SimulacaoRetirar };
+
+const FORA_CRIAR: Record<string, string> = {
+  ja_usado: "já no catálogo",
+  ja_criado: "já criados",
+  inativo: "inativos",
+  sem_estoque: "sem estoque",
+  sem_preco: "sem preço",
+  variacoes: "com variações (ficam para revisão)",
+  sem_nome: "sem nome",
+  anuncio_falso: "anúncio falso",
+};
+
+async function chamarSync<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke("c7-sync-catalogo", { body });
+  if (data) return data as T;
+  throw new Error(error?.message ?? "Não deu para falar com a sync.");
+}
+
+function IconeItem({ ok }: { ok: boolean | null }) {
+  if (ok === true) return <CheckCircle2 size={16} style={{ color: "var(--c7-good)" }} />;
+  if (ok === false) return <AlertTriangle size={16} style={{ color: "var(--c7-warn, #B45309)" }} />;
+  return <Clock3 size={16} style={{ color: "var(--c7-text-3)" }} />;
+}
+
+function AbaLancamento({ resumo }: { resumo: Resumo }) {
+  const i = resumo.interruptores;
+  const [acao, setAcao] = useState<AcaoLancamento | null>(null);
+  const [simCriar, setSimCriar] = useState<SimulacaoCriar | null>(null);
+  const [simRetirar, setSimRetirar] = useState<SimulacaoRetirar | null>(null);
+  const [cotacao, setCotacao] = useState<CotacaoTeste | null>(null);
+  const [recarga, setRecarga] = useState<RecargaTeste | null>(null);
+
+  const executar = useAcaoDeDialogo(
+    async (a: AcaoLancamento): Promise<Resposta> => {
+      if (a.tipo === "flag") return chamar<Resposta>({ acao: "interruptor", campo: a.campo, valor: a.valor });
+      if (a.tipo === "bot") return chamar<Resposta>({ acao: "desligar_bot" });
+      if (a.tipo === "retirar") return chamar<Resposta>({ acao: "retirar_nao_ligados", simular: false });
+      const r = await chamarSync<SimulacaoCriar>({ modo: "criar", simular: false });
+      setSimCriar(r);
+      return { ok: r.ok !== false, mensagem: r.ok === false ? r.erro ?? r.mensagem : `${r.criados ?? 0} produtos criados${r.restam ? `; faltam ${r.restam} (rode de novo)` : ""}.` };
+    },
+    "Feito.",
+    () => setAcao(null),
+  );
+  const abrir = (a: AcaoLancamento) => {
+    executar.limparErro();
+    setAcao(a);
+  };
+
+  const simularCriar = useMutation({
+    mutationFn: () => chamarSync<SimulacaoCriar>({ modo: "criar", simular: true }),
+    onSuccess: (r) => (r.ok === false ? veloToast.error(r.erro ?? r.mensagem ?? "A simulação falhou.") : setSimCriar(r)),
+    onError: (e: Error) => veloToast.error(e.message),
+  });
+  const simularRetirar = useMutation({
+    mutationFn: () => chamar<SimulacaoRetirar>({ acao: "retirar_nao_ligados", simular: true }),
+    onSuccess: (r) => (r.ok === false ? veloToast.error(r.mensagem ?? "A simulação falhou.") : setSimRetirar(r)),
+    onError: (e: Error) => veloToast.error(e.message),
+  });
+  const testarCotacao = useMutation({
+    mutationFn: () => chamar<CotacaoTeste>({ acao: "teste_cotacao" }),
+    onSuccess: (r) => setCotacao(r),
+    onError: (e: Error) => setCotacao({ ok: false, mensagem: e.message }),
+  });
+  const testarRecarga = useMutation({
+    mutationFn: () => chamar<Resposta & { recarga?: RecargaTeste }>({ acao: "teste_recarga" }),
+    onSuccess: (r) => (r.ok && r.recarga ? setRecarga(r.recarga) : veloToast.error(r.mensagem ?? "Não deu para gerar o PIX.")),
+    onError: (e: Error) => veloToast.error(e.message),
+  });
+
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!recarga || recarga.status !== "pendente") return;
+    const t = window.setInterval(async () => {
+      const r = await chamar<Resposta & { recarga?: RecargaTeste }>({ acao: "teste_recarga_estado", id: recarga.id }).catch(() => null);
+      if (r?.ok && r.recarga) {
+        setRecarga(r.recarga);
+        if (r.recarga.status === "pago") {
+          veloToast.success("PIX de teste caiu no seu Saldo Velo. Devolva pela aba Saldos.");
+          void qc.invalidateQueries({ queryKey: ["c7-carteira"] });
+        }
+      }
+    }, 5000);
+    return () => window.clearInterval(t);
+  }, [recarga, qc]);
+
+  const flag = (campo: "usar_preco_vip" | "criar_produtos_api" | "scraper_so_reserva", ligado: boolean, nome: string, ligar: string, desligar: string) => (
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <p className="text-[13px] font-semibold">{nome}</p>
+        <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--c7-text-3)]">{ligado ? ligar : desligar}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={ligado}
+        aria-label={nome}
+        className="c7w-switch mt-0.5"
+        onClick={() => abrir({ tipo: "flag", campo, valor: !ligado, titulo: `${ligado ? "Desligar" : "Ligar"}: ${nome}?`, texto: ligado ? desligar : ligar })}
+      />
+    </div>
+  );
+
+  const checklist = resumo.checklist ?? [];
+  const feitos = checklist.filter((c) => c.ok === true).length;
+
+  return (
+    <div className="c7w-split">
+      <div className="flex min-w-0 flex-col gap-4">
+        <Cartao titulo="Checklist da Rodada 4" sub={`Ligar em etapas, nesta ordem. ${feitos} de ${checklist.length} prontos.`}>
+          <ol className="c7w-list">
+            {checklist.map((c, n) => (
+              <li key={c.id} className="c7w-item flex items-start gap-3">
+                <span className="mt-0.5 shrink-0"><IconeItem ok={c.ok} /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="c7w-strong">{n + 1}. {c.titulo}</p>
+                  <p className="c7w-muted mt-0.5">{c.detalhe}</p>
+                </div>
+                {c.id === "bot" && c.ok === false ? (
+                  <button type="button" onClick={() => abrir({ tipo: "bot" })} className="c7w-btn c7w-btn--sm">Desligar</button>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </Cartao>
+
+        <Cartao titulo="Catálogo pela API" sub="Produtos novos da API (c7-<id>) e o scraper só de reserva. Simule antes de ligar.">
+          {flag("usar_preco_vip", i.usar_preco_vip, "Preço VIP da API", "Ligado: o custo dos ligados é o preço da API (VIP).", "Desligado: o custo ainda é o DROPSHIPPING do scraper.")}
+          <div className="c7w-sep" />
+          {flag("criar_produtos_api", i.criar_produtos_api, "Criar produtos pela API", "Ligado: “Criar agora” grava no catálogo os produtos da API que a Velo não tem.", "Desligado: só a simulação funciona.")}
+          <div className="c7w-actions mt-3">
+            <button type="button" onClick={() => simularCriar.mutate()} disabled={simularCriar.isPending} className="c7w-btn c7w-btn--sm">
+              {simularCriar.isPending ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Simular criação
+            </button>
+            <button type="button" disabled={!i.criar_produtos_api || !simCriar?.para_criar} onClick={() => abrir({ tipo: "criar" })} className="c7w-btn c7w-btn--sm c7w-btn--primary">
+              Criar agora
+            </button>
+          </div>
+          {simCriar ? (
+            <div className="c7w-alert mt-3">
+              <BookOpen size={15} />
+              <div className="c7w-alert-body text-[12.5px]">
+                {simCriar.criados !== undefined ? <p><strong>{simCriar.criados}</strong> criados agora.</p> : null}
+                <p>
+                  <strong>{simCriar.para_criar ?? 0}</strong> para criar ({simCriar.bloqueados ?? 0} entram bloqueados por foto/palavra/celular).
+                  {simCriar.fora && Object.keys(simCriar.fora).length
+                    ? ` De fora: ${Object.entries(simCriar.fora).map(([k, v]) => `${v} ${FORA_CRIAR[k] ?? k}`).join(", ")}.`
+                    : ""}
+                </p>
+                {simCriar.exemplos?.length ? (
+                  <ul className="mt-1.5 list-disc pl-4">
+                    {simCriar.exemplos.map((e) => (
+                      <li key={e.external_id}>
+                        {e.title} · {brl(e.custo)} · estoque {e.estoque} · {e.fotos} fotos{e.tem_descricao ? "" : " · sem descrição"}{e.bloqueado ? " · bloqueado" : ""}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          <div className="c7w-sep" />
+          {flag("scraper_so_reserva", i.scraper_so_reserva, "Scraper só de reserva", "Ligado: o scraper só roda com a API fora (reserva).", "Desligado: o scraper ainda atualiza os produtos não ligados.")}
+          <div className="c7w-sep" />
+          <p className="text-[13px] font-semibold">Tirar do catálogo os não ligados</p>
+          <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--c7-text-3)]">
+            Marca como inativos (nunca bloqueia) os produtos C7 que não estão ligados à API e avisa quem anuncia algum deles. Os anúncios no Mercado Livre não são pausados.
+          </p>
+          <div className="c7w-actions mt-3">
+            <button type="button" onClick={() => simularRetirar.mutate()} disabled={simularRetirar.isPending} className="c7w-btn c7w-btn--sm">
+              {simularRetirar.isPending ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Simular
+            </button>
+            <button type="button" disabled={!simRetirar?.produtos} onClick={() => simRetirar && abrir({ tipo: "retirar", sim: simRetirar })} className="c7w-btn c7w-btn--sm c7w-btn--danger">
+              Retirar
+            </button>
+          </div>
+          {simRetirar ? (
+            <p className="c7w-muted mt-2">
+              {simRetirar.produtos ?? 0} produtos · {simRetirar.anuncios ?? 0} anúncios de {simRetirar.vendedores ?? 0} vendedores
+              {simRetirar.exemplos?.length ? ` · ex.: ${simRetirar.exemplos.slice(0, 3).join("; ")}` : ""}
+            </p>
+          ) : null}
+        </Cartao>
+      </div>
+
+      <Cartao titulo="Modo de teste" sub="Só para você. Nunca faz pedido na C7 (sem POST /pedidos).">
+        <p className="text-[13px] font-semibold">Testar cotação</p>
+        <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--c7-text-3)]">Cota 1 unidade de um produto ligado com estoque. Não cobra nada.</p>
+        <button type="button" onClick={() => testarCotacao.mutate()} disabled={testarCotacao.isPending} className="c7w-btn c7w-btn--sm mt-2.5">
+          {testarCotacao.isPending ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />} Testar cotação
+        </button>
+        {cotacao ? (
+          <div className="c7w-alert mt-3" data-tom={cotacao.ok ? undefined : "ruim"}>
+            {cotacao.ok ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
+            <div className="c7w-alert-body text-[12.5px]">
+              {cotacao.ok ? (
+                <>
+                  <p><strong>{cotacao.produto}</strong></p>
+                  <p>Total {brl(cotacao.cotacao?.total)}{cotacao.cotacao?.subtotal !== undefined ? ` · produtos ${brl(cotacao.cotacao.subtotal)}` : ""}. {cotacao.mensagem}</p>
+                </>
+              ) : (
+                <p>{cotacao.mensagem}</p>
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="c7w-sep" />
+        <p className="text-[13px] font-semibold">Testar recarga</p>
+        <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--c7-text-3)]">
+          PIX de R$ 10,00 no seu próprio Saldo Velo. Depois de cair, devolva pela aba Saldos (“Devolver saldo”).
+        </p>
+        <button type="button" onClick={() => testarRecarga.mutate()} disabled={testarRecarga.isPending || recarga?.status === "pendente"} className="c7w-btn c7w-btn--sm mt-2.5">
+          {testarRecarga.isPending ? <Loader2 size={13} className="animate-spin" /> : <Wallet size={13} />} Gerar PIX de R$ 10
+        </button>
+        {recarga ? (
+          <div className="mt-3">
+            <Etiqueta tom={recarga.status === "pago" ? "bom" : recarga.status === "pendente" ? "aviso" : undefined} ponto>
+              {recarga.status === "pago" ? `Pago · ${brl(recarga.valor_creditado || recarga.valor)} no seu saldo` : recarga.status === "pendente" ? "Esperando o pagamento" : recarga.status}
+            </Etiqueta>
+            {recarga.status === "pendente" && recarga.qr_code_url ? (
+              <img src={recarga.qr_code_url} alt="QR Code do PIX de teste" className="mt-3 h-44 w-44 rounded-lg bg-white object-contain p-2" />
+            ) : null}
+            {recarga.status === "pendente" && recarga.copia_e_cola ? (
+              <button
+                type="button"
+                className="c7w-btn c7w-btn--sm mt-2"
+                onClick={() => void navigator.clipboard.writeText(recarga.copia_e_cola!).then(() => veloToast.success("Código copiado."))}
+              >
+                Copiar código PIX
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </Cartao>
+
+      <Confirmar
+        aberto={acao !== null}
+        titulo={
+          acao?.tipo === "flag"
+            ? acao.titulo
+            : acao?.tipo === "bot"
+              ? "Desligar o bot de compra?"
+              : acao?.tipo === "criar"
+                ? `Criar ${simCriar?.para_criar ?? 0} produtos no catálogo?`
+                : acao?.tipo === "retirar"
+                  ? `Tirar ${acao.sim.produtos ?? 0} produtos do catálogo?`
+                  : ""
+        }
+        texto={
+          acao?.tipo === "flag"
+            ? acao.texto
+            : acao?.tipo === "bot"
+              ? "As compras deixam de sair pelo bot antigo. Faça isso antes de liberar a compra pela API para todos."
+              : acao?.tipo === "criar"
+                ? "Entram já ligados à API (c7-<id>), com as mesmas travas do scraper. Até 200 por vez; produtos que já existem não mudam."
+                : acao?.tipo === "retirar"
+                  ? `Ficam inativos (não bloqueados). ${acao.sim.vendedores ?? 0} vendedores com ${acao.sim.anuncios ?? 0} anúncios recebem aviso. Os anúncios no Mercado Livre continuam no ar.`
+                  : ""
+        }
+        rotulo={acao?.tipo === "retirar" ? "Retirar e avisar" : acao?.tipo === "criar" ? "Criar" : "Confirmar"}
+        perigo={acao?.tipo === "retirar" || acao?.tipo === "bot"}
+        pendente={executar.isPending}
+        erro={executar.erro}
+        onConfirmar={() => acao && executar.mutate(acao)}
+        onFechar={() => setAcao(null)}
+      />
+    </div>
+  );
+}
+
 // ── página ──────────────────────────────────────────────────────────────────
 const ABAS: Array<{ id: Aba; rotulo: string }> = [
   { id: "resumo", rotulo: "Resumo" },
-  { id: "reembolsos", rotulo: "Reembolsos" },
+  { id: "pedidos", rotulo: "Reembolsos de pedidos" },
+  { id: "reembolsos", rotulo: "PIX e devoluções" },
   { id: "saldos", rotulo: "Saldos" },
   { id: "livro", rotulo: "Livro-caixa" },
   { id: "saques", rotulo: "Saques" },
+  { id: "lancamento", rotulo: "Lançamento" },
 ];
 
 export default function AdminC7WalletPage() {
@@ -1245,6 +1746,7 @@ export default function AdminC7WalletPage() {
     refetchOnWindowFocus: false,
   });
   const abertos = (resumo.data?.reembolsos_abertos ?? 0) + (resumo.data?.reembolsos_incertos ?? 0);
+  const pedidosAbertos = resumo.data?.reembolsos_venda_abertos ?? 0;
   const atualizando = qc.isFetching({ queryKey: ["c7-carteira"] }) > 0;
 
   return (
@@ -1270,6 +1772,7 @@ export default function AdminC7WalletPage() {
             <button key={a.id} type="button" role="tab" aria-selected={aba === a.id} onClick={() => setAba(a.id)} className="c7w-tab">
               {a.rotulo}
               {a.id === "reembolsos" && abertos > 0 ? <span className="c7w-count">{abertos}</span> : null}
+              {a.id === "pedidos" && pedidosAbertos > 0 ? <span className="c7w-count">{pedidosAbertos}</span> : null}
             </button>
           ))}
         </div>
@@ -1286,12 +1789,16 @@ export default function AdminC7WalletPage() {
                 </div>
               </div>
             ) : resumo.data?.ok ? (
-              <AbaResumo resumo={resumo.data} onAbrirReembolsos={() => setAba("reembolsos")} />
+              <AbaResumo resumo={resumo.data} onAbrirReembolsos={() => setAba("reembolsos")} onAbrirPedidos={() => setAba("pedidos")} />
             ) : (
               <ErroCarga mensagem={mensagemDe(resumo.data, resumo.error)} onTentar={() => void resumo.refetch()} />
             )
           ) : null}
+          {aba === "pedidos" ? <AbaReembolsosPedidos /> : null}
           {aba === "reembolsos" ? <AbaReembolsos /> : null}
+          {aba === "lancamento" ? (
+            resumo.data?.ok ? <AbaLancamento resumo={resumo.data} /> : resumo.isLoading ? <div className="c7w-card"><Carregando /></div> : <ErroCarga mensagem={mensagemDe(resumo.data, resumo.error)} onTentar={() => void resumo.refetch()} />
+          ) : null}
           {aba === "saldos" ? (
             <AbaSaldos
               onVerLivro={(v) => {

@@ -25,13 +25,27 @@
 //                estiver, o Saldo Velo e a devolução em andamento.
 //  • "livro"   { pagina }        → histórico do Saldo Velo do próprio vendedor.
 //
+// Carteira do vendedor (rodada 5, 19/12/2026):
+//  • "recarregar" { valor }      → "Colocar dinheiro": PIX de recarga sem compra
+//                (mínimo R$ 10); entra no Saldo Velo pelo webhook recarga.paga.
+//  • "recarga_estado" { id }     → estado do PIX (consulta a C7 se o webhook atrasar).
+//  • "preferencias" { pagar_automatico? } → lê ou muda o "Pagar automaticamente".
+//  • "vendas" { pagina }         → todas as vendas do ML do vendedor, com a situação
+//                no ML, o pagamento pela Velo e o reembolso de cada uma.
+//  • "verificar_reembolso" { ml_order_id } → confere na hora (venda paga pela Velo,
+//                cancelada/reembolsada no ML, uma por venda, até 48 h, valor ≤ o
+//                pago) e, se passar, abre o pedido para o admin (c7_reembolsos_venda).
+//
 // Na C7 só cota e gera PIX de recarga. Quem cria o pedido é a c7-compras-cron.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { C7SemChave, consultarRecargaC7, cotarPedidoC7, criarRecargaC7, valorDaRecarga } from "../_shared/c7Api.ts";
 import { depoisDoCorteFlex, quantoFalta } from "../_shared/c7Compra.ts";
-import { carregarEnvios, conferirNoMl, corpoDoPedido, type Envio } from "../_shared/c7Envio.ts";
+import { carregarEnvios, conferirNoMl, corpoDoPedido, type Envio, filtroDono, sellersDoUsuario, situacoesNoMl } from "../_shared/c7Envio.ts";
+import { atualizarRecarga, COLUNAS_RECARGA, criarRecargaAvulsa, type RecargaLinha, vistaRecarga } from "../_shared/c7CompraFluxo.ts";
+import { jaDevolvidoAoSaldo, situacaoGuardada, verificarReembolso } from "../_shared/c7Reembolso.ts";
 import {
   abrirDevolucaoDeSaldo,
+  avisarAdmins,
   chamarFila,
   COLUNAS_COMPRA,
   type Compra,
@@ -336,17 +350,167 @@ async function estado(supa: Supa, userId: string, compraId: string) {
 async function acesso(supa: Supa, userId: string, liberadoNoModo: boolean, liberado: boolean) {
   if (!liberadoNoModo) return { ok: true, ativo: false, liberado: false };
   const { data: perfil } = await supa.from("profiles").select("pix_key").eq("user_id", userId).maybeSingle();
+  const saldo = await lerSaldo(supa, userId);
   return {
     ok: true,
     // ativo: o vendedor está no fluxo novo (Saldo Velo visível). liberado: e a API está no ar
     // (com ela fora, "Comprar no fornecedor" volta e as telas mostram o link de novo).
     ativo: true,
     liberado,
-    saldo: await lerSaldo(supa, userId),
+    saldo,
     devolucao: await devolucaoPendente(supa, userId),
     tem_chave_pix: !!perfil?.pix_key,
+    pagar_automatico: await lerPagarAutomatico(supa, userId),
+    espera: await esperaDeSaldo(supa, userId, Number(saldo)),
+    reembolsos_abertos: await reembolsosAbertos(supa, userId),
   };
 }
+
+/** Pedidos do "Pagar automaticamente" parados por falta de saldo, e quanto falta para todos. */
+async function esperaDeSaldo(supa: Supa, userId: string, saldo: number) {
+  const { data } = await supa.from("c7_compras").select("total").eq("user_id", userId).eq("estado", "cotada")
+    .eq("automatica", true).not("espera_saldo_desde", "is", null).limit(50);
+  const totais = ((data ?? []) as Array<{ total: number | null }>).map((c) => Number(c.total ?? 0));
+  if (totais.length === 0) return null;
+  const soma = totais.reduce((a, b) => a + b, 0);
+  return { quantidade: totais.length, falta: Math.max(0, Math.round((soma - saldo) * 100) / 100) };
+}
+
+async function reembolsosAbertos(supa: Supa, userId: string): Promise<number> {
+  const { count } = await supa.from("c7_reembolsos_venda").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "pendente");
+  return count ?? 0;
+}
+
+async function lerPagarAutomatico(supa: Supa, userId: string): Promise<boolean> {
+  const { data } = await supa.from("c7_preferencias").select("pagar_automatico").eq("user_id", userId).maybeSingle();
+  return data?.pagar_automatico === true;
+}
+
+// ── carteira: colocar dinheiro ──────────────────────────────────────────────
+async function recarregar(supa: Supa, userId: string, valor: unknown) {
+  const r = await criarRecargaAvulsa(supa, userId, Number(valor), "carteira");
+  return json(r.ok ? { ...r, saldo: await lerSaldo(supa, userId) } : r);
+}
+
+async function recargaEstado(supa: Supa, userId: string, id: string) {
+  const { data } = await supa.from("c7_recargas").select(COLUNAS_RECARGA).eq("id", id).eq("user_id", userId).maybeSingle();
+  if (!data) return json({ ok: false, mensagem: "PIX não encontrado." }, 404);
+  const { recarga, pagaAgora } = await atualizarRecarga(supa, data as RecargaLinha);
+  // Dinheiro novo no saldo: pedidos do "Pagar automaticamente" que esperavam saldo seguem.
+  if (pagaAgora) chamarFila();
+  return json({ ok: true, recarga: vistaRecarga(recarga), saldo: await lerSaldo(supa, userId) });
+}
+
+// ── pagar automaticamente ───────────────────────────────────────────────────
+async function preferencias(supa: Supa, userId: string, valor: unknown) {
+  if (typeof valor === "boolean") {
+    const { error } = await supa.from("c7_preferencias")
+      .upsert({ user_id: userId, pagar_automatico: valor, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    if (error) return json({ ok: false, mensagem: "Não deu para salvar agora. Tente de novo." }, 500);
+    if (valor) chamarFila();
+  }
+  return json({ ok: true, pagar_automatico: await lerPagarAutomatico(supa, userId) });
+}
+
+// ── vendas e reembolso ──────────────────────────────────────────────────────
+const POR_PAGINA_VENDAS = 20;
+type CompraDaVenda = { id: string; user_id: string; estado: string; valor_pago: number | null; c7_status: string | null; devolvida_ao_saldo_em: string | null; ml_order_ids: string[]; total: number | null };
+type ReembolsoVenda = { id: string; compra_id: string; status: string; valor: number; motivo_recusa: string | null; created_at: string; decidido_em: string | null };
+
+async function vendas(supa: Supa, userId: string, pagina: unknown) {
+  const p = Math.max(0, Math.min(500, Math.floor(Number(pagina) || 0)));
+  const sellers = await sellersDoUsuario(supa, userId);
+  const { data, count } = await supa.from("orders")
+    .select("id,ml_order_id,status,product_title,product_image,quantity,sale_price,total_amount,ordered_at,created_at,raw", { count: "exact" })
+    .eq("platform", "mercadolivre").or(filtroDono(userId, sellers)).not("ml_order_id", "is", null)
+    .order("ordered_at", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false })
+    .range(p * POR_PAGINA_VENDAS, p * POR_PAGINA_VENDAS + POR_PAGINA_VENDAS - 1);
+  const linhas = (data ?? []) as Array<Record<string, unknown> & { ml_order_id: string; raw: unknown; status: string }>;
+  const ids = linhas.map((l) => String(l.ml_order_id));
+  const compras: CompraDaVenda[] = [];
+  if (ids.length > 0) {
+    const { data: cs } = await supa.from("c7_compras").select("id,user_id,estado,valor_pago,c7_status,devolvida_ao_saldo_em,ml_order_ids,total")
+      .eq("user_id", userId).overlaps("ml_order_ids", ids);
+    compras.push(...((cs ?? []) as CompraDaVenda[]));
+  }
+  const reembolsos = new Map<string, ReembolsoVenda>();
+  if (compras.length > 0) {
+    const { data: rs } = await supa.from("c7_reembolsos_venda").select("id,compra_id,status,valor,motivo_recusa,created_at,decidido_em")
+      .in("compra_id", compras.map((c) => c.id)).order("created_at", { ascending: true });
+    for (const rv of (rs ?? []) as ReembolsoVenda[]) reembolsos.set(rv.compra_id, rv); // fica o mais recente
+  }
+  const lista = linhas.map((l) => {
+    const id = String(l.ml_order_id);
+    const c = compras.find((x) => x.ml_order_ids.includes(id)) ?? null;
+    const rv = c ? reembolsos.get(c.id) ?? null : null;
+    const situacao = situacaoGuardada(l.status, l.raw);
+    const pagaPelaVelo = c?.estado === "feita";
+    const devolvido = jaDevolvidoAoSaldo(c);
+    const reembolso = devolvido && rv?.status !== "aprovado"
+      ? { estado: "ja_devolvido" as const }
+      : rv ? { estado: rv.status, valor: Number(rv.valor), motivo_recusa: rv.motivo_recusa, em: rv.decidido_em ?? rv.created_at } : null;
+    return {
+      ml_order_id: id,
+      titulo: l.product_title,
+      imagem: l.product_image,
+      quantidade: l.quantity,
+      valor_venda: Number(l.total_amount ?? l.sale_price ?? 0),
+      data: l.ordered_at ?? l.created_at,
+      situacao,
+      paga_pela_velo: pagaPelaVelo,
+      valor_pago_c7: pagaPelaVelo ? Number(c?.valor_pago ?? 0) : null,
+      compra_estado: c?.estado ?? null,
+      reembolso,
+      pode_verificar: situacao !== "vendida" && pagaPelaVelo && !devolvido && !(rv && ["pendente", "aprovado"].includes(rv.status)),
+    };
+  });
+  return { ok: true, vendas: lista, total: count ?? 0, pagina: p, por_pagina: POR_PAGINA_VENDAS };
+}
+
+async function verificarReembolsoVenda(supa: Supa, userId: string, mlOrderId: string) {
+  const envio = (await carregarEnvios(supa, userId, [mlOrderId])).get(mlOrderId);
+  if (!envio) return json({ ok: false, motivo: "nao_encontrada", mensagem: "Venda não encontrada na sua conta." });
+  const { data: c } = await supa.from("c7_compras").select("id,user_id,estado,valor_pago,c7_status,devolvida_ao_saldo_em,ml_order_ids,c7_pedido_id")
+    .eq("chave_envio", envio.chave).maybeSingle();
+  const compra = c && c.user_id === userId ? c : null;
+  let pedidoExistente: "pendente" | "aprovado" | null = null;
+  let reembolsoPixAntigo = false;
+  if (compra) {
+    const { data: rv } = await supa.from("c7_reembolsos_venda").select("status").eq("compra_id", compra.id).in("status", ["pendente", "aprovado"]).limit(1).maybeSingle();
+    pedidoExistente = (rv?.status as "pendente" | "aprovado" | undefined) ?? null;
+    const { count } = await supa.from("c7_reembolsos").select("id", { count: "exact", head: true }).eq("compra_id", compra.id).eq("tipo", "pedido").neq("status", "recusado");
+    reembolsoPixAntigo = (count ?? 0) > 0;
+  }
+  // Consulta ao ML na hora só quando o resto já passou (sem gastar chamada à toa).
+  const preliminar = verificarReembolso({ compra, pedidoExistente, reembolsoPixAntigo, ml: [], agora: new Date() });
+  const precisaMl = preliminar.ok || preliminar.motivo === "venda_ativa";
+  const ml = precisaMl ? await situacoesNoMl(supa, envio) : [];
+  const resultado = verificarReembolso({ compra, pedidoExistente, reembolsoPixAntigo, ml, agora: new Date() });
+  if (!resultado.ok) return json({ ok: false, motivo: resultado.motivo, mensagem: resultado.mensagem, ja_devolvido: resultado.ja_devolvido === true });
+
+  const verificacao = {
+    em: new Date().toISOString(),
+    compra: { id: compra!.id, estado: compra!.estado, valor_pago: compra!.valor_pago, c7_status: compra!.c7_status, c7_pedido_id: compra!.c7_pedido_id },
+    ml,
+    horas_desde: resultado.horas,
+    conferencias: ["venda paga pela Velo", "cancelada ou reembolsada no Mercado Livre", "um pedido por venda", "até 48 horas", "valor até o pago na C7"],
+  };
+  const { data: novo, error } = await supa.from("c7_reembolsos_venda").insert({
+    user_id: userId, compra_id: compra!.id, ml_order_id: mlOrderId, ml_order_ids: envio.mlOrderIds, valor: resultado.valor,
+    ml_situacao: resultado.situacao, ml_mudou_em: resultado.mudou_em, verificacao,
+  }).select("id,status,valor,created_at").single();
+  if (error) {
+    return json({ ok: false, motivo: "pedido_aberto", mensagem: /duplicate|unique/i.test(error.message) ? "Você já pediu o reembolso desta venda. Ele está em análise." : "Não deu para registrar agora. Tente de novo." });
+  }
+  await avisarAdmins(supa, `c7-reembolso-venda-${novo.id}`, 24, "Reembolso de venda para analisar",
+    `Venda ${mlOrderId} ${resultado.situacao} no Mercado Livre: reembolso de R$ ${resultado.valor.toFixed(2).replace(".", ",")} passou na verificação. Veja em Carteira C7 › Reembolsos de pedidos.`);
+  return json({
+    ok: true,
+    reembolso: { ...novo, estado: "pendente" },
+    mensagem: "Reembolso verificado e enviado para a Velo analisar. Quando aprovar, o valor entra no seu Saldo Velo.",
+  });
+}
+
 
 const POR_PAGINA_LIVRO = 30;
 async function livro(supa: Supa, userId: string, pagina: unknown) {
@@ -389,6 +553,9 @@ Deno.serve(async (req) => {
     compra_id?: string;
     total_visto?: number;
     pagina?: number;
+    valor?: number;
+    id?: string;
+    pagar_automatico?: boolean;
   };
   try {
     if (body.acao === "acesso") return json(await acesso(supa, quem.id, liberadoNoModo, liberado));
@@ -401,6 +568,10 @@ Deno.serve(async (req) => {
     // Compra já começada continua visível mesmo com a API fora (PIX, fila, rastreio).
     if (liberadoNoModo && body.acao === "estado" && body.compra_id) return await estado(supa, quem.id, body.compra_id);
     if (liberadoNoModo && body.acao === "devolver_saldo") return await devolverSaldo(supa, quem.id);
+    // Carteira: com a API fora, ainda dá para ver o PIX já gerado, as vendas e mudar a preferência.
+    if (liberadoNoModo && body.acao === "recarga_estado" && body.id) return await recargaEstado(supa, quem.id, String(body.id));
+    if (liberadoNoModo && body.acao === "preferencias") return await preferencias(supa, quem.id, body.pagar_automatico);
+    if (liberadoNoModo && body.acao === "vendas") return json(await vendas(supa, quem.id, body.pagina));
     if (!liberado) {
       return json({ ok: false, motivo: apiFora ? "api_fora" : "desligado", mensagem: apiFora ? "A C7 está fora agora. Compre no fornecedor." : "O pagamento pela Velo ainda não está liberado." }, 403);
     }
@@ -418,6 +589,11 @@ Deno.serve(async (req) => {
       return await estado(supa, quem.id, body.compra_id);
     }
     if (body.acao === "devolver_saldo") return await devolverSaldo(supa, quem.id);
+    if (body.acao === "recarregar") return await recarregar(supa, quem.id, body.valor);
+    if (body.acao === "verificar_reembolso") {
+      if (!body.ml_order_id) return json({ ok: false, mensagem: "Escolha a venda." }, 400);
+      return await verificarReembolsoVenda(supa, quem.id, String(body.ml_order_id));
+    }
     return json({ ok: false, mensagem: "Ação desconhecida" }, 400);
   } catch (e) {
     const msg = e instanceof C7SemChave ? "C7_API_KEY não configurada" : e instanceof Error ? e.message : String(e);

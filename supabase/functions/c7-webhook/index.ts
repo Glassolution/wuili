@@ -7,7 +7,8 @@
 //
 // recarga.paga      → credita o valor no Saldo Velo do dono da recarga
 //                     (public.c7_recarga_paga, idempotente) e chama a fila de
-//                     pedidos, se a recarga era de uma compra.
+//                     pedidos (compra que esperava o PIX, ou pagamento automático
+//                     que esperava saldo).
 // recarga.estornada → tira do saldo só o que ainda não tinha saído
 //                     (public.c7_recarga_estornada). Saldo negativo segura os
 //                     pedidos do vendedor até cobrir.
@@ -101,7 +102,9 @@ Deno.serve(async (req) => {
       // Recarga que a Velo não gerou (ex.: feita no painel da C7): fica registrada, sem dono.
       if (resultado.ok === false && resultado.erro === "recarga_desconhecida") {
         console.warn(`[c7-webhook] recarga ${r.id} não é da Velo`);
-      } else if (resultado.ok && !resultado.repetido && resultado.compra_id) {
+      } else if (resultado.ok && !resultado.repetido) {
+        // Recarga de compra: a compra vai para a fila. Recarga avulsa ("Colocar dinheiro"):
+        // pedidos do "Pagar automaticamente" que esperavam saldo seguem.
         chamarFila();
       }
     } else if (evento === "recarga.estornada") {

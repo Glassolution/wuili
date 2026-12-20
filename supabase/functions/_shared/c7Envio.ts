@@ -3,6 +3,7 @@
 // com uma etiqueta). Lê só o banco: orders.raw (pedido + envio do ML),
 // user_publications (anúncio → produto e variação), catalog_products (ligação
 // com a API) e dropship_orders (etiqueta já guardada, link assinado de 1 ano).
+import { situacaoDaVenda, type SituacaoMl } from "./c7Reembolso.ts";
 import { chaveDaCompra, ehFlex, type ItemDaVenda, itensParaC7, ligacaoDoItem, type ProdutoParaCompra, vendaAindaAtiva } from "./c7Compra.ts";
 
 // deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
@@ -49,12 +50,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const txt = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
 
 /** Pedidos do ML que o usuário pode ver (os dele e os do mesmo seller do ML, como a tela de pedidos). */
-async function sellersDoUsuario(supa: Supa, userId: string): Promise<string[]> {
+export async function sellersDoUsuario(supa: Supa, userId: string): Promise<string[]> {
   const { data } = await supa.from("user_integrations").select("ml_user_id").eq("user_id", userId).eq("platform", "mercadolivre");
   return [...new Set(((data ?? []) as Array<{ ml_user_id: unknown }>).map((r) => txt(r.ml_user_id)).filter((x): x is string => !!x))];
 }
 
-function filtroDono(userId: string, sellers: string[]) {
+export function filtroDono(userId: string, sellers: string[]) {
   return sellers.length > 0 ? `user_id.eq.${userId},ml_user_id.in.(${sellers.join(",")})` : `user_id.eq.${userId}`;
 }
 
@@ -216,4 +217,24 @@ export async function conferirNoMl(supa: Supa, e: Envio): Promise<{ conferido: b
     if (!vendaAindaAtiva(o?.status ?? null, statusEnvio)) return { conferido: true, ativa: false, flex, motivo: "venda_encerrada" };
   }
   return { conferido: true, ativa: true, flex };
+}
+
+/**
+ * Situação de cada venda do envio no ML, na hora (cancelada/reembolsada e quando).
+ * Sem token ou com o ML fora devolve null: quem chama não decide às cegas.
+ */
+export async function situacoesNoMl(supa: Supa, e: Envio): Promise<Array<{ ml_order_id: string; situacao: SituacaoMl; mudou_em: string | null; status: string | null }> | null> {
+  const { getMlAccessToken } = await import("./mlShippingLabel.ts");
+  const { mlFetch } = await import("./mlClient.ts");
+  const token = await getMlAccessToken(supa, e.userId);
+  if (!token) return null;
+  const out: Array<{ ml_order_id: string; situacao: SituacaoMl; mudou_em: string | null; status: string | null }> = [];
+  for (const id of e.mlOrderIds) {
+    const r = await mlFetch(`https://api.mercadolibre.com/orders/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) return null;
+    const o = await r.json().catch(() => null);
+    if (!o) return null;
+    out.push({ ml_order_id: id, ...situacaoDaVenda(o), status: typeof o.status === "string" ? o.status : null });
+  }
+  return out;
 }

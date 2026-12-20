@@ -133,7 +133,51 @@ export type AcessoC7 = {
   saldo?: number;
   devolucao?: DevolucaoSaldo | null;
   tem_chave_pix?: boolean;
+  /** "Pagar automaticamente" (padrão desligado). */
+  pagar_automatico?: boolean;
+  /** Pedidos automáticos esperando saldo e quanto falta. */
+  espera?: { quantidade: number; falta: number } | null;
+  reembolsos_abertos?: number;
 };
+
+export type RecargaAvulsa = {
+  id: string;
+  valor: number;
+  status: "criando" | "pendente" | "pago" | "expirado" | "cancelado" | "erro" | string;
+  copia_e_cola: string | null;
+  qr_code_url: string | null;
+  expira_em: string | null;
+  pago_em: string | null;
+  valor_creditado: number;
+};
+
+export type SituacaoVenda = "vendida" | "cancelada" | "reembolsada";
+export type VendaDaCarteira = {
+  ml_order_id: string;
+  titulo: string;
+  imagem: string | null;
+  quantidade: number;
+  valor_venda: number;
+  data: string;
+  situacao: SituacaoVenda;
+  paga_pela_velo: boolean;
+  valor_pago_c7: number | null;
+  compra_estado: string | null;
+  reembolso: { estado: "ja_devolvido" | "pendente" | "aprovado" | "recusado"; valor?: number; motivo_recusa?: string | null; em?: string } | null;
+  pode_verificar: boolean;
+};
+export type ListaVendasCarteira = { ok: boolean; vendas: VendaDaCarteira[]; total: number; pagina: number; por_pagina: number; mensagem?: string };
+
+/** Situação da venda no ML e do reembolso, na língua do vendedor. */
+export function rotuloDaVendaNaCarteira(v: VendaDaCarteira): { texto: string; tom: "neutro" | "bom" | "aviso" | "ruim" } {
+  if (v.reembolso?.estado === "ja_devolvido") return { texto: "Já devolvido ao saldo", tom: "bom" };
+  if (v.reembolso?.estado === "aprovado") return { texto: "Reembolso aprovado", tom: "bom" };
+  if (v.reembolso?.estado === "pendente") return { texto: "Reembolso em análise", tom: "aviso" };
+  if (v.reembolso?.estado === "recusado") return { texto: "Reembolso recusado", tom: "ruim" };
+  if (v.situacao === "cancelada") return { texto: "Cancelada no Mercado Livre", tom: "ruim" };
+  if (v.situacao === "reembolsada") return { texto: "Reembolsada no Mercado Livre", tom: "ruim" };
+  return { texto: v.paga_pela_velo ? "Vendida · paga pela Velo" : "Vendida", tom: "neutro" };
+}
 
 export const CHAVE_ACESSO_C7 = "c7-compra-acesso";
 
@@ -171,4 +215,5 @@ export const TIPOS_DO_SALDO: Record<string, string> = {
   devolucao_pix: "Devolvido por PIX",
   devolucao_volta: "Devolução não concluída (valor de volta)",
   ajuste: "Ajuste da Velo",
+  reembolso_venda: "Reembolso de venda aprovado",
 };

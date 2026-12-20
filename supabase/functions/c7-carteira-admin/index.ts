@@ -20,12 +20,28 @@
 //  • conferir                               → conferência (cron diário): alerta se a carteira
 //                                              da C7 ficar menor que a soma dos Saldos Velo.
 //
+// Rodada 5 (19/12/2026):
+//  • reembolsos_venda { filtro, pagina }    → reembolsos de pedidos (venda cancelada/reembolsada
+//                                              no ML), separados dos reembolsos do plano.
+//  • aprovar_reembolso_venda { id }         → o valor volta ao Saldo Velo + aviso ao vendedor.
+//  • recusar_reembolso_venda { id, motivo } → com motivo; o vendedor é avisado.
+//  • teste_cotacao { produto_id? }          → cotação na C7 (não cobra) de 1 produto ligado.
+//  • teste_recarga / teste_recarga_estado { id } → PIX de R$ 10 no Saldo Velo do próprio admin
+//                                              (depois, "Devolver" na aba Saldos). Nunca POST /pedidos.
+//  • desligar_bot                           → desliga o bot de compra (dropship_worker_settings).
+//  • retirar_nao_ligados { simular }        → tira do catálogo os C7 não ligados e avisa quem anuncia.
+//  • interruptor também aceita usar_preco_vip, criar_produtos_api e scraper_so_reserva.
+//  • resumo traz o checklist da Rodada 4 e os reembolsos de pedidos abertos.
+//
 // Dinheiro só se move pelas funções do banco (c7_lancar e c7_reembolso_*: trava,
 // chave única, livro). Um PIX com erro de rede fica "enviando" (não reenvia sozinho).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
-import { C7SemChave, lerCarteiraC7 } from "../_shared/c7Api.ts";
+import { C7SemChave, cotarPedidoC7, lerCarteiraC7 } from "../_shared/c7Api.ts";
+import { ligacaoDoItem } from "../_shared/c7Compra.ts";
 import { abrirDevolucaoDeSaldo, avisarAdmins } from "../_shared/c7CompraBanco.ts";
+import { atualizarRecarga, COLUNAS_RECARGA, criarRecargaAvulsa, type RecargaLinha, vistaRecarga } from "../_shared/c7CompraFluxo.ts";
+import { FILTRO_NAO_LIGADO } from "../_shared/c7Sync.ts";
 import { sendPixPayout, ValidaPayError } from "../_shared/validapay.ts";
 
 const corsHeaders = {
@@ -40,7 +56,7 @@ const json = (body: unknown, status = 200) =>
 type Supa = any;
 
 const POR_PAGINA = 50;
-const TIPOS_LIVRO = ["recarga", "estorno_recarga", "pedido", "pedido_volta", "devolucao_pix", "devolucao_volta", "ajuste"];
+const TIPOS_LIVRO = ["recarga", "estorno_recarga", "pedido", "pedido_volta", "devolucao_pix", "devolucao_volta", "ajuste", "reembolso_venda"];
 const brl = (n: number) => `R$ ${n.toFixed(2).replace(".", ",")}`;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -142,11 +158,12 @@ async function conferir(supa: Supa) {
 
 // ── resumo ──────────────────────────────────────────────────────────────────
 async function resumo(supa: Supa) {
-  const [{ data: estado }, conf, { count: abertos }, { count: incertos }] = await Promise.all([
-    supa.from("c7_sync_state").select("compra_api,reembolso_automatico,reembolso_teto_diario,conferencia_em,conferencia,reserva_ativa").eq("id", 1).maybeSingle(),
+  const [{ data: estado }, conf, { count: abertos }, { count: incertos }, { count: vendaAbertos }] = await Promise.all([
+    supa.from("c7_sync_state").select("compra_api,reembolso_automatico,reembolso_teto_diario,conferencia_em,conferencia,reserva_ativa,usar_preco_vip,criar_produtos_api,scraper_so_reserva,retirada_nao_ligados_em").eq("id", 1).maybeSingle(),
     conferencia(supa),
     supa.from("c7_reembolsos").select("id", { count: "exact", head: true }).in("status", ["pendente", "falhou"]),
     supa.from("c7_reembolsos").select("id", { count: "exact", head: true }).eq("status", "enviando"),
+    supa.from("c7_reembolsos_venda").select("id", { count: "exact", head: true }).eq("status", "pendente"),
   ]);
   return {
     ok: true,
@@ -155,7 +172,12 @@ async function resumo(supa: Supa) {
       reembolso_automatico: estado?.reembolso_automatico === true,
       reembolso_teto_diario: Number(estado?.reembolso_teto_diario ?? 0),
       api_fora: estado?.reserva_ativa === true,
+      usar_preco_vip: estado?.usar_preco_vip === true,
+      criar_produtos_api: estado?.criar_produtos_api === true,
+      scraper_so_reserva: estado?.scraper_so_reserva === true,
     },
+    checklist: await checklist(supa, estado ?? null),
+    reembolsos_venda_abertos: vendaAbertos ?? 0,
     conferencia: conf,
     ultima_conferencia: estado?.conferencia_em ? { em: estado.conferencia_em, menor: estado.conferencia?.menor === true } : null,
     reembolsos_abertos: abertos ?? 0,
@@ -358,12 +380,211 @@ async function registrarSaque(supa: Supa, adminId: string, valor: number, data: 
   return json({ ok: true });
 }
 
+// ── reembolsos de pedidos (venda cancelada/reembolsada no ML, rodada 5) ─────
+// Separado dos reembolsos do plano (página Reembolsos das assinaturas). Aprovar →
+// o valor volta ao Saldo Velo (c7_reembolso_venda_aprovar); recusar exige motivo.
+async function reembolsosVenda(supa: Supa, filtro: string, pagina: number) {
+  let q = supa.from("c7_reembolsos_venda")
+    .select("id,user_id,compra_id,ml_order_id,ml_order_ids,valor,ml_situacao,ml_mudou_em,verificacao,status,motivo_recusa,decidido_em,created_at", { count: "exact" })
+    .order("created_at", { ascending: filtro === "abertos" });
+  if (filtro === "abertos") q = q.eq("status", "pendente");
+  const { data, count } = await q.range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
+  const linhas = (data ?? []) as Array<Record<string, unknown> & { user_id: string; compra_id: string }>;
+  const ps = await perfis(supa, linhas.map((l) => l.user_id));
+  const compras = new Map<string, Record<string, unknown>>();
+  if (linhas.length) {
+    const { data: cs } = await supa.from("c7_compras").select("id,c7_pedido_id,c7_status,valor_pago,total,flex,estado,cotacao,devolvida_ao_saldo_em,feita_em")
+      .in("id", linhas.map((l) => l.compra_id));
+    for (const c of cs ?? []) compras.set(c.id, c);
+  }
+  return {
+    ok: true,
+    total: count ?? 0,
+    linhas: linhas.map((l) => {
+      const c = compras.get(l.compra_id);
+      const itens = Array.isArray((c?.cotacao as Record<string, unknown> | undefined)?.itens)
+        ? ((c!.cotacao as { itens: Array<Record<string, unknown>> }).itens).map((i) => `${i.quantidade ?? 1}× ${i.nome ?? "Produto"}`)
+        : [];
+      return {
+        ...l,
+        valor: Number(l.valor),
+        vendedor: vendedor(ps.get(l.user_id), l.user_id),
+        compra: c ? {
+          c7_pedido_id: c.c7_pedido_id, c7_status: c.c7_status, estado: c.estado, flex: c.flex === true,
+          valor_pago: c.valor_pago === null ? null : Number(c.valor_pago),
+          taxa_flex: Number((c.cotacao as Record<string, unknown> | null)?.taxa_flex ?? 0),
+          itens, feita_em: c.feita_em, devolvida: !!c.devolvida_ao_saldo_em,
+        } : null,
+      };
+    }),
+  };
+}
+
+const MENSAGENS_VENDA: Record<string, string> = {
+  nao_encontrado: "Pedido de reembolso não encontrado.",
+  status_aprovado: "Este reembolso já foi aprovado.",
+  status_recusado: "Este reembolso já foi recusado.",
+  ja_devolvido: "O valor desta venda já voltou ao Saldo Velo do vendedor (C7 cancelou ou outro reembolso).",
+  reembolso_pix_aberto: "Esta venda já tem um reembolso por PIX do fluxo antigo.",
+  acima_do_pago: "O valor passa do que o vendedor pagou na C7.",
+  compra_invalida: "A compra desta venda não confere.",
+  sem_motivo: "Escreva o motivo da recusa: o vendedor vai ler.",
+};
+
+async function aprovarReembolsoVenda(supa: Supa, adminId: string, id: string) {
+  const { data, error } = await supa.rpc("c7_reembolso_venda_aprovar", { p_id: id, p_admin: adminId });
+  if (error) throw new Error(`c7_reembolso_venda_aprovar: ${error.message}`);
+  if (!data?.ok) return json({ ok: false, mensagem: MENSAGENS_VENDA[data?.erro] ?? `Não deu: ${data?.erro}` });
+  await supa.from("notifications").insert({
+    user_id: data.user_id,
+    title: "Reembolso aprovado",
+    message: `${brl(Number(data.valor))} voltaram para o seu Saldo Velo. Você pode sacar por PIX quando quiser (Pedidos › Saldo Velo).`,
+    type: "success",
+    metadata: { origem: "c7-carteira", reembolso_venda_id: id },
+  });
+  return json({ ok: true, status: "aprovado", mensagem: `Aprovado: ${brl(Number(data.valor))} no Saldo Velo do vendedor.` });
+}
+
+async function recusarReembolsoVenda(supa: Supa, adminId: string, id: string, motivo: string) {
+  const { data, error } = await supa.rpc("c7_reembolso_venda_recusar", { p_id: id, p_admin: adminId, p_motivo: motivo });
+  if (error) throw new Error(`c7_reembolso_venda_recusar: ${error.message}`);
+  if (!data?.ok) return json({ ok: false, mensagem: MENSAGENS_VENDA[data?.erro] ?? `Não deu: ${data?.erro}` });
+  await supa.from("notifications").insert({
+    user_id: data.user_id,
+    title: "Reembolso não aprovado",
+    message: `O reembolso que você pediu não foi aprovado. Motivo: ${motivo.trim().slice(0, 300)}`,
+    type: "warning",
+    metadata: { origem: "c7-carteira", reembolso_venda_id: id },
+  });
+  return json({ ok: true, status: "recusado" });
+}
+
+// ── modo de teste (só admin; nunca POST /pedidos) ───────────────────────────
+async function testeCotacao(supa: Supa, catalogId: string | null) {
+  let q = supa.from("catalog_products").select("id,title,c7_link_status,c7_product_id,variants,stock_quantity")
+    .eq("c7_link_status", "ligado").eq("is_active", true).gt("stock_quantity", 0).not("c7_product_id", "is", null);
+  if (catalogId) q = q.eq("id", catalogId);
+  const { data } = await q.order("updated_at", { ascending: false }).limit(25);
+  for (const p of (data ?? []) as Array<{ id: string; title: string; c7_link_status: string; c7_product_id: string; variants: unknown }>) {
+    const lig = ligacaoDoItem(p as never, null);
+    if (!lig) continue;
+    const corpo = {
+      marketplace: "mercadolivre" as const,
+      pedido_externo: `teste-velo-${Date.now().toString(36)}`,
+      flex: false,
+      itens: [{ produto_id: lig.c7_product_id, ...(lig.c7_variation_id ? { variacao_id: lig.c7_variation_id } : {}), quantidade: 1 }],
+    };
+    const r = await cotarPedidoC7(corpo);
+    if (!r.ok) return json({ ok: false, mensagem: `A C7 não cotou (${r.erro.codigo}): ${r.erro.mensagem}`, produto: p.title });
+    return json({ ok: true, produto: p.title, cotacao: r.dados, mensagem: "Cotação feita na C7. Nada foi cobrado." });
+  }
+  return json({ ok: false, mensagem: "Nenhum produto ligado com estoque para cotar." });
+}
+
+async function testeRecarga(supa: Supa, adminId: string) {
+  const r = await criarRecargaAvulsa(supa, adminId, 10, "teste");
+  return json(r);
+}
+
+async function testeRecargaEstado(supa: Supa, adminId: string, id: string) {
+  const { data } = await supa.from("c7_recargas").select(COLUNAS_RECARGA).eq("id", id).eq("user_id", adminId).maybeSingle();
+  if (!data) return json({ ok: false, mensagem: "PIX não encontrado." }, 404);
+  const { recarga } = await atualizarRecarga(supa, data as RecargaLinha);
+  const { data: s } = await supa.from("c7_saldos").select("saldo").eq("user_id", adminId).maybeSingle();
+  return json({ ok: true, recarga: vistaRecarga(recarga), saldo: Number(s?.saldo ?? 0) });
+}
+
+// ── Rodada 4: checklist e retirada dos não ligados ──────────────────────────
+type ItemChecklist = { id: string; titulo: string; ok: boolean | null; detalhe: string };
+
+async function checklist(supa: Supa, estado: Record<string, unknown> | null): Promise<ItemChecklist[]> {
+  const [{ data: bot }, { data: faq }] = await Promise.all([
+    supa.from("dropship_worker_settings").select("enabled").eq("id", true).maybeSingle(),
+    supa.from("help_articles").select("content").eq("slug", "pos-venda-fluxo").maybeSingle(),
+  ]);
+  const botLigado = bot?.enabled !== false; // sem linha = ligado (como o dropship-worker lê)
+  const faqNovo = /Pagar automaticamente/i.test(String(faq?.content ?? ""));
+  return [
+    { id: "bot", titulo: "Bot de compra desligado", ok: !botLigado, detalhe: botLigado ? "O bot ainda está ligado. Desligue antes de liberar para todos." : "Desligado." },
+    { id: "faq", titulo: "FAQ do fluxo novo na Central", ok: faqNovo, detalhe: faqNovo ? "Artigos de pós-venda já falam do Saldo Velo." : "Peça à Lovable para aplicar a migration do FAQ (drizzle/rodada4)." },
+    { id: "atlas", titulo: "atlas-chat publicado com os testes rodando", ok: null, detalhe: "Confira no relatório da Lovable (pacote @lovable.dev/ai-gateway)." },
+    { id: "vip", titulo: "Preço VIP da API (usar_preco_vip)", ok: estado?.usar_preco_vip === true, detalhe: estado?.usar_preco_vip === true ? "Ligado." : "Desligado: o custo ainda é o DROPSHIPPING do scraper." },
+    { id: "criar", titulo: "Produtos novos criados pela API (c7-<id>)", ok: estado?.criar_produtos_api === true, detalhe: estado?.criar_produtos_api === true ? "Ligado." : "Desligado. Simule antes de ligar." },
+    { id: "scraper", titulo: "Scraper só de reserva", ok: estado?.scraper_so_reserva === true, detalhe: estado?.scraper_so_reserva === true ? "O scraper só roda com a API fora." : "O scraper ainda atualiza os produtos não ligados." },
+    { id: "retirar", titulo: "Não ligados fora do catálogo (com aviso)", ok: !!estado?.retirada_nao_ligados_em, detalhe: estado?.retirada_nao_ligados_em ? `Feito em ${new Date(String(estado.retirada_nao_ligados_em)).toLocaleDateString("pt-BR")}.` : "Simule para ver quantos produtos e vendedores." },
+    { id: "todos", titulo: "Compra pela API para todos", ok: estado?.compra_api === "todos", detalhe: `Agora: ${estado?.compra_api ?? "desligada"}.` },
+    { id: "auto", titulo: "Reembolso automático continua desligado", ok: estado?.reembolso_automatico !== true, detalhe: estado?.reembolso_automatico === true ? "Está ligado: desligue." : "Desligado." },
+  ];
+}
+
+async function desligarBot(supa: Supa) {
+  const { error } = await supa.from("dropship_worker_settings").upsert({ id: true, enabled: false }, { onConflict: "id" });
+  if (error) throw new Error(`dropship_worker_settings: ${error.message}`);
+  console.log("[c7-carteira-admin] bot de compra desligado");
+  return json({ ok: true, mensagem: "Bot de compra desligado." });
+}
+
+/**
+ * Tira do catálogo (is_active = false, nunca mexe em is_blocked) os produtos C7
+ * ativos que não estão ligados à API, e avisa quem anuncia algum deles.
+ * simular: só conta. Os anúncios no Mercado Livre não são pausados por aqui.
+ */
+async function retirarNaoLigados(supa: Supa, simular: boolean) {
+  const produtos = await lerTodos<{ id: string; external_id: string; title: string }>((de, ate) =>
+    supa.from("catalog_products").select("id,external_id,title").eq("source", "c7drop").eq("is_active", true).or(FILTRO_NAO_LIGADO).range(de, ate));
+  const chaves = [...new Set(produtos.flatMap((p) => [p.id, p.external_id]).filter(Boolean))];
+  const pubs: Array<{ user_id: string; catalog_product_id: string }> = [];
+  for (let i = 0; i < chaves.length; i += 200) {
+    const { data } = await supa.from("user_publications").select("user_id,catalog_product_id").in("catalog_product_id", chaves.slice(i, i + 200));
+    pubs.push(...((data ?? []) as typeof pubs));
+  }
+  const porUsuario = new Map<string, number>();
+  for (const p of pubs) porUsuario.set(p.user_id, (porUsuario.get(p.user_id) ?? 0) + 1);
+  const resumoRetirada = {
+    produtos: produtos.length,
+    anuncios: pubs.length,
+    vendedores: porUsuario.size,
+    exemplos: produtos.slice(0, 8).map((p) => p.title),
+  };
+  if (simular) return json({ ok: true, simulado: true, ...resumoRetirada });
+  if (produtos.length === 0) return json({ ok: true, ...resumoRetirada, mensagem: "Nenhum produto para retirar." });
+
+  const ids = produtos.map((p) => p.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await supa.from("catalog_products").update({ is_active: false, updated_at: new Date().toISOString() }).in("id", ids.slice(i, i + 200));
+    if (error) throw new Error(`catalog_products: ${error.message}`);
+  }
+  const avisos = [...porUsuario.entries()].map(([userId, n]) => ({
+    user_id: userId,
+    title: "Produtos saíram do catálogo Velo",
+    message: `${n === 1 ? "Um produto que você anuncia saiu" : `${n} produtos que você anuncia saíram`} do catálogo Velo: a C7 não vende mais pela integração. Seus anúncios continuam no Mercado Livre; se vender, compre pelo botão "Comprar no fornecedor" do pedido. Se preferir, pause o anúncio em Publicações.`,
+    type: "warning",
+    metadata: { origem: "c7-retirada-nao-ligados" },
+  }));
+  for (let i = 0; i < avisos.length; i += 500) await supa.from("notifications").insert(avisos.slice(i, i + 500));
+  await supa.from("c7_sync_state").update({ retirada_nao_ligados_em: new Date().toISOString() }).eq("id", 1);
+  console.log("[c7-carteira-admin] retirada dos não ligados", JSON.stringify({ produtos: produtos.length, vendedores: porUsuario.size }));
+  return json({ ok: true, ...resumoRetirada, mensagem: `${produtos.length} produtos saíram do catálogo; ${porUsuario.size} vendedores avisados.` });
+}
+
+async function lerTodos<T>(montar: (de: number, ate: number) => Promise<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await montar(de, de + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data ?? []));
+    if ((data?.length ?? 0) < 1000) break;
+  }
+  return out;
+}
+
 // ── interruptores ───────────────────────────────────────────────────────────
 async function interruptor(supa: Supa, campo: string, valor: unknown) {
   let mudanca: Record<string, unknown>;
   if (campo === "compra_api" && ["desligada", "admin", "todos"].includes(String(valor))) mudanca = { compra_api: String(valor) };
   else if (campo === "reembolso_automatico" && typeof valor === "boolean") mudanca = { reembolso_automatico: valor };
   else if (campo === "reembolso_teto_diario" && Number(valor) >= 0 && Number(valor) <= 100000) mudanca = { reembolso_teto_diario: r2(Number(valor)) };
+  else if (["usar_preco_vip", "criar_produtos_api", "scraper_so_reserva"].includes(campo) && typeof valor === "boolean") mudanca = { [campo]: valor };
   else return json({ ok: false, mensagem: "Valor inválido." }, 400);
   const { error } = await supa.from("c7_sync_state").update(mudanca).eq("id", 1);
   if (error) throw new Error(`c7_sync_state: ${error.message}`);
@@ -399,6 +620,14 @@ Deno.serve(async (req) => {
       case "saques": return json(await saques(supa));
       case "registrar_saque": return await registrarSaque(supa, adminId, Number(b.valor), String(b.data ?? ""), String(b.observacao ?? ""));
       case "interruptor": return await interruptor(supa, String(b.campo), b.valor);
+      case "reembolsos_venda": return json(await reembolsosVenda(supa, b.filtro === "todos" ? "todos" : "abertos", pagina));
+      case "aprovar_reembolso_venda": return await aprovarReembolsoVenda(supa, adminId, String(b.id));
+      case "recusar_reembolso_venda": return await recusarReembolsoVenda(supa, adminId, String(b.id), String(b.motivo ?? ""));
+      case "teste_cotacao": return await testeCotacao(supa, b.produto_id ? String(b.produto_id) : null);
+      case "teste_recarga": return await testeRecarga(supa, adminId);
+      case "teste_recarga_estado": return await testeRecargaEstado(supa, adminId, String(b.id));
+      case "desligar_bot": return await desligarBot(supa);
+      case "retirar_nao_ligados": return await retirarNaoLigados(supa, b.simular !== false);
       default: return json({ ok: false, mensagem: "Ação desconhecida" }, 400);
     }
   } catch (e) {

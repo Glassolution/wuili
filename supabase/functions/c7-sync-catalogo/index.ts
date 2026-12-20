@@ -45,10 +45,18 @@
 // 'variacao') quando todas as variações casam 1 para 1, ou a maioria casa e o
 // resto não existe na API (essas ficam com estoque 0).
 //
+// Modo "criar" ({"modo":"criar","simular":true|false}, Rodada 4): cria no catálogo,
+// com external_id "c7-<id>" e já ligados (c7_link_method = 'api'), os produtos da
+// API que nenhum produto Velo usa. Sem variações reais nesta etapa. Grava só com
+// c7_sync_state.criar_produtos_api ligado; simular só conta e mostra exemplos.
+// Regras em _shared/c7Criar.ts (mesmas travas do scraper).
+//
 // Quem pode chamar: cron (x-cron-secret de cron_tokens 'c7-sync-catalogo' ou
 // LOVABLE_CRON_SECRET), service role, ou admin logado.
 // Na API da C7 só faz GET /produtos. Nunca compra nem gera PIX.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { linhaDoProdutoApi, motivoParaNaoCriar, PREFIXO_API } from "../_shared/c7Criar.ts";
+import { autoFixProduct, complianceColumns } from "../_shared/ml-compliance-precheck.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { C7SemChave, c7Fetch, listarProdutosC7 } from "../_shared/c7Api.ts";
 import {
@@ -249,6 +257,58 @@ async function buscarFaltantes(ids: string[], destino: Map<string, C7Produto>, p
 }
 
 /** Modo "fotos": ver o cabeçalho. Não mexe em falhas/reserva/cursor. */
+// ── modo "criar" (Rodada 4): produtos da API que a Velo ainda não tem ───────
+// {"modo":"criar","simular":true} só conta e mostra exemplos. Sem simular, grava
+// apenas com c7_sync_state.criar_produtos_api ligado. Nunca mexe em produto que
+// já existe: insere c7-<id> com ignoreDuplicates.
+const MAX_CRIAR_POR_RODADA = 200;
+
+async function criarProdutosDaApi(supa: Supa, agora: string, simular: boolean, ligado: boolean, prazo: number): Promise<Record<string, unknown>> {
+  if (!simular && !ligado) return { ok: false, erro: "criar_produtos_api desligado: rode com simular" };
+  const lista = await listarProdutosC7({});
+  if (!lista.completa) return { ok: false, erro: "listagem da API incompleta; nada criado" };
+  type LinhaUso = { external_id: string; c7_product_id: string | null; variants: unknown };
+  const todos = await lerTudo<LinhaUso>((from, to) =>
+    supa.from("catalog_products").select("external_id,c7_product_id,variants").eq("source", "c7drop").order("external_id").range(from, to)
+  );
+  const usados = new Set<string>();
+  for (const l of todos) for (const id of idsApiDoProduto(l.c7_product_id, l.variants)) usados.add(id);
+  const jaCriados = new Set(todos.map((l) => l.external_id).filter((e) => e.startsWith(PREFIXO_API)));
+  const fora: Record<string, number> = {};
+  const criar: C7Produto[] = [];
+  for (const p of lista.produtos) {
+    const m = motivoParaNaoCriar(p, usados, jaCriados);
+    if (m) fora[m] = (fora[m] ?? 0) + 1;
+    else criar.push(p);
+  }
+  const linhas = criar.map((p) => {
+    const l = linhaDoProdutoApi(p, agora);
+    const corrigido = autoFixProduct({ title: l.title as string, description: l.description as string | null, images: l.images });
+    return { ...l, title: corrigido.title, description: corrigido.description, ...complianceColumns(corrigido.result, agora) };
+  });
+  const resumoCriar = {
+    api_total: lista.produtos.length,
+    para_criar: linhas.length,
+    bloqueados: linhas.filter((l) => l.is_blocked === true).length,
+    fora,
+    campos_da_api: Object.keys((lista.produtos[0] ?? {}) as Record<string, unknown>).sort(),
+    exemplos: linhas.slice(0, 5).map((l) => ({
+      external_id: l.external_id, title: l.title, custo: l.cost_price, sugerido: l.suggested_price, estoque: l.stock_quantity,
+      categoria: l.category, marca: l.brand, fotos: (l.images as string[]).length, bloqueado: l.is_blocked, tem_descricao: !!l.description,
+    })),
+  };
+  if (simular) return { ok: true, simulado: true, ...resumoCriar };
+  let criados = 0;
+  const lote = linhas.slice(0, MAX_CRIAR_POR_RODADA);
+  for (let i = 0; i < lote.length && Date.now() < prazo; i += 50) {
+    const { data, error } = await supa.from("catalog_products")
+      .upsert(lote.slice(i, i + 50), { onConflict: "source,external_id", ignoreDuplicates: true }).select("external_id");
+    if (error) return { ok: false, erro: `catalog_products: ${error.message}`, criados, ...resumoCriar };
+    criados += data?.length ?? 0;
+  }
+  return { ok: true, criados, restam: Math.max(0, linhas.length - criados), ...resumoCriar };
+}
+
 async function ligarPorFotos(supa: Supa, agora: string, prazo: number, usarPrecoApi: boolean): Promise<Record<string, unknown>> {
   const lista = await listarProdutosC7({});
   if (!lista.completa) return { ok: false, erro: "listagem da API incompleta; nada ligado" };
@@ -392,7 +452,7 @@ Deno.serve(async (req) => {
     auth: { persistSession: false },
   });
   if (!(await autorizado(req, supa))) return json({ error: "Acesso restrito" }, 403);
-  const body = (await req.json().catch(() => ({}))) as { modo?: string };
+  const body = (await req.json().catch(() => ({}))) as { modo?: string; simular?: boolean };
 
   // ---- Trava de execução (UPDATE atômico: só um passa)
   const { data: travou } = await supa.from("c7_sync_state")
@@ -415,6 +475,13 @@ Deno.serve(async (req) => {
     const { data: chave, error: chaveErr } = await supa.from("c7_sync_state").select("usar_preco_vip").eq("id", 1).maybeSingle();
     const usarPrecoApi = !chaveErr && (chave as { usar_preco_vip?: boolean } | null)?.usar_preco_vip === true;
     resumo.usar_preco_vip = usarPrecoApi;
+
+    if (body.modo === "criar") {
+      const { data: flag } = await supa.from("c7_sync_state").select("criar_produtos_api").eq("id", 1).maybeSingle();
+      const r = await criarProdutosDaApi(supa, agora, body.simular !== false, (flag as { criar_produtos_api?: boolean } | null)?.criar_produtos_api === true, inicio + ORCAMENTO_FOTOS_MS);
+      console.log("[c7-sync criar]", JSON.stringify({ ...r, exemplos: undefined, campos_da_api: undefined }));
+      return json(r);
+    }
 
     if (body.modo === "fotos") {
       const r = await ligarPorFotos(supa, agora, inicio + ORCAMENTO_FOTOS_MS, usarPrecoApi);
