@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Archive,
   BookOpen,
+  Check,
   CheckCircle2,
   Clock3,
   Copy,
@@ -480,7 +481,7 @@ function CartaoPublico({ publico, modo, apiFora }: { publico: PublicoResumo | un
         {GRUPOS_PUBLICO.map((g) => (
           <button key={g.id} type="button" aria-pressed={grupos.includes(g.id)} onClick={() => alternar(g.id)} className="c7w-seg-opt c7w-seg-opt--marcar">
             <span className="c7w-seg-name">
-              <span className="c7w-caixa" aria-hidden="true">{grupos.includes(g.id) ? <CheckCircle2 size={14} /> : null}</span>
+              <span className="c7w-caixa" aria-hidden="true">{grupos.includes(g.id) ? <Check size={12} strokeWidth={3} /> : null}</span>
               {g.rotulo}
             </span>
             <span className="c7w-seg-hint">{g.dica}</span>
@@ -2317,7 +2318,6 @@ type SimulacaoRetirar = Resposta & { simulado?: boolean; produtos?: number; anun
 type SimulacaoDesfazer = Resposta & { simulado?: boolean; produtos?: number; anuncios?: number; vendedores?: number; retirada_em?: string };
 type AcaoLancamento =
   | { tipo: "flag"; campo: "usar_preco_vip" | "criar_produtos_api" | "scraper_so_reserva"; valor: boolean; titulo: string; texto: string }
-  | { tipo: "bot" }
   | { tipo: "criar" }
   | { tipo: "retirar"; sim: SimulacaoRetirar }
   | { tipo: "desfazer"; sim: SimulacaoDesfazer };
@@ -2360,7 +2360,6 @@ function AbaLancamento({ resumo, onIrParaPublico }: { resumo: Resumo; onIrParaPu
   const executar = useAcaoDeDialogo(
     async (a: AcaoLancamento): Promise<Resposta> => {
       if (a.tipo === "flag") return chamar<Resposta>({ acao: "interruptor", campo: a.campo, valor: a.valor });
-      if (a.tipo === "bot") return chamar<Resposta>({ acao: "desligar_bot" });
       if (a.tipo === "retirar") return chamar<Resposta>({ acao: "retirar_nao_ligados", simular: false });
       if (a.tipo === "desfazer") {
         const r = await chamar<Resposta>({ acao: "desfazer_retirada", simular: false });
@@ -2453,9 +2452,6 @@ function AbaLancamento({ resumo, onIrParaPublico }: { resumo: Resumo; onIrParaPu
                   <p className="c7w-strong">{n + 1}. {c.titulo}</p>
                   <p className="c7w-muted mt-0.5">{c.detalhe}</p>
                 </div>
-                {c.id === "bot" && c.ok === false ? (
-                  <button type="button" onClick={() => abrir({ tipo: "bot" })} className="c7w-btn c7w-btn--sm">Desligar</button>
-                ) : null}
                 {c.id === "todos" && c.ok === false ? (
                   <button type="button" onClick={onIrParaPublico} className="c7w-btn c7w-btn--sm">Escolher</button>
                 ) : null}
@@ -2593,9 +2589,7 @@ function AbaLancamento({ resumo, onIrParaPublico }: { resumo: Resumo; onIrParaPu
         titulo={
           acao?.tipo === "flag"
             ? acao.titulo
-            : acao?.tipo === "bot"
-              ? "Desligar o bot de compra?"
-              : acao?.tipo === "criar"
+            : acao?.tipo === "criar"
                 ? `Criar ${Math.min(200, simCriar?.restam ?? simCriar?.para_criar ?? 0)} produtos no catálogo?`
                 : acao?.tipo === "retirar"
                   ? `Tirar ${acao.sim.produtos ?? 0} produtos do catálogo?`
@@ -2606,9 +2600,7 @@ function AbaLancamento({ resumo, onIrParaPublico }: { resumo: Resumo; onIrParaPu
         texto={
           acao?.tipo === "flag"
             ? acao.texto
-            : acao?.tipo === "bot"
-              ? "As compras deixam de sair pelo bot antigo. Faça isso antes de liberar a compra pela API para todos."
-              : acao?.tipo === "criar"
+            : acao?.tipo === "criar"
                 ? "Entram já ligados à API (c7-<id>), com as mesmas travas do scraper. Até 200 por vez; produtos que já existem não mudam."
                 : acao?.tipo === "retirar"
                   ? `Ficam inativos (não bloqueados). Dá para desfazer depois. ${acao.sim.a_pausar ?? 0} anúncios ativos de ${acao.sim.vendedores ?? 0} vendedores são pausados no Mercado Livre (motivo próprio: não voltam sozinhos) e cada vendedor recebe o aviso "Produto saiu do catálogo". O que não der para pausar agora a sincronização de estoque pausa nos próximos minutos.`
@@ -2617,7 +2609,7 @@ function AbaLancamento({ resumo, onIrParaPublico }: { resumo: Resumo; onIrParaPu
                     : ""
         }
         rotulo={acao?.tipo === "retirar" ? "Retirar e pausar" : acao?.tipo === "criar" ? "Criar" : acao?.tipo === "desfazer" ? "Desfazer retirada" : "Confirmar"}
-        perigo={acao?.tipo === "retirar" || acao?.tipo === "bot"}
+        perigo={acao?.tipo === "retirar"}
         pendente={executar.isPending}
         erro={executar.erro}
         onConfirmar={() => acao && executar.mutate(acao)}

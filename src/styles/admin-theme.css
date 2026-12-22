@@ -928,8 +928,9 @@
 
 /* card usado como aba/seletor */
 .velo-admin-root .admin-metric-card[data-active="true"] {
-  border-color: #d0d0d0 !important;
-  background: #f1f1f1 !important;
+  /* Padrão do card de escolha selecionado: borda neutral-900, fundo neutral-100. */
+  border-color: #171717 !important;
+  background: #f5f5f5 !important;
 }
 
 .velo-admin-root .admin-metric-card[data-active="false"]:hover {

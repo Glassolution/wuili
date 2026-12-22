@@ -244,7 +244,6 @@ export const AdminNewSidebar = ({
       icon: Sparkles,
       children: [
         { label: "Assistente IA", to: "/admin/assistente-ia" },
-        { label: "Automação BOT", to: "/admin/automacao-bot" },
       ],
     },
     {

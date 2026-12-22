@@ -118,7 +118,7 @@
 /* ---------- métricas ---------- */
 
 .velo-admin-root[data-admin-theme="dark"] .admin-metric-card[data-active="true"] {
-  border-color: #3f3f46 !important;
+  border-color: #fafafa !important;
   background: #1f1f1f !important;
 }
 

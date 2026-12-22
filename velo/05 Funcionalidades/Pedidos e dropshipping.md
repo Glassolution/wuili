@@ -1,14 +1,14 @@
 ---
-atualizado: 2026-12-20
-fontes: [supabase/functions/dropship-*, _shared/c7dropBotDispatch.ts]
+atualizado: 2026-12-22
+fontes: [_shared/c7dropBotDispatch.ts, ml-retry-shipping-labels, src/pages/dashboard/OrdersPage.tsx]
 ---
 # Pedidos e dropshipping
 
 1. Venda no ML → webhook → fila → `dropship_orders` (via `c7dropBotDispatch.ts`) → [[Webhook ML com fila]]
 2. Sem vínculo com o catálogo → `catalogLink.ts` tenta resolver; sem SKU → `needs_manual_sku` → [[Vínculo anúncio-catálogo]]
-3. Seller paga o fornecedor: Pix gerado **pelo bot dentro do checkout da C7Drop** (`dropship-request-c7drop-pix` / `-confirm-`), não pela ValidaPay. Retentativa: `dropship-request-payment-retry`; expiração: `dropship-expire-pending-payments`.
-4. Etiqueta ML: `ml-retry-shipping-labels`, `dropship-watch-pending-labels`.
-5. Bot Node externo opera via `dropship-worker` (lista pedidos, recebe comandos/heartbeats). Controle no admin: `/admin/automacao-bot`.
+3. Seller paga o fornecedor: **compra pela API** (botão Pagar / Saldo Velo → [[Compra pela API da C7]]) ou, quando ela não vale (produto não ligado, pedido misto, loja própria, API fora), **Comprar no fornecedor** = link para o site da C7 (`SupplierButton` em `OrdersPage.tsx`; no celular, menu ⋯ do pedido).
+4. Etiqueta ML: `ml-retry-shipping-labels` grava `dropship_orders.etiqueta_ml_url`, que a compra pela API lê (`_shared/c7Envio.ts`). Por isso `dropship_orders` e `c7dropBotDispatch.ts` ficam.
+5. **Bot de compra removido (22/12/2026):** nunca comprou nada (os 10.087 `dropship_orders` seguem com `payment_status = pending`). Saíram a tela `/admin/automacao-bot` (o link leva à Carteira C7), o "Conectar conta C7 Drop" e o PIX do bot no vendedor, e as funções `dropship-worker`, `dropship-worker-control`, `dropship-request-c7drop-pix`, `dropship-confirm-c7drop-pix`, `dropship-request-payment-retry`, `dropship-expire-pending-payments`, `dropship-process-refunds`, `dropship-watch-pending-labels` e `c7drop-account`. As tabelas (`dropship_worker_*`, `c7drop_user_accounts`) e os dados ficam.
 6. Envio no Mercado Livre ("Enviado", "Entregue", datas e código de rastreio, desde 20/12/2026): colunas `orders.shipment_status`, `shipment_substatus`, `date_ready_to_ship`, `date_shipped`, `date_delivered`, `shipment_checked_at`, expostas na `ml_orders_view`. Regra única em `_shared/mlShipmentTracking.ts`; quem grava: aviso de venda e aviso `shipments` (`mlWebhookQueue.ts`), `ml-sync-orders` e a conferência `ml-sync-shipments` (agendamento `ml-sync-shipments-15min`, 150 pedidos pagos dos últimos 60 dias por rodada). **Nunca muda `orders.status`**; a tela junta os dois em `src/lib/statusDoPedido.ts`. O tópico `shipments` precisa estar ativo no app do ML (DevCenter).
 7. Rastreio (visitas): `/admin/rastreio`. Cancelamentos ML tratados (migration `20261017030000_fix_dropship_ml_cancellations`).
 

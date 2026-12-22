@@ -3,7 +3,6 @@ import { Link, useLocation } from "react-router-dom";
 import {
   ArrowLeft,
   BadgeDollarSign,
-  Bot,
   FileSearch,
   LayoutDashboard,
   LifeBuoy,
@@ -31,7 +30,6 @@ type AdminSection =
   | "evidence"
   | "diagnostics"
   | "tracking"
-  | "automation"
   | "helpCenter"
   | "settings";
 
@@ -57,7 +55,6 @@ const SECTION_LABEL: Record<AdminSection, string> = {
   evidence: "Evidências",
   diagnostics: "Consulta",
   tracking: "Rastreio",
-  automation: "Automação BOT",
   helpCenter: "Central de ajuda",
   settings: "Integrações",
 };
@@ -70,7 +67,6 @@ const MOBILE_NAV_ITEMS: Array<{ section: AdminSection; label: string; to: string
   { section: "commissions", label: "Afiliados", to: "/admin/comissoes", icon: BadgeDollarSign },
   { section: "refunds", label: "Reembolsos", to: "/admin/reembolsos", icon: RefreshCcw },
   { section: "evidence", label: "Evidências", to: "/admin/evidencias", icon: FileSearch },
-  { section: "automation", label: "Automação BOT", to: "/admin/automacao-bot", icon: Bot },
   { section: "helpCenter", label: "Central de ajuda", to: "/admin/central-de-ajuda", icon: LifeBuoy },
   { section: "settings", label: "AliExpress", to: "/admin/aliexpress", icon: PackageSearch },
   { section: "settings", label: "Ligação C7", to: "/admin/catalogo-c7", icon: Link2 },

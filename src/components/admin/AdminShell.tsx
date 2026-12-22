@@ -2,7 +2,6 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useState, type Rea
 import {
   BadgeDollarSign,
   BarChart3,
-  Bot,
   FileSearch,
   LifeBuoy,
   type LucideIcon,
@@ -51,7 +50,6 @@ type AdminSection =
   | "evidence"
   | "diagnostics"
   | "tracking"
-  | "automation"
   | "helpCenter"
   | "settings"
   | "work";
@@ -91,7 +89,6 @@ const SECTION_LABEL: Record<AdminSection, string> = {
   evidence: "Evidências",
   diagnostics: "Consulta",
   tracking: "Rastreio",
-  automation: "Automação BOT",
   helpCenter: "Central de ajuda",
   settings: "Integrações",
   work: "Work",
@@ -109,7 +106,6 @@ const SECTION_ICON: Record<AdminSection, LucideIcon> = {
   evidence: FileSearch,
   diagnostics: Stethoscope,
   tracking: Activity,
-  automation: Bot,
   helpCenter: LifeBuoy,
   settings: Settings2,
   work: BriefcaseBusiness,

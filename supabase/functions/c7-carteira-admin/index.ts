@@ -39,7 +39,6 @@
 //  • teste_cotacao { produto_id? }          → cotação na C7 (não cobra) de 1 produto ligado.
 //  • teste_recarga / teste_recarga_estado { id } → PIX de R$ 10 no Saldo Velo do próprio admin
 //                                              (depois, "Devolver" na aba Saldos). Nunca POST /pedidos.
-//  • desligar_bot                           → desliga o bot de compra (dropship_worker_settings).
 //  • saques_semana                         → saques abertos agrupados pelo dia de pagamento (sexta; pedido
 //                até quinta entra na semana), com o total.
 //  • pagar_saques_semana { dia }            → desligado (saque manual): responde com o aviso.
@@ -1055,11 +1054,8 @@ async function testeRecargaEstado(supa: Supa, adminId: string, id: string) {
 type ItemChecklist = { id: string; titulo: string; ok: boolean | null; detalhe: string };
 
 async function checklist(supa: Supa, estado: Record<string, unknown> | null, pub: Awaited<ReturnType<typeof lerPublico>>): Promise<ItemChecklist[]> {
-  const [{ data: bot }, { data: faq }] = await Promise.all([
-    supa.from("dropship_worker_settings").select("enabled").eq("id", true).maybeSingle(),
-    supa.from("help_articles").select("content").eq("slug", "pos-venda-fluxo").maybeSingle(),
-  ]);
-  const botLigado = bot?.enabled !== false; // sem linha = ligado (como o dropship-worker lê)
+  // Bot de compra (dropship-worker) removido em 22/12/2026: não é mais item do checklist.
+  const { data: faq } = await supa.from("help_articles").select("content").eq("slug", "pos-venda-fluxo").maybeSingle();
   // FAQ da Rodada 4 (com as regras do saque manual de 22/12): mínimo e prazo de 7 dias.
   const faqNovo = /valor mínimo de saque/i.test(String(faq?.content ?? "")) && /7 dias/.test(String(faq?.content ?? ""));
   // Rodízio de chaves de recarga: até 5 PIX abertos por chave (c7Chaves.ts).
@@ -1073,7 +1069,6 @@ async function checklist(supa: Supa, estado: Record<string, unknown> | null, pub
       ? `Falta o segredo do webhook de: ${semSegredo.map(nomeDoSegredo).join(", ")}. Sem ele o PIX só cai pela consulta (mais lento).`
       : `${extras} ${extras === 1 ? "chave extra" : "chaves extras"} (${vagas.filter((n) => n !== 1).map(nomeDaChave).join(", ")}) + a principal: até ${vagas.length * MAX_PENDENTES_POR_CHAVE} PIX abertos ao mesmo tempo. Agora: ${abertos}.`;
   return [
-    { id: "bot", titulo: "Bot de compra desligado", ok: !botLigado, detalhe: botLigado ? "O bot ainda está ligado. Desligue antes de liberar para todos." : "Desligado." },
     { id: "faq", titulo: "FAQ do fluxo novo na Central", ok: faqNovo, detalhe: faqNovo ? "Artigos de pós-venda já falam do lote, do saldo a entrar e do saque (sexta, mínimo R$ 20, 7 dias)." : "Peça à Lovable para aplicar a migration do FAQ (drizzle/rodada4)." },
     { id: "chaves", titulo: "Chaves extras para os PIX de recarga", ok: extras >= 1 && semSegredo.length === 0, detalhe: detalheChaves },
     { id: "atlas", titulo: "atlas-chat publicado com os testes rodando", ok: null, detalhe: "Confira no relatório da Lovable (pacote @lovable.dev/ai-gateway)." },
@@ -1084,13 +1079,6 @@ async function checklist(supa: Supa, estado: Record<string, unknown> | null, pub
     { id: "todos", titulo: "Compra pela API para todos os planos", ok: publicoTodos(pub), detalhe: `Agora: ${textoDoPublico(pub)}. Marque Base, Pro e Business em Resumo › Quem vê a compra pela API.` },
     { id: "auto", titulo: "Reembolso automático continua desligado", ok: estado?.reembolso_automatico !== true, detalhe: estado?.reembolso_automatico === true ? "Está ligado: desligue." : "Desligado." },
   ];
-}
-
-async function desligarBot(supa: Supa) {
-  const { error } = await supa.from("dropship_worker_settings").upsert({ id: true, enabled: false }, { onConflict: "id" });
-  if (error) throw new Error(`dropship_worker_settings: ${error.message}`);
-  console.log("[c7-carteira-admin] bot de compra desligado");
-  return json({ ok: true, mensagem: "Bot de compra desligado." });
 }
 
 /** Motivo de pausa dos anúncios de produto que saiu do catálogo: não volta sozinho com o estoque. */
@@ -1384,7 +1372,6 @@ Deno.serve(async (req) => {
       case "teste_cotacao": return await testeCotacao(supa, b.produto_id ? String(b.produto_id) : null);
       case "teste_recarga": return await testeRecarga(supa, adminId);
       case "teste_recarga_estado": return await testeRecargaEstado(supa, adminId, String(b.id));
-      case "desligar_bot": return await desligarBot(supa);
       case "creditos": return json(await creditos(supa, b.filtro === "todos" ? "todos" : "a_entrar", pagina));
       case "lista_caio": return json(await listaCaio(supa, b.todos === true));
       case "credito_creditado": return await creditoCreditado(supa, adminId, String(b.id));

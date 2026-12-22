@@ -14,6 +14,10 @@
   --c7-text-3: var(--at-text-3, #687385);
   --c7-accent: var(--at-accent, #635bff);
   --c7-accent-soft: var(--at-accent-soft, #f2f1ff);
+  /* Card de escolha selecionado (padrão do admin): borda neutral-900, fundo neutral-100. */
+  --c7-escolha: #171717;
+  --c7-escolha-bg: #f5f5f5;
+  --c7-escolha-marca: #ffffff;
   --c7-good: #16833a;
   --c7-good-bg: #effaf2;
   --c7-good-line: #bfe6cb;
@@ -33,6 +37,9 @@
 }
 
 .admin-frame[data-admin-theme="dark"] .c7w {
+  --c7-escolha: #fafafa;
+  --c7-escolha-bg: #1f1f1f;
+  --c7-escolha-marca: #0a0a0a;
   --c7-card: #14171d;
   --c7-soft: #181b22;
   --c7-good: #4cc26f;
@@ -292,17 +299,11 @@ button.c7w-alert:hover { filter: brightness(0.985); }
   transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
 .c7w-seg-opt:hover { border-color: var(--c7-text-3); }
-.c7w-seg-opt:focus-visible { outline: 2px solid var(--c7-accent); outline-offset: 2px; }
+.c7w-seg-opt:focus-visible { outline: 2px solid var(--c7-escolha); outline-offset: 2px; }
 .c7w-seg-name { display: flex; align-items: center; gap: 6px; color: var(--c7-text); font-size: 13px; font-weight: 600; }
 .c7w-seg-hint { color: var(--c7-text-3); font-size: 11.5px; line-height: 1.3; }
-.c7w-seg-opt[data-tom="desligada"] .c7w-dot { color: var(--c7-text-3); }
-.c7w-seg-opt[data-tom="admin"] .c7w-dot { color: var(--c7-warn); }
-.c7w-seg-opt[data-tom="todos"] .c7w-dot { color: var(--c7-good); }
-.c7w-seg-opt[aria-checked="true"] { cursor: default; }
-.c7w-seg-opt[aria-checked="true"][data-tom="desligada"] { border-color: var(--c7-text-3); background: var(--c7-soft); box-shadow: inset 0 0 0 1px var(--c7-text-3); }
-.c7w-seg-opt[aria-checked="true"][data-tom="admin"] { border-color: var(--c7-warn); background: var(--c7-warn-bg); box-shadow: inset 0 0 0 1px var(--c7-warn); }
-.c7w-seg-opt[aria-checked="true"][data-tom="todos"] { border-color: var(--c7-good); background: var(--c7-good-bg); box-shadow: inset 0 0 0 1px var(--c7-good); }
-.c7w-seg-opt[aria-checked="true"] .c7w-dot { box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent); }
+/* Selecionado: borda escura fina, fundo cinza bem claro, sem cor de destaque e sem brilho. */
+.c7w-seg-opt:is([aria-pressed="true"], [aria-checked="true"]) { border-color: var(--c7-escolha); background: var(--c7-escolha-bg); box-shadow: none; }
 @media (max-width: 380px) { .c7w-seg-hint { display: none; } }
 
 .c7w-switch {
@@ -541,7 +542,7 @@ button.c7w-alert:hover { filter: brightness(0.985); }
 .c7w-saque-campo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .c7w-saque-chave { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; word-break: break-all; color: var(--c7-text); }
 .c7w-check { display: flex; align-items: flex-start; gap: 8px; color: var(--c7-text-2); font-size: 12.5px; line-height: 1.45; cursor: pointer; }
-.c7w-check input { margin-top: 2px; width: 16px; height: 16px; accent-color: var(--c7-accent); flex-shrink: 0; }
+.c7w-check input { margin-top: 2px; width: 16px; height: 16px; accent-color: var(--c7-escolha); flex-shrink: 0; }
 .c7w-saque-acoes { justify-content: flex-end; }
 @media (max-width: 767px) {
   .c7w-saque-dados .c7w-actions { width: 100%; }
@@ -552,10 +553,9 @@ button.c7w-alert:hover { filter: brightness(0.985); }
 .c7w-seg--grupos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .c7w-caixa {
   display: inline-flex; width: 16px; height: 16px; flex-shrink: 0; align-items: center; justify-content: center;
-  border: 1.5px solid var(--c7-text-3); border-radius: 5px; color: var(--c7-accent);
+  border: 1.5px solid var(--c7-text-3); border-radius: 5px; background: var(--c7-card); color: var(--c7-escolha-marca);
 }
-.c7w-seg-opt--marcar[aria-pressed="true"] { border-color: var(--c7-accent); background: var(--c7-accent-soft); box-shadow: inset 0 0 0 1px var(--c7-accent); }
-.c7w-seg-opt--marcar[aria-pressed="true"] .c7w-caixa { border-color: var(--c7-accent); }
+.c7w-seg-opt--marcar[aria-pressed="true"] .c7w-caixa { border-color: var(--c7-escolha); background: var(--c7-escolha); }
 .c7w-achados { margin-top: 6px; border: 1px solid var(--c7-line); border-radius: 11px; background: var(--c7-card); overflow: hidden; }
 .c7w-achados li + li { border-top: 1px solid var(--c7-line); }
 .c7w-achado {

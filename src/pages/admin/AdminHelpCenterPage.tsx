@@ -742,7 +742,7 @@ function CategoryForm({
                 onClick={() => setIcon(name)}
                 className={cn(
                   "grid h-8 w-8 place-items-center rounded-[8px] border transition",
-                  icon === name ? "border-[#2563eb] bg-[#eaf0ff] text-[#2563eb]" : "border-[#e4e4e0] text-[#5f6368] hover:bg-[#f6f6f3]",
+                  icon === name ? "border-[#171717] bg-[#f5f5f5] text-[#171717]" : "border-[#e4e4e0] text-[#5f6368] hover:bg-[#f6f6f3]",
                 )}
               >
                 <Icon size={15} aria-hidden="true" />

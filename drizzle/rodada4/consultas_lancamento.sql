@@ -11,8 +11,7 @@ SELECT compra_api_grupos, cardinality(compra_api_usuarios) AS vendedores_escolhi
        reserva_ativa, falhas_seguidas, ultimo_completo_em, conferencia_em
 FROM public.c7_sync_state WHERE id = 1;
 
--- 1) Bot de compra (precisa estar enabled = false).
-SELECT id, enabled FROM public.dropship_worker_settings;
+-- 1) (removida 22/12) Bot de compra: o dropship-worker foi apagado, não há mais o que conferir.
 
 -- 2) Preço VIP: quantos ligados tiveram o custo atualizado nas últimas 2 horas.
 SELECT count(*) AS ligados_atualizados_2h

@@ -4,6 +4,10 @@
  * Resolve o SKU do fornecedor C7Drop de cada item de um pedido do Mercado Livre
  * e grava/atualiza o pedido em `dropship_orders` (integração central do worker).
  *
+ * 22/12/2026: o bot (dropship-worker) foi removido, mas este arquivo FICA: `dropship_orders`
+ * guarda a etiqueta do ML (`etiqueta_ml_url`) que a compra pela API lê em `c7Envio.ts`
+ * (com `ml-retry-shipping-labels`). Os campos bot_* só não são mais lidos por ninguém.
+ *
  * Onde vive o SKU do fornecedor na Velo:
  *   catalog_products.variants[].sku  → SKU real usado no C7Drop (ex.: "CTR-GEM1003")
  *   catalog_products.external_id     → slug do produto no C7Drop (usado na URL)

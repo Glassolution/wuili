@@ -87,6 +87,11 @@ atualizado: 2026-12-22
 - **Retirada da ValidaPay (opcional):** botão "Trazer R$ X da ValidaPay" na semana com pagos → POST `/v1/wallet/withdraw` para a conta da Velo (secret `VALIDAPAY_SAQUE_CHAVE_PIX`), uma vez por semana (`c7_validapay_retiradas`), com confirmação.
 - **Tela do vendedor:** a janela Sacar mostra "Liberado para saque", recargas que ainda vão liberar (com data), mínimo e bloqueio de chave; a linha do Saldo Velo em Pedidos ganhou contorno azul claro e faixa azul fina à esquerda.
 
+## Bot de compra removido (22/12)
+- O `dropship-worker` (bot Node externo) nunca comprou: todos os `dropship_orders` seguem `pending`. Saiu do admin, do vendedor, do checklist e do roteiro; as 9 funções do bot saíram do código. Tabelas e dados ficam.
+- A compra pela API não depende dele: só lê a etiqueta guardada em `dropship_orders` (gravada pelo webhook / `ml-sync-orders` / `ml-retry-shipping-labels`, que ficam).
+- "Comprar no fornecedor" continua como link para o site da C7 (produto não ligado, pedido misto, loja própria, API fora).
+
 ## Público, reembolso sem teto e auditoria do reembolso (22/12, migration 0108)
 - **Público da compra pela API:** no lugar de `compra_api` (desligada/admin/todos), `c7_sync_state.compra_api_grupos` (admin, base, pro, business) + `compra_api_usuarios` (vendedores escolhidos por e-mail). Nenhum = desligada; os três planos = todos (inclusive sem plano ativo, como o antigo 'todos'). Regra única em `_shared/c7Publico.ts` (plano pela assinatura, `readAccessPlan`), usada pelo Pagar/Saldo Velo (`c7-compra`), pagamento automático (`c7-compras-cron`) e IAs (`c7FluxoApi.ts`). A 0108 migrou 'admin' → {admin}; `compra_api` continua em sincronia (desligada/admin/todos) para quem ainda lê. Sem as colunas, o código cai no `compra_api`.
 - **Reembolso automático sem teto:** `reembolso_teto_diario` saiu do fluxo e da tela (a coluna fica, sem uso). O aprovado sozinho fica "a entrar" e só vira disponível quando a C7 credita. No lugar: resumo às 20h para os admins e alerta na hora quando foge do normal (mesmo vendedor 3+ no dia, ou total do dia > 2× a média dos 14 dias anteriores, com piso de R$ 100 para não alarmar sem histórico) — `c7_reembolsos_venda_numeros`.

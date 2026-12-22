@@ -5,7 +5,6 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowLeft,
   BadgeDollarSign,
-  Bot,
   ChevronDown,
   FileSearch,
   LayoutDashboard,
@@ -196,7 +195,6 @@ export const OldAdminNewSidebar = () => {
       indicator: "plus",
       items: [
         { label: "Evidências", icon: FileSearch, to: "/admin/evidencias" },
-        { label: "Automação BOT", icon: Bot, to: "/admin/automacao-bot" },
         { label: "Central de ajuda", icon: LifeBuoy, to: "/admin/central-de-ajuda" },
         { label: "AliExpress", icon: PackageSearch, to: "/admin/aliexpress" },
         { label: "Ligação C7", icon: Link2, to: "/admin/catalogo-c7" },

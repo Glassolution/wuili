@@ -21,7 +21,6 @@ import { AdminLayout } from "@/components/admin/AdminLayout";
 import {
   AdminAiEscalationsPage,
   AdminAliExpressPage,
-  AdminBotAutomationPage,
   AdminC7LinkPage,
   AdminC7WalletPage,
   AdminCommissionsPage,
@@ -389,7 +388,8 @@ const App = () => (
                 <Route path="/admin/evidencias" element={<AdminEvidencePage />} />
                 <Route path="/admin/consulta" element={<AdminDiagnosticsPage />} />
                 <Route path="/admin/rastreio" element={<AdminTrackingPage />} />
-                <Route path="/admin/automacao-bot" element={<AdminBotAutomationPage />} />
+                {/* Bot de compra removido (22/12/2026): link antigo cai na Carteira C7. */}
+                <Route path="/admin/automacao-bot" element={<Navigate to="/admin/carteira-c7" replace />} />
                 <Route path="/admin/central-de-ajuda" element={<AdminHelpCenterPage />} />
                 <Route path="/admin/aliexpress" element={<AdminAliExpressPage />} />
                 <Route path="/admin/catalogo-c7" element={<AdminC7LinkPage />} />

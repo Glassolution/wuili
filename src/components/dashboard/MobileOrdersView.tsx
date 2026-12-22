@@ -4,7 +4,7 @@
 // e a referência não.
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpDown, MoreHorizontal, Package, Search, ShoppingBag, SlidersHorizontal } from "lucide-react";
+import { ArrowUpDown, MoreHorizontal, Package, Search, SlidersHorizontal } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/contexts/AuthContext";
@@ -221,8 +221,6 @@ export const MobileOrdersView = ({
   isLoading,
   onSelect,
   onBuy,
-  useBotPurchase,
-  supplier,
   vendasC7 = {},
   onPagarC7,
 }: {
@@ -231,14 +229,8 @@ export const MobileOrdersView = ({
   orders: MlOrderRow[];
   isLoading: boolean;
   onSelect: (order: MlOrderRow) => void;
+  /** Abre o site do fornecedor (C7) da venda. */
   onBuy: (order: MlOrderRow) => void;
-  useBotPurchase: boolean;
-  supplier: {
-    connected: boolean;
-    label: string;
-    action: string;
-    onOpen: () => void;
-  } | null;
 }) => {
   const { user } = useAuth();
   const [aba, setAba] = useState<StatusAba>("todos");
@@ -476,23 +468,6 @@ export const MobileOrdersView = ({
 
       <SaldoVeloCartao variante="mobile" />
 
-      {supplier ? (
-        <button
-          type="button"
-          onClick={supplier.onOpen}
-          className="mx-5 mt-3 flex w-[calc(100%-2.5rem)] items-center gap-3 rounded-2xl bg-[#F2F2F7] px-3.5 py-3 text-left active:opacity-70"
-        >
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-[#111111]">
-            <ShoppingBag size={15} strokeWidth={1.8} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium text-[#111111]">Fornecedor</span>
-            <span className="block truncate text-[12px] text-[#8E8E93]">{supplier.label}</span>
-          </span>
-          <span className="shrink-0 text-[13px] font-semibold text-[#2563EB]">{supplier.action}</span>
-        </button>
-      ) : null}
-
       <div className="pt-1">
         {carregando ? (
           <div className="divide-y divide-black/[0.06] px-5">
@@ -606,7 +581,7 @@ export const MobileOrdersView = ({
                           if (item.fornecedorUrl) window.open(item.fornecedorUrl, "_blank", "noopener,noreferrer");
                         }}
                       >
-                        {useBotPurchase ? "Comprar no fornecedor" : "Abrir fornecedor"}
+                        Comprar no fornecedor
                       </button>
                       )}
                     </div>

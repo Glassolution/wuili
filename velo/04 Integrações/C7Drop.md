@@ -1,6 +1,6 @@
 ---
-atualizado: 2026-12-18
-fontes: [supabase/functions/scrape-c7drop, supabase/functions/c7-api-diagnostico, _shared/c7Api.ts, _shared/c7Link.ts, _shared/c7dropBotDispatch.ts, dropship-worker]
+atualizado: 2026-12-22
+fontes: [supabase/functions/scrape-c7drop, supabase/functions/c7-api-diagnostico, _shared/c7Api.ts, _shared/c7Link.ts, _shared/c7dropBotDispatch.ts]
 ---
 # C7Drop
 
@@ -52,9 +52,10 @@ Fornecedor brasileiro único do catálogo atual.
 - Rodada 2 (código pronto em 18/12): `c7-compra` (tela Pagar), `c7-compras-cron` (fila e acompanhamento), migration 0101, bloco "Compra na C7" no pedido. Detalhes em [[Compra pela API da C7]]. No ar desde 18/12.
 - Rodada 3 (código pronto em 18/12): página Carteira C7 no admin, `c7-carteira-admin`, migration 0102, conferência diária.
 
-## Compra (dropshipping, fluxo atual pelo bot)
-- Venda no ML → `c7dropBotDispatch.ts` resolve o SKU e grava `dropship_orders`.
+## Compra
+- Pela API da C7 → [[Compra pela API da C7]]. Fora dela, "Comprar no fornecedor" abre o site da C7.
+- Venda no ML → `c7dropBotDispatch.ts` resolve o SKU e grava `dropship_orders` (guarda a etiqueta do ML que a compra pela API usa).
 - SKU real: `catalog_products.variants[].sku`; slug: `external_id`; link: `product_url`. **Nunca** usar o `seller_sku` do ML como SKU da C7.
-- Um **bot Node.js externo** (fora deste repo) compra na C7 e gera o Pix no checkout dela (45 min, até 3 renovações). Ele fala com o Supabase só via `dropship-worker` (header `x-worker-token` = `DROPSHIP_WORKER_TOKEN`).
+- O antigo **bot Node.js externo** (`dropship-worker`) foi removido em 22/12/2026 sem nunca ter comprado. O secret `DROPSHIP_WORKER_TOKEN` fica: `ml-retry-shipping-labels` e `ml-backfill-buyer-details` usam para o cron.
 
 Ver também: [[Pedidos e dropshipping]], [[Catálogo]].
