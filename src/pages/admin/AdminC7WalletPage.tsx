@@ -88,6 +88,7 @@ type Resumo = {
     usar_preco_vip: boolean;
     criar_produtos_api: boolean;
     scraper_so_reserva: boolean;
+    retirada_nao_ligados_em?: string | null;
   };
   checklist?: ItemChecklist[];
   reembolsos_venda_abertos?: number;
@@ -2165,12 +2166,14 @@ type ItemChecklist = { id: string; titulo: string; ok: boolean | null; detalhe: 
 type RecargaTeste = { id: string; valor: number; status: string; copia_e_cola: string | null; qr_code_url: string | null; expira_em: string | null; valor_creditado: number };
 type CotacaoTeste = Resposta & { produto?: string; cotacao?: { total?: number; subtotal?: number; taxa_flex?: number; itens?: Array<{ nome?: string; quantidade?: number; preco_unitario?: number }> } };
 type SimulacaoCriar = Resposta & { simulado?: boolean; erro?: string; para_criar?: number; bloqueados?: number; criados?: number; restam?: number; fora?: Record<string, number>; campos_da_api?: string[]; exemplos?: Array<{ external_id: string; title: string; custo: number; estoque: number; fotos: number; bloqueado: boolean; tem_descricao: boolean }> };
-type SimulacaoRetirar = Resposta & { simulado?: boolean; produtos?: number; anuncios?: number; a_pausar?: number; ja_pausados?: number; vendedores?: number; exemplos?: string[] };
+type SimulacaoRetirar = Resposta & { simulado?: boolean; produtos?: number; anuncios?: number; a_pausar?: number; ja_pausados?: number; vendedores?: number; exemplos?: string[]; aviso?: string | null };
+type SimulacaoDesfazer = Resposta & { simulado?: boolean; produtos?: number; anuncios?: number; vendedores?: number; retirada_em?: string };
 type AcaoLancamento =
   | { tipo: "flag"; campo: "usar_preco_vip" | "criar_produtos_api" | "scraper_so_reserva"; valor: boolean; titulo: string; texto: string }
   | { tipo: "bot" }
   | { tipo: "criar" }
-  | { tipo: "retirar"; sim: SimulacaoRetirar };
+  | { tipo: "retirar"; sim: SimulacaoRetirar }
+  | { tipo: "desfazer"; sim: SimulacaoDesfazer };
 
 const FORA_CRIAR: Record<string, string> = {
   ja_usado: "já no catálogo",
@@ -2185,6 +2188,9 @@ const FORA_CRIAR: Record<string, string> = {
 
 async function chamarSync<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke("c7-sync-catalogo", { body });
+  // A sync de 10 em 10 min segura uma trava: nessa hora a função responde "pulado" sem
+  // contar nada. Não pode virar "0 para criar".
+  if (data && (data as { pulado?: string }).pulado) throw new Error("A sincronização da C7 está rodando agora. Tente de novo em 1 ou 2 minutos.");
   if (data) return data as T;
   throw new Error(error?.message ?? "Não deu para falar com a sync.");
 }
@@ -2200,6 +2206,7 @@ function AbaLancamento({ resumo }: { resumo: Resumo }) {
   const [acao, setAcao] = useState<AcaoLancamento | null>(null);
   const [simCriar, setSimCriar] = useState<SimulacaoCriar | null>(null);
   const [simRetirar, setSimRetirar] = useState<SimulacaoRetirar | null>(null);
+  const [simDesfazer, setSimDesfazer] = useState<SimulacaoDesfazer | null>(null);
   const [cotacao, setCotacao] = useState<CotacaoTeste | null>(null);
   const [recarga, setRecarga] = useState<RecargaTeste | null>(null);
 
@@ -2208,6 +2215,11 @@ function AbaLancamento({ resumo }: { resumo: Resumo }) {
       if (a.tipo === "flag") return chamar<Resposta>({ acao: "interruptor", campo: a.campo, valor: a.valor });
       if (a.tipo === "bot") return chamar<Resposta>({ acao: "desligar_bot" });
       if (a.tipo === "retirar") return chamar<Resposta>({ acao: "retirar_nao_ligados", simular: false });
+      if (a.tipo === "desfazer") {
+        const r = await chamar<Resposta>({ acao: "desfazer_retirada", simular: false });
+        setSimDesfazer(null);
+        return r;
+      }
       const r = await chamarSync<SimulacaoCriar>({ modo: "criar", simular: false });
       setSimCriar(r);
       return { ok: r.ok !== false, mensagem: r.ok === false ? r.erro ?? r.mensagem : `${r.criados ?? 0} produtos criados${r.restam ? `; faltam ${r.restam} (rode de novo)` : ""}.` };
@@ -2228,6 +2240,11 @@ function AbaLancamento({ resumo }: { resumo: Resumo }) {
   const simularRetirar = useMutation({
     mutationFn: () => chamar<SimulacaoRetirar>({ acao: "retirar_nao_ligados", simular: true }),
     onSuccess: (r) => (r.ok === false ? veloToast.error(r.mensagem ?? "A simulação falhou.") : setSimRetirar(r)),
+    onError: (e: Error) => veloToast.error(e.message),
+  });
+  const simularDesfazer = useMutation({
+    mutationFn: () => chamar<SimulacaoDesfazer>({ acao: "desfazer_retirada", simular: true }),
+    onSuccess: (r) => (r.ok === false ? veloToast.error(r.mensagem ?? "Não deu para conferir.") : abrir({ tipo: "desfazer", sim: r })),
     onError: (e: Error) => veloToast.error(e.message),
   });
   const testarCotacao = useMutation({
@@ -2353,6 +2370,20 @@ function AbaLancamento({ resumo }: { resumo: Resumo }) {
               {simRetirar.exemplos?.length ? ` · ex.: ${simRetirar.exemplos.slice(0, 3).join("; ")}` : ""}
             </p>
           ) : null}
+          {simRetirar?.aviso ? (
+            <div className="c7w-alert mt-2" data-tom="ruim">
+              <AlertTriangle size={15} />
+              <div className="c7w-alert-body text-[12.5px]">{simRetirar.aviso}</div>
+            </div>
+          ) : null}
+          {i.retirada_nao_ligados_em ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="c7w-muted">Última retirada: {dataHora(i.retirada_nao_ligados_em)}</span>
+              <button type="button" onClick={() => simularDesfazer.mutate()} disabled={simularDesfazer.isPending} className="c7w-btn c7w-btn--sm">
+                {simularDesfazer.isPending ? <Loader2 size={13} className="animate-spin" /> : <Undo2 size={13} />} Desfazer retirada
+              </button>
+            </div>
+          ) : null}
         </Cartao>
       </div>
 
@@ -2415,10 +2446,12 @@ function AbaLancamento({ resumo }: { resumo: Resumo }) {
             : acao?.tipo === "bot"
               ? "Desligar o bot de compra?"
               : acao?.tipo === "criar"
-                ? `Criar ${simCriar?.para_criar ?? 0} produtos no catálogo?`
+                ? `Criar ${Math.min(200, simCriar?.restam ?? simCriar?.para_criar ?? 0)} produtos no catálogo?`
                 : acao?.tipo === "retirar"
                   ? `Tirar ${acao.sim.produtos ?? 0} produtos do catálogo?`
-                  : ""
+                  : acao?.tipo === "desfazer"
+                    ? `Voltar ${acao.sim.produtos ?? 0} produtos ao catálogo?`
+                    : ""
         }
         texto={
           acao?.tipo === "flag"
@@ -2428,10 +2461,12 @@ function AbaLancamento({ resumo }: { resumo: Resumo }) {
               : acao?.tipo === "criar"
                 ? "Entram já ligados à API (c7-<id>), com as mesmas travas do scraper. Até 200 por vez; produtos que já existem não mudam."
                 : acao?.tipo === "retirar"
-                  ? `Ficam inativos (não bloqueados). ${acao.sim.a_pausar ?? 0} anúncios ativos de ${acao.sim.vendedores ?? 0} vendedores são pausados no Mercado Livre (motivo próprio: não voltam sozinhos) e cada vendedor recebe o aviso "Produto saiu do catálogo". O que não der para pausar agora a sincronização de estoque pausa nos próximos minutos.`
-                  : ""
+                  ? `Ficam inativos (não bloqueados). Dá para desfazer depois. ${acao.sim.a_pausar ?? 0} anúncios ativos de ${acao.sim.vendedores ?? 0} vendedores são pausados no Mercado Livre (motivo próprio: não voltam sozinhos) e cada vendedor recebe o aviso "Produto saiu do catálogo". O que não der para pausar agora a sincronização de estoque pausa nos próximos minutos.`
+                  : acao?.tipo === "desfazer"
+                    ? `Desfaz a retirada de ${acao.sim.retirada_em ? dataHora(acao.sim.retirada_em) : ""}: os produtos voltam ao catálogo e ${acao.sim.anuncios ?? 0} anúncios de ${acao.sim.vendedores ?? 0} vendedores voltam ao ar sozinhos no Mercado Livre quando houver estoque (os com estoque, nos próximos minutos). Cada vendedor recebe o aviso "Produto voltou ao catálogo". Anúncios pausados pelo próprio vendedor não mudam.`
+                    : ""
         }
-        rotulo={acao?.tipo === "retirar" ? "Retirar e pausar" : acao?.tipo === "criar" ? "Criar" : "Confirmar"}
+        rotulo={acao?.tipo === "retirar" ? "Retirar e pausar" : acao?.tipo === "criar" ? "Criar" : acao?.tipo === "desfazer" ? "Desfazer retirada" : "Confirmar"}
         perigo={acao?.tipo === "retirar" || acao?.tipo === "bot"}
         pendente={executar.isPending}
         erro={executar.erro}

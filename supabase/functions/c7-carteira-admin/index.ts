@@ -44,6 +44,9 @@
 //                deles no ML (motivo velo_fora_do_catalogo, não volta sozinho) e avisa cada anúncio.
 //  • interruptor também aceita usar_preco_vip, criar_produtos_api e scraper_so_reserva.
 //  • resumo traz o checklist da Rodada 4 e os reembolsos de pedidos abertos.
+//  • desfazer_retirada { simular }          → volta ao catálogo os produtos da última retirada e devolve
+//                                             os anúncios pausados por velo_fora_do_catalogo ao motivo
+//                                             velo_out_of_stock (o ml-sync-stock reativa os que têm estoque).
 //
 // Saldo a entrar e lote (20/12/2026):
 //  • creditos { filtro: a_entrar|todos, pagina } → créditos que a C7 deve (reembolso de venda
@@ -255,6 +258,7 @@ async function resumo(supa: Supa) {
       usar_preco_vip: estado?.usar_preco_vip === true,
       criar_produtos_api: estado?.criar_produtos_api === true,
       scraper_so_reserva: estado?.scraper_so_reserva === true,
+      retirada_nao_ligados_em: estado?.retirada_nao_ligados_em ?? null,
     },
     checklist: await checklist(supa, estado ?? null),
     reembolsos_venda_abertos: vendaAbertos ?? 0,
@@ -1036,7 +1040,8 @@ async function checklist(supa: Supa, estado: Record<string, unknown> | null): Pr
     supa.from("help_articles").select("content").eq("slug", "pos-venda-fluxo").maybeSingle(),
   ]);
   const botLigado = bot?.enabled !== false; // sem linha = ligado (como o dropship-worker lê)
-  const faqNovo = /sexta-feira/i.test(String(faq?.content ?? ""));
+  // FAQ da Rodada 4 (com as regras do saque manual de 22/12): mínimo e prazo de 7 dias.
+  const faqNovo = /valor mínimo de saque/i.test(String(faq?.content ?? "")) && /7 dias/.test(String(faq?.content ?? ""));
   // Rodízio de chaves de recarga: até 5 PIX abertos por chave (c7Chaves.ts).
   const vagas = vagasDeRecarga();
   const extras = vagas.filter((n) => n !== 1).length;
@@ -1049,7 +1054,7 @@ async function checklist(supa: Supa, estado: Record<string, unknown> | null): Pr
       : `${extras} ${extras === 1 ? "chave extra" : "chaves extras"} (${vagas.filter((n) => n !== 1).map(nomeDaChave).join(", ")}) + a principal: até ${vagas.length * MAX_PENDENTES_POR_CHAVE} PIX abertos ao mesmo tempo. Agora: ${abertos}.`;
   return [
     { id: "bot", titulo: "Bot de compra desligado", ok: !botLigado, detalhe: botLigado ? "O bot ainda está ligado. Desligue antes de liberar para todos." : "Desligado." },
-    { id: "faq", titulo: "FAQ do fluxo novo na Central", ok: faqNovo, detalhe: faqNovo ? "Artigos de pós-venda já falam do lote, do saldo a entrar e do saque semanal." : "Peça à Lovable para aplicar a migration do FAQ (drizzle/rodada4)." },
+    { id: "faq", titulo: "FAQ do fluxo novo na Central", ok: faqNovo, detalhe: faqNovo ? "Artigos de pós-venda já falam do lote, do saldo a entrar e do saque (sexta, mínimo R$ 20, 7 dias)." : "Peça à Lovable para aplicar a migration do FAQ (drizzle/rodada4)." },
     { id: "chaves", titulo: "Chaves extras para os PIX de recarga", ok: extras >= 1 && semSegredo.length === 0, detalhe: detalheChaves },
     { id: "atlas", titulo: "atlas-chat publicado com os testes rodando", ok: null, detalhe: "Confira no relatório da Lovable (pacote @lovable.dev/ai-gateway)." },
     { id: "vip", titulo: "Preço VIP da API (usar_preco_vip)", ok: estado?.usar_preco_vip === true, detalhe: estado?.usar_preco_vip === true ? "Ligado." : "Desligado: o custo ainda é o DROPSHIPPING do scraper." },
@@ -1093,7 +1098,18 @@ type PubRetirada = { id: string; user_id: string; ml_item_id: string | null; sta
  * (ele reconhece o produto por c7_retirado_em). Pausado pelo vendedor: fica como está.
  * simular: só conta.
  */
+/** A lista de "não ligados" só é confiável com a sync da API em dia (sem reserva e completo < 26 h). */
+async function syncEmDia(supa: Supa): Promise<string | null> {
+  const { data } = await supa.from("c7_sync_state").select("reserva_ativa,ultimo_completo_em").eq("id", 1).maybeSingle();
+  if (data?.reserva_ativa === true) return "A sync da API da C7 está de reserva (falhas seguidas). Espere ela voltar antes de retirar.";
+  const ult = data?.ultimo_completo_em ? Date.parse(String(data.ultimo_completo_em)) : 0;
+  if (!ult || Date.now() - ult > 26 * 3_600_000) return "A leitura completa da API da C7 não roda há mais de 26 horas. Rode a sync antes de retirar.";
+  return null;
+}
+
 async function retirarNaoLigados(supa: Supa, simular: boolean) {
+  const travaSync = await syncEmDia(supa);
+  if (travaSync && !simular) return json({ ok: false, mensagem: travaSync });
   const produtos = await lerTodos<{ id: string; external_id: string; title: string }>((de, ate) =>
     supa.from("catalog_products").select("id,external_id,title").eq("source", "c7drop").eq("is_active", true).or(FILTRO_NAO_LIGADO).range(de, ate));
   const nomePorChave = new Map<string, string>();
@@ -1119,7 +1135,7 @@ async function retirarNaoLigados(supa: Supa, simular: boolean) {
     vendedores: vendedores.size,
     exemplos: produtos.slice(0, 8).map((p) => p.title),
   };
-  if (simular) return json({ ok: true, simulado: true, ...resumoRetirada });
+  if (simular) return json({ ok: true, simulado: true, ...resumoRetirada, aviso: travaSync });
   if (produtos.length === 0) return json({ ok: true, ...resumoRetirada, pausados: 0, para_depois: 0, mensagem: "Nenhum produto para retirar." });
 
   const agora = new Date().toISOString();
@@ -1181,6 +1197,77 @@ async function retirarNaoLigados(supa: Supa, simular: boolean) {
     pausados,
     para_depois: paraDepois,
     mensagem: `${produtos.length} produtos saíram do catálogo. ${pausados} anúncios pausados agora${paraDepois > 0 ? `; ${paraDepois} serão pausados pela sincronização de estoque nos próximos minutos` : ""}. ${avisos.length} avisos enviados.`,
+  });
+}
+
+/**
+ * Desfaz a última retirada: os produtos marcados com aquele c7_retirado_em voltam a
+ * ativos; os anúncios deles pausados por velo_fora_do_catalogo passam a velo_out_of_stock
+ * e o ml-sync-stock (chamado aqui, em segundo plano) reativa os que têm estoque; os sem
+ * estoque voltam sozinhos quando o estoque voltar. Nunca mexe em is_blocked nem em
+ * anúncio pausado pelo vendedor.
+ */
+async function desfazerRetirada(supa: Supa, simular: boolean) {
+  const { data: est } = await supa.from("c7_sync_state").select("retirada_nao_ligados_em").eq("id", 1).maybeSingle();
+  const quando = est?.retirada_nao_ligados_em ? String(est.retirada_nao_ligados_em) : null;
+  if (!quando) return json({ ok: false, mensagem: "Nenhuma retirada registrada." });
+  const produtos = await lerTodos<{ id: string; external_id: string; title: string }>((de, ate) =>
+    supa.from("catalog_products").select("id,external_id,title").eq("source", "c7drop").eq("c7_retirado_em", quando).range(de, ate));
+  const nomePorChave = new Map<string, string>();
+  for (const p of produtos) {
+    nomePorChave.set(p.id, p.title);
+    if (p.external_id) nomePorChave.set(p.external_id, p.title);
+  }
+  const chaves = [...nomePorChave.keys()];
+  const pubs: PubRetirada[] = [];
+  for (let i = 0; i < chaves.length; i += 200) {
+    const { data } = await supa.from("user_publications").select("id,user_id,ml_item_id,status,paused_reason,catalog_product_id")
+      .in("catalog_product_id", chaves.slice(i, i + 200)).eq("status", "paused").eq("paused_reason", PAUSA_FORA);
+    pubs.push(...((data ?? []) as PubRetirada[]));
+  }
+  const vendedores = new Set(pubs.map((p) => p.user_id)).size;
+  if (simular) return json({ ok: true, simulado: true, produtos: produtos.length, anuncios: pubs.length, vendedores, retirada_em: quando });
+  if (produtos.length === 0) return json({ ok: true, produtos: 0, anuncios: 0, mensagem: "Nada para desfazer." });
+
+  const agora = new Date().toISOString();
+  const ids = produtos.map((p) => p.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await supa.from("catalog_products").update({ is_active: true, c7_retirado_em: null, updated_at: agora }).in("id", ids.slice(i, i + 200)).eq("c7_retirado_em", quando);
+    if (error) throw new Error(`catalog_products: ${error.message}`);
+  }
+  for (let i = 0; i < pubs.length; i += 200) {
+    await supa.from("user_publications").update({ paused_reason: "velo_out_of_stock", updated_at: agora })
+      .in("id", pubs.slice(i, i + 200).map((p) => p.id)).eq("paused_reason", PAUSA_FORA);
+  }
+  await supa.from("c7_sync_state").update({ retirada_nao_ligados_em: null }).eq("id", 1);
+  const avisos = pubs.map((p) => ({
+    user_id: p.user_id,
+    title: "Produto voltou ao catálogo",
+    message: `O produto "${nomePorChave.get(p.catalog_product_id) ?? "do seu anúncio"}" voltou ao catálogo da Velo. O anúncio volta ao ar sozinho no Mercado Livre assim que houver estoque.`,
+    type: "info",
+    metadata: { origem: "c7-desfazer-retirada", publicacao: p.id },
+  }));
+  for (let i = 0; i < avisos.length; i += 500) await supa.from("notifications").insert(avisos.slice(i, i + 500));
+  // Reativa agora os que têm estoque (mesmo caminho da c7-sync-catalogo).
+  const externos = [...new Set(produtos.map((p) => p.external_id).filter(Boolean))];
+  const url = `${Deno.env.get("SUPABASE_URL")}/functions/v1/ml-sync-stock`;
+  const tarefa = (async () => {
+    for (let i = 0; i < externos.length; i += 500) {
+      await fetch(url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ externalIds: externos.slice(i, i + 500) }),
+      }).then((r) => r.text()).catch(() => "");
+    }
+  })();
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (runtime?.waitUntil) runtime.waitUntil(tarefa);
+  console.log("[c7-carteira-admin] retirada desfeita", JSON.stringify({ produtos: produtos.length, anuncios: pubs.length }));
+  return json({
+    ok: true,
+    produtos: produtos.length,
+    anuncios: pubs.length,
+    mensagem: `${produtos.length} produtos voltaram ao catálogo. ${pubs.length} anúncios voltam ao ar sozinhos nos próximos minutos (os que têm estoque). ${avisos.length} avisos enviados.`,
   });
 }
 
@@ -1260,6 +1347,7 @@ Deno.serve(async (req) => {
       case "abrir_credito": return await abrirCredito(supa, adminId, String(b.compra_id), String(b.origem ?? ""), Number(b.valor), String(b.observacao ?? ""));
       case "registrar_guardado": return await registrarGuardado(supa, String(b.compra_id), String(b.observacao ?? ""));
       case "retirar_nao_ligados": return await retirarNaoLigados(supa, b.simular !== false);
+      case "desfazer_retirada": return await desfazerRetirada(supa, b.simular !== false);
       default: return json({ ok: false, mensagem: "Ação desconhecida" }, 400);
     }
   } catch (e) {

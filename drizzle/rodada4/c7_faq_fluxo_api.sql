@@ -10,6 +10,9 @@
 -- C7 = código da etiqueta (ETQ-…) e devolução sem defeito = produto guardado 60 dias.
 -- Antes do lançamento (21/12/2026): saque semanal (pedido até quinta é pago na sexta,
 -- na chave Pix) no lugar da "devolução por PIX com análise"; "reservado" no Saldo Velo.
+-- Saque manual (22/12/2026): pago pela equipe toda sexta, na chave do momento do pedido;
+-- mínimo R$ 20; depósito só sacável 7 dias depois (reembolso na hora); trocar a chave
+-- bloqueia saques por 24 h. Nenhum artigo fala de PIX automático de saque.
 --
 -- NÃO APLICAR ANTES DA RODADA 4. Fica fora de drizzle/migrations de propósito:
 -- só vai para lá (com o próximo número) no dia em que compra_api virar 'todos'.
@@ -19,6 +22,28 @@
 -- Só textos (UPDATE em help_articles por slug); nada de esquema nem de RLS.
 -- O guia "O que fazer depois da venda" de Pedidos (GuiaPosVenda) lê o artigo
 -- pos-venda-fluxo do banco, então troca junto.
+--
+-- Cópia de segurança (22/12/2026): antes de trocar, guarda os 14 artigos como estão em
+-- help_articles_backup_rodada4 (RLS ligado, sem policy: só service role). Para desfazer:
+--   UPDATE public.help_articles h SET title = b.title, summary = b.summary, content = b.content, updated_at = now()
+--   FROM public.help_articles_backup_rodada4 b WHERE h.slug = b.slug;
+
+CREATE TABLE IF NOT EXISTS public.help_articles_backup_rodada4 (
+  slug text PRIMARY KEY,
+  title text,
+  summary text,
+  content text,
+  copiado_em timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.help_articles_backup_rodada4 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.help_articles_backup_rodada4 FROM anon, authenticated;
+GRANT ALL ON public.help_articles_backup_rodada4 TO service_role;
+INSERT INTO public.help_articles_backup_rodada4 (slug, title, summary, content)
+SELECT slug, title, summary, content FROM public.help_articles
+WHERE slug IN ('pos-venda-fluxo', 'frete-venda', 'dados-do-comprador', 'sem-dinheiro-fornecedor', 'rastreio-atraso',
+  'defeito-devolucao', 'quanto-custa-vender', 'checklist-primeira-venda', 'reembolso-fornecedora', 'pagar-fornecedor-antes',
+  'problemas-etiqueta', 'fornecedor-sem-produto', 'quem-entrega', 'como-a-velo-funciona')
+ON CONFLICT (slug) DO NOTHING;
 
 UPDATE public.help_articles
 SET summary = 'Quando a etiqueta do Mercado Livre sai, clique em Pagar no pedido. A Velo faz o pedido na C7 com a etiqueta, e a C7 envia direto para o comprador.',
@@ -38,7 +63,7 @@ SET summary = 'Quando a etiqueta do Mercado Livre sai, clique em Pagar no pedido
 
 > **Saldo Velo: disponível, a entrar e reservado.** O **disponível** você usa nos pedidos ou saca (**Sacar**). O **a entrar** é valor de venda cancelada esperando a confirmação da fornecedora; pode levar alguns dias úteis e, confirmado, vai para o disponível. O **reservado** é o que já está separado para pedidos pagos que vão para a fornecedora no próximo envio.
 >
-> **Saque semanal:** os saques são pagos uma vez por semana, **toda sexta-feira**, na chave Pix cadastrada. Pedidos de saque até quinta entram no pagamento da semana; de sexta a domingo, na sexta seguinte (sexta feriado: no próximo dia útil). A tela mostra a data prevista. Só o saldo disponível pode ser sacado.
+> **Saque:** a equipe da Velo paga os saques por PIX uma vez por semana, **toda sexta-feira**, na chave Pix que estava cadastrada no momento do pedido. Pedidos de saque até quinta entram no pagamento da semana; de sexta a domingo, na sexta seguinte (sexta feriado: no próximo dia útil). A tela mostra a data prevista. **Valor mínimo de saque: R$ 20.** Só o disponível pode ser sacado: dinheiro que entrou por depósito (**Colocar dinheiro** ou o troco de um PIX) só pode ser sacado **7 dias depois** do depósito; valores de reembolso podem ser sacados na hora. A janela **Sacar** mostra quanto está liberado e quando o resto libera. Por segurança, trocar a chave Pix bloqueia novos saques por **24 horas**.
 
 > **Se o pedido não sair:** quando a C7 não consegue fazer o pedido (sem estoque, por exemplo), o valor volta sozinho para o seu disponível. Quando a C7 cancela um pedido já pago, ou o produto veio errado ou ficou indisponível, o valor fica **a entrar** até a C7 creditar. Você não precisa pedir nada.
 
@@ -70,7 +95,7 @@ SET summary = 'O pedido na C7 é pago com o Saldo Velo (e PIX do que faltar). Se
     content = $artigo$1. Depois de cada venda, clique em **Pagar** no pedido. O valor sai do seu Saldo Velo e, se faltar, você paga a diferença por PIX ali mesmo. O pedido na C7 só é feito depois do pagamento.
 2. Você recupera o valor, junto com o lucro após as taxas, quando o Mercado Livre liberar o pagamento. Veja [Onde vejo o dinheiro](/ajuda/mercado-livre/dinheiro-das-vendas).
 3. Sem pagar, o pedido não é feito e o prazo de envio da venda continua correndo. Se não conseguir cumprir, veja [Cancelar uma venda](/ajuda/pos-venda/cancelar-venda-ml).
-4. Dá para deixar dinheiro guardado no **Saldo Velo** (no topo de Pedidos) com **Colocar dinheiro**, por PIX, a partir de R$ 10. Valores de pedidos que não saíram voltam para lá; reembolsos aprovados entram como **a entrar** e ficam disponíveis quando a C7 creditar. Se preferir, saque o disponível ali mesmo (**Sacar**): os saques são pagos toda sexta-feira, e pedidos até quinta entram no pagamento da semana.
+4. Dá para deixar dinheiro guardado no **Saldo Velo** (no topo de Pedidos) com **Colocar dinheiro**, por PIX, a partir de R$ 10. Valores de pedidos que não saíram voltam para lá; reembolsos aprovados entram como **a entrar** e ficam disponíveis quando a C7 creditar. Se preferir, saque o disponível ali mesmo (**Sacar**): os saques são pagos toda sexta-feira (pedidos até quinta entram na semana), a partir de R$ 20; dinheiro de depósito só pode ser sacado 7 dias depois, e reembolsos na hora.
 5. Com **Pagar automaticamente** ligado e saldo suficiente, a Velo paga sozinha assim que a etiqueta sai, e o pedido vai no próximo lote da C7 (dias úteis, 12h; FLEX 11h). Sem saldo, o pedido espera e você recebe um aviso.
 6. Para reduzir risco, considere produtos de custo menor e uma reserva para as primeiras vendas.
 7. Veja [Preciso pagar antes de receber](/ajuda/pos-venda/pagar-fornecedor-antes).$artigo$,
@@ -110,7 +135,7 @@ SET summary = 'Você paga o plano da Velo, as tarifas do Mercado Livre e o produ
 
 **Pra saber quanto sobra em cada venda,** veja [Como calcular a margem de um produto](/ajuda/aprenda-a-vender/como-calcular-margem) e [O que significam o preço sugerido e a sobra bruta?](/ajuda/catalogo-e-produtos/preco-sugerido-e-sobra-bruta).
 
-**Dúvida comum:** o pós-venda não tem custo à parte da Velo. O que você paga é o produto na C7, pelo botão **Pagar**, e o dinheiro volta quando o Mercado Livre libera o pagamento da venda. Pedidos que não saíram voltam para o seu Saldo Velo; reembolsos aprovados ficam a entrar até a C7 creditar. Sacar o saldo disponível não tem custo: o PIX é pago toda sexta-feira (pedidos até quinta). Veja [E se eu não tiver o dinheiro pra pagar a fornecedora?](/ajuda/pos-venda/sem-dinheiro-fornecedor).$artigo$,
+**Dúvida comum:** o pós-venda não tem custo à parte da Velo. O que você paga é o produto na C7, pelo botão **Pagar**, e o dinheiro volta quando o Mercado Livre libera o pagamento da venda. Pedidos que não saíram voltam para o seu Saldo Velo; reembolsos aprovados ficam a entrar até a C7 creditar. Sacar o saldo disponível não tem custo: o PIX é pago toda sexta-feira (pedidos até quinta), com valor mínimo de saque de R$ 20; dinheiro de depósito só pode ser sacado 7 dias depois. Veja [E se eu não tiver o dinheiro pra pagar a fornecedora?](/ajuda/pos-venda/sem-dinheiro-fornecedor).$artigo$,
     updated_at = now()
 WHERE slug = 'quanto-custa-vender';
 
@@ -135,7 +160,7 @@ SET title = 'Pedido pago e quero cancelar ou ser reembolsado',
 2. **A C7 cancelou um pedido já pago, ou o produto veio errado ou ficou indisponível:** o valor fica **a entrar** no seu Saldo Velo até a C7 creditar; aí passa para o disponível e você recebe um aviso. Você não precisa pedir nada.
 3. **A venda foi cancelada ou reembolsada no Mercado Livre depois de a Velo pagar o pedido na C7:** em **Pedidos**, no cartão Saldo Velo, toque em **Pedir reembolso**. Escolha a venda e clique em **Verificar reembolso**. O reembolso vale para vendas canceladas ou reembolsadas no Mercado Livre, pedido em até 48 horas. A Velo confere na hora se a venda é sua, se foi paga pela Velo, se o Mercado Livre mostra o cancelamento ou o reembolso e se ainda não houve reembolso dessa venda (é um por venda). O valor máximo é o que você pagou pelo pedido (produto + FLEX). Se passar, a Velo analisa; aprovado, o valor fica **a entrar** no seu Saldo Velo até a C7 creditar, e depois fica disponível. Se não passar, aparece o motivo.
 4. **O produto já foi enviado e voltou:** sem defeito, não gera dinheiro: o produto fica guardado na C7 por 60 dias e o pedido mostra "Produto guardado na C7 até dd/mm". Com defeito, use o botão **Devolução ou reembolso** na tela do pedido: ele abre o WhatsApp da C7 com o número do pedido (ETQ-…) e o produto já escritos; é só contar o motivo.
-5. **Quer o Saldo Velo de volta:** no cartão Saldo Velo, toque em **Sacar**. Os saques são pagos uma vez por semana, **toda sexta-feira**, na chave Pix cadastrada: pedidos até quinta entram no pagamento da semana; de sexta a domingo, na sexta seguinte. A tela mostra a data prevista. Só sai o **disponível**; o que está a entrar só pode ser sacado depois que a fornecedora confirmar.
+5. **Quer o Saldo Velo de volta:** no cartão Saldo Velo, toque em **Sacar**. A equipe da Velo paga os saques por PIX uma vez por semana, **toda sexta-feira**, na chave Pix que estava cadastrada no momento do pedido. Pedidos de saque até quinta entram no pagamento da semana; de sexta a domingo, na sexta seguinte (sexta feriado: no próximo dia útil). A tela mostra a data prevista. **Valor mínimo de saque: R$ 20.** Só o disponível pode ser sacado: dinheiro que entrou por depósito (**Colocar dinheiro** ou o troco de um PIX) só pode ser sacado **7 dias depois** do depósito; valores de reembolso podem ser sacados na hora. A janela **Sacar** mostra quanto está liberado e quando o resto libera. Por segurança, trocar a chave Pix bloqueia novos saques por **24 horas**. O que está a entrar só pode ser sacado depois que a fornecedora confirmar.
 6. Se a venda no Mercado Livre foi cancelada pelo comprador, o dinheiro dessa venda não é liberado pra você. Se a venda ainda está de pé, veja [Cancelar uma venda no Mercado Livre](/ajuda/pos-venda/cancelar-venda-ml) antes de cancelar, porque cancelamento feito por você pesa na reputação.$artigo$,
     updated_at = now()
 WHERE slug = 'reembolso-fornecedora';

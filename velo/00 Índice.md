@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-18
+atualizado: 2026-12-22
 ---
 # Índice do cofre Velo
 
@@ -39,7 +39,7 @@ Ponto de entrada. Leia isto, abra **só** a nota do assunto e, se ainda precisar
 [[Tabelas - Usuários e acesso]] · [[Tabelas - Catálogo]] · [[Tabelas - Publicações ML]] · [[Tabelas - Pedidos e dropshipping]] · [[Tabelas - Assinaturas e pagamentos]] · [[Tabelas - Reembolsos]] · [[Tabelas - Suporte e Central de Ajuda]] · [[Tabelas - Afiliados, lojas e outros]]
 
 ## Funcionalidades
-[[Catálogo]] · [[Publicação no Mercado Livre]] · [[Pedidos e dropshipping]] · [[Assinatura e checkout]] · [[Cancelamento e reembolso]] · [[Central de Ajuda]] · [[Suporte com IA]] · [[Atlas]] · [[Tilo prompt mestre]] · [[Notificações]] · [[Painel admin]] · [[Landing e cadastro]] · [[Lojas públicas e páginas de venda]] · [[Afiliados]]
+[[Catálogo]] · [[Publicação no Mercado Livre]] · [[Pedidos e dropshipping]] · [[Assinatura e checkout]] · [[Cancelamento e reembolso]] · [[Central de Ajuda]] · [[Suporte com IA]] · [[Atlas]] · [[Tilo prompt mestre]] · [[Notificações]] · [[Painel admin]] · [[Roteiro do lançamento da compra pela API]] · [[Landing e cadastro]] · [[Lojas públicas e páginas de venda]] · [[Afiliados]]
 
 ## Decisões (por quê)
 [[Founder Mode isolado]] — proposta revisável de acesso, execução e agregados; não implantada.
