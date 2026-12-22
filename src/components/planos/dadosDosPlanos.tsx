@@ -1,18 +1,7 @@
 /* Dados e ícones dos três planos pagos, no desenho dos cards da Velo
    (30/11/2026). Usados pelos cards das Configurações (`CardsDosPlanos`) e pela
    vitrine do modal de planos (`VitrineDosPlanos`). */
-import {
-  Brain,
-  Headphones,
-  Image,
-  Layers,
-  MessageSquare,
-  Package,
-  RefreshCw,
-  Sparkles,
-  Store,
-  Zap,
-} from "lucide-react";
+import { Headphones, Image, MessageSquare, Package, RefreshCw, Truck, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { PLAN_LIMITS } from "@/lib/planLimits";
 import type { VeloPaidPlanId } from "@/lib/planPricing";
@@ -92,6 +81,9 @@ const base = PLAN_LIMITS.base;
 const pro = PLAN_LIMITS.pro;
 const business = PLAN_LIMITS.business;
 
+/* Textos revistos em 22/12/2026: só o que o lojista usa hoje no painel (catálogo,
+   publicação no Mercado Livre, Pedidos, Tilo e imagens com IA). Saíram lojas,
+   páginas de venda, vídeos, avatares e "marketplaces", que não estão no menu. */
 export const PLANOS_DA_VELO: CardDoPlano[] = [
   {
     id: "base",
@@ -100,14 +92,14 @@ export const PLANOS_DA_VELO: CardDoPlano[] = [
     moldura: "bg-[linear-gradient(180deg,#D3DCFC_0%,#DFE6FD_40%,#E9EEFE_100%)]",
     corDaFaixa: "text-[#2F45C5]",
     faixa: "Ideal para quem está começando",
-    descricao: "Para começar a publicar e vender no Mercado Livre.",
+    descricao: "Para quem quer começar a vender no Mercado Livre sem comprar estoque.",
     tituloDaLista: "O que está incluso:",
     recursos: [
-      { Icone: Zap, texto: `Até ${base.products} anúncios ativos e ${base.productsPerMonth} publicações por mês` },
-      { Icone: Store, texto: `${base.marketplaces} marketplace conectado` },
-      { Icone: Sparkles, texto: `${base.salesPages} página de vendas gerada por IA` },
-      { Icone: Image, texto: `${base.aiImagesPerMonth} imagens com IA por mês` },
-      { Icone: MessageSquare, texto: `${base.aiCharacters} avatares · ${base.atlasMessagesPerDay} mensagens por dia com o Tilo` },
+      { Icone: Package, texto: "Catálogo de fornecedores brasileiros: você vende sem ter estoque" },
+      { Icone: Zap, texto: `Até ${base.products} anúncios no Mercado Livre, com título e descrição feitos pela IA` },
+      { Icone: Truck, texto: "Suas vendas chegam em Pedidos, com o envio acompanhado até a entrega" },
+      { Icone: MessageSquare, texto: `Tilo, o assistente que acha produtos e publica com você (${base.atlasMessagesPerDay} mensagens por dia)` },
+      { Icone: Image, texto: `${base.aiImagesPerMonth} imagens com IA por mês para melhorar as fotos dos anúncios` },
     ],
   },
   {
@@ -117,14 +109,13 @@ export const PLANOS_DA_VELO: CardDoPlano[] = [
     moldura: "bg-[linear-gradient(180deg,#FBD0E8_0%,#FCDDEF_40%,#FDEAF5_100%)]",
     corDaFaixa: "text-[#BE185D]",
     faixa: "Mais escolhido",
-    descricao: "Mais volume e automação para publicar com agilidade.",
+    descricao: "Para quem já fez as primeiras vendas e quer mais produtos no ar.",
     tituloDaLista: "Tudo do Base, mais:",
     recursos: [
-      { Icone: Package, texto: `Até ${pro.products} anúncios ativos e ${pro.productsPerMonth} publicações por mês` },
-      { Icone: RefreshCw, texto: "Publicação em lote, variações e sincronização automática" },
-      { Icone: Store, texto: `Até ${pro.marketplaces} marketplaces conectados` },
-      { Icone: Layers, texto: `${pro.salesPages} páginas de venda e ${pro.stores} lojas com IA` },
-      { Icone: Image, texto: `${pro.aiCharacters} avatares, ${pro.aiImagesPerMonth} imagens, ${pro.aiVideosPerMonth} vídeos e ${pro.atlasMessagesPerDay} mensagens/dia` },
+      { Icone: Package, texto: `Até ${pro.products} anúncios ativos e ${pro.productsPerMonth} publicações por mês, seis vezes o Base` },
+      { Icone: RefreshCw, texto: "Anúncios com cor e tamanho, e estoque atualizado sozinho" },
+      { Icone: Image, texto: `${pro.aiImagesPerMonth} imagens com IA por mês` },
+      { Icone: MessageSquare, texto: `${pro.atlasMessagesPerDay} mensagens por dia com o Tilo` },
       { Icone: Headphones, texto: "Suporte prioritário" },
     ],
   },
@@ -135,14 +126,12 @@ export const PLANOS_DA_VELO: CardDoPlano[] = [
     moldura: "bg-[linear-gradient(180deg,#D4D6DC_0%,#E1E3E8_40%,#ECEDF0_100%)]",
     corDaFaixa: "text-[#111827]",
     faixa: "Ideal para operações em escala",
-    descricao: "Capacidade ilimitada para operações em escala.",
+    descricao: "Para quem vive de vender e não quer limite de anúncios.",
     tituloDaLista: "Tudo do Pro, mais:",
     recursos: [
-      { Icone: Zap, texto: "Anúncios e publicações ilimitados" },
-      { Icone: Store, texto: "Marketplaces, páginas de venda e lojas ilimitados" },
-      { Icone: Image, texto: `${business.aiImagesPerMonth} imagens, ${business.aiVideosPerMonth} vídeos e ${business.aiCharacters} avatares de IA` },
+      { Icone: Zap, texto: "Anúncios e publicações ilimitados no Mercado Livre" },
+      { Icone: Image, texto: `${business.aiImagesPerMonth} imagens com IA por mês` },
       { Icone: MessageSquare, texto: `${business.atlasMessagesPerDay} mensagens por dia com o Tilo` },
-      { Icone: Brain, texto: "IA estratégica avançada e analytics premium" },
       { Icone: Headphones, texto: "Suporte dedicado" },
     ],
   },

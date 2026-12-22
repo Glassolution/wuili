@@ -359,7 +359,7 @@ export const VitrineDosPlanos = ({
           <p className="mt-1 text-[14.5px] leading-5 text-[#3A3A37]">{planoPorId("business").descricao}</p>
           <p className="mt-1.5 text-[13px] leading-5 text-[#6B6A64]">
             {precoBusiness.valor}
-            {precoBusiness.unidade === "uma vez" ? " uma vez" : precoBusiness.unidade} · Anúncios e marketplaces ilimitados · {business.aiImagesPerMonth} imagens e {business.aiVideosPerMonth} vídeos com IA por mês · Suporte dedicado
+            {precoBusiness.unidade === "uma vez" ? " uma vez" : precoBusiness.unidade} · Anúncios ilimitados no Mercado Livre · {business.aiImagesPerMonth} imagens com IA por mês · {business.atlasMessagesPerDay} mensagens por dia com o Tilo · Suporte dedicado
           </p>
         </div>
         <div className="shrink-0">
