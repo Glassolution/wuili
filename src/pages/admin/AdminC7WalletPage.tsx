@@ -65,6 +65,15 @@ type Conferencia = {
   sacado: number;
   pendente_c7: number;
   menor: boolean;
+  /** Livro-caixa por vendedor (0107): disponível = soma do livro; saques com o lançamento certo. */
+  livro?: {
+    ok: boolean | null;
+    vendedores: number;
+    divergentes: Array<{ user_id: string; nome: string; saldo: number; livro: number; diferenca: number }>;
+    saques_inconsistentes: Array<{ id: string; user_id: string; nome: string; valor: number; problema: string }>;
+  };
+  /** "C7 creditou" automático: valor na carteira acima do que a Velo explica (null = sem base ainda). */
+  credito_auto?: { ligado: boolean; sem_par: number | null };
   em: string;
 };
 type Resumo = {
@@ -74,6 +83,7 @@ type Resumo = {
     compra_api: "desligada" | "admin" | "todos";
     reembolso_automatico: boolean;
     reembolso_teto_diario: number;
+    credito_automatico?: boolean;
     api_fora: boolean;
     usar_preco_vip: boolean;
     criar_produtos_api: boolean;
@@ -399,7 +409,7 @@ function useAcaoDeDialogo<A>(fn: (a: A) => Promise<Resposta>, sucesso: string, a
 }
 
 // ── resumo ──────────────────────────────────────────────────────────────────
-type Mudanca = { campo: "compra_api" | "reembolso_automatico" | "reembolso_teto_diario"; valor: string | boolean | number; titulo: string; texto: string };
+type Mudanca = { campo: "compra_api" | "reembolso_automatico" | "reembolso_teto_diario" | "credito_automatico"; valor: string | boolean | number; titulo: string; texto: string };
 
 function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos }: { resumo: Resumo; onAbrirReembolsos: () => void; onAbrirPedidos: () => void; onAbrirCreditos: () => void }) {
   const qc = useQueryClient();
@@ -528,6 +538,37 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
               nota="Diferença − reservado (lotes e saques) − C7 deve (o certo é R$ 0,00)"
             />
           </div>
+          {c.livro ? (
+            c.livro.ok === false ? (
+              <div className="c7w-alert mt-3" data-tom="ruim" role="alert">
+                <AlertTriangle size={15} />
+                <div className="c7w-alert-body text-[12.5px]">
+                  <p className="font-semibold">Livro-caixa não bate. Não pague saques destes vendedores antes de conferir.</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {c.livro.divergentes.map((d) => (
+                      <li key={d.user_id}>
+                        {d.nome}: saldo {brl(d.saldo)} × livro {brl(d.livro)} (diferença {brl(d.diferenca)})
+                      </li>
+                    ))}
+                    {c.livro.saques_inconsistentes.map((s) => (
+                      <li key={s.id}>
+                        {s.nome}: saque de {brl(s.valor)} {s.problema === "sem_debito" ? "sem o débito no livro" : "com valor devolvido e ainda aberto"}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            ) : c.livro.ok ? (
+              <p className="c7w-muted mt-2.5 flex items-center gap-1.5">
+                <CheckCircle2 size={13} className="text-[var(--c7-good)]" /> Livro-caixa confere: o saldo dos {c.livro.vendedores} vendedores bate com a soma dos lançamentos.
+              </p>
+            ) : null
+          ) : null}
+          {c.credito_auto?.ligado && c.credito_auto.sem_par !== null && Math.abs(c.credito_auto.sem_par) >= 0.01 ? (
+            <p className="c7w-muted mt-1.5">
+              "C7 creditou" automático: {brl(c.credito_auto.sem_par)} na carteira ainda sem par com créditos "a entrar".
+            </p>
+          ) : null}
           {(c.a_entrar ?? 0) > 0 ? (
             <p className="c7w-muted mt-2.5">
               A entrar: <strong className="c7w-strong">{brl(c.a_entrar)}</strong> que a C7 ainda vai creditar aos vendedores. Não conta na conferência nem na trava da fila; se a C7 já creditou e você não marcou, aparece como sobra.
@@ -595,7 +636,9 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
           <div className="min-w-0">
             <p className="text-[13px] font-semibold">Reembolso automático</p>
             <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--c7-text-3)]">
-              {i.reembolso_automatico ? "Ligado. " : "Desligado: todo reembolso espera você aqui. "}O envio automático começa na rodada 4.
+              {i.reembolso_automatico
+                ? `Ligado: reembolso de venda que passa nas 5 conferências é aprovado sozinho até ${brl(i.reembolso_teto_diario)} por dia; acima disso espera você.`
+                : "Desligado: todo reembolso de venda espera a sua aprovação."}
             </p>
           </div>
           <button
@@ -611,7 +654,7 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
                 titulo: i.reembolso_automatico ? "Desligar o reembolso automático?" : "Ligar o reembolso automático?",
                 texto: i.reembolso_automatico
                   ? "Todo reembolso volta a esperar a sua aprovação."
-                  : `Reembolsos dentro das travas (um por compra, até o valor pago, com chave Pix) e até ${brl(i.reembolso_teto_diario)} por dia vão sair sozinhos quando a rodada 4 entrar. O resto continua esperando você.`,
+                  : `Reembolsos de venda que passarem nas 5 conferências serão aprovados sozinhos (vão para "a entrar") até ${brl(i.reembolso_teto_diario)} por dia. Acima do teto, continuam esperando você. Saques seguem manuais.`,
               })
             }
           />
@@ -648,6 +691,36 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
           </div>
           {tetoInvalido ? <span className="c7w-field-error">Digite um valor, ex.: 300,00.</span> : null}
         </div>
+
+        <div className="c7w-sep" />
+
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold">"C7 creditou" automático</p>
+            <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--c7-text-3)]">
+              {i.credito_automatico
+                ? "Ligado: quando a carteira da C7 sobe o valor exato de pedidos cancelados, estornados ou reembolsados na C7, o \"a entrar\" vira disponível sozinho. Valor que não fecha espera você."
+                : "Desligado: você marca \"C7 creditou\" em Créditos da C7."}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={i.credito_automatico === true}
+            aria-label="C7 creditou automático"
+            className="c7w-switch mt-0.5"
+            onClick={() =>
+              abrir({
+                campo: "credito_automatico",
+                valor: !i.credito_automatico,
+                titulo: i.credito_automatico ? 'Desligar o "C7 creditou" automático?' : 'Ligar o "C7 creditou" automático?',
+                texto: i.credito_automatico
+                  ? 'Os créditos voltam a esperar você marcar "C7 creditou".'
+                  : "A partir da próxima leitura da carteira, o que a C7 creditar e fechar exato com créditos \"a entrar\" de pedidos cancelados na C7 (mesmo valor em duas leituras seguidas) vai para o disponível do vendedor, com aviso. Antes de ligar, marque os créditos que a C7 já fez.",
+              })
+            }
+          />
+        </div>
       </Cartao>
 
       <Confirmar
@@ -666,105 +739,256 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
 
 // ── reembolsos ──────────────────────────────────────────────────────────────
 type AcaoReembolso =
-  | { tipo: "enviar"; r: Reembolso; valor: string }
-  | { tipo: "recusar"; r: Reembolso; motivo: string }
-  | { tipo: "marcar"; r: Reembolso; enviado: boolean };
+  | { tipo: "pago"; r: Reembolso; e2e: string; alto: boolean }
+  | { tipo: "recusar"; r: Reembolso; motivo: string };
 
-// ── saques da semana (21/12/2026) ───────────────────────────────────────────
-// Saque semanal: pedido até quinta é pago na sexta. Agrupa os saques abertos pelo dia
-// de pagamento, com o total, e "Pagar todos" manda os PIX daquele dia (e atrasados).
-type SaqueDaSemana = { id: string; valor: number; status: string; erro: string | null; pedido_em: string; pix_atual: string | null; vendedor: Vendedor };
-type GrupoSaques = { dia: string; dia_texto: string; vencido: boolean; hoje: boolean; total: number; quantidade: number; a_pagar: number; sem_chave: number; linhas: SaqueDaSemana[] };
+// ── saques da semana (manual desde 22/12/2026) ──────────────────────────────
+// A ValidaPay só paga a própria conta da Velo: o admin faz cada PIX no banco e marca como
+// pago colando o ID da transação (E2E). Valor travado, E2E único, acima de R$ 500 pede
+// confirmação extra. Cada semana mostra o total marcado como pago, para bater com o extrato.
+type ChaveSaque = { tela: string | null; copiar: string | null; tipo: string | null };
+type SaqueDaSemana = {
+  id: string; valor: number; status: Reembolso["status"]; erro: string | null; pedido_em: string;
+  chave: ChaveSaque; e2e_id: string | null; pago_em: string | null; pago_por: string | null; vendedor: Vendedor;
+};
+type GrupoSaques = {
+  dia: string; dia_texto: string; vencido: boolean; hoje: boolean;
+  total_a_pagar: number; a_pagar: number; total_pago: number; pagos: number;
+  retirada_validapay: { valor: number; status: string; erro: string | null } | null;
+  linhas: SaqueDaSemana[];
+};
+type AcaoSaque = { tipo: "pago"; s: SaqueDaSemana; e2e: string; alto: boolean } | { tipo: "nao_pago"; s: SaqueDaSemana; motivo: string } | { tipo: "retirar"; g: GrupoSaques };
+
+const E2E_RE = /^E\d{8}\d{12}[A-Z0-9]{11}$/;
+const limparE2e = (v: string) => v.replace(/\s/g, "").toUpperCase();
+const valorParaColar = (v: number) => v.toFixed(2).replace(".", ",");
+
+async function copiar(texto: string, oque: string) {
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(texto);
+    ok = true;
+  } catch {
+    ok = copiarAntigo(texto);
+  }
+  if (ok) veloToast.success(`${oque} copiad${oque.endsWith("a") ? "a" : "o"}.`);
+  else veloToast.error("Não deu para copiar. Selecione e copie.");
+}
+
+const STATUS_SAQUE: Record<string, { rotulo: string; tom?: Tom }> = {
+  pendente: { rotulo: "Em saque", tom: "aviso" },
+  enviando: { rotulo: "Em saque", tom: "aviso" },
+  falhou: { rotulo: "Conferir", tom: "ruim" },
+  enviado: { rotulo: "Pago", tom: "bom" },
+  recusado: { rotulo: "Não pago", tom: undefined },
+};
+
+function LinhaSaque({ s, onAcao }: { s: SaqueDaSemana; onAcao: (a: AcaoSaque) => void }) {
+  const aberto = s.status === "pendente" || s.status === "enviando" || s.status === "falhou";
+  const st = STATUS_SAQUE[s.status] ?? { rotulo: s.status };
+  return (
+    <li className="c7w-saque">
+      <div className="c7w-saque-topo">
+        <span className="min-w-0 flex-1">
+          <span className="c7w-strong flex flex-wrap items-center gap-1.5">
+            <span className="truncate">{s.vendedor.nome}</span>
+            <Etiqueta tom={st.tom} ponto>{st.rotulo}</Etiqueta>
+            {s.valor > 500 && aberto ? <Etiqueta tom="aviso">Acima de R$ 500</Etiqueta> : null}
+          </span>
+          <span className="c7w-muted block">pedido {dataHora(s.pedido_em)}</span>
+        </span>
+        <span className="c7w-saque-valor">{brl(s.valor)}</span>
+      </div>
+      <div className="c7w-saque-dados">
+        <span className="c7w-saque-campo">
+          <span className="c7w-muted">Chave Pix{s.chave.tipo ? ` · ${s.chave.tipo}` : ""}</span>
+          <span className="c7w-saque-chave">{s.chave.tela ?? <span className="c7w-neg-alert font-semibold">sem chave</span>}</span>
+        </span>
+        {aberto ? (
+          <span className="c7w-actions">
+            <button type="button" disabled={!s.chave.copiar} onClick={() => s.chave.copiar && void copiar(s.chave.copiar, "Chave")} className="c7w-btn c7w-btn--sm">
+              <Copy size={13} /> Chave
+            </button>
+            <button type="button" onClick={() => void copiar(valorParaColar(s.valor), "Valor")} className="c7w-btn c7w-btn--sm">
+              <Copy size={13} /> Valor
+            </button>
+          </span>
+        ) : null}
+      </div>
+      {s.status === "enviado" ? (
+        <p className="c7w-muted mt-1.5 break-all">
+          E2E {s.e2e_id} · {s.pago_por ?? "admin"} · {s.pago_em ? dataHora(s.pago_em) : ""}
+        </p>
+      ) : s.status === "recusado" && s.erro ? (
+        <p className="c7w-muted mt-1.5">{s.erro}</p>
+      ) : null}
+      {aberto ? (
+        <div className="c7w-actions c7w-saque-acoes mt-2.5">
+          <button type="button" onClick={() => onAcao({ tipo: "nao_pago", s, motivo: "" })} className="c7w-btn c7w-btn--sm">
+            Não pago
+          </button>
+          <button type="button" disabled={!s.chave.copiar} onClick={() => onAcao({ tipo: "pago", s, e2e: "", alto: false })} className="c7w-btn c7w-btn--sm c7w-btn--primary">
+            <CheckCircle2 size={13} /> Marcar como pago
+          </button>
+        </div>
+      ) : null}
+    </li>
+  );
+}
 
 function CartaoSaquesSemana() {
-  const [pagar, setPagar] = useState<GrupoSaques | null>(null);
+  const [acao, setAcao] = useState<AcaoSaque | null>(null);
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
   const q = useQuery({
     queryKey: ["c7-carteira", "saques-semana"],
-    queryFn: () => chamar<Resposta & { grupos: GrupoSaques[] }>({ acao: "saques_semana" }),
+    queryFn: () => chamar<Resposta & { grupos: GrupoSaques[]; validapay_saque_configurado?: boolean }>({ acao: "saques_semana" }),
   });
-  const executar = useAcaoDeDialogo((g: GrupoSaques) => chamar<Resposta>({ acao: "pagar_saques_semana", dia: g.dia }), "Saques pagos.", () => setPagar(null));
+  const executar = useAcaoDeDialogo(
+    (a: AcaoSaque) =>
+      a.tipo === "pago"
+        ? chamar<Resposta>({ acao: "marcar_pago", id: a.s.id, e2e: limparE2e(a.e2e), confirmar_alto: a.alto })
+        : a.tipo === "nao_pago"
+          ? chamar<Resposta>({ acao: "marcar_nao_pago", id: a.s.id, motivo: a.motivo })
+          : chamar<Resposta>({ acao: "validapay_retirar", dia: a.g.dia }),
+    "Feito.",
+    () => setAcao(null),
+  );
+  const abrir = (a: AcaoSaque) => {
+    executar.limparErro();
+    setAcao(a);
+  };
   const grupos = q.data?.ok === false ? [] : q.data?.grupos ?? [];
+  const e2eOk = acao?.tipo === "pago" && E2E_RE.test(limparE2e(acao.e2e));
+  const precisaAlto = acao?.tipo === "pago" && acao.s.valor > 500;
+  const bloqueado = acao?.tipo === "pago" ? !e2eOk || (precisaAlto && !acao.alto) : false;
 
   return (
     <Cartao
       titulo="Saques da semana"
-      sub="Pedidos até quinta são pagos na sexta, todos de uma vez. Sexta feriado: no próximo dia útil."
+      sub="Pedidos até quinta são pagos na sexta. Faça cada PIX no banco, na chave do momento do pedido, e marque como pago com o ID da transação (E2E) do comprovante."
     >
       {q.isLoading ? (
         <Carregando />
       ) : q.isError || q.data?.ok === false ? (
         <ErroCarga mensagem={mensagemDe(q.data, q.error)} onTentar={() => void q.refetch()} />
       ) : grupos.length === 0 ? (
-        <Vazio icone={CheckCircle2} tom="bom" titulo="Nenhum saque esperando" texto="Quando um vendedor pedir o saque do saldo disponível, ele entra no pagamento da sexta." />
+        <Vazio icone={CheckCircle2} tom="bom" titulo="Nenhum saque esperando" texto="Quando um vendedor pedir o saque do saldo liberado, ele entra no pagamento da sexta." />
       ) : (
         <div className="c7w-list">
-          {grupos.map((g) => (
-            <div key={g.dia} className="c7w-item">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
-                  <p className="c7w-strong flex flex-wrap items-center gap-2">
-                    <span className="capitalize">{g.dia_texto}</span>
-                    {g.vencido ? <Etiqueta tom="ruim" ponto>Atrasado</Etiqueta> : g.hoje ? <Etiqueta tom="info" ponto>Hoje</Etiqueta> : null}
-                  </p>
-                  <p className="c7w-muted mt-0.5">
-                    {g.quantidade} {g.quantidade === 1 ? "saque" : "saques"}
-                    {g.a_pagar < g.quantidade ? ` · ${g.quantidade - g.a_pagar} sem confirmação da ValidaPay` : ""}
-                    {g.sem_chave ? ` · ${g.sem_chave} sem chave Pix` : ""}
-                  </p>
+          {grupos.map((g) => {
+            const mostrar = abertos[g.dia] ?? g.a_pagar > 0;
+            return (
+              <div key={g.dia} className="c7w-item">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
+                    <p className="c7w-strong flex flex-wrap items-center gap-2">
+                      <span className="capitalize">{g.dia_texto}</span>
+                      {g.vencido ? <Etiqueta tom="ruim" ponto>Atrasado</Etiqueta> : g.hoje ? <Etiqueta tom="info" ponto>Hoje</Etiqueta> : null}
+                    </p>
+                    <p className="c7w-muted mt-0.5">
+                      {g.a_pagar > 0 ? `${g.a_pagar} a pagar (${brl(g.total_a_pagar)}) · ` : ""}
+                      {g.pagos} {g.pagos === 1 ? "pago" : "pagos"}
+                    </p>
+                  </div>
+                  <div className="mr-auto sm:mr-0 sm:text-right">
+                    <p className="c7w-muted">Marcado como pago</p>
+                    <p className="text-[18px] font-semibold tabular-nums">{brl(g.total_pago)}</p>
+                  </div>
+                  <div className="c7w-actions">
+                    <button type="button" onClick={() => setAbertos((a) => ({ ...a, [g.dia]: !mostrar }))} className="c7w-btn c7w-btn--sm">
+                      {mostrar ? "Esconder" : "Ver"}
+                    </button>
+                  </div>
                 </div>
-                <p className="mr-auto text-[18px] font-semibold tabular-nums sm:mr-0">{brl(g.total)}</p>
-                <div className="c7w-actions">
-                  <button type="button" onClick={() => setAbertos((a) => ({ ...a, [g.dia]: !a[g.dia] }))} className="c7w-btn c7w-btn--sm">
-                    {abertos[g.dia] ? "Esconder" : "Ver"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={g.a_pagar === 0}
-                    onClick={() => {
-                      executar.limparErro();
-                      setPagar(g);
-                    }}
-                    className="c7w-btn c7w-btn--sm c7w-btn--primary"
-                  >
-                    <Send size={13} /> Pagar todos
-                  </button>
-                </div>
-              </div>
-              {abertos[g.dia] ? (
-                <ul className="mt-3 divide-y divide-[var(--c7-line)]">
-                  {g.linhas.map((l) => (
-                    <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2 text-[13px]">
-                      <span className="min-w-0 flex-1">
-                        <span className="c7w-strong block truncate">{l.vendedor.nome}</span>
-                        <span className="c7w-muted block truncate">
-                          Pix: {l.pix_atual ?? <span className="c7w-neg-alert font-semibold">sem chave</span>} · pedido {dataHora(l.pedido_em)}
-                          {l.status === "enviando" ? " · sem confirmação: confira na ValidaPay" : l.status === "falhou" && l.erro ? ` · ${l.erro}` : ""}
-                        </span>
+                {mostrar ? (
+                  <ul className="c7w-saques">
+                    {g.linhas.map((l) => <LinhaSaque key={l.id} s={l} onAcao={abrir} />)}
+                  </ul>
+                ) : null}
+                {g.total_pago > 0 && q.data?.validapay_saque_configurado ? (
+                  <div className="c7w-meta">
+                    {g.retirada_validapay && g.retirada_validapay.status !== "falhou" ? (
+                      <span>
+                        <Landmark size={12} /> ValidaPay → conta da Velo: {brl(g.retirada_validapay.valor)} ·{" "}
+                        {g.retirada_validapay.status === "enviado" ? "feito" : g.retirada_validapay.status === "processando" ? "processando" : "sem confirmação: confira na ValidaPay"}
                       </span>
-                      <span className="font-semibold tabular-nums">{brl(l.valor)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          ))}
+                    ) : (
+                      <button type="button" onClick={() => abrir({ tipo: "retirar", g })} className="c7w-btn c7w-btn--sm">
+                        <Landmark size={13} /> Trazer {brl(g.total_pago)} da ValidaPay
+                      </button>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
       )}
       <Confirmar
-        aberto={pagar !== null}
-        titulo={pagar ? `Pagar ${pagar.a_pagar} saques de ${pagar.dia_texto}?` : ""}
-        texto={
-          pagar
-            ? `${brl(pagar.total)} deste dia, mais os saques atrasados que ainda estiverem abertos. A Velo manda um PIX por vendedor, pela ValidaPay, na chave cadastrada. Quem não tem chave recebe um aviso e fica para depois. PIX sem resposta nunca é reenviado sozinho.`
-            : ""
+        aberto={acao !== null}
+        icone={acao?.tipo === "pago" ? CheckCircle2 : acao?.tipo === "retirar" ? Landmark : Undo2}
+        titulo={
+          acao?.tipo === "pago"
+            ? `Marcar como pago: ${brl(acao.s.valor)} para ${acao.s.vendedor.nome}?`
+            : acao?.tipo === "nao_pago"
+              ? "Marcar este saque como não pago?"
+              : acao?.tipo === "retirar"
+                ? `Trazer ${brl(acao.g.total_pago)} da ValidaPay?`
+                : ""
         }
-        rotulo="Pagar todos"
+        texto={
+          acao?.tipo === "pago" ? (
+            <>
+              Só marque depois de fazer o PIX de <strong>{brl(acao.s.valor)}</strong> para <strong>{acao.s.chave.tela}</strong>. O valor não muda e não dá para desfazer.
+            </>
+          ) : acao?.tipo === "nao_pago" ? (
+            "O valor volta para o saldo disponível do vendedor, que recebe um aviso. Use quando o PIX não foi feito (chave errada, vendedor pediu para cancelar)."
+          ) : acao?.tipo === "retirar" ? (
+            `Saca da ValidaPay para a conta bancária da Velo (mesma titularidade) o total marcado como pago em ${acao.g.dia_texto}. Uma vez por semana; tem taxa de R$ 0,47 da ValidaPay.`
+          ) : (
+            ""
+          )
+        }
+        rotulo={acao?.tipo === "pago" ? "Marcar como pago" : acao?.tipo === "nao_pago" ? "Não pago" : "Trazer"}
+        perigo={acao?.tipo === "nao_pago"}
         pendente={executar.isPending}
         erro={executar.erro}
-        onConfirmar={() => pagar && executar.mutate(pagar)}
-        onFechar={() => setPagar(null)}
-      />
+        bloqueado={bloqueado}
+        onConfirmar={() => acao && !bloqueado && executar.mutate(acao)}
+        onFechar={() => setAcao(null)}
+      >
+        {acao?.tipo === "pago" ? (
+          <>
+            <label className="c7w-field">
+              ID da transação (E2E) do comprovante
+              <input
+                value={acao.e2e}
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="E12345678202612221500ABCDEFGHIJK"
+                aria-invalid={acao.e2e.trim() !== "" && !e2eOk}
+                onChange={(e) => setAcao({ ...acao, e2e: e.target.value })}
+                className="c7w-input font-mono"
+              />
+              {acao.e2e.trim() !== "" && !e2eOk ? (
+                <span className="c7w-field-error">O E2E tem 32 caracteres e começa com E. Copie do comprovante do PIX.</span>
+              ) : null}
+            </label>
+            {precisaAlto ? (
+              <label className="c7w-check mt-3">
+                <input type="checkbox" checked={acao.alto} onChange={(e) => setAcao({ ...acao, alto: e.target.checked })} />
+                <span>Confirmo que conferi a chave e o valor de {brl(acao.s.valor)} no comprovante (saque acima de R$ 500).</span>
+              </label>
+            ) : null}
+          </>
+        ) : acao?.tipo === "nao_pago" ? (
+          <label className="c7w-field">
+            Motivo (o vendedor vai ler)
+            <input value={acao.motivo} onChange={(e) => setAcao({ ...acao, motivo: e.target.value })} className="c7w-input" placeholder="Ex.: chave Pix não encontrada no banco" />
+          </label>
+        ) : null}
+      </Confirmar>
     </Cartao>
   );
 }
@@ -780,14 +1004,12 @@ function AbaReembolsos() {
   });
 
   const executar = useAcaoDeDialogo(
-    (a: AcaoReembolso) => {
-      if (a.tipo === "enviar") {
-        const v = a.r.tipo === "pedido" ? numero(a.valor) : null;
-        return chamar<Resposta>({ acao: "enviar_reembolso", id: a.r.id, valor: v });
-      }
-      if (a.tipo === "recusar") return chamar<Resposta>({ acao: "recusar_reembolso", id: a.r.id, motivo: a.motivo });
-      return chamar<Resposta>({ acao: "marcar_reembolso", id: a.r.id, enviado: a.enviado });
-    },
+    (a: AcaoReembolso) =>
+      a.tipo === "pago"
+        ? chamar<Resposta>({ acao: "marcar_pago", id: a.r.id, e2e: limparE2e(a.e2e), confirmar_alto: a.alto })
+        : a.r.tipo === "saldo"
+          ? chamar<Resposta>({ acao: "marcar_nao_pago", id: a.r.id, motivo: a.motivo })
+          : chamar<Resposta>({ acao: "recusar_reembolso", id: a.r.id, motivo: a.motivo }),
     "Feito.",
     () => setAcao(null),
   );
@@ -798,32 +1020,15 @@ function AbaReembolsos() {
 
   const linhas = q.data?.ok === false ? [] : q.data?.linhas ?? [];
   const botoes = (r: Reembolso) => {
-    if (r.status === "pendente" || r.status === "falhou") {
+    // Manual desde 22/12/2026: o PIX é feito no banco e marcado com o E2E do comprovante.
+    if (r.status === "pendente" || r.status === "falhou" || r.status === "enviando") {
       return (
         <>
-          {r.pix_atual ? (
-            <button type="button" onClick={() => abrir({ tipo: "enviar", r, valor: r.valor.toFixed(2).replace(".", ",") })} className="c7w-btn c7w-btn--sm c7w-btn--primary">
-              <Send size={13} /> Enviar PIX
-            </button>
-          ) : (
-            <button type="button" onClick={() => abrir({ tipo: "enviar", r, valor: r.valor.toFixed(2).replace(".", ",") })} className="c7w-btn c7w-btn--sm">
-              Avisar vendedor
-            </button>
-          )}
           <button type="button" onClick={() => abrir({ tipo: "recusar", r, motivo: "" })} className="c7w-btn c7w-btn--sm">
-            Recusar
+            {r.tipo === "saldo" ? "Não pago" : "Recusar"}
           </button>
-        </>
-      );
-    }
-    if (r.status === "enviando") {
-      return (
-        <>
-          <button type="button" onClick={() => abrir({ tipo: "marcar", r, enviado: true })} className="c7w-btn c7w-btn--sm">
-            Saiu: marcar enviado
-          </button>
-          <button type="button" onClick={() => abrir({ tipo: "marcar", r, enviado: false })} className="c7w-btn c7w-btn--sm">
-            Não saiu
+          <button type="button" disabled={!r.pix_atual} onClick={() => abrir({ tipo: "pago", r, e2e: "", alto: false })} className="c7w-btn c7w-btn--sm c7w-btn--primary">
+            <CheckCircle2 size={13} /> Marcar como pago
           </button>
         </>
       );
@@ -858,14 +1063,14 @@ function AbaReembolsos() {
     </>
   );
 
-  const valorEnvio = acao?.tipo === "enviar" ? numero(acao.valor) : 0;
-  const maximo = acao?.tipo === "enviar" && acao.r.tipo === "pedido" ? acao.r.compra?.valor_pago ?? acao.r.valor : null;
-  const valorInvalido = acao?.tipo === "enviar" && !!acao.r.pix_atual && acao.r.tipo === "pedido" && (!(valorEnvio > 0) || (maximo !== null && valorEnvio > maximo));
+  const e2eOk = acao?.tipo === "pago" && E2E_RE.test(limparE2e(acao.e2e));
+  const precisaAlto = acao?.tipo === "pago" && acao.r.valor > 500;
+  const valorInvalido = acao?.tipo === "pago" ? !e2eOk || (precisaAlto && !acao.alto) : false;
 
   return (
     <Cartao
       titulo="Reembolsos"
-      sub="Um por compra, até o que o vendedor pagou. PIX sem resposta nunca é reenviado sozinho."
+      sub="Um por compra, até o que o vendedor pagou. O PIX é feito à mão no banco e marcado como pago com o ID da transação (E2E)."
       acao={
         <div className="c7w-filter" role="group" aria-label="Filtro">
           {(["abertos", "todos"] as const).map((f) => (
@@ -930,49 +1135,28 @@ function AbaReembolsos() {
 
       <Confirmar
         aberto={acao !== null}
-        icone={acao?.tipo === "enviar" ? Send : acao?.tipo === "recusar" ? X : CheckCircle2}
+        icone={acao?.tipo === "recusar" ? X : CheckCircle2}
         titulo={
-          acao?.tipo === "enviar"
-            ? acao.r.pix_atual
-              ? `Enviar PIX para ${acao.r.vendedor.nome}?`
-              : `${acao.r.vendedor.nome} não tem chave Pix`
+          acao?.tipo === "pago"
+            ? `Marcar como pago: ${brl(acao.r.valor)} para ${acao.r.vendedor.nome}?`
             : acao?.tipo === "recusar"
-              ? "Recusar este reembolso?"
-              : acao?.tipo === "marcar"
-                ? acao.enviado
-                  ? "Marcar como enviado?"
-                  : "Marcar como não enviado?"
-                : ""
+              ? acao.r.tipo === "saldo"
+                ? "Marcar este saque como não pago?"
+                : "Recusar este reembolso?"
+              : ""
         }
         texto={
-          acao?.tipo === "enviar" ? (
-            acao.r.pix_atual ? (
-              <>
-                Sai da carteira ValidaPay da Velo para a chave <strong>{acao.r.pix_atual}</strong>. Não dá para desfazer.
-                {acao.r.tipo === "saldo" ? " O valor já saiu do Saldo Velo do vendedor quando a devolução abriu." : ` Máximo: ${brl(maximo)} (o que o vendedor pagou na C7).`}
-              </>
-            ) : (
-              "O reembolso continua pendente e o vendedor recebe um aviso para cadastrar a chave Pix."
-            )
+          acao?.tipo === "pago" ? (
+            <>
+              Só marque depois de fazer o PIX de <strong>{brl(acao.r.valor)}</strong> para a chave <strong>{acao.r.pix_atual}</strong>. O valor não muda e não dá para desfazer.
+            </>
           ) : acao?.tipo === "recusar" ? (
-            acao.r.tipo === "saldo" ? "O valor volta para o Saldo Velo do vendedor." : "Nenhum dinheiro se move; o reembolso fica recusado."
-          ) : acao?.tipo === "marcar" ? (
-            acao.enviado
-              ? "Só confirme se você viu na ValidaPay que o PIX saiu. Entra no livro-caixa como enviado."
-              : "Só confirme se você viu na ValidaPay que o PIX NÃO saiu. Depois dá para tentar de novo ou recusar."
+            acao.r.tipo === "saldo" ? "O valor volta para o saldo disponível do vendedor, que recebe um aviso." : "Nenhum dinheiro se move; o reembolso fica recusado."
           ) : (
             ""
           )
         }
-        rotulo={
-          acao?.tipo === "enviar"
-            ? acao.r.pix_atual
-              ? `Enviar ${brl(acao.r.tipo === "pedido" ? valorEnvio : acao.r.valor)}`
-              : "Avisar vendedor"
-            : acao?.tipo === "recusar"
-              ? "Recusar"
-              : "Confirmar"
-        }
+        rotulo={acao?.tipo === "pago" ? "Marcar como pago" : acao?.tipo === "recusar" && acao.r.tipo === "saldo" ? "Não pago" : "Recusar"}
         perigo={acao?.tipo === "recusar"}
         pendente={executar.isPending}
         erro={executar.erro}
@@ -980,18 +1164,29 @@ function AbaReembolsos() {
         onConfirmar={() => acao && !valorInvalido && executar.mutate(acao)}
         onFechar={() => setAcao(null)}
       >
-        {acao?.tipo === "enviar" && acao.r.tipo === "pedido" && acao.r.pix_atual ? (
-          <label className="c7w-field">
-            Valor do PIX (R$)
-            <input
-              inputMode="decimal"
-              value={acao.valor}
-              aria-invalid={valorInvalido}
-              onChange={(e) => setAcao({ ...acao, valor: e.target.value.replace(/[^\d.,]/g, "") })}
-              className="c7w-input"
-            />
-            {valorInvalido ? <span className="c7w-field-error">Entre R$ 0,01 e {brl(maximo)}.</span> : null}
-          </label>
+        {acao?.tipo === "pago" ? (
+          <>
+            <label className="c7w-field">
+              ID da transação (E2E) do comprovante
+              <input
+                value={acao.e2e}
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="E12345678202612221500ABCDEFGHIJK"
+                aria-invalid={acao.e2e.trim() !== "" && !e2eOk}
+                onChange={(e) => setAcao({ ...acao, e2e: e.target.value })}
+                className="c7w-input font-mono"
+              />
+              {acao.e2e.trim() !== "" && !e2eOk ? <span className="c7w-field-error">O E2E tem 32 caracteres e começa com E. Copie do comprovante do PIX.</span> : null}
+            </label>
+            {precisaAlto ? (
+              <label className="c7w-check mt-3">
+                <input type="checkbox" checked={acao.alto} onChange={(e) => setAcao({ ...acao, alto: e.target.checked })} />
+                <span>Confirmo que conferi a chave e o valor de {brl(acao.r.valor)} no comprovante (acima de R$ 500).</span>
+              </label>
+            ) : null}
+          </>
         ) : null}
         {acao?.tipo === "recusar" ? (
           <label className="c7w-field">

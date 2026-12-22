@@ -30,6 +30,14 @@
 //     ainda mudam (status, etiqueta, rastreio). CANCELADO/ESTORNADO/REEMBOLSADO →
 //     o valor pago volta ao Saldo Velo (c7_compra_devolver_ao_saldo, uma vez só)
 //     + aviso ao vendedor e ao admin.
+//     Automações (22/12/2026, 0107):
+//       – DEVOLVIDO na C7 → produto guardado por 60 dias + aviso ao vendedor (uma vez).
+//         Entregues seguem sendo consultados a cada 6 h por 45 dias para pegar a devolução.
+//       – "C7 creditou" automático (interruptor credito_automatico, desligado por padrão):
+//         carteira − recargas + compras − creditados + retiradas da Velo é constante; o que
+//         sobra acima da base é dinheiro que a C7 pôs na carteira. Se a sobra fechar exato
+//         com créditos "a entrar" de pedidos CANCELADO/ESTORNADO/REEMBOLSADO e se repetir em
+//         duas leituras seguidas, os créditos passam para o disponível. Não fecha → admin.
 //
 // Nunca cobra 2x: a Idempotency-Key é fixa por compra e o corpo é o guardado.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
@@ -49,6 +57,7 @@ import { desfechoDoErro } from "../_shared/c7Compra.ts";
 import { carregarEnvios, conferirNoMl, filtroDono, sellersDoUsuario } from "../_shared/c7Envio.ts";
 import { avisarAdmins, COLUNAS_COMPRA, type Compra, entrarNoLote, lerModoCompra, lerSaldo } from "../_shared/c7CompraBanco.ts";
 import { gravarCotacao } from "../_shared/c7CompraFluxo.ts";
+import { escolherCreditos } from "../_shared/c7CreditoAuto.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -60,6 +69,7 @@ type Supa = any;
 const ORCAMENTO_MS = 100_000;
 const agoraIso = () => new Date().toISOString();
 const brl = (n: number) => `R$ ${n.toFixed(2).replace(".", ",")}`;
+const r2 = (n: number) => Math.round(n * 100) / 100;
 
 async function autorizado(req: Request, supa: Supa): Promise<boolean> {
   const segredo = (req.headers.get("x-cron-secret") ?? "").trim();
@@ -435,14 +445,26 @@ async function fila(supa: Supa, inicio: number) {
 }
 
 // ── acompanhar ──────────────────────────────────────────────────────────────
+const DIAS_GUARDADO = 60;
+
 async function acompanhar(supa: Supa, inicio: number) {
   const corte = new Date(Date.now() - 25 * 60_000).toISOString();
   const { data } = await supa.from("c7_compras").select(COLUNAS_COMPRA).eq("estado", "feita")
     .not("c7_pedido_id", "is", null).or(`ultima_consulta_em.is.null,ultima_consulta_em.lt.${corte}`)
     .order("ultima_consulta_em", { ascending: true, nullsFirst: true }).limit(100);
-  const resumo = { consultadas: 0, mudaram: 0, sem_envio: 0 };
-  for (const c of (data ?? []) as Compra[]) {
-    if (c.c7_status && C7_STATUS_FINAL.has(c.c7_status)) continue;
+  // Entregues: continuam sendo olhados (6 h, por 45 dias) para pegar a devolução (DEVOLVIDO).
+  const { data: entregues } = await supa.from("c7_compras").select(COLUNAS_COMPRA).eq("estado", "feita").eq("c7_status", "ENTREGUE")
+    .is("guardado_ate", null).gte("feita_em", new Date(Date.now() - 45 * 86_400_000).toISOString())
+    .lt("ultima_consulta_em", new Date(Date.now() - 6 * 3_600_000).toISOString())
+    .order("ultima_consulta_em", { ascending: true }).limit(40);
+  const resumo = { consultadas: 0, mudaram: 0, sem_envio: 0, guardados: 0, creditados_auto: 0 };
+  const vistas = new Set<string>();
+  const entreguesDaVez = new Set(((entregues ?? []) as Compra[]).map((c) => c.id));
+  for (const c of [...(data ?? []), ...(entregues ?? [])] as Compra[]) {
+    if (vistas.has(c.id)) continue;
+    vistas.add(c.id);
+    // Final não é mais consultado, menos ENTREGUE da lista de 6 h (para pegar o DEVOLVIDO).
+    if (c.c7_status && C7_STATUS_FINAL.has(c.c7_status) && !(c.c7_status === "ENTREGUE" && entreguesDaVez.has(c.id))) continue;
     if (Date.now() - inicio > ORCAMENTO_MS) break;
     const r = await consultarPedidoC7(c.c7_pedido_id!);
     resumo.consultadas++;
@@ -457,6 +479,18 @@ async function acompanhar(supa: Supa, inicio: number) {
       rastreio: p.envio?.codigo_rastreamento ?? c.rastreio, rastreio_url: p.envio?.url_rastreamento ?? c.rastreio_url,
       ultima_consulta_em: agoraIso(), updated_at: agoraIso(),
     }).eq("id", c.id);
+    if (p.status === "DEVOLVIDO" && !c.guardado_ate) {
+      // Devolução chegou na C7: produto guardado por 60 dias (devolução sem defeito não gera dinheiro).
+      const ate = new Date(Date.now() - 3 * 3_600_000 + DIAS_GUARDADO * 86_400_000).toISOString().slice(0, 10);
+      const { data: g } = await supa.from("c7_compras").update({
+        guardado_ate: ate, guardado_em: agoraIso(), guardado_obs: "Automático: pedido DEVOLVIDO na C7", updated_at: agoraIso(),
+      }).eq("id", c.id).is("guardado_ate", null).select("id").maybeSingle();
+      if (g) {
+        resumo.guardados++;
+        await avisarVendedor(supa, c.user_id, "Produto guardado na C7",
+          `A devolução da venda ${c.ml_order_ids.join(", ")} chegou na C7: o produto fica guardado lá até ${ate.split("-").reverse().join("/")}. Devolução sem defeito não gera dinheiro.`, { compra_id: c.id });
+      }
+    }
     if (C7_STATUS_SEM_ENVIO.has(p.status)) {
       // O pedido pago não vai sair: o valor fica "a entrar" no Saldo Velo do vendedor até a C7
       // creditar a carteira (o admin marca "C7 creditou"). Uma vez só por compra.
@@ -477,7 +511,58 @@ async function acompanhar(supa: Supa, inicio: number) {
       }
     }
   }
+  if (Date.now() - inicio < ORCAMENTO_MS) resumo.creditados_auto = await creditarAutomatico(supa);
   return { ok: true, resumo };
+}
+
+/** Créditos "a entrar" de pedidos que a C7 cancelou/estornou/reembolsou, mais antigos primeiro. */
+async function creditosCandidatos(supa: Supa) {
+  const { data } = await supa.from("c7_creditos").select("id,user_id,compra_id,valor,created_at").eq("status", "a_entrar").order("created_at").limit(300);
+  const ks = (data ?? []) as Array<{ id: string; user_id: string; compra_id: string; valor: number; created_at: string }>;
+  if (ks.length === 0) return [];
+  const { data: cs } = await supa.from("c7_compras").select("id,c7_status").in("id", [...new Set(ks.map((k) => k.compra_id))]);
+  const sem = new Set(((cs ?? []) as Array<{ id: string; c7_status: string | null }>).filter((c) => C7_STATUS_SEM_ENVIO.has(String(c.c7_status ?? ""))).map((c) => c.id));
+  return ks.filter((k) => sem.has(k.compra_id)).map((k) => ({ ...k, valor: Number(k.valor) }));
+}
+
+async function creditarAutomatico(supa: Supa): Promise<number> {
+  const { data: st } = await supa.from("c7_sync_state").select("credito_automatico,carteira_base,carteira_sobra_anterior").eq("id", 1).maybeSingle();
+  if (st?.credito_automatico !== true) return 0;
+  const cart = await lerCarteiraC7();
+  if (!cart.ok) return 0;
+  const { data: t } = await supa.rpc("c7_totais_carteira");
+  if (!t) return 0;
+  const residuo = r2(Number(cart.dados.saldo) - Number(t.recargas ?? 0) + Number(t.compras ?? 0) - Number(t.creditados ?? 0) + Number(t.retiradas ?? 0));
+  if (st.carteira_base === null || st.carteira_base === undefined) {
+    await supa.from("c7_sync_state").update({ carteira_base: residuo, carteira_sobra_anterior: 0 }).eq("id", 1);
+    return 0;
+  }
+  const sobra = r2(residuo - Number(st.carteira_base));
+  const anterior = st.carteira_sobra_anterior === null ? null : Number(st.carteira_sobra_anterior);
+  // Só age com a mesma sobra em duas leituras seguidas (recarga ou compra no meio do caminho
+  // muda a conta por alguns minutos e se acerta sozinha).
+  if (sobra <= 0.009 || anterior === null || Math.abs(anterior - sobra) > 0.009) {
+    await supa.from("c7_sync_state").update({ carteira_sobra_anterior: sobra }).eq("id", 1);
+    return 0;
+  }
+  const escolhidos = escolherCreditos(sobra, await creditosCandidatos(supa));
+  if (escolhidos.length === 0) {
+    await supa.from("c7_sync_state").update({ carteira_sobra_anterior: sobra }).eq("id", 1);
+    await avisarAdmins(supa, "c7-credito-sem-par", 24, "Carteira da C7 subiu sem par",
+      `A carteira da C7 tem ${brl(sobra)} a mais do que a Velo explica, e isso não fecha com nenhum crédito "a entrar" de pedido cancelado na C7. Marque "C7 creditou" à mão em Carteira C7 › Créditos da C7.`);
+    return 0;
+  }
+  let n = 0;
+  for (const k of escolhidos) {
+    const { data: r } = await supa.rpc("c7_credito_creditar", { p_id: k.id, p_admin: null });
+    if (!r?.ok) continue;
+    n++;
+    await supa.from("c7_creditos").update({ creditado_automatico: true }).eq("id", k.id);
+    await avisarVendedor(supa, k.user_id, "Valor disponível no Saldo Velo",
+      `A C7 creditou ${brl(k.valor)}. O valor está disponível no seu Saldo Velo: pode usar nos pedidos ou sacar quando quiser.`, { credito_id: k.id, automatico: true });
+  }
+  await supa.from("c7_sync_state").update({ carteira_sobra_anterior: null }).eq("id", 1);
+  return n;
 }
 
 Deno.serve(async (req) => {

@@ -78,7 +78,14 @@ import {
   etqDaCompra,
   lerModoCompra,
   lerSaldo,
+  lerSaqueLiberado,
 } from "../_shared/c7CompraBanco.ts";
+
+
+const brlTexto = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
+const dataSp = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
+const dataHoraSp = (iso: string) =>
+  new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -400,6 +407,8 @@ async function acesso(supa: Supa, userId: string, liberadoNoModo: boolean, liber
     reservado: await reservado(supa, userId),
     devolucao: await devolucaoPendente(supa, userId),
     saque: saqueSePedirAgora(),
+    // Quanto pode sacar agora: recarga só 7 dias depois, chave trocada há < 24 h bloqueia (0107).
+    saque_liberado: await lerSaqueLiberado(supa, userId),
     // Chave no formato que a ValidaPay aceita (chavePix.ts); inválida = pede para cadastrar de novo.
     tem_chave_pix: !!paraValidaPay(perfil?.pix_key, perfil?.pix_key_type),
     pagar_automatico: await lerPagarAutomatico(supa, userId),
@@ -611,6 +620,23 @@ async function verificarReembolsoVenda(supa: Supa, userId: string, mlOrderId: st
   if (error) {
     return json({ ok: false, motivo: "pedido_aberto", mensagem: /duplicate|unique/i.test(error.message) ? "Você já pediu o reembolso desta venda. Ele está em análise." : "Não deu para registrar agora. Tente de novo." });
   }
+  // Reembolso automático (0107): passou nas 5 conferências e cabe no teto diário → aprovado
+  // sozinho (vai para "a entrar"). Desligado ou acima do teto → fica para o admin.
+  const { data: auto } = await supa.rpc("c7_reembolso_venda_aprovar_auto", { p_id: novo.id });
+  if (auto?.ok) {
+    await supa.from("notifications").insert({
+      user_id: userId,
+      title: "Reembolso aprovado",
+      message: `${brlTexto(Number(auto.valor))} estão "a entrar" no seu Saldo Velo. Assim que a C7 creditar, o valor fica disponível para usar ou sacar.`,
+      type: "success",
+      metadata: { origem: "c7-compra", reembolso_venda_id: novo.id, automatico: true },
+    });
+    return json({
+      ok: true,
+      reembolso: { ...novo, status: "aprovado", estado: "aprovado" },
+      mensagem: "Reembolso aprovado. O valor fica \"a entrar\" no seu Saldo Velo até a C7 creditar; aí fica disponível para usar ou sacar.",
+    });
+  }
   await avisarAdmins(supa, `c7-reembolso-venda-${novo.id}`, 24, "Reembolso de venda para analisar",
     `Venda ${mlOrderId} ${resultado.situacao} no Mercado Livre: reembolso de R$ ${resultado.valor.toFixed(2).replace(".", ",")} passou na verificação. Veja em Carteira C7 › Reembolsos de pedidos.`);
   return json({
@@ -645,10 +671,30 @@ async function devolverSaldo(supa: Supa, userId: string) {
   if (!paraValidaPay(perfil.pix_key, perfil.pix_key_type)) {
     return json({ ok: false, motivo: "sem_chave_pix", mensagem: "Sua chave Pix está incompleta ou inválida. Cadastre de novo para receber o saque." });
   }
-  const saldo = await lerSaldo(supa, userId);
-  if (saldo < 1) return json({ ok: false, motivo: "sem_saldo", mensagem: "Você não tem saldo disponível para sacar." });
-  const r = await abrirDevolucaoDeSaldo(supa, { userId, valor: saldo, motivo: "Devolução do Saldo Velo pedida pelo vendedor", pedidoPeloVendedor: true });
-  if (!r.ok) return json({ ok: false, mensagem: "Não deu para pedir o saque agora. Tente de novo." }, 409);
+  // Saca tudo o que está liberado (recarga só 7 dias depois; mínimo R$ 20).
+  const lib = await lerSaqueLiberado(supa, userId);
+  if (lib.chave_bloqueada_ate) {
+    return json({ ok: false, motivo: "chave_bloqueada", mensagem: `Sua chave Pix foi alterada há pouco. Por segurança, novos saques ficam liberados a partir de ${dataHoraSp(lib.chave_bloqueada_ate)}.` });
+  }
+  if (lib.liberado < lib.minimo) {
+    const prox = lib.liberacoes[0];
+    return json({
+      ok: false,
+      motivo: "abaixo_do_minimo",
+      mensagem: `O saque mínimo é de ${brlTexto(lib.minimo)}. Liberado para saque agora: ${brlTexto(lib.liberado)}.${prox ? ` Mais ${brlTexto(prox.valor)} liberam em ${dataSp(prox.em)}.` : ""}`,
+    });
+  }
+  const r = await abrirDevolucaoDeSaldo(supa, { userId, valor: lib.liberado, motivo: "Saque do Saldo Velo pedido pelo vendedor", pedidoPeloVendedor: true });
+  if (!r.ok) {
+    const textos: Record<string, string> = {
+      chave_bloqueada: "Sua chave Pix foi alterada há pouco. Por segurança, espere 24 horas para pedir o saque.",
+      abaixo_do_minimo: `O saque mínimo é de ${brlTexto(lib.minimo)}.`,
+      acima_do_liberado: "O valor liberado mudou. Abra o Sacar de novo.",
+      saque_aberto: "Você já tem um saque pedido.",
+      sem_chave_pix: "Cadastre sua chave Pix para receber o saque.",
+    };
+    return json({ ok: false, motivo: r.erro, mensagem: textos[r.erro] ?? "Não deu para pedir o saque agora. Tente de novo." }, r.erro in textos ? 200 : 409);
+  }
   const dev = await devolucaoPendente(supa, userId);
   return json({
     ok: true,

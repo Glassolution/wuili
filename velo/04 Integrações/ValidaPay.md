@@ -28,6 +28,9 @@ Ver também: [[Assinatura e checkout]], [[Cancelamento confirmado no provedor]],
 - **Bloqueio em produção:** "só é possível sacar para contas de mesma titularidade" (`OWNERSHIP_MISMATCH`): o saque só vai para chave do mesmo CPF/CNPJ da conta ValidaPay. Pagar vendedor (terceiro) depende de a ValidaPay liberar PIX para terceiros ou outro produto (perguntar ao suporte). Taxa R$ 0,47 por saque; limite diário padrão R$ 3.000.
 - Usado em `sacarPix`/`consultarSaquePix` (`c7-carteira-admin`). O `sendPixPayout` antigo (afiliados, `admin-pay-seller`) ainda usa os endpoints que não existem → [[Próximos passos]].
 
+## Saque para terceiros: não existe (22/12/2026)
+- A ValidaPay confirmou: PIX de saída só para a **própria conta da Velo** (mesma titularidade), sem split nem pagamento a terceiros. Saques e reembolsos do Saldo Velo viraram **manuais** (admin paga no banco e marca com o E2E) → [[Compra pela API da C7]]. O `sacarPix` fica para a **retirada semanal** da ValidaPay para a conta bancária da Velo (secret `VALIDAPAY_SAQUE_CHAVE_PIX`, ação `validapay_retirar` da `c7-carteira-admin`) e para um serviço futuro de PIX para terceiros (`C7_PIX_TERCEIROS`).
+
 ## Preços integrais restaurados (03/12/2026)
 - Base mensal R$39,90, Pro mensal R$79,90, Business preservado R$189,90; dois produtos/preços novos, sem alterar produtos ou contratos anteriores. Configuração compartilhada em `_shared/planPriceConfig.ts` com secrets novos `VALIDAPAY_PRICE_BASE_20261203`/`VALIDAPAY_PRICE_PRO_20261203`.
 - Cupons e descontos de indicação/boas-vindas retirados; anual de boas-vindas deixa de ser oferecido. Republicadas validapay-checkout, atlas-chat, support-assistant, validapay-webhook e payments-reconcile (consumidores dos preços/upgrade). Nenhuma flag do Tilo alterada.

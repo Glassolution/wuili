@@ -168,7 +168,15 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
   const aEntrar = Number(a.a_entrar?.valor ?? 0);
   const reservado = Number(a.reservado?.valor ?? 0);
   const devolucao = a.devolucao ?? null;
-  const podePedirDevolucao = saldo >= 1 && !devolucao;
+  // Saque (22/12/2026): pago à mão toda sexta; mínimo R$ 20; recarga só 7 dias depois;
+  // chave Pix trocada há menos de 24 h bloqueia. Sacar fica disponível com saldo e sem saque aberto;
+  // a janela explica quanto está liberado e quando libera o resto.
+  const lib = a.saque_liberado ?? null;
+  const liberado = Number(lib?.liberado ?? saldo);
+  const minimoSaque = Number(lib?.minimo ?? 20);
+  const chaveBloqueadaAte = lib?.chave_bloqueada_ate ?? null;
+  const podeSacarAgora = !chaveBloqueadaAte && liberado >= minimoSaque;
+  const podePedirDevolucao = saldo > 0 && !devolucao;
   const automatico = a.pagar_automatico === true;
   const espera = a.espera ?? null;
   const mobile = variante === "mobile";
@@ -246,7 +254,10 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
   const DICA_A_ENTRAR = "Valor de venda cancelada esperando a confirmação da fornecedora. Pode levar alguns dias úteis. Depois de confirmado, vai para o disponível.";
   const DICA_RESERVADO = "Separado para pedidos pagos que vão para a fornecedora no próximo envio.";
   const DICA_AUTOMATICO = "Ligado: quando a etiqueta sair, a Velo paga o pedido sozinha com o seu saldo. Sem saldo, o pedido espera e você é avisado.";
-  const DICA_SACAR = "Os saques são pagos uma vez por semana, toda sexta-feira, na chave Pix cadastrada. Pedidos até quinta entram no pagamento da semana. Só o saldo disponível pode ser sacado.";
+  const DICA_SACAR = "Os saques são pagos uma vez por semana, toda sexta-feira, na chave Pix cadastrada. Pedidos até quinta entram no pagamento da semana.";
+  const DICA_MINIMO = `Valor mínimo de saque: ${formatBRL(minimoSaque)}. Dinheiro de recarga pode ser sacado 7 dias depois do depósito; reembolsos podem ser sacados na hora.`;
+  const dataCurtaDia = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  const dataHoraCurta = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
   const outrosItens: Array<{ rotulo: string; valor: number; dica: string; cor: string; onClick?: () => void }> = [
     { rotulo: "A entrar", valor: aEntrar, dica: DICA_A_ENTRAR, cor: aEntrar > 0 ? "text-[#B45309] dark:text-[#FCD34D]" : "text-[#18181B] dark:text-white", onClick: () => setJanela("historico") },
@@ -366,17 +377,48 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
         </JanelaCarteira>
       )}
       {janela === "devolucao" && (
-        <JanelaCarteira variante={variante} titulo="Sacar o saldo disponível" onFechar={() => !pedindo && setJanela(null)}>
-          <p className="mt-2 text-[14px] leading-relaxed text-[#525252] dark:text-[#D4D4D8]">
-            Os <strong className="font-semibold text-[#111111] dark:text-white">{formatBRL(saldo)}</strong> disponíveis saem agora do saldo e são pagos{" "}
-            <strong className="font-semibold text-[#111111] dark:text-white">{a.saque?.previsto_texto ? `na ${a.saque.previsto_texto}` : "na sexta-feira"}</strong>, na sua chave Pix.
-          </p>
+        <JanelaCarteira variante={variante} titulo="Sacar o Saldo Velo" onFechar={() => !pedindo && setJanela(null)}>
+          <div className={`mt-3 rounded-xl px-3.5 py-3 ${mobile ? "bg-[#F2F2F7] dark:bg-white/5" : "bg-[#FAFAFA] dark:bg-white/[0.04]"}`}>
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="text-[14px] font-semibold text-[#18181B] dark:text-white">Liberado para saque</span>
+              <span className="text-[17px] font-semibold tabular-nums text-[#18181B] dark:text-white">{formatBRL(liberado)}</span>
+            </span>
+            {lib && lib.bloqueado > 0 ? (
+              <ul className={`mt-1.5 space-y-0.5 text-[12px] leading-snug ${textoFraco}`}>
+                {(lib.liberacoes.length ? lib.liberacoes : [{ valor: lib.bloqueado, em: "" }]).map((x, i) => (
+                  <li key={i} className="flex justify-between gap-3">
+                    <span>Recarga recente{x.em ? `, libera em ${dataCurtaDia(x.em)}` : ""}</span>
+                    <span className="tabular-nums">{formatBRL(x.valor)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+          {chaveBloqueadaAte ? (
+            <p className="mt-3 flex items-start gap-2 rounded-xl bg-[#FEF3C7] px-3 py-2.5 text-[13px] leading-snug text-[#92400E] dark:bg-[#78350F] dark:text-[#FDE68A]">
+              <CircleAlert size={16} className="mt-0.5 shrink-0" />
+              Sua chave Pix foi alterada há pouco. Por segurança, novos saques ficam liberados a partir de {dataHoraCurta(chaveBloqueadaAte)}.
+            </p>
+          ) : podeSacarAgora ? (
+            <p className="mt-3 text-[14px] leading-relaxed text-[#525252] dark:text-[#D4D4D8]">
+              Os <strong className="font-semibold text-[#111111] dark:text-white">{formatBRL(liberado)}</strong> liberados saem agora do saldo e são pagos{" "}
+              <strong className="font-semibold text-[#111111] dark:text-white">{a.saque?.previsto_texto ? `na ${a.saque.previsto_texto}` : "na sexta-feira"}</strong>, na sua chave Pix.
+            </p>
+          ) : (
+            <p className="mt-3 text-[14px] leading-relaxed text-[#525252] dark:text-[#D4D4D8]">
+              Ainda não dá para sacar: o mínimo é {formatBRL(minimoSaque)}
+              {lib?.liberacoes[0] ? `. Mais ${formatBRL(lib.liberacoes[0].valor)} liberam em ${dataCurtaDia(lib.liberacoes[0].em)}.` : "."}
+            </p>
+          )}
           <p className={`mt-2 text-[12px] leading-snug ${textoFraco}`}>{DICA_SACAR}</p>
+          <p className={`mt-1 text-[12px] leading-snug ${textoFraco}`}>{DICA_MINIMO}</p>
           <BotoesJanela variante={variante}>
-            <button type="button" disabled={pedindo} onClick={() => setJanela(null)} className={classeBotao(variante, "secundario")}>Agora não</button>
-            <button type="button" disabled={pedindo} onClick={pedirDevolucao} className={classeBotao(variante, "principal")}>
-              {pedindo && <Loader2 size={15} className="animate-spin" />} Sacar
-            </button>
+            <button type="button" disabled={pedindo} onClick={() => setJanela(null)} className={classeBotao(variante, "secundario")}>{podeSacarAgora ? "Agora não" : "Fechar"}</button>
+            {podeSacarAgora && (
+              <button type="button" disabled={pedindo} onClick={pedirDevolucao} className={classeBotao(variante, "principal")}>
+                {pedindo && <Loader2 size={15} className="animate-spin" />} Sacar {formatBRL(liberado)}
+              </button>
+            )}
           </BotoesJanela>
         </JanelaCarteira>
       )}
@@ -398,7 +440,8 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
 
   if (mobile) {
     return (
-      <div className="mx-5 mt-3 rounded-2xl bg-[#F2F2F7] px-3.5 py-2.5 dark:bg-[#1C1C1E]">
+      <div className="relative mx-5 mt-3 overflow-hidden rounded-2xl bg-[#F2F2F7] py-2.5 pl-4 pr-3.5 ring-1 ring-inset ring-[#DBEAFE] dark:bg-[#1C1C1E] dark:ring-[#1E3A8A]/60">
+        <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-[#93C5FD] dark:bg-[#3B82F6]" />
         <div className="flex items-center gap-2.5">
           <button type="button" onClick={() => setCarteira(true)} aria-label="Ver carteira" className="flex min-w-0 flex-1 items-center gap-2.5 text-left active:opacity-70">
             <Wallet size={17} strokeWidth={1.8} className="shrink-0 text-[#111111] dark:text-white" />
@@ -430,7 +473,8 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
   }
 
   return (
-    <div className="mb-4 flex min-h-[48px] flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-black/[0.08] bg-white px-4 py-2 dark:border-white/10 dark:bg-[#18181B]">
+    <div className="relative mb-4 flex min-h-[48px] flex-wrap items-center gap-x-3 gap-y-1 overflow-hidden rounded-xl border border-[#DBEAFE] bg-white py-2 pl-[18px] pr-4 dark:border-[#1E3A8A]/60 dark:bg-[#18181B]">
+      <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-[#93C5FD] dark:bg-[#3B82F6]" />
       <Wallet size={16} strokeWidth={1.8} className="shrink-0 text-[#18181B] dark:text-white" />
       <span className="text-[13px] text-[#52525B] dark:text-[#A1A1AA]">Saldo Velo</span>
       <span className="text-[15px] font-semibold tabular-nums text-[#18181B] dark:text-white">{formatBRL(saldo)}</span>

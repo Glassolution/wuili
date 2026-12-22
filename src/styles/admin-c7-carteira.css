@@ -531,3 +531,19 @@ button.c7w-alert:hover { filter: brightness(0.985); }
 }
 .c7w-item[data-destaque] { box-shadow: inset 3px 0 0 var(--c7-bad); padding-left: 14px; }
 .c7w-mcard[data-destaque] { box-shadow: inset 3px 0 0 var(--c7-bad); }
+
+/* Saques da semana (manual, 22/12/2026) */
+.c7w-saques { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 0; list-style: none; }
+.c7w-saque { border: 1px solid var(--c7-line); border-radius: 12px; padding: 12px 14px; }
+.c7w-saque-topo { display: flex; align-items: flex-start; gap: 12px; }
+.c7w-saque-valor { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.c7w-saque-dados { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 12px; margin-top: 10px; }
+.c7w-saque-campo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.c7w-saque-chave { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; word-break: break-all; color: var(--c7-text); }
+.c7w-check { display: flex; align-items: flex-start; gap: 8px; color: var(--c7-text-2); font-size: 12.5px; line-height: 1.45; cursor: pointer; }
+.c7w-check input { margin-top: 2px; width: 16px; height: 16px; accent-color: var(--c7-accent); flex-shrink: 0; }
+.c7w-saque-acoes { justify-content: flex-end; }
+@media (max-width: 767px) {
+  .c7w-saque-dados .c7w-actions { width: 100%; }
+  .c7w-saque-dados .c7w-actions > *, .c7w-saque-acoes > * { flex: 1 1 0; }
+}

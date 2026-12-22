@@ -61,36 +61,47 @@ export async function avisarAdmins(supa: Supa, chave: string, horas: number, tit
 }
 
 /**
- * Abre um reembolso do tipo 'saldo' (devolução do Saldo Velo por PIX): já tira
- * o valor do saldo (devolucao_pix), para não ser gasto de novo enquanto espera.
- * Se o saldo não cobrir, desfaz e devolve erro.
+ * Abre um saque do Saldo Velo (reembolso tipo 'saldo', "em saque"): c7_saque_abrir (0107)
+ * trava o saldo, confere mínimo (R$ 20 pedido pelo vendedor), o liberado (recarga só 7 dias
+ * depois), a chave trocada há menos de 24 h e saque já aberto; grava a chave do momento e
+ * debita do disponível (devolucao_pix). Desde 22/12/2026 o PIX é pago à mão pelo admin.
  */
 export async function abrirDevolucaoDeSaldo(
   supa: Supa,
   p: { userId: string; valor: number; motivo: string; pedidoPeloVendedor: boolean; compraId?: string | null },
-): Promise<{ ok: true; id: string } | { ok: false; erro: string }> {
+): Promise<{ ok: true; id: string } | { ok: false; erro: string; detalhe?: Record<string, unknown> }> {
   const valor = Math.round(p.valor * 100) / 100;
   if (!(valor > 0)) return { ok: false, erro: "valor_invalido" };
-  const { data: perfil } = await supa.from("profiles").select("pix_key").eq("user_id", p.userId).maybeSingle();
-  const { data: novo, error } = await supa.from("c7_reembolsos").insert({
-    user_id: p.userId,
-    compra_id: p.compraId ?? null,
-    tipo: "saldo",
-    valor,
-    motivo: p.motivo,
-    pedido_pelo_vendedor: p.pedidoPeloVendedor,
-    pix_chave: perfil?.pix_key ?? null,
-  }).select("id").single();
-  if (error || !novo) return { ok: false, erro: error?.message ?? "falha_ao_gravar" };
-  const { data: lanc, error: lErr } = await supa.rpc("c7_lancar", {
-    p_user: p.userId, p_tipo: "devolucao_pix", p_valor: -valor, p_ref: novo.id, p_exigir_saldo: true,
-    p_compra: p.compraId ?? null, p_reembolso: novo.id, p_observacao: p.motivo,
+  const { data: perfil } = await supa.from("profiles").select("pix_key,pix_key_type").eq("user_id", p.userId).maybeSingle();
+  const { data, error } = await supa.rpc("c7_saque_abrir", {
+    p_user: p.userId, p_valor: valor, p_motivo: p.motivo, p_pedido_pelo_vendedor: p.pedidoPeloVendedor,
+    p_chave: perfil?.pix_key ?? null, p_chave_tipo: perfil?.pix_key_type ?? null, p_compra: p.compraId ?? null,
   });
-  if (lErr || !lanc?.ok) {
-    await supa.from("c7_reembolsos").delete().eq("id", novo.id);
-    return { ok: false, erro: lErr?.message ?? lanc?.erro ?? "saldo_insuficiente" };
-  }
-  return { ok: true, id: novo.id };
+  if (error) return { ok: false, erro: error.message };
+  if (!data?.ok) return { ok: false, erro: String(data?.erro ?? "falhou"), detalhe: data ?? {} };
+  return { ok: true, id: String(data.id) };
+}
+
+/** Quanto do Saldo Velo pode ser sacado agora (c7_saque_liberado, 0107). */
+export type SaqueLiberado = {
+  saldo: number;
+  liberado: number;
+  bloqueado: number;
+  liberacoes: Array<{ valor: number; em: string }>;
+  chave_bloqueada_ate: string | null;
+  minimo: number;
+};
+export async function lerSaqueLiberado(supa: Supa, userId: string): Promise<SaqueLiberado> {
+  const { data } = await supa.rpc("c7_saque_liberado", { p_user: userId });
+  const d = (data ?? {}) as Record<string, unknown>;
+  return {
+    saldo: Number(d.saldo ?? 0),
+    liberado: Number(d.liberado ?? 0),
+    bloqueado: Number(d.bloqueado ?? 0),
+    liberacoes: Array.isArray(d.liberacoes) ? (d.liberacoes as Array<{ valor: number; em: string }>).map((x) => ({ valor: Number(x.valor), em: String(x.em) })) : [],
+    chave_bloqueada_ate: d.chave_bloqueada_ate ? String(d.chave_bloqueada_ate) : null,
+    minimo: Number(d.minimo ?? 20),
+  };
 }
 
 export const COLUNAS_COMPRA =

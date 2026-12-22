@@ -10,11 +10,19 @@
 //  • saldos { busca, pagina }               → Saldo Velo por vendedor.
 //  • livro { user_id?, tipo?, pagina }      → livro-caixa (c7_movimentos).
 //  • reembolsos { filtro: abertos|todos, pagina }
-//  • enviar_reembolso { id, valor? }        → aprova e manda o PIX (ValidaPay POST /v1/wallet/withdraw, ver validapay.ts sacarPix).
+//  • enviar_reembolso { id, valor? }        → PIX automático pela ValidaPay: DESLIGADO desde 22/12/2026 (a ValidaPay
+//                                             só paga a própria conta da Velo). O código fica para um serviço futuro
+//                                             de PIX para terceiros (secret C7_PIX_TERCEIROS = "ligado").
+//  • marcar_pago { id, e2e, confirmar_alto? } → saque/reembolso pago à mão: exige o ID E2E do comprovante (único),
+//                                             valor travado, acima de R$ 500 pede confirmar_alto (c7_saque_marcar_pago).
+//  • marcar_nao_pago { id, motivo }         → saque não pago: volta ao disponível e avisa (c7_saque_marcar_nao_pago).
+//  • validapay_retirar { dia }              → saca da ValidaPay para a conta da Velo (mesma titularidade) o total
+//                                             marcado como pago naquela semana; uma vez por semana; precisa do
+//                                             secret VALIDAPAY_SAQUE_CHAVE_PIX (chave Pix da conta da Velo).
 //  • marcar_reembolso { id, enviado, ref? } → resolve um PIX de resultado incerto
 //                                              depois de conferir na ValidaPay.
 //  • recusar_reembolso { id, motivo }
-//  • devolver_saldo { user_id, valor? }     → abre a devolução do Saldo Velo e manda o PIX.
+//  • devolver_saldo { user_id, valor? }     → abre o saque do Saldo Velo (em saque); o admin paga e marca como pago.
 //  • saques / registrar_saque { valor, data, observacao }
 //  • interruptor { campo, valor }           → compra_api / reembolso_automatico / reembolso_teto_diario.
 //  • conferir                               → conferência (cron diário): alerta se a carteira
@@ -31,7 +39,7 @@
 //  • desligar_bot                           → desliga o bot de compra (dropship_worker_settings).
 //  • saques_semana                         → saques abertos agrupados pelo dia de pagamento (sexta; pedido
 //                até quinta entra na semana), com o total.
-//  • pagar_saques_semana { dia }            → manda os PIX dos saques daquele dia (e atrasados), um por vez.
+//  • pagar_saques_semana { dia }            → desligado (saque manual): responde com o aviso.
 //  • retirar_nao_ligados { simular }        → tira do catálogo os C7 não ligados, pausa os anúncios
 //                deles no ML (motivo velo_fora_do_catalogo, não volta sozinho) e avisa cada anúncio.
 //  • interruptor também aceita usar_preco_vip, criar_produtos_api e scraper_so_reserva.
@@ -64,7 +72,12 @@ import { FILTRO_NAO_LIGADO } from "../_shared/c7Sync.ts";
 import { mlFetch } from "../_shared/mlClient.ts";
 import { getSellerAccessToken } from "../_shared/mlSellerToken.ts";
 import { codigoDoErro, consultarSaquePix, sacarPix, ValidaPayError } from "../_shared/validapay.ts";
-import { paraValidaPay } from "../_shared/chavePix.ts";
+import { chaveParaTela, deduzirTipo, paraValidaPay, TIPOS_CHAVE_PIX, tipoDoPerfil } from "../_shared/chavePix.ts";
+
+// PIX para terceiros pela ValidaPay: não existe hoje (22/12/2026). Fica desligado até um serviço
+// futuro; ligar só com o secret C7_PIX_TERCEIROS = "ligado" e depois de revisar o enviarPix.
+const pixTerceirosLigado = () => Deno.env.get("C7_PIX_TERCEIROS") === "ligado";
+const MSG_SAQUE_MANUAL = "Os saques e reembolsos agora são pagos à mão: faça o PIX no banco e use Marcar como pago com o ID da transação (E2E).";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -137,7 +150,7 @@ async function somar(supa: Supa, tabela: string, coluna: string, filtros: (q: Su
 
 // ── conferência ─────────────────────────────────────────────────────────────
 async function conferencia(supa: Supa) {
-  const [cart, somaRpc, adiantado, sacado, reservadaRpc, aEntrarRpc, emSaqueRpc] = await Promise.all([
+  const [cart, somaRpc, adiantado, sacado, reservadaRpc, aEntrarRpc, emSaqueRpc, livroRpc, totaisRpc, estadoRpc] = await Promise.all([
     lerCarteiraC7(),
     supa.rpc("c7_soma_saldos"),
     // Adiantado: PIX que a Velo já pagou pela ValidaPay com dinheiro que está na carteira da C7
@@ -147,7 +160,23 @@ async function conferencia(supa: Supa) {
     supa.rpc("c7_soma_reservada"),
     supa.rpc("c7_soma_a_entrar"),
     supa.rpc("c7_soma_em_saque"),
+    supa.rpc("c7_conferir_livro"),
+    supa.rpc("c7_totais_carteira"),
+    supa.from("c7_sync_state").select("credito_automatico,carteira_base").eq("id", 1).maybeSingle(),
   ]);
+  // Livro-caixa por vendedor (0107): disponível = soma do livro; saque aberto com débito e sem volta.
+  const lv = (livroRpc?.data ?? {}) as { ok?: boolean; vendedores?: number; divergentes?: Array<{ user_id: string; saldo: number; livro: number; diferenca: number }>; saques_inconsistentes?: Array<{ id: string; user_id: string; valor: number; problema: string }> };
+  const psLivro = await perfis(supa, [...(lv.divergentes ?? []).map((d) => d.user_id), ...(lv.saques_inconsistentes ?? []).map((s) => s.user_id)]);
+  const livroCaixa = {
+    ok: livroRpc?.error ? null : lv.ok === true,
+    vendedores: Number(lv.vendedores ?? 0),
+    divergentes: (lv.divergentes ?? []).slice(0, 30).map((d) => ({ ...d, saldo: Number(d.saldo), livro: Number(d.livro), diferenca: Number(d.diferenca), nome: vendedor(psLivro.get(d.user_id), d.user_id).nome })),
+    saques_inconsistentes: (lv.saques_inconsistentes ?? []).slice(0, 30).map((s) => ({ ...s, valor: Number(s.valor), nome: vendedor(psLivro.get(s.user_id), s.user_id).nome })),
+  };
+  // "C7 creditou" automático: o que a carteira tem acima do que a Velo explica (ver c7-compras-cron).
+  const tt = (totaisRpc?.data ?? {}) as Record<string, number>;
+  const baseCarteira = estadoRpc?.data?.carteira_base === null || estadoRpc?.data?.carteira_base === undefined ? null : Number(estadoRpc.data.carteira_base);
+  const residuo = cart.ok ? r2(Number(cart.dados.saldo) - Number(tt.recargas ?? 0) + Number(tt.compras ?? 0) - Number(tt.creditados ?? 0) + Number(tt.retiradas ?? 0)) : null;
   const somaSaldos = Number(somaRpc?.data ?? 0);
   // Reservado para os lotes (na fila ou enviando): ainda está na carteira da C7 e já tem dono.
   const emPedidos = r2(Number(reservadaRpc?.data ?? 0));
@@ -173,6 +202,11 @@ async function conferencia(supa: Supa) {
     pendente_c7: pendenteC7,
     // Trava = disponível + reservado (lotes e saques em andamento). O "a entrar" nunca conta.
     menor: carteira !== null && carteira + 0.009 < somaSaldos + emPedidos + emSaque,
+    livro: livroCaixa,
+    credito_auto: {
+      ligado: estadoRpc?.data?.credito_automatico === true,
+      sem_par: residuo !== null && baseCarteira !== null ? r2(residuo - baseCarteira) : null,
+    },
     em: new Date().toISOString(),
   };
 }
@@ -189,6 +223,10 @@ async function conferir(supa: Supa) {
     await avisarAdmins(supa, "c7-conferencia-menor", 20, "Carteira C7 menor que os Saldos Velo",
       `A carteira da C7 tem ${brl(c.carteira_c7 ?? 0)}; os Saldos Velo disponíveis somam ${brl(c.soma_saldos)} o reservado para os lotes ${brl(c.em_pedidos)} e os saques em andamento ${brl(c.em_saque)}. Veja a página Carteira C7.`);
   }
+  if (c.livro.ok === false) {
+    await avisarAdmins(supa, "c7-livro-diverge", 20, "Saldo Velo fora do livro-caixa",
+      `${c.livro.divergentes.length} vendedor(es) com saldo diferente da soma do livro e ${c.livro.saques_inconsistentes.length} saque(s) sem o lançamento certo. Veja a Conferência na Carteira C7 antes de pagar saques.`);
+  }
   const antigos = await creditosAntigos(supa);
   if (antigos.quantidade > 0) {
     await avisarAdmins(supa, "c7-creditos-antigos", 20, "Créditos da C7 parados há mais de 15 dias",
@@ -200,7 +238,7 @@ async function conferir(supa: Supa) {
 // ── resumo ──────────────────────────────────────────────────────────────────
 async function resumo(supa: Supa) {
   const [{ data: estado }, conf, { count: abertos }, { count: incertos }, { count: vendaAbertos }] = await Promise.all([
-    supa.from("c7_sync_state").select("compra_api,reembolso_automatico,reembolso_teto_diario,conferencia_em,conferencia,reserva_ativa,usar_preco_vip,criar_produtos_api,scraper_so_reserva,retirada_nao_ligados_em").eq("id", 1).maybeSingle(),
+    supa.from("c7_sync_state").select("compra_api,reembolso_automatico,reembolso_teto_diario,credito_automatico,conferencia_em,conferencia,reserva_ativa,usar_preco_vip,criar_produtos_api,scraper_so_reserva,retirada_nao_ligados_em").eq("id", 1).maybeSingle(),
     conferencia(supa),
     supa.from("c7_reembolsos").select("id", { count: "exact", head: true }).in("status", ["pendente", "falhou"]),
     supa.from("c7_reembolsos").select("id", { count: "exact", head: true }).eq("status", "enviando"),
@@ -212,6 +250,7 @@ async function resumo(supa: Supa) {
       compra_api: estado?.compra_api ?? "desligada",
       reembolso_automatico: estado?.reembolso_automatico === true,
       reembolso_teto_diario: Number(estado?.reembolso_teto_diario ?? 0),
+      credito_automatico: estado?.credito_automatico === true,
       api_fora: estado?.reserva_ativa === true,
       usar_preco_vip: estado?.usar_preco_vip === true,
       criar_produtos_api: estado?.criar_produtos_api === true,
@@ -344,6 +383,7 @@ type ResultadoPix = { ok: boolean; http?: number; status?: string; motivo?: stri
 
 /** Manda um PIX de reembolso/saque (uma linha de c7_reembolsos). Sem resposta da ValidaPay = incerto: nunca reenvia. */
 async function enviarPix(supa: Supa, adminId: string, id: string, valor: number | null): Promise<ResultadoPix> {
+  if (!pixTerceirosLigado()) return { ok: false, motivo: "manual", mensagem: MSG_SAQUE_MANUAL };
   const { data: r } = await supa.from("c7_reembolsos").select("id,user_id,tipo,valor,motivo").eq("id", id).maybeSingle();
   if (!r) return { ok: false, http: 404, mensagem: MENSAGENS.nao_encontrado };
   const { data: perfil } = await supa.from("profiles").select("pix_key,pix_key_type").eq("user_id", r.user_id).maybeSingle();
@@ -417,37 +457,64 @@ async function enviarReembolso(supa: Supa, adminId: string, id: string, valor: n
 // ── saque semanal (21/12/2026) ──────────────────────────────────────────────
 // Pedido de saque até quinta é pago na sexta (diaDoSaque). A aba agrupa os saques
 // abertos pelo dia de pagamento, com o total, e "Pagar todos" manda os PIX do grupo.
-type SaqueAberto = { id: string; user_id: string; valor: number; status: string; erro: string | null; created_at: string };
+type SaqueAberto = {
+  id: string; user_id: string; valor: number; status: string; erro: string | null; created_at: string;
+  pix_chave: string | null; pix_chave_tipo: string | null; e2e_id: string | null; pago_em: string | null; pago_por: string | null;
+};
+
+/** Chave do momento do pedido, com máscara para conferir e no formato para colar no banco. */
+function chaveDoSaque(chave: string | null, tipo: string | null) {
+  if (!chave) return { tela: null, copiar: null, tipo: null };
+  const t = tipoDoPerfil(tipo, chave);
+  return {
+    tela: chaveParaTela(t, chave),
+    copiar: paraValidaPay(chave, tipo)?.pixKey ?? chave.trim(),
+    tipo: TIPOS_CHAVE_PIX.find((x) => x.valor === t)?.rotulo ?? null,
+  };
+}
 
 async function saquesSemana(supa: Supa) {
-  const { data } = await supa.from("c7_reembolsos").select("id,user_id,valor,status,erro,created_at")
-    .eq("tipo", "saldo").in("status", ["pendente", "falhou", "enviando"]).order("created_at").limit(1000);
+  // Abertos (em saque) e os pagos/não pagos das últimas 5 semanas (total pago para comparar com o extrato).
+  const desde = new Date(Date.now() - 35 * 86_400_000).toISOString();
+  const { data } = await supa.from("c7_reembolsos").select("id,user_id,valor,status,erro,created_at,pix_chave,pix_chave_tipo,e2e_id,pago_em,pago_por")
+    .eq("tipo", "saldo").or(`status.in.(pendente,falhou,enviando),and(status.in.(enviado,recusado),created_at.gte.${desde})`)
+    .order("created_at").limit(1000);
   const linhas = (data ?? []) as SaqueAberto[];
-  const ps = await perfis(supa, linhas.map((l) => l.user_id));
+  const ps = await perfis(supa, [...linhas.map((l) => l.user_id), ...linhas.map((l) => l.pago_por ?? "")]);
+  const { data: rets } = await supa.from("c7_validapay_retiradas").select("semana,valor,status,erro,created_at").gte("semana", desde.slice(0, 10));
+  const retiradas = new Map<string, Record<string, unknown>>();
+  for (const r of rets ?? []) retiradas.set(String(r.semana), r);
   const grupos = new Map<string, SaqueAberto[]>();
   for (const l of linhas) {
     const dia = diaDoSaque(new Date(l.created_at));
     grupos.set(dia, [...(grupos.get(dia) ?? []), l]);
   }
   const hojeSp = new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
+  const soma = (ls: SaqueAberto[]) => r2(ls.reduce((a, l) => a + Number(l.valor), 0));
+  const abertos = (l: SaqueAberto) => ["pendente", "enviando", "falhou"].includes(l.status);
   return {
     ok: true,
-    grupos: [...grupos.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([dia, ls]) => ({
+    validapay_saque_configurado: !!Deno.env.get("VALIDAPAY_SAQUE_CHAVE_PIX"),
+    grupos: [...grupos.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([dia, ls]) => ({
       dia,
       dia_texto: textoDoDia(dia),
-      vencido: dia < hojeSp,
+      vencido: dia < hojeSp && ls.some(abertos),
       hoje: dia === hojeSp,
-      total: Math.round(ls.reduce((a, l) => a + Number(l.valor), 0) * 100) / 100,
-      quantidade: ls.length,
-      a_pagar: ls.filter((l) => l.status !== "enviando").length,
-      sem_chave: ls.filter((l) => !ps.get(l.user_id)?.pix_key).length,
+      total_a_pagar: soma(ls.filter(abertos)),
+      a_pagar: ls.filter(abertos).length,
+      total_pago: soma(ls.filter((l) => l.status === "enviado")),
+      pagos: ls.filter((l) => l.status === "enviado").length,
+      retirada_validapay: retiradas.get(dia) ?? null,
       linhas: ls.map((l) => ({
         id: l.id,
         valor: Number(l.valor),
         status: l.status,
         erro: l.erro,
         pedido_em: l.created_at,
-        pix_atual: mascararChave(ps.get(l.user_id)?.pix_key ?? null),
+        chave: chaveDoSaque(l.pix_chave, l.pix_chave_tipo),
+        e2e_id: l.e2e_id,
+        pago_em: l.pago_em,
+        pago_por: l.pago_por ? vendedor(ps.get(l.pago_por), l.pago_por).nome : null,
         vendedor: vendedor(ps.get(l.user_id), l.user_id),
       })),
     })),
@@ -517,7 +584,76 @@ async function pagarSaquesSemana(supa: Supa, adminId: string, dia: string) {
   return json({ ok: true, ...r, mensagem: partes.join(" · ") + "." });
 }
 
+const MENSAGENS_PAGO: Record<string, string> = {
+  e2e_invalido: "Esse não parece um ID de transação PIX (E2E). Ele tem 32 caracteres e começa com E, ex.: E12345678202612221500ABCDEFGHIJK.",
+  e2e_repetido: "Este ID de transação já foi usado em outro saque. Confira o comprovante.",
+  confirmar_valor_alto: "Saque acima de R$ 500: marque a confirmação extra.",
+  status_enviado: "Este saque já foi marcado como pago.",
+  status_recusado: "Este saque já foi marcado como não pago (o valor voltou ao vendedor).",
+  status_falhou: "Este saque precisa ser conferido antes.",
+  nao_encontrado: "Saque não encontrado.",
+  so_saque: "Isto não é um saque do Saldo Velo: use Recusar.",
+  sem_admin: "Entre como admin.",
+};
+
+/** PIX feito à mão no banco: grava o E2E (único), quem marcou e quando. O valor não muda. */
+async function marcarPago(supa: Supa, adminId: string, id: string, e2e: string, confirmarAlto: boolean) {
+  const { data, error } = await supa.rpc("c7_saque_marcar_pago", { p_id: id, p_e2e: e2e, p_admin: adminId, p_confirmar_alto: confirmarAlto });
+  if (error) throw new Error(`c7_saque_marcar_pago: ${error.message}`);
+  if (!data?.ok) return json({ ok: false, motivo: data?.erro, mensagem: MENSAGENS_PAGO[data?.erro] ?? `Não deu: ${data?.erro}` });
+  return json({ ok: true, status: "enviado", mensagem: `Marcado como pago (${brl(Number(data.valor))}). O vendedor foi avisado.` });
+}
+
+async function marcarNaoPago(supa: Supa, adminId: string, id: string, motivo: string) {
+  const { data, error } = await supa.rpc("c7_saque_marcar_nao_pago", { p_id: id, p_admin: adminId, p_motivo: motivo });
+  if (error) throw new Error(`c7_saque_marcar_nao_pago: ${error.message}`);
+  if (!data?.ok) return json({ ok: false, mensagem: MENSAGENS_PAGO[data?.erro] ?? `Não deu: ${data?.erro}` });
+  return json({ ok: true, status: "recusado", mensagem: "Marcado como não pago. O valor voltou para o saldo disponível do vendedor, que foi avisado." });
+}
+
+/**
+ * Sexta: tira da ValidaPay para a conta bancária da Velo (mesma titularidade, POST
+ * /v1/wallet/withdraw) o total marcado como pago na semana. Uma vez por semana (tabela
+ * c7_validapay_retiradas, semana única); falha definitiva libera tentar de novo.
+ */
+async function retirarValidaPay(supa: Supa, adminId: string, dia: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return json({ ok: false, mensagem: "Semana inválida." }, 400);
+  const chave = String(Deno.env.get("VALIDAPAY_SAQUE_CHAVE_PIX") ?? "").trim();
+  const destino = chave ? paraValidaPay(chave, deduzirTipo(chave)) : null;
+  if (!destino) return json({ ok: false, mensagem: "Cadastre o secret VALIDAPAY_SAQUE_CHAVE_PIX com a chave Pix da conta bancária da Velo (mesmo CNPJ da ValidaPay)." });
+  const { data: ls } = await supa.from("c7_reembolsos").select("valor,created_at").eq("tipo", "saldo").eq("status", "enviado")
+    .gte("created_at", new Date(Date.parse(`${dia}T00:00:00-03:00`) - 21 * 86_400_000).toISOString()).limit(2000);
+  const valor = r2(((ls ?? []) as Array<{ valor: number; created_at: string }>).filter((l) => diaDoSaque(new Date(l.created_at)) === dia).reduce((a, l) => a + Number(l.valor), 0));
+  if (!(valor > 0)) return json({ ok: false, mensagem: "Nenhum saque marcado como pago nesta semana." });
+  const { data: antes } = await supa.from("c7_validapay_retiradas").select("id,status").eq("semana", dia).maybeSingle();
+  if (antes && antes.status !== "falhou") return json({ ok: false, mensagem: "A retirada desta semana já foi feita (ou está sem confirmação: confira na ValidaPay)." });
+  const linha = { semana: dia, valor, status: "enviando", erro: null, criado_por: adminId, updated_at: new Date().toISOString() };
+  const { error } = antes
+    ? await supa.from("c7_validapay_retiradas").update(linha).eq("id", antes.id).eq("status", "falhou")
+    : await supa.from("c7_validapay_retiradas").insert(linha);
+  if (error) return json({ ok: false, mensagem: "Outra retirada desta semana já começou." });
+  try {
+    const s = await sacarPix({ amount: valor, pixKey: destino.pixKey, pixKeyType: destino.pixKeyType });
+    const status = s.status === "CONFIRMED" ? "enviado" : s.status === "ERROR" ? "falhou" : "processando";
+    await supa.from("c7_validapay_retiradas").update({ status, withdrawal_id: s.withdrawalId || null, resposta: s, updated_at: new Date().toISOString() }).eq("semana", dia);
+    if (status === "falhou") return json({ ok: false, mensagem: "A ValidaPay não concluiu a retirada. Dá para tentar de novo." });
+    return json({ ok: true, mensagem: status === "enviado" ? `${brl(valor)} saíram da ValidaPay para a conta da Velo.` : `Retirada de ${brl(valor)} em processamento na ValidaPay.` });
+  } catch (e) {
+    const http = e instanceof ValidaPayError ? e.status : 0;
+    const msg = codigoDoErro(e) || (e instanceof Error ? e.message : String(e));
+    const deVez = http >= 400 && http < 500 && ![408, 409, 429].includes(http) && msg !== "DUPLICATE_OUTBOUND_TRANSACTION";
+    await supa.from("c7_validapay_retiradas").update({
+      status: deVez ? "falhou" : "enviando", erro: `${http || "rede"}: ${msg}`.slice(0, 500), updated_at: new Date().toISOString(),
+    }).eq("semana", dia);
+    return json({ ok: false, mensagem: deVez ? `${mensagemDaValidaPay(http, msg)} Nada saiu.` : "A ValidaPay não respondeu. Confira no painel dela antes de tentar de novo." });
+  }
+}
+
 async function marcarReembolso(supa: Supa, adminId: string, id: string, enviado: boolean, ref: string | null) {
+  // Desde 22/12/2026: "saiu" exige o E2E (marcar_pago) e "não saiu" de saque devolve ao disponível.
+  if (enviado) return await marcarPago(supa, adminId, id, String(ref ?? ""), false);
+  const { data: r } = await supa.from("c7_reembolsos").select("tipo").eq("id", id).maybeSingle();
+  if (r?.tipo === "saldo") return await marcarNaoPago(supa, adminId, id, "marcado como não pago pelo admin");
   const { data, error } = await supa.rpc("c7_reembolso_concluir", {
     p_id: id, p_enviado: enviado, p_ref: ref, p_resposta: { marcado_pelo_admin: true },
     p_erro: enviado ? null : "marcado como não enviado pelo admin", p_admin: adminId,
@@ -548,8 +684,17 @@ async function devolverSaldo(supa: Supa, adminId: string, userId: string, valor:
   const v = r2(valor ?? saldo);
   if (!(v > 0) || v > saldo) return json({ ok: false, mensagem: `Valor inválido. Saldo Velo do vendedor: ${brl(saldo)}.` });
   const aberto = await abrirDevolucaoDeSaldo(supa, { userId, valor: v, motivo: "Devolução do Saldo Velo pelo admin", pedidoPeloVendedor: false });
-  if (!aberto.ok) return json({ ok: false, mensagem: `Não deu para abrir a devolução: ${aberto.erro}` });
-  return await enviarReembolso(supa, adminId, aberto.id, null);
+  if (!aberto.ok) {
+    const textos: Record<string, string> = {
+      chave_bloqueada: "A chave Pix deste vendedor foi trocada há menos de 24 horas. Espere para abrir o saque.",
+      acima_do_liberado: `Parte do saldo é recarga de menos de 7 dias e ainda não pode ser sacada. Liberado agora: ${brl(Number(aberto.detalhe?.liberado ?? 0))}.`,
+      saque_aberto: "Este vendedor já tem um saque aberto.",
+      sem_chave_pix: "Este vendedor não tem chave Pix cadastrada.",
+    };
+    return json({ ok: false, mensagem: textos[aberto.erro] ?? `Não deu para abrir o saque: ${aberto.erro}` });
+  }
+  void adminId;
+  return json({ ok: true, mensagem: `Saque de ${brl(v)} aberto. Faça o PIX e marque como pago em Saques e PIX › Saques da semana.` });
 }
 
 // ── saques ──────────────────────────────────────────────────────────────────
@@ -1057,6 +1202,8 @@ async function interruptor(supa: Supa, campo: string, valor: unknown) {
   else if (campo === "reembolso_automatico" && typeof valor === "boolean") mudanca = { reembolso_automatico: valor };
   else if (campo === "reembolso_teto_diario" && Number(valor) >= 0 && Number(valor) <= 100000) mudanca = { reembolso_teto_diario: r2(Number(valor)) };
   else if (["usar_preco_vip", "criar_produtos_api", "scraper_so_reserva"].includes(campo) && typeof valor === "boolean") mudanca = { [campo]: valor };
+  // "C7 creditou" automático: ao ligar ou desligar, a base da carteira recomeça na próxima leitura.
+  else if (campo === "credito_automatico" && typeof valor === "boolean") mudanca = { credito_automatico: valor, carteira_base: null, carteira_sobra_anterior: null };
   else return json({ ok: false, mensagem: "Valor inválido." }, 400);
   const { error } = await supa.from("c7_sync_state").update(mudanca).eq("id", 1);
   if (error) throw new Error(`c7_sync_state: ${error.message}`);
@@ -1086,7 +1233,11 @@ Deno.serve(async (req) => {
       case "livro": return json(await livro(supa, b.user_id ? String(b.user_id) : null, b.tipo ? String(b.tipo) : null, String(b.busca ?? ""), pagina));
       case "reembolsos": return json(await reembolsos(supa, b.filtro === "todos" ? "todos" : "abertos", pagina));
       case "saques_semana": return json(await saquesSemana(supa));
-      case "pagar_saques_semana": return await pagarSaquesSemana(supa, adminId, String(b.dia ?? ""));
+      case "pagar_saques_semana":
+        return pixTerceirosLigado() ? await pagarSaquesSemana(supa, adminId, String(b.dia ?? "")) : json({ ok: false, mensagem: MSG_SAQUE_MANUAL });
+      case "marcar_pago": return await marcarPago(supa, adminId, String(b.id), String(b.e2e ?? ""), b.confirmar_alto === true);
+      case "marcar_nao_pago": return await marcarNaoPago(supa, adminId, String(b.id), String(b.motivo ?? ""));
+      case "validapay_retirar": return await retirarValidaPay(supa, adminId, String(b.dia ?? ""));
       case "enviar_reembolso": return await enviarReembolso(supa, adminId, String(b.id), b.valor === undefined || b.valor === null ? null : Number(b.valor));
       case "marcar_reembolso": return await marcarReembolso(supa, adminId, String(b.id), b.enviado === true, b.ref ? String(b.ref) : null);
       case "recusar_reembolso": return await recusarReembolso(supa, adminId, String(b.id), String(b.motivo ?? ""));

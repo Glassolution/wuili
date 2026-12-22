@@ -169,6 +169,15 @@ export type AcessoC7 = {
   devolucao?: DevolucaoSaldo | null;
   /** Quando um saque pedido agora seria pago. */
   saque?: { previsto_em: string; previsto_texto: string } | null;
+  /** Quanto pode sacar agora: recarga só 7 dias depois; chave trocada há < 24 h bloqueia (0107). */
+  saque_liberado?: {
+    saldo: number;
+    liberado: number;
+    bloqueado: number;
+    liberacoes: Array<{ valor: number; em: string }>;
+    chave_bloqueada_ate: string | null;
+    minimo: number;
+  } | null;
   tem_chave_pix?: boolean;
   /** "Pagar automaticamente" (padrão desligado). */
   pagar_automatico?: boolean;
