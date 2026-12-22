@@ -8,11 +8,12 @@
 //  • "Pedir reembolso" (venda cancelada/reembolsada no ML, até 48 h);
 //  • "Sacar": saque semanal (pedido até quinta é pago na sexta), com a data prevista.
 // Só aparece com a compra pela API liberada para o usuário (c7-compra "acesso").
-// Desktop = cartão com borda e janelas no centro; celular = cartão cinza e folhas
-// que sobem de baixo (experiências separadas). Claro e escuro.
+// Em Pedidos fica só uma linha fina (saldo, a entrar/reservado, Colocar dinheiro e
+// Ver carteira; pedido do dono, 22/12/2026). "Ver carteira" abre o painel lateral no
+// desktop e a folha de baixo no celular, com tudo acima. Claro e escuro.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, CircleAlert, Loader2, Plus, ReceiptText, Wallet } from "lucide-react";
+import { ArrowUpRight, ChevronRight, CircleAlert, Loader2, Plus, ReceiptText, Wallet } from "lucide-react";
 import PixKeyModal from "@/components/dashboard/PixKeyModal";
 import { veloToast } from "@/components/ui/velo-toast";
 import { useAuth } from "@/contexts/AuthContext";
@@ -92,6 +93,46 @@ function Historico({ variante, onFechar }: { variante: Variante; onFechar: () =>
   );
 }
 
+/** Últimos lançamentos no painel da carteira (1ª página do livro, 5 linhas). */
+function UltimosLancamentos({ onVerTudo }: { onVerTudo: () => void }) {
+  const q = useQuery({
+    queryKey: ["c7-saldo-livro", 0],
+    staleTime: 30_000,
+    retry: false,
+    queryFn: () => chamarC7<LivroSaldo>({ acao: "livro", pagina: 0 }),
+  });
+  const movimentos = q.data?.ok ? q.data.movimentos.slice(0, 5) : [];
+  return (
+    <div className="mt-5">
+      <div className="flex items-center justify-between">
+        <p className="text-[14px] font-semibold text-[#18181B] dark:text-white">Últimos lançamentos</p>
+        <button type="button" onClick={onVerTudo} className="inline-flex items-center text-[13px] font-semibold text-[#2563EB] active:opacity-70 dark:text-[#60A5FA]">
+          Ver tudo <ChevronRight size={14} strokeWidth={2} />
+        </button>
+      </div>
+      {q.isLoading ? (
+        <div className="flex justify-center py-6"><Loader2 className="animate-spin text-[#A3A3A3]" size={18} /></div>
+      ) : movimentos.length === 0 ? (
+        <p className="py-5 text-center text-[13px] text-[#8E8E93]">{q.data && !q.data.ok ? q.data.mensagem ?? "Não deu para abrir agora." : "Nenhuma movimentação ainda."}</p>
+      ) : (
+        <ul className="mt-1 divide-y divide-black/[0.06] dark:divide-white/10">
+          {movimentos.map((m) => (
+            <li key={m.id} className="flex items-center justify-between gap-3 py-2.5">
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] text-[#111111] dark:text-white">{TIPOS_DO_SALDO[m.tipo] ?? m.tipo}</span>
+                <span className="block text-[12px] text-[#8E8E93]">{dataCurta(m.created_at)}</span>
+              </span>
+              <span className={`shrink-0 text-[13px] font-semibold tabular-nums ${Number(m.valor) >= 0 ? "text-[#15803D] dark:text-[#86EFAC]" : "text-[#111111] dark:text-white"}`}>
+                {Number(m.valor) >= 0 ? "+" : "−"}{formatBRL(Math.abs(Number(m.valor)))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** Liga-desliga "Pagar automaticamente". */
 function Interruptor({ ligado, ocupado, onMudar, rotulo }: { ligado: boolean; ocupado: boolean; onMudar: () => void; rotulo: string }) {
   return (
@@ -119,6 +160,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
   const [chavePix, setChavePix] = useState(false);
   const [pedindo, setPedindo] = useState(false);
   const [mudandoAuto, setMudandoAuto] = useState(false);
+  const [carteira, setCarteira] = useState(false);
 
   const a = acesso.data;
   if (!a?.ativo) return null;
@@ -211,18 +253,18 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
     { rotulo: "Reservado", valor: reservado, dica: DICA_RESERVADO, cor: "text-[#18181B] dark:text-white" },
   ];
   const itensSecundarios = (
-    <div className={mobile ? "mt-3 space-y-2" : "mt-4 grid grid-cols-2 gap-3"}>
+    <div className="mt-4 space-y-2">
       {outrosItens.map((it) => {
         const Tag = it.onClick ? "button" : "div";
         return (
           <Tag
             key={it.rotulo}
             {...(it.onClick ? { type: "button" as const, onClick: it.onClick } : {})}
-            className={`block w-full text-left ${mobile ? "rounded-xl bg-white px-3 py-2.5 active:opacity-80 dark:bg-white/5" : "rounded-xl bg-[#FAFAFA] px-3.5 py-3 dark:bg-white/[0.04]"}`}
+            className={`block w-full rounded-xl px-3.5 py-3 text-left ${mobile ? "bg-[#F2F2F7] active:opacity-80 dark:bg-white/5" : "bg-[#FAFAFA] dark:bg-white/[0.04]"}`}
           >
             <span className="flex items-baseline justify-between gap-3">
-              <span className={`font-semibold text-[#18181B] dark:text-white ${mobile ? "text-[14px]" : "text-[13px]"}`}>{it.rotulo}</span>
-              <span className={`font-semibold tabular-nums ${mobile ? "text-[15px]" : "text-[15px]"} ${it.cor}`}>{formatBRL(it.valor)}</span>
+              <span className="text-[14px] font-semibold text-[#18181B] dark:text-white">{it.rotulo}</span>
+              <span className={`text-[15px] font-semibold tabular-nums ${it.cor}`}>{formatBRL(it.valor)}</span>
             </span>
             <span className={`mt-0.5 block text-[12px] leading-snug ${textoFraco}`}>{it.dica}</span>
           </Tag>
@@ -232,7 +274,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
   );
 
   const linhaDevolucao = devolucao ? (
-    <p className={`mt-2 text-[12px] leading-snug ${textoFraco}`}>
+    <p className={`mt-3 text-[12px] leading-snug ${textoFraco}`}>
       {devolucao.status === "falhou"
         ? `O PIX do saque de ${formatBRL(devolucao.valor)} não foi. A Velo confere a sua chave e paga de novo.`
         : `Saque de ${formatBRL(devolucao.valor)} pedido. Pagamento previsto: ${devolucao.previsto_texto ?? "sexta-feira"}, na sua chave Pix.`}
@@ -247,9 +289,9 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
     ) : null;
 
   const blocoAutomatico = (
-    <div className={`flex items-center gap-3 ${mobile ? "mt-3 rounded-xl bg-white px-3 py-2.5 dark:bg-white/5" : "mt-4 border-t border-black/[0.06] pt-4 dark:border-white/10"}`}>
+    <div className={`mt-4 flex items-center gap-3 rounded-xl px-3.5 py-3 ${mobile ? "bg-[#F2F2F7] dark:bg-white/5" : "border border-black/[0.06] dark:border-white/10"}`}>
       <span className="min-w-0 flex-1">
-        <span className={`block font-semibold text-[#18181B] dark:text-white ${mobile ? "text-[14px]" : "text-[13px]"}`}>Pagar automaticamente</span>
+        <span className="block text-[14px] font-semibold text-[#18181B] dark:text-white">Pagar automaticamente</span>
         <span className={`block text-[12px] leading-snug ${textoFraco}`}>{DICA_AUTOMATICO}</span>
         {!automatico && <span className={`mt-0.5 block text-[12px] leading-snug ${textoFraco}`}>Desligado: você clica em Pagar em cada pedido.</span>}
       </span>
@@ -262,8 +304,48 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
     </div>
   );
 
+  // Botões da carteira: Colocar dinheiro (principal), Sacar e Pedir reembolso.
+  const botaoSec = mobile
+    ? "inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#F2F2F7] text-[14px] font-semibold text-[#111111] active:opacity-70 disabled:opacity-40 dark:bg-white/10 dark:text-white"
+    : "inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-black/[0.1] text-[13px] font-semibold text-[#18181B] hover:bg-[#FAFAFA] disabled:opacity-40 dark:border-white/15 dark:text-white dark:hover:bg-white/5";
+  const botoesCarteira = (
+    <div className="mt-4 grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        onClick={() => setJanela("colocar")}
+        className={`col-span-2 inline-flex items-center justify-center gap-1.5 bg-[#2563EB] font-semibold text-white hover:bg-[#1D4ED8] active:opacity-80 ${mobile ? "h-12 rounded-xl text-[15px]" : "h-10 rounded-lg text-[13px]"}`}
+      >
+        <Plus size={15} strokeWidth={2.2} /> Colocar dinheiro
+      </button>
+      <button type="button" onClick={abrirDevolucao} disabled={!podePedirDevolucao} className={botaoSec}>
+        <ArrowUpRight size={15} strokeWidth={1.8} /> Sacar
+      </button>
+      <button type="button" onClick={() => setJanela("reembolso")} className={botaoSec}>
+        <ReceiptText size={15} strokeWidth={1.8} /> Pedir reembolso
+      </button>
+    </div>
+  );
+
+  const painelCarteira = (
+    <JanelaCarteira variante={variante} titulo="Carteira Velo" lateral onFechar={() => setCarteira(false)}>
+      <div className="mt-3">
+        <p className={`text-[13px] ${textoFraco}`}>Saldo disponível</p>
+        <p className="text-[32px] font-semibold leading-tight tracking-tight tabular-nums text-[#111111] dark:text-white">{formatBRL(saldo)}</p>
+        <p className={`mt-0.5 text-[12px] leading-snug ${textoFraco}`}>{DICA_DISPONIVEL}</p>
+      </div>
+      {itensSecundarios}
+      {botoesCarteira}
+      {linhaDevolucao}
+      {linhaReembolsos}
+      {avisoEspera}
+      {blocoAutomatico}
+      <UltimosLancamentos onVerTudo={() => setJanela("historico")} />
+    </JanelaCarteira>
+  );
+
   const janelas = (
     <>
+      {carteira && !janela && !chavePix && painelCarteira}
       {janela === "historico" && <Historico variante={variante} onFechar={() => setJanela(null)} />}
       {janela === "colocar" && <ColocarDinheiroJanela variante={variante} sugestao={espera?.falta} onFechar={() => setJanela(null)} />}
       {janela === "reembolso" && <PedirReembolsoJanela variante={variante} onFechar={() => setJanela(null)} />}
@@ -302,78 +384,67 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
     </>
   );
 
+  // Linha fina em Pedidos (pedido do dono, 22/12/2026): o resto fica no painel "Ver carteira".
+  const extras = [
+    aEntrar > 0 ? `+ ${formatBRL(aEntrar)} a entrar` : null,
+    reservado > 0 ? `${formatBRL(reservado)} reservado` : null,
+  ].filter(Boolean).join(" · ");
+  const esperando = automatico && espera && espera.quantidade > 0
+    ? (espera.quantidade === 1 ? "1 pedido esperando saldo" : `${espera.quantidade} pedidos esperando saldo`)
+    : null;
+  const seloAutomatico = automatico ? (
+    <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-[#EFF6FF] px-2 text-[11px] font-semibold text-[#1D4ED8] dark:bg-[#1E3A8A]/40 dark:text-[#93C5FD]">Automático</span>
+  ) : null;
+
   if (mobile) {
     return (
-      <div className="mx-5 mt-3 rounded-2xl bg-[#F2F2F7] px-3.5 py-3 dark:bg-[#1C1C1E]">
-        <div className="flex items-center gap-3">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-[#111111] dark:bg-white/10 dark:text-white">
-            <Wallet size={15} strokeWidth={1.8} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[12px] text-[#8E8E93]">Saldo Velo disponível</span>
-            <span className="block text-[17px] font-semibold tabular-nums text-[#111111] dark:text-white">{formatBRL(saldo)}</span>
-          </span>
-          <button type="button" onClick={() => setJanela("historico")} className="inline-flex shrink-0 items-center gap-0.5 text-[13px] font-semibold text-[#2563EB] active:opacity-70 dark:text-[#60A5FA]">
-            Histórico <ChevronRight size={14} strokeWidth={2} />
+      <div className="mx-5 mt-3 rounded-2xl bg-[#F2F2F7] px-3.5 py-2.5 dark:bg-[#1C1C1E]">
+        <div className="flex items-center gap-2.5">
+          <button type="button" onClick={() => setCarteira(true)} aria-label="Ver carteira" className="flex min-w-0 flex-1 items-center gap-2.5 text-left active:opacity-70">
+            <Wallet size={17} strokeWidth={1.8} className="shrink-0 text-[#111111] dark:text-white" />
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-[12px] text-[#8E8E93]">Saldo Velo</span>
+                {automatico && (
+                  <span className="inline-flex h-4 items-center rounded-full bg-[#DBEAFE] px-1.5 text-[10px] font-semibold text-[#1D4ED8] dark:bg-[#1E3A8A]/60 dark:text-[#93C5FD]">Automático</span>
+                )}
+              </span>
+              <span className="block text-[16px] font-semibold leading-tight tabular-nums text-[#111111] dark:text-white">{formatBRL(saldo)}</span>
+            </span>
+          </button>
+          <button type="button" onClick={() => setJanela("colocar")} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-[#2563EB] px-3 text-[13px] font-semibold text-white active:opacity-80">
+            <Plus size={14} strokeWidth={2.2} /> Colocar dinheiro
           </button>
         </div>
-        <p className={`mt-1.5 text-[12px] leading-snug ${textoFraco}`}>{DICA_DISPONIVEL}</p>
-        {itensSecundarios}
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => setJanela("colocar")} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] text-[14px] font-semibold text-white active:opacity-80">
-            <Plus size={15} strokeWidth={2.2} /> Colocar dinheiro
-          </button>
-          <button type="button" onClick={() => setJanela("reembolso")} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white text-[14px] font-semibold text-[#111111] active:opacity-70 dark:bg-white/10 dark:text-white">
-            <ReceiptText size={15} strokeWidth={1.8} /> Pedir reembolso
+        <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-black/[0.06] pt-1.5 dark:border-white/10">
+          <span className={`min-w-0 text-[12px] leading-snug tabular-nums ${esperando ? "font-medium text-[#B45309] dark:text-[#FCD34D]" : textoFraco}`}>
+            {esperando ?? (extras || "Nada a entrar nem reservado")}
+          </span>
+          <button type="button" onClick={() => setCarteira(true)} className="inline-flex shrink-0 items-center text-[13px] font-semibold text-[#2563EB] active:opacity-70 dark:text-[#60A5FA]">
+            Ver carteira <ChevronRight size={14} strokeWidth={2} />
           </button>
         </div>
-        {avisoEspera}
-        {blocoAutomatico}
-        {linhaDevolucao}
-        {linhaReembolsos}
-        {podePedirDevolucao && (
-          <button type="button" onClick={abrirDevolucao} className="mt-2 h-10 w-full rounded-xl text-[14px] font-semibold text-[#2563EB] active:opacity-70 dark:text-[#60A5FA]">
-            Sacar
-          </button>
-        )}
         {janelas}
       </div>
     );
   }
 
   return (
-    <div className="mb-4 rounded-2xl border border-black/[0.08] bg-white px-5 py-4 dark:border-white/10 dark:bg-[#18181B]">
-      <div className="flex flex-wrap items-center gap-4">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#F4F4F5] text-[#18181B] dark:bg-white/10 dark:text-white">
-          <Wallet size={16} strokeWidth={1.8} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className={`text-[13px] ${textoFraco}`}>Saldo Velo disponível</p>
-          <p className="text-[20px] font-semibold tabular-nums text-[#18181B] dark:text-white">{formatBRL(saldo)}</p>
-          <p className={`text-[12px] leading-snug ${textoFraco}`}>{DICA_DISPONIVEL}</p>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setJanela("historico")} className="h-9 rounded-lg px-3 text-[13px] font-semibold text-[#2563EB] hover:bg-[#F5F9FF] dark:text-[#60A5FA] dark:hover:bg-white/5">
-            Histórico
-          </button>
-          {podePedirDevolucao && (
-            <button type="button" onClick={abrirDevolucao} className="h-9 rounded-lg px-3 text-[13px] font-semibold text-[#2563EB] hover:bg-[#F5F9FF] dark:text-[#60A5FA] dark:hover:bg-white/5">
-              Sacar
-            </button>
-          )}
-          <button type="button" onClick={() => setJanela("reembolso")} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3.5 text-[13px] font-semibold text-[#18181B] hover:bg-[#FAFAFA] dark:border-white/15 dark:bg-transparent dark:text-white dark:hover:bg-white/5">
-            <ReceiptText size={14} strokeWidth={1.8} /> Pedir reembolso
-          </button>
-          <button type="button" onClick={() => setJanela("colocar")} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 text-[13px] font-semibold text-white hover:bg-[#1D4ED8]">
-            <Plus size={14} strokeWidth={2.2} /> Colocar dinheiro
-          </button>
-        </div>
-      </div>
-      {itensSecundarios}
-      {avisoEspera}
-      {linhaDevolucao}
-      {linhaReembolsos}
-      {blocoAutomatico}
+    <div className="mb-4 flex min-h-[48px] flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-black/[0.08] bg-white px-4 py-2 dark:border-white/10 dark:bg-[#18181B]">
+      <Wallet size={16} strokeWidth={1.8} className="shrink-0 text-[#18181B] dark:text-white" />
+      <span className="text-[13px] text-[#52525B] dark:text-[#A1A1AA]">Saldo Velo</span>
+      <span className="text-[15px] font-semibold tabular-nums text-[#18181B] dark:text-white">{formatBRL(saldo)}</span>
+      {extras && <span className={`text-[12px] tabular-nums ${textoFraco}`}>{extras}</span>}
+      {seloAutomatico}
+      {esperando && <span className="text-[12px] font-medium text-[#B45309] dark:text-[#FCD34D]">{esperando}</span>}
+      <span className="ml-auto flex items-center gap-1">
+        <button type="button" onClick={() => setJanela("colocar")} className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#2563EB] px-3 text-[13px] font-semibold text-white hover:bg-[#1D4ED8]">
+          <Plus size={14} strokeWidth={2.2} /> Colocar dinheiro
+        </button>
+        <button type="button" onClick={() => setCarteira(true)} className="inline-flex h-8 items-center rounded-lg pl-3 pr-2 text-[13px] font-semibold text-[#2563EB] hover:bg-[#F5F9FF] dark:text-[#60A5FA] dark:hover:bg-white/5">
+          Ver carteira <ChevronRight size={14} strokeWidth={2} />
+        </button>
+      </span>
       {janelas}
     </div>
   );

@@ -11,12 +11,15 @@ export function JanelaCarteira({
   onFechar,
   children,
   larga = false,
+  lateral = false,
 }: {
   variante: Variante;
   titulo: string;
   onFechar: () => void;
   children: ReactNode;
   larga?: boolean;
+  /** Desktop: painel que entra pela direita, em vez da janela no centro. */
+  lateral?: boolean;
 }) {
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => e.key === "Escape" && onFechar();
@@ -32,6 +35,27 @@ export function JanelaCarteira({
           <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-black/15 dark:bg-white/20" />
           <p className="text-[17px] font-semibold text-[#111111] dark:text-white">{titulo}</p>
           {children}
+        </div>
+      </div>
+    );
+  }
+  if (lateral) {
+    return (
+      <div className="fixed inset-0 z-[80] hidden md:block" role="dialog" aria-modal="true" aria-label={titulo}>
+        <button type="button" aria-label="Fechar" onClick={onFechar} className="absolute inset-0 bg-black/30" />
+        <div className="absolute inset-y-0 right-0 flex w-full max-w-[420px] flex-col border-l border-black/[0.08] bg-white shadow-[-24px_0_64px_rgba(0,0,0,0.14)] dark:border-white/10 dark:bg-[#18181B]">
+          <div className="flex items-center justify-between gap-3 border-b border-black/[0.06] px-6 py-4 dark:border-white/10">
+            <p className="text-[16px] font-semibold text-[#0A0A0A] dark:text-white">{titulo}</p>
+            <button
+              type="button"
+              aria-label="Fechar"
+              onClick={onFechar}
+              className="-mr-1 grid h-8 w-8 place-items-center rounded-lg text-[#737373] hover:bg-[#F5F5F5] dark:text-[#A1A1AA] dark:hover:bg-white/10"
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto px-6 pb-6">{children}</div>
         </div>
       </div>
     );
