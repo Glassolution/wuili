@@ -976,8 +976,9 @@ export type Database = {
           user_id: string
           valor_pago: number | null
           valor_reservado: number
+          c7_compra_ja_enviada: boolean | null
         }
-        ComputedFields: never
+        ComputedFields: "c7_compra_ja_enviada"
         Insert: {
           automatica?: boolean
           aviso_saldo_em?: string | null
@@ -1376,6 +1377,7 @@ export type Database = {
       }
       c7_reembolsos_venda: {
         Row: {
+          aberto_pela_velo: boolean
           automatico: boolean
           compra_id: string
           created_at: string
@@ -1387,6 +1389,7 @@ export type Database = {
           ml_order_ids: string[]
           ml_situacao: string
           motivo_recusa: string | null
+          parcial: boolean
           status: string
           updated_at: string
           user_id: string
@@ -1395,6 +1398,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          aberto_pela_velo?: boolean
           automatico?: boolean
           compra_id: string
           created_at?: string
@@ -1406,6 +1410,7 @@ export type Database = {
           ml_order_ids?: string[]
           ml_situacao: string
           motivo_recusa?: string | null
+          parcial?: boolean
           status?: string
           updated_at?: string
           user_id: string
@@ -1413,6 +1418,7 @@ export type Database = {
           verificacao?: NonNullable<Json>
         }
         Update: {
+          aberto_pela_velo?: boolean
           automatico?: boolean
           compra_id?: string
           created_at?: string
@@ -1424,6 +1430,7 @@ export type Database = {
           ml_order_ids?: string[]
           ml_situacao?: string
           motivo_recusa?: string | null
+          parcial?: boolean
           status?: string
           updated_at?: string
           user_id?: string
@@ -1493,6 +1500,8 @@ export type Database = {
           carteira_base: number | null
           carteira_sobra_anterior: number | null
           compra_api: string
+          compra_api_grupos: string[]
+          compra_api_usuarios: string[]
           compra_trava_ate: string | null
           conferencia: Json | null
           conferencia_em: string | null
@@ -1531,6 +1540,8 @@ export type Database = {
           carteira_base?: number | null
           carteira_sobra_anterior?: number | null
           compra_api?: string
+          compra_api_grupos?: string[]
+          compra_api_usuarios?: string[]
           compra_trava_ate?: string | null
           conferencia?: Json | null
           conferencia_em?: string | null
@@ -1568,6 +1579,8 @@ export type Database = {
           carteira_base?: number | null
           carteira_sobra_anterior?: number | null
           compra_api?: string
+          compra_api_grupos?: string[]
+          compra_api_usuarios?: string[]
           compra_trava_ate?: string | null
           conferencia?: Json | null
           conferencia_em?: string | null
@@ -6776,6 +6789,15 @@ export type Database = {
         Args: { p_compra: string; p_motivo: string; p_valor: number }
         Returns: Json
       }
+      c7_compra_ja_enviada: {
+        Args: {
+          c: Omit<
+            Database["public"]["Tables"]["c7_compras"]["Row"],
+            Database["public"]["Tables"]["c7_compras"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
       c7_compra_reservar: {
         Args: {
           p_automatica: boolean
@@ -6889,6 +6911,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      c7_reembolsos_venda_numeros: { Args: { p_user?: string }; Returns: Json }
       c7_saque_abrir: {
         Args: {
           p_chave: string
