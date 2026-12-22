@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-10
+atualizado: 2026-12-22
 fontes: [roadmap.md, AGENTS.md]
 ---
 # Publicação no Mercado Livre
@@ -26,6 +26,8 @@ Fluxo mobile: **detalhes → conexão → revisão → publicação**; quem já 
 Tela de Publicações (`/dashboard/publicacoes`, `PublicationsPage.tsx`, refeita em 29/11/2026 no modelo "All Product List" que o dono mandou): um painel branco com a barra (busca, "Ordenar" = Mais recentes/Maior margem/Maior preço/Nome, filtro de status Todas/Ativas/Rascunhos/Arquivadas com o total e "Nova publicação" escuro → Catálogo), a faixa "Resumo das publicações" que recolhe (ativas de total, maior lucro por venda com a foto, margem média com medidor, em revisão, arquivadas) e a lista em linhas: foto, nome + "Mercado Livre · MLB…", margem (rótulo Ótima ≥40%/Boa ≥20%/Baixa/Negativa/Sem custo, % e lucro em R$, medidor de meia-lua com tracinhos cheio em 60%), preço com custo, status com ponto e ações (editar, abrir no ML, ⋯ com Ver no fornecedor e Excluir). 10 por página (Anterior / Página X de Y / Próxima). Tudo vem de `user_publications` (preço e custo reais). Abaixo de 1180px de tela a linha encolhe: preço e status sob o nome e só o medidor com %. Saiu a grade de cards e a troca grade/lista. Foto que não carrega vira ícone de pacote.
 
 Front: `src/lib/publicacaoMercadoLivre.ts`, `publicacaoPendente.ts`, `ImportProductModal.tsx`, `AtlasPublishComposer.tsx`, `src/pages/dashboard/PublicationsPage.tsx`. Servidor: `ml-publish` + `_shared/ml-*`, `_shared/publication-image-generation.ts`, `catalogLink.ts`, `refundCooldown.ts`. Controle de fotos geradas: `publication_image_generations` (migration 0083).
+
+Visual do `ImportProductModal` (22/12/2026, pedido do dono): drawer branco com cinzas neutros como a Início, ícones Hugeicons, preço num bloco só (campo grande + sobra bruta embaixo), taxas do ML num bloco que abre e fecha, e o Tilo (`AtlasAvatarIcon`, peça `FalaDoTilo`) no preço sugerido, no botão "Escrever/Reescrever com o Tilo" da descrição e no anúncio publicado. No celular, o rótulo da etapa só aparece na atual e o "Cancelar" some a partir da etapa 2. Lógica do fluxo não mudou. Mesmo dia, depois: o drawer tem no máximo metade da tela (`clamp(480px, 50vw, 600px)` no desktop; achado estreito demais, virou `clamp(560px, 62vw, 780px)`) e perdeu a coluna da direita; foto, nome e estoque do produto foram para o cabeçalho. O preço virou campo claramente editável: borda própria, rótulo "Toque para editar", lápis à direita (clicar foca e seleciona o valor). Ajuste seguinte ("grande e colado"): campo compacto (240px) à esquerda e a sobra bruta ao lado, com selo da margem e a nota das taxas embaixo; no celular, um embaixo do outro. O link virou "Voltar ao sugerido (R$ X)".
 
 Ver também: [[Mercado Livre]], [[Tabelas - Publicações ML]].
 

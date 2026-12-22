@@ -53,17 +53,18 @@ type NavSecao = { id: string; titulo: string; itens: NavItem[] };
   Sidebar no modelo "Acme AI" que o dono mandou (29/11/2026): seções com rótulo
   cinza ("Criar" e "Operações") e ícones Hugeicons Stroke Rounded. Os que a
   Hugeicons gratuita não tem estão em SidebarIconesReferencia.tsx.
-  Ordem pedida pelo dono: "+ Novo chat" no topo (o "New Email" da referência:
-  leva à Início, onde se começa a conversa com o Tilo, e fica aceso nela),
-  depois Catálogo e o resto. O id "inicio" segue sendo o alvo do tour.
+  Ordem pedida pelo dono (22/12/2026): Catálogo no topo, porque virou o novo
+  início do painel (src/lib/entradaNoPainel.ts), e "+ Novo chat" em segundo
+  (leva a /dashboard, onde se conversa com o Tilo). O id "inicio" segue sendo o
+  alvo do tour.
 */
 const SECOES: NavSecao[] = [
   {
     id: "criar",
     titulo: "Criar",
     itens: [
-      { id: "inicio", label: "Novo chat", Icon: PlusSignIcon, to: "/dashboard", end: true },
       { id: "catalogo", label: "Catálogo", Icon: ShoppingCart01Icon, to: "/dashboard/catalogo" },
+      { id: "inicio", label: "Novo chat", Icon: PlusSignIcon, to: "/dashboard", end: true },
       // Conectar o Mercado Livre é o passo sem o qual não se vende (substituiu
       // "Modelos" a pedido do dono, 29/11/2026).
       { id: "integracoes", label: "Integrações", Icon: Plug01Icon, to: "/dashboard/conexoes" },

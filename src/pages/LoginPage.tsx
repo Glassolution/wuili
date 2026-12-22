@@ -60,8 +60,9 @@ const AVISO_ESTILO = {
   ok: "border-[#BBF0D0] bg-[#F0FDF4] text-[#15803D]",
 } as const;
 
-// Quem entra cai no Início (/dashboard). No celular ele é a vitrine dos mais vendidos
-// (19/12/2026, pedido do dono; antes o celular ia direto ao catálogo).
+// Quem entra vai para /dashboard. No desktop a primeira entrada ali segue para o
+// Catálogo (src/lib/entradaNoPainel.ts, 22/12/2026); no celular o Início é a vitrine
+// dos mais vendidos (19/12/2026, pedido do dono).
 const destinoPosLogin = () => {
   if (typeof window === "undefined") return "/dashboard";
   const next = new URLSearchParams(window.location.search).get("next");

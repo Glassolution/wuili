@@ -327,10 +327,7 @@ export default function Index() {
           </button>
           <button
             type="button"
-            onClick={(evento) => {
-              const espera = espalharAgua(evento.currentTarget, evento);
-              if (espera !== null) window.setTimeout(() => comecar("cta_primary_click"), espera);
-            }}
+            onClick={() => comecar("cta_primary_click")}
             className={`${PILULA_ESCURA} h-10 px-4 text-[15px] sm:h-11 sm:px-5 sm:text-[16px]`}>
             {logado ? "Ir para o painel" : "Começar agora"}
           </button>

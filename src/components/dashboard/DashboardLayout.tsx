@@ -65,6 +65,7 @@ import {
   type MobileNavIconProps,
 } from "@/components/dashboard/MobileNavIcons";
 import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
+import { marcarPainelAberto } from "@/lib/entradaNoPainel";
 import { fimDaOferta, ofertaValendo } from "@/lib/ofertaBoasVindas";
 import { useContaSandbox } from "@/lib/contaSandbox";
 import "@/pages/dashboard/ProjetosPage.css";
@@ -606,6 +607,12 @@ const DashboardLayoutInner = () => {
   const isSettingsRoute = /^\/dashboard\/configuracoes(?:\/central-da-assinatura)?\/?$/i.test(location.pathname);
   const isProjectsRoute = isProjectsPath(location.pathname);
   const settingsReturnTo = useRef("/dashboard");
+
+  // Entrou por outra página do painel: o próximo "Novo chat" já abre o chat,
+  // sem o desvio de primeira entrada para o Catálogo (src/lib/entradaNoPainel.ts).
+  useEffect(() => {
+    if (location.pathname !== "/dashboard") marcarPainelAberto();
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!isSettingsRoute) {

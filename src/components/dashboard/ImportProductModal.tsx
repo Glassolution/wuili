@@ -1,7 +1,23 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { X, Check, Loader2, Sparkles, Globe, ExternalLink, ArrowRight, Store, ShieldCheck, CheckCircle2, Link2 } from "lucide-react";
+import {
+  ArrowDown01Icon,
+  ArrowLeft02Icon,
+  ArrowRight02Icon,
+  Cancel01Icon,
+  CheckmarkCircle02Icon,
+  Globe02Icon,
+  InformationCircleIcon,
+  Link04Icon,
+  LinkSquare02Icon,
+  Loading03Icon,
+  PackageIcon,
+  PencilEdit02Icon,
+  Store01Icon,
+  Tick02Icon,
+} from "hugeicons-react";
+import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
 import { veloToast } from "@/components/ui/velo-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -9,7 +25,7 @@ import UpgradeLimitModal from "@/components/UpgradeLimitModal";
 import { useUpgradeModal } from "@/components/PlansUpgradeModal";
 import MLAccountVerificationModal from "@/components/dashboard/MLAccountVerificationModal";
 import MlMissingInfoModal from "@/components/dashboard/MlMissingInfoModal";
-import { PublishButton, PublishSuccessMark } from "@/components/dashboard/PublishButton";
+import { PublishButton } from "@/components/dashboard/PublishButton";
 // import { ManualCategoryDialog } from "@/components/dashboard/ManualCategoryDialog"; // removido a pedido
 import { usePlanLimits } from "@/hooks/usePlanLimits";
 import { useStartMode } from "@/hooks/useStartMode";
@@ -69,10 +85,23 @@ type Props = {
 };
 
 const MAX_TITLE_LENGTH = 60;
-const ACCENT = "#2563EB";
 
 const formatBRL = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+
+// Campo de texto padrão do fluxo: cinza neutro, foco azul da Velo.
+const CAMPO =
+  "w-full rounded-xl border border-[#E5E5E5] bg-white px-4 text-[14.5px] text-[#0A0A0A] caret-[#2563EB] outline-none transition-colors placeholder:text-[#A3A3A3] hover:border-[#D4D4D4] focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/10";
+
+const BOTAO_PRINCIPAL =
+  "inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#2563EB] pl-6 pr-5 text-[14px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(37,99,235,0.5)] transition-colors hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none";
+
+const TAXAS_DO_ML = [
+  { nome: "Comissão do Mercado Livre", texto: "Um percentual sobre o preço de venda, que muda conforme a categoria e o tipo de anúncio." },
+  { nome: "Taxa fixa", texto: "Cobrada em produtos de valor mais baixo." },
+  { nome: "Frete", texto: "Em muitos casos quem paga é o vendedor." },
+  { nome: "Impostos", texto: "Dependem da sua situação como vendedor." },
+];
 
 const STEPS = [
   { num: 1, label: "Detalhes" },
@@ -183,6 +212,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
 
   // Restaura o rascunho do produto ou inicia um novo fluxo.
   const [lastProductId, setLastProductId] = useState<string | null>(null);
+  const precoRef = useRef<HTMLInputElement>(null);
   // Opções da fornecedora (tamanho, cor, capacidade...): o vendedor marca quais
   // vender e o preço de cada uma.
   const opcoesDoProduto = useMemo(
@@ -680,141 +710,156 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
     >
       {/* Overlay */}
       <div
-        className={`absolute inset-0 bg-[#0F172A]/35 backdrop-blur-[2px] transition-opacity duration-150 ${
+        className={`absolute inset-0 bg-[#0A0A0A]/30 transition-opacity duration-150 ${
           visible ? "opacity-100" : "opacity-0"
         }`}
         onClick={handleClose}
       />
 
-      {/* Drawer */}
+      {/*
+        Drawer (22/12/2026, redesenho pedido pelo dono): fundo branco e cinzas
+        neutros como a Início do painel, ícones Hugeicons Stroke Rounded e o Tilo
+        aparecendo no preço sugerido, na descrição e no anúncio publicado.
+      */}
       <div
-        className={`relative flex h-full w-full max-w-[1080px] overflow-hidden border-l border-[#DBEAFE] bg-white shadow-[-24px_0_70px_-24px_rgba(37,99,235,0.35)] transition-transform duration-150 ease-out md:rounded-l-[28px] ${
+        className={`import-drawer relative flex h-full w-full overflow-hidden md:w-[clamp(560px,62vw,780px)] bg-white shadow-[-16px_0_48px_-12px_rgba(10,10,10,0.18)] transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] md:rounded-l-[28px] ${
           visible ? "translate-x-0" : "translate-x-full"
         }`}
       >
-        {/* ============== LEFT — MAIN ============== */}
-        <div className="flex flex-1 flex-col min-w-0">
-          {/* Header */}
-          <div className="flex items-start justify-between border-b border-[#E5EDFF] bg-[#F8FBFF] px-4 pb-4 pt-4 sm:px-6 md:px-8 md:pb-5 md:pt-7">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[#EFF6FF] text-[#2563EB] ring-1 ring-[#DBEAFE]">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={ACCENT} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-                  <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
-                  <line x1="12" y1="22.08" x2="12" y2="12"/>
-                </svg>
+        {/* ============== ESQUERDA — FLUXO ============== */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Cabeçalho + etapas */}
+          <div className="border-b border-[#F0F0F0] px-5 pb-4 pt-5 sm:px-7 md:px-8 md:pb-5 md:pt-8">
+            <div className="flex items-start justify-between gap-4">
+              {/* O produto mora no cabeçalho desde que o drawer ficou estreito (22/12/2026):
+                  custo, preço e sobra já aparecem na etapa, então a coluna da direita saiu. */}
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-[#F4F4F5] text-[#0A0A0A]">
+                  {img ? <img src={img} alt="" className="h-full w-full object-contain" /> : <PackageIcon size={20} strokeWidth={1.6} />}
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.01em] text-[#0A0A0A]">Importar produto</h2>
+                  <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-[#737373]">
+                    <span className="truncate">{product.title}</span>
+                    <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${hasStock ? "bg-[#16A34A]" : "bg-[#DC2626]"}`} />
+                    <span className="shrink-0">{hasStock ? `${stockQty} em estoque` : "Sem estoque"}</span>
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 className="text-[15px] font-semibold text-[#0F172A] leading-tight">Importar produto</h2>
-                <p className="text-[12.5px] text-[#64748B] mt-0.5">
-                  {planLimits.canPublishProducts
-                    ? "Confira os detalhes, conecte sua conta e revise antes de publicar."
-                    : "Confira os detalhes, conecte sua conta e revise. Depois você escolhe seu plano."}
-                </p>
-              </div>
+              <button
+                onClick={handleClose}
+                aria-label="Fechar"
+                className="-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#737373] transition-colors hover:bg-[#F4F4F5] hover:text-[#0A0A0A]"
+              >
+                <Cancel01Icon size={20} strokeWidth={1.6} />
+              </button>
             </div>
-            <button
-              onClick={handleClose}
-              aria-label="Fechar"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-[#64748B] transition-colors hover:bg-white hover:text-[#0F172A]"
-            >
-              <X size={16} />
-            </button>
-          </div>
 
-          {/* Stepper */}
-          <div className="mobile-hide-scrollbar overflow-x-auto border-b border-[#E5EDFF] bg-[#F8FBFF] px-4 pb-4 pt-1 sm:px-6 md:overflow-visible md:px-8 md:pb-5">
-            <div className="flex min-w-max items-center md:min-w-0">
-              {visibleSteps.map((s, i) => {
-                const active = step === s.num;
-                const done = step > s.num;
-                return (
-                  <div key={s.num} className="flex items-center md:flex-1 md:last:flex-initial">
-                    <button
-                      onClick={() => { if (done) setStep(s.num); }}
-                      className="group flex items-center gap-2"
-                      disabled={!done && !active}
-                    >
-                      <span
-                        className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold transition-all duration-300 ${
+            {/* Etapas */}
+            {step < 5 && (
+              <ol className="mobile-hide-scrollbar mt-6 flex items-center gap-2 overflow-x-auto pb-1 md:overflow-visible">
+                {visibleSteps.map((s, i) => {
+                  const active = step === s.num;
+                  const done = step > s.num;
+                  return (
+                    <li key={s.num} className="flex shrink-0 items-center gap-2 md:flex-1 md:last:flex-initial">
+                      <button
+                        onClick={() => { if (done) setStep(s.num); }}
+                        disabled={!done && !active}
+                        aria-current={active ? "step" : undefined}
+                        className={`flex h-9 items-center gap-2 rounded-full pl-1 text-[13.5px] ${active ? "pr-3.5" : "pr-1 sm:pr-3.5"} font-medium transition-colors ${
                           active
-                            ? "text-white shadow-[0_0_0_4px_rgba(37,99,235,0.16)]"
+                            ? "bg-[#F4F4F5] text-[#0A0A0A]"
                             : done
-                            ? "bg-[#2563EB] text-white"
-                            : "bg-white text-[#94A3B8] ring-1 ring-[#E2E8F0]"
-                        }`}
-                        style={active ? { background: ACCENT } : undefined}
-                      >
-                        {done ? <Check size={12} strokeWidth={3} /> : s.num}
-                      </span>
-                      <span
-                        className={`text-[13px] font-medium transition-colors ${
-                          active ? "text-[#0F172A]" : done ? "text-[#0F172A]" : "text-[#94A3B8]"
+                              ? "text-[#0A0A0A] hover:bg-[#F4F4F5]"
+                              : "text-[#A3A3A3]"
                         }`}
                       >
-                        {s.label}
-                      </span>
-                    </button>
-                    {i < visibleSteps.length - 1 && (
-                      <div className="relative mx-2 h-px w-8 overflow-hidden bg-[#DDE7FB] md:mx-3 md:w-auto md:flex-1">
-                        <div
-                          className="absolute inset-y-0 left-0 bg-[#2563EB] transition-all duration-500 ease-out"
-                          style={{ width: step > s.num ? "100%" : "0%" }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                        <span
+                          className={`flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${
+                            active
+                              ? "bg-[#2563EB] text-white"
+                              : done
+                                ? "bg-[#0A0A0A] text-white"
+                                : "border border-[#E5E5E5] text-[#A3A3A3]"
+                          }`}
+                        >
+                          {done ? <Tick02Icon size={14} strokeWidth={2.4} /> : s.num}
+                        </span>
+                        <span className={active ? "" : "hidden sm:inline"}>{s.label}</span>
+                      </button>
+                      {i < visibleSteps.length - 1 && (
+                        <span className="relative h-px w-6 overflow-hidden bg-[#E5E5E5] md:w-auto md:flex-1" aria-hidden>
+                          <span
+                            className="absolute inset-y-0 left-0 bg-[#0A0A0A] transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                            style={{ width: done ? "100%" : "0%" }}
+                          />
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
           </div>
 
-          {/* Content — animated per step */}
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-6 md:px-8" style={{ scrollbarWidth: "thin", minHeight: 0 }}>
-            {/* STEP 1 — Detalhes */}
+          {/* Conteúdo — uma etapa por vez */}
+          <div className="import-drawer__scroll min-h-0 flex-1 overflow-y-auto px-5 pt-6 sm:px-7 md:px-8 md:pt-8">
+            {/* ETAPA 1 — Detalhes */}
             {step === 1 && (
-              <div key="s2" className="step-fade space-y-6 pb-6">
+              <div key="s2" className="step-fade space-y-8 pb-10">
                 <div>
-                  <h3 className="text-[14px] font-semibold text-[#0A0A0A]">Título e precificação</h3>
-                  <p className="text-[12.5px] text-gray-500 mt-1">Edite o título e defina seu preço de venda.</p>
+                  <h3 className="text-[20px] font-semibold tracking-[-0.015em] text-[#0A0A0A]">Título e precificação</h3>
+                  <p className="mt-1 text-[14px] text-[#737373]">Edite o título e defina seu preço de venda.</p>
                 </div>
 
-                {/* Stock warning */}
                 {!hasStock && (
-                  <div className="rounded-xl border border-red-100 bg-red-50/40 px-4 py-3">
-                    <p className="text-[13px] font-medium text-red-600">Produto sem estoque disponível</p>
-                    <p className="text-[11.5px] text-red-500/80 mt-0.5">Não é possível continuar com este produto.</p>
+                  <div className="flex items-start gap-3 rounded-2xl bg-[#FEF2F2] px-4 py-3.5">
+                    <InformationCircleIcon size={20} strokeWidth={1.6} className="mt-0.5 shrink-0 text-[#DC2626]" />
+                    <div>
+                      <p className="text-[14px] font-medium text-[#991B1B]">Produto sem estoque disponível</p>
+                      <p className="mt-0.5 text-[13px] text-[#B91C1C]">Não é possível continuar com este produto.</p>
+                    </div>
                   </div>
                 )}
 
-                {/* Title */}
+                {/* Título */}
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-[12px] font-medium text-gray-600">Título do anúncio</label>
+                  <div className="mb-2 flex min-h-8 items-center justify-between gap-3">
+                    <label htmlFor="import-titulo" className="text-[13.5px] font-medium text-[#404040]">Título do anúncio</label>
                     {titleNeedsTranslation && (
                       <button
                         onClick={handleTranslate}
                         disabled={translating}
-                        className="flex min-h-11 items-center gap-1.5 text-[12px] font-medium text-[#475569] transition-colors hover:text-[#0F172A] disabled:opacity-50"
+                        className="flex min-h-9 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium text-[#404040] transition-colors hover:bg-[#F4F4F5] hover:text-[#0A0A0A] disabled:opacity-50"
                       >
-                        {translating ? <Loader2 size={13} className="animate-spin" /> : <Globe size={13} />}
+                        {translating ? <Loading03Icon size={15} className="animate-spin" /> : <Globe02Icon size={15} strokeWidth={1.6} />}
                         {translating ? "Traduzindo" : translated ? "Traduzir novamente" : "Traduzir para português"}
                       </button>
                     )}
                   </div>
-                  <input
-                    value={title}
-                    onChange={(e) => { if (e.target.value.length <= MAX_TITLE_LENGTH) setTitle(e.target.value); }}
-                    maxLength={MAX_TITLE_LENGTH}
-                    className="w-full rounded-xl border border-[#DCE7FA] bg-white px-4 py-2.5 text-[13px] text-[#0F172A] transition-colors placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none focus:ring-4 focus:ring-[#2563EB]/10"
-                    placeholder="Digite o título"
-                  />
-                  <p className="text-[10.5px] text-gray-400 text-right mt-1.5">{titleLength}/{MAX_TITLE_LENGTH}</p>
+                  <div className="relative">
+                    <input
+                      id="import-titulo"
+                      value={title}
+                      onChange={(e) => { if (e.target.value.length <= MAX_TITLE_LENGTH) setTitle(e.target.value); }}
+                      maxLength={MAX_TITLE_LENGTH}
+                      className={`${CAMPO} h-12 pr-16 text-[15px]`}
+                      placeholder="Digite o título"
+                    />
+                    <span
+                      className={`pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[12px] tabular-nums ${
+                        titleLength >= MAX_TITLE_LENGTH ? "text-[#DC2626]" : "text-[#737373]"
+                      }`}
+                    >
+                      {titleLength}/{MAX_TITLE_LENGTH}
+                    </span>
+                  </div>
                 </div>
 
-                {/* Pricing — o mais simples possível: custo → preço → lucro */}
-                <div className="space-y-3">
-                  <p className="text-[12px] font-medium text-gray-600">Seu preço de venda</p>
+                {/* Preço — custo → preço → sobra */}
+                <div className="space-y-5">
+                  <p className="text-[13.5px] font-medium text-[#404040]">Seu preço de venda</p>
 
                   {temOpcoes ? (
                     <SupplierOptionsPicker
@@ -827,164 +872,199 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                     />
                   ) : (
                   <>
+                  {/* A sugestão de preço vem na voz do Tilo. */}
+                  <FalaDoTilo>
+                    Este produto custa{" "}
+                    <strong className="font-semibold text-[#0A0A0A]">{formatBRL(costPrice)}</strong> para você.{" "}
+                    Eu sugiro vender por{" "}
+                    <strong className="font-semibold text-[#0A0A0A]">{formatBRL(suggestedPricing.suggestedSalePrice)}</strong>
+                    , mas quem decide o preço é você.
+                  </FalaDoTilo>
+
                   {/*
-                    A ficha do produto mostra só o custo. Aqui, na hora de publicar, a
-                    pessoa vê a sugestão da Velo e quanto sobra por venda — em linguagem
-                    direta, sem multiplicador nem caixas empilhadas.
+                    Preço editável (22/12/2026, pedido do dono: "deixar claro que eu consigo
+                    editar", depois "ficou grande e colado"): campo compacto com borda e lápis
+                    à esquerda, a sobra ao lado como resultado, cada um com sua legenda.
                   */}
-                  <div className="rounded-xl bg-[#F4F8FF] px-4 py-3">
-                    <p className="text-[12px] leading-[1.6] text-[#475569]">
-                      Este produto custa{" "}
-                      <span className="font-semibold text-[#0F172A]">{formatBRL(costPrice)}</span> para você.{" "}
-                      A Velo sugere vender por{" "}
-                      <span className="font-semibold text-[#0F172A]">
-                        {formatBRL(suggestedPricing.suggestedSalePrice)}
-                      </span>
-                      , mas quem decide o preço é você.
-                    </p>
-                  </div>
-
-                  {/* Sell price */}
-                  <div>
-                    <label className="text-[12px] font-medium text-gray-600 mb-2 block">
-                      Por quanto você quer vender?
-                    </label>
-                    <div className="relative">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[13px] text-gray-400">R$</span>
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        step="0.01"
-                        min="0"
-                        value={sellPrice || ""}
-                        onChange={(e) => handlePriceChange(e.target.value)}
-                        className="w-full rounded-xl border border-[#DCE7FA] bg-white pl-10 pr-4 py-3 text-[15px] font-semibold text-[#0F172A] outline-none transition-colors hover:border-[#BBD0F7] focus:border-[#2563EB] focus:bg-white focus:ring-4 focus:ring-[#2563EB]/10"
-                      />
-                    </div>
-                    {Math.abs(sellPrice - suggestedPricing.suggestedSalePrice) > 0.009 && (
-                      <button
-                        type="button"
-                        onClick={() => handlePriceChange(String(suggestedPricing.suggestedSalePrice))}
-                        className="mt-2 min-h-11 text-[12.5px] font-semibold text-[#2563EB]"
+                  <div className="grid gap-x-6 gap-y-5 pt-2 sm:grid-cols-[minmax(0,240px)_1fr] sm:items-start">
+                    <div>
+                      <label htmlFor="import-preco" className="mb-2 block text-[13px] text-[#525252]">
+                        Por quanto você quer vender?
+                      </label>
+                      <div
+                        onClick={() => precoRef.current?.focus()}
+                        className="group flex h-12 cursor-text items-center gap-1.5 rounded-xl border border-[#D4D4D4] bg-white pl-3.5 pr-1.5 transition-colors hover:border-[#A3A3A3] focus-within:border-[#2563EB] focus-within:ring-4 focus-within:ring-[#2563EB]/10"
                       >
-                        Usar preço sugerido de {formatBRL(suggestedPricing.suggestedSalePrice)}
-                      </button>
-                    )}
-                  </div>
+                        <span className="text-[15px] font-medium text-[#737373]">R$</span>
+                        <input
+                          ref={precoRef}
+                          id="import-preco"
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          min="0"
+                          value={sellPrice || ""}
+                          onChange={(e) => handlePriceChange(e.target.value)}
+                          onFocus={(e) => e.currentTarget.select()}
+                          className="min-w-0 flex-1 bg-transparent text-[19px] font-semibold text-[#0A0A0A] caret-[#2563EB] outline-none tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                        />
+                        <span
+                          aria-hidden
+                          title="Editar preço"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#525252] transition-colors group-hover:bg-[#EFF6FF] group-hover:text-[#2563EB] group-focus-within:bg-[#EFF6FF] group-focus-within:text-[#2563EB]"
+                        >
+                          <PencilEdit02Icon size={17} strokeWidth={1.6} />
+                        </span>
+                      </div>
+                      {Math.abs(sellPrice - suggestedPricing.suggestedSalePrice) > 0.009 && (
+                        <button
+                          type="button"
+                          onClick={() => handlePriceChange(String(suggestedPricing.suggestedSalePrice))}
+                          className="mt-1.5 min-h-8 text-[12.5px] font-semibold text-[#2563EB] hover:text-[#1D4ED8]"
+                        >
+                          Voltar ao sugerido ({formatBRL(suggestedPricing.suggestedSalePrice)})
+                        </button>
+                      )}
+                    </div>
 
-                  {/* Profit single line */}
-                  <div className="flex items-center justify-between rounded-xl bg-[#F4F8FF] px-4 py-3">
-                    <span className="text-[12px] text-[#64748B]">Sobra bruta estimada</span>
-                    <span className={`text-[13.5px] font-semibold ${profit > 0 ? "text-[#0F172A]" : "text-red-500"}`}>
-                      {formatBRL(profit)} <span className="text-[11px] font-medium text-gray-400 ml-1">· {profitMargin}%</span>
-                    </span>
+                    <div className="sm:border-l sm:border-[#EBEBEB] sm:pl-6">
+                      <p className="mb-2 text-[13px] text-[#525252]">Sobra bruta estimada</p>
+                      <p className="flex h-12 items-center gap-2">
+                        <span className={`text-[19px] font-semibold tabular-nums ${profit > 0 ? "text-[#0A0A0A]" : "text-[#DC2626]"}`}>
+                          {formatBRL(profit)}
+                        </span>
+                        <span className={`rounded-full px-2 py-0.5 text-[12px] font-medium tabular-nums ${profit > 0 ? "bg-[#F0FDF4] text-[#15803D]" : "bg-[#FEF2F2] text-[#B91C1C]"}`}>
+                          {profitMargin}%
+                        </span>
+                      </p>
+                      <p className="mt-1.5 text-[12.5px] leading-[1.45] text-[#737373]">Antes das taxas do Mercado Livre, frete e impostos.</p>
+                    </div>
                   </div>
-                  <p className="text-[11px] leading-4 text-[#64748B]">Antes das taxas do Mercado Livre, frete e impostos.</p>
                   </>
                   )}
 
-                  {/* Explicação honesta sobre taxas */}
-                  <div className="rounded-xl border border-[#E3EAF5] bg-white p-4">
-                    <h4 className="text-[13.5px] font-semibold text-[#0F172A]">O que ainda sai desse valor</h4>
-                    <p className="mt-1 text-[12.5px] leading-5 text-[#64748B]">
-                      A Velo mostra uma estimativa bruta: preço de venda menos o que você paga pelo produto. Quando a venda acontece, o Mercado Livre ainda desconta:
-                    </p>
-                    <ul className="mt-2 space-y-1.5 text-[12.5px] leading-5 text-[#475569]">
-                      <li>• <strong className="font-semibold text-[#0F172A]">Comissão do Mercado Livre</strong> — um percentual sobre o preço de venda, que muda conforme a categoria e o tipo de anúncio.</li>
-                      <li>• <strong className="font-semibold text-[#0F172A]">Taxa fixa</strong> — cobrada em produtos de valor mais baixo.</li>
-                      <li>• <strong className="font-semibold text-[#0F172A]">Frete</strong> — em muitos casos quem paga é o vendedor.</li>
-                      <li>• <strong className="font-semibold text-[#0F172A]">Impostos</strong> — dependem da sua situação como vendedor.</li>
-                    </ul>
-                    <p className="mt-2.5 text-[12px] leading-4.5 text-[#64748B]">
-                      Por isso o que entra no seu bolso é menor que o valor acima. Considere isso antes de definir um preço muito próximo do custo.
-                    </p>
-                  </div>
+                  {/* Explicação honesta sobre taxas — fechada, para não pesar a etapa. */}
+                  <details className="group rounded-2xl bg-[#F7F7F8] [&_summary::-webkit-details-marker]:hidden">
+                    <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3 text-[14px] font-medium text-[#0A0A0A]">
+                      <InformationCircleIcon size={18} strokeWidth={1.6} className="shrink-0 text-[#737373]" />
+                      O que ainda sai desse valor
+                      <ArrowDown01Icon size={18} strokeWidth={1.6} className="ml-auto shrink-0 text-[#737373] transition-transform duration-200 group-open:rotate-180" />
+                    </summary>
+                    <div className="px-4 pb-4 pl-[46px]">
+                      <p className="text-[13.5px] leading-[1.55] text-[#525252]">
+                        A Velo mostra uma estimativa bruta: preço de venda menos o que você paga pelo produto. Quando a venda acontece, o Mercado Livre ainda desconta:
+                      </p>
+                      <dl className="mt-3 divide-y divide-[#EBEBEB] text-[13.5px] leading-[1.5]">
+                        {TAXAS_DO_ML.map((taxa) => (
+                          <div key={taxa.nome} className="py-2.5">
+                            <dt className="font-medium text-[#0A0A0A]">{taxa.nome}</dt>
+                            <dd className="mt-0.5 text-[#525252]">{taxa.texto}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <p className="mt-2 text-[13px] leading-[1.5] text-[#737373]">
+                        Por isso o que entra no seu bolso é menor que o valor acima. Considere isso antes de definir um preço muito próximo do custo.
+                      </p>
+                    </div>
+                  </details>
                 </div>
               </div>
             )}
 
-            {/* STEP 2 — Conexão */}
+            {/* ETAPA 2 — Conexão */}
             {step === 2 && (
-              <div key="s2-connect" className="step-fade space-y-5 pb-6">
+              <div key="s2-connect" className="step-fade space-y-6 pb-10">
                 <div>
-                  <h3 className="text-[17px] font-semibold text-[#0F172A]">Conecte onde o anúncio será publicado</h3>
-                  <p className="mt-1 text-[13px] leading-5 text-[#64748B]">A Velo usa sua conta de vendedor do Mercado Livre para colocar o anúncio no ar.</p>
+                  <h3 className="text-[20px] font-semibold tracking-[-0.015em] text-[#0A0A0A]">Conecte onde o anúncio será publicado</h3>
+                  <p className="mt-1 text-[14px] leading-[1.5] text-[#737373]">A Velo usa sua conta de vendedor do Mercado Livre para colocar o anúncio no ar.</p>
                 </div>
                 {isConnectedToML === null ? (
-                  <div className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] bg-[#F8FBFF] p-4 text-[13px] text-[#475569]">
-                    <Loader2 size={18} className="animate-spin text-[#2563EB]" /> Verificando sua conta…
+                  <div className="flex items-center gap-3 rounded-2xl bg-[#F7F7F8] p-4 text-[14px] text-[#525252]">
+                    <Loading03Icon size={20} className="animate-spin text-[#2563EB]" /> Verificando sua conta…
                   </div>
                 ) : isConnectedToML ? (
-                  <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                    <CheckCircle2 size={22} className="mt-0.5 shrink-0 text-emerald-600" />
-                    <div><p className="text-[14px] font-semibold text-emerald-800">Conta conectada</p><p className="mt-1 text-[12.5px] leading-5 text-emerald-700">Tudo certo para revisar seu anúncio.</p></div>
+                  <div className="flex items-center gap-3 rounded-2xl bg-[#F0FDF4] p-4">
+                    <CheckmarkCircle02Icon size={24} strokeWidth={1.6} className="shrink-0 text-[#16A34A]" />
+                    <div>
+                      <p className="text-[15px] font-semibold text-[#14532D]">Conta conectada</p>
+                      <p className="mt-0.5 text-[13.5px] text-[#166534]">Tudo certo para revisar seu anúncio.</p>
+                    </div>
                   </div>
-                ) : semContaDeVendedor ? (
-                  <div className="rounded-xl border border-[#DBEAFE] bg-[#F8FBFF] p-4">
+                ) : (
+                  <div className="rounded-2xl border border-[#E5E5E5] p-5">
                     <div className="flex items-start gap-3">
-                      <Link2 size={22} className="mt-0.5 shrink-0 text-[#2563EB]" />
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#F4F4F5] text-[#0A0A0A]">
+                        <Link04Icon size={20} strokeWidth={1.6} />
+                      </span>
                       <div>
-                        <p className="text-[14px] font-semibold text-[#0F172A]">Conecte sua conta do Mercado Livre</p>
-                        <p className="mt-1 text-[12.5px] leading-5 text-[#64748B]">
-                          Pode conectar a conta que você já usa. Se ela ainda não estiver liberada para vender,
-                          a gente te ajuda a resolver depois — seu anúncio fica guardado.
+                        <p className="text-[15px] font-semibold text-[#0A0A0A]">Conecte sua conta do Mercado Livre</p>
+                        <p className="mt-1 text-[13.5px] leading-[1.5] text-[#737373]">
+                          {semContaDeVendedor
+                            ? "Pode conectar a conta que você já usa. Se ela ainda não estiver liberada para vender, a gente te ajuda a resolver depois — seu anúncio fica guardado."
+                            : "Você voltará para este produto com título e preço preservados."}
                         </p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={handleConnectML}
-                      className="mt-4 min-h-12 w-full rounded-xl bg-[#2563EB] px-4 text-[14px] font-semibold text-white"
+                      className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] px-5 text-[14.5px] font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
                     >
                       Conectar Mercado Livre
+                      <ArrowRight02Icon size={18} strokeWidth={1.8} />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setMlVerifyModalOpen(true)}
-                      className="mt-2 min-h-12 w-full rounded-xl border border-[#DBEAFE] bg-white px-4 text-[13px] font-medium text-[#2563EB]"
-                    >
-                      Ainda não tenho conta no Mercado Livre
-                    </button>
-                  </div>
-                ) : (
-                  <div className="rounded-xl border border-[#DBEAFE] bg-[#F8FBFF] p-4">
-                    <div className="flex items-start gap-3"><Link2 size={22} className="mt-0.5 shrink-0 text-[#2563EB]" /><div><p className="text-[14px] font-semibold text-[#0F172A]">Conecte sua conta do Mercado Livre</p><p className="mt-1 text-[12.5px] leading-5 text-[#64748B]">Você voltará para este produto com título e preço preservados.</p></div></div>
-                    <button type="button" onClick={handleConnectML} className="mt-4 min-h-12 w-full rounded-xl bg-[#2563EB] px-4 text-[14px] font-semibold text-white">Conectar Mercado Livre</button>
+                    {semContaDeVendedor && (
+                      <button
+                        type="button"
+                        onClick={() => setMlVerifyModalOpen(true)}
+                        className="mt-2 min-h-12 w-full rounded-full px-5 text-[14px] font-medium text-[#404040] transition-colors hover:bg-[#F4F4F5] hover:text-[#0A0A0A]"
+                      >
+                        Ainda não tenho conta no Mercado Livre
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
             )}
 
-            {/* STEP 3 — Revisão */}
+            {/* ETAPA 3 — Revisão */}
             {step === 3 && (
-              <div key="s3" className="step-fade space-y-6 pb-6">
+              <div key="s3" className="step-fade space-y-8 pb-10">
                 <div>
-                  <h3 className="text-[14px] font-semibold text-[#0A0A0A]">Revisar anúncio</h3>
-                  <p className="text-[12.5px] text-gray-500 mt-1">Escolha onde publicar e finalize a descrição.</p>
+                  <h3 className="text-[20px] font-semibold tracking-[-0.015em] text-[#0A0A0A]">Revisar anúncio</h3>
+                  <p className="mt-1 text-[14px] text-[#737373]">Escolha onde publicar e finalize a descrição.</p>
                 </div>
 
-                {/* Platforms — hoje a publicação é só no Mercado Livre */}
-                <div>
-                  <div className="flex items-center gap-1.5 mb-2.5">
-                    <Store size={12} className="text-gray-500" />
-                    <p className="text-[12px] font-medium text-gray-600">Onde seu anúncio vai aparecer</p>
+                {/* Prévia: como o anúncio vai aparecer */}
+                <div className="flex gap-4 rounded-2xl bg-[#F7F7F8] p-4">
+                  <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-white">
+                    {img ? <img src={img} alt="" loading="lazy" className="h-full w-full object-contain" /> : null}
                   </div>
-                  <div className="flex items-center gap-3 rounded-xl border border-[#2563EB] bg-[#EFF6FF] px-4 py-3">
-                    <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
-                    <div>
-                      <p className="text-[13px] font-semibold text-[#2563EB]">Mercado Livre</p>
-                      <p className="text-[11px] text-gray-500">
+                  <div className="min-w-0 py-0.5">
+                    <p className="line-clamp-2 text-[14.5px] font-medium leading-snug text-[#0A0A0A]">{title}</p>
+                    <p className="mt-1.5 text-[20px] font-semibold tracking-[-0.01em] text-[#0A0A0A] tabular-nums">{formatBRL(sellPrice)}</p>
+                  </div>
+                </div>
+
+                {/* Onde vai aparecer — hoje a publicação é só no Mercado Livre */}
+                <div>
+                  <p className="mb-2 text-[13.5px] font-medium text-[#404040]">Onde seu anúncio vai aparecer</p>
+                  <div className="flex items-center gap-3 rounded-2xl border border-[#E5E5E5] px-4 py-3.5">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#FFF159] text-[#0A0A0A]">
+                      <Store01Icon size={18} strokeWidth={1.6} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[14px] font-semibold text-[#0A0A0A]">Mercado Livre</p>
+                      <p className="text-[12.5px] text-[#737373]">
                         {isConnectedToML ? "Conta conectada — tudo certo para publicar" : "Conta ainda não conectada"}
                       </p>
                     </div>
-                    <span className="ml-auto flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600">
-                      <Check size={11} strokeWidth={3} className="text-white" />
-                    </span>
+                    <CheckmarkCircle02Icon size={22} strokeWidth={1.6} className={`ml-auto shrink-0 ${isConnectedToML ? "text-[#16A34A]" : "text-[#D4D4D4]"}`} />
                   </div>
                 </div>
 
-                {/* Summary */}
-                <div className="rounded-xl border border-[#DCE7FA] divide-y divide-[#EDF2FF]">
+                {/* Resumo */}
+                <dl className="divide-y divide-[#F0F0F0] rounded-2xl border border-[#E5E5E5]">
                   <Row label="Título" value={title} />
                   <Row label="Plataforma" value="Mercado Livre" />
                   {temOpcoes ? (
@@ -1005,40 +1085,26 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                       <Row label="Sobra bruta estimada" value={formatBRL(profit)} strong />
                     </>
                   )}
-                </div>
+                </dl>
 
-                {/* Mercado Livre attributes */}
+                {/* Marca e atributos do Mercado Livre */}
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-3">
-                    <label className="text-[12px] font-medium text-gray-600">Marca e atributos</label>
-                    <span className="text-[11px] font-medium text-gray-400">Exigido pelo Mercado Livre</span>
+                    <p className="text-[13.5px] font-medium text-[#404040]">Marca e atributos</p>
+                    <span className="text-[12.5px] text-[#737373]">Exigido pelo Mercado Livre</span>
                   </div>
                   <div className="grid gap-2.5 sm:grid-cols-2">
-                    <input
-                      value={brand}
-                      onChange={(e) => setBrand(e.target.value)}
-                      placeholder="Marca"
-                      className="w-full rounded-xl border border-[#DCE7FA] bg-white px-4 py-2.5 text-[13px] text-[#0F172A] outline-none transition-colors hover:border-[#BBD0F7] focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/10 placeholder:text-[#94A3B8]"
-                    />
-                    <input
-                      value={model}
-                      onChange={(e) => setModel(e.target.value)}
-                      placeholder="Modelo (opcional)"
-                      className="w-full rounded-xl border border-[#DCE7FA] bg-white px-4 py-2.5 text-[13px] text-[#0F172A] outline-none transition-colors hover:border-[#BBD0F7] focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/10 placeholder:text-[#94A3B8]"
-                    />
+                    <input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Marca" aria-label="Marca" className={`${CAMPO} h-12`} />
+                    <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="Modelo (opcional)" aria-label="Modelo" className={`${CAMPO} h-12`} />
                   </div>
                   {requiresStickerAttrs && (
                     <div className="mt-2.5 grid gap-2.5 sm:grid-cols-[1fr_150px]">
-                      <input
-                        value={albumName}
-                        onChange={(e) => setAlbumName(e.target.value)}
-                        placeholder="Nome do álbum"
-                        className="w-full rounded-xl border border-[#DCE7FA] bg-white px-4 py-2.5 text-[13px] text-[#0F172A] outline-none transition-colors hover:border-[#BBD0F7] focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/10 placeholder:text-[#94A3B8]"
-                      />
+                      <input value={albumName} onChange={(e) => setAlbumName(e.target.value)} placeholder="Nome do álbum" aria-label="Nome do álbum" className={`${CAMPO} h-12`} />
                       <select
                         value={saleFormat}
                         onChange={(e) => setSaleFormat(e.target.value === "kit" ? "kit" : "unit")}
-                        className="w-full rounded-xl border border-[#DCE7FA] bg-white px-4 py-2.5 text-[13px] text-[#0F172A] outline-none transition-colors hover:border-[#BBD0F7] focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/10"
+                        aria-label="Formato de venda"
+                        className={`${CAMPO} h-12`}
                       >
                         <option value="unit">Unidade</option>
                         <option value="kit">Kit</option>
@@ -1046,69 +1112,72 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                     </div>
                   )}
                   {!brand.trim() && (
-                    <p className="mt-1.5 text-[11.5px] text-red-600">
+                    <p className="mt-2 text-[12.5px] text-[#DC2626]">
                       Informe a marca antes de publicar. Se o produto não tem marca formal, use "Genérica".
                     </p>
                   )}
                 </div>
 
-                {/* Description */}
+                {/* Descrição — escrita pelo Tilo, a pessoa confere */}
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-[12px] font-medium text-gray-600">Descrição do anúncio</label>
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={handleGenerateDescription}
-                        disabled={generatingDesc}
-                        className="flex items-center gap-1.5 text-[11.5px] font-medium text-gray-500 hover:text-[#0A0A0A] transition-colors disabled:opacity-50"
-                      >
-                        {generatingDesc ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
-                        {generatingDesc ? "Gerando" : "Gerar com IA"}
-                      </button>
+                  <div className="mb-2 flex min-h-9 items-center justify-between gap-3">
+                    <label htmlFor="import-descricao" className="text-[13.5px] font-medium text-[#404040]">Descrição do anúncio</label>
+                    <button
+                      onClick={handleGenerateDescription}
+                      disabled={generatingDesc}
+                      className="flex min-h-9 items-center gap-1.5 rounded-full py-1 pl-1.5 pr-3 text-[13px] font-medium text-[#404040] transition-colors hover:bg-[#F4F4F5] hover:text-[#0A0A0A] disabled:opacity-50"
+                    >
+                      <AtlasAvatarIcon size={22} animated={false} />
+                      {generatingDesc ? "Escrevendo" : description.trim() ? "Reescrever com o Tilo" : "Escrever com o Tilo"}
+                    </button>
+                  </div>
+                  {generatingDesc && !description.trim() ? (
+                    <div className="rounded-2xl border border-[#E5E5E5] p-4">
+                      <FalaDoTilo pensando>Estou escrevendo uma descrição para você conferir.</FalaDoTilo>
                     </div>
-                  </div>
-                  <textarea
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder={generatingDesc ? "Preparando sua descrição…" : "Confira ou edite a descrição do anúncio"}
-                    rows={5}
-                    className="w-full resize-none rounded-xl border border-[#DCE7FA] bg-white px-4 py-3 text-[13px] text-[#0F172A] transition-colors placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none focus:ring-4 focus:ring-[#2563EB]/10"
-                  />
-                  {generatingDesc && <p className="mt-2 flex items-center gap-2 text-[12px] text-[#64748B]"><Loader2 size={13} className="animate-spin text-[#2563EB]" /> A IA está preparando uma descrição para você conferir.</p>}
-                </div>
-
-                <div className="rounded-xl border border-[#DCE7FA] bg-[#F8FBFF] p-4">
-                  <p className="text-[11px] font-semibold uppercase text-[#64748B]">Prévia do anúncio</p>
-                  <div className="mt-3 flex gap-3">
-                    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-white">{img ? <img src={img} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}</div>
-                    <div className="min-w-0"><p className="line-clamp-2 text-[13px] font-semibold text-[#0F172A]">{title}</p><p className="mt-2 text-[16px] font-bold text-[#0F172A]">{formatBRL(sellPrice)}</p></div>
-                  </div>
+                  ) : (
+                    <textarea
+                      id="import-descricao"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="Confira ou edite a descrição do anúncio"
+                      rows={7}
+                      className={`${CAMPO} resize-none py-3 leading-[1.55]`}
+                    />
+                  )}
                 </div>
               </div>
             )}
 
-            {/* STEP 4 — Success */}
+            {/* Publicado */}
             {step === 5 && publishResult && (
-              <div key="s4" className="step-fade flex flex-col items-center justify-center py-14 text-center">
-                <PublishSuccessMark color={ACCENT} />
-                <h3 className="text-[16px] font-semibold text-[#0A0A0A]">Anúncio publicado</h3>
-                <p className="text-[12.5px] text-gray-500 mt-1.5 max-w-[320px]">Seu produto já está no Mercado Livre. ID: <span className="font-medium text-[#0A0A0A]">{publishResult.item_id}</span></p>
+              <div key="s4" className="step-fade mx-auto flex max-w-[420px] flex-col items-center justify-center py-16 text-center">
+                <span className="relative mb-6">
+                  <AtlasAvatarIcon size={88} />
+                  <span className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-[#16A34A] text-white ring-4 ring-white">
+                    <Tick02Icon size={16} strokeWidth={2.6} />
+                  </span>
+                </span>
+                <h3 className="text-[22px] font-semibold tracking-[-0.015em] text-[#0A0A0A]">Anúncio publicado</h3>
+                <p className="mt-2 text-[14px] leading-[1.5] text-[#737373]">
+                  Seu produto já está no Mercado Livre. ID: <span className="font-medium text-[#0A0A0A] tabular-nums">{publishResult.item_id}</span>
+                </p>
                 <a
                   href={publishResult.permalink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-6 text-[13px] font-semibold text-white shadow-[0_10px_24px_rgba(37,99,235,0.24)] transition hover:bg-[#1D4ED8]"
+                  className="mt-7 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-6 text-[14.5px] font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
                 >
-                  <ExternalLink size={13} />
                   Abrir no Mercado Livre
+                  <LinkSquare02Icon size={17} strokeWidth={1.8} />
                 </a>
               </div>
             )}
           </div>
 
-          {/* Footer — permanece visível no celular, inclusive com o teclado aberto. */}
+          {/* Rodapé — permanece visível no celular, inclusive com o teclado aberto. */}
           <div
-            className="flex shrink-0 items-center justify-end border-t border-[#E5EDFF] bg-[#F8FBFF] px-4 py-3 sm:px-6 md:px-8 md:py-4"
+            className="flex shrink-0 items-center justify-end border-t border-[#F0F0F0] bg-white px-5 py-3 sm:px-7 md:px-8 md:py-4"
             style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))" }}
           >
             <div className="flex w-full items-center justify-end gap-2 md:w-auto">
@@ -1116,7 +1185,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                 <button
                   onClick={handleClose}
                   disabled={publishing}
-                  className="rounded-[100px] px-4 py-2 text-[12.5px] font-[400] text-[#737373] transition-all duration-[120ms] hover:text-[#0A0A0A] disabled:pointer-events-none disabled:opacity-40"
+                  className={`h-11 rounded-full px-4 text-[14px] text-[#737373] transition-colors hover:text-[#0A0A0A] disabled:pointer-events-none disabled:opacity-40 ${step > 1 ? "hidden sm:block" : ""}`}
                 >
                   Cancelar
                 </button>
@@ -1125,8 +1194,9 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                 <button
                   onClick={() => setStep(step - 1)}
                   disabled={publishing}
-                  className="rounded-[100px] border-[1.5px] border-[#E5E5E5] px-4 py-2 text-[12.5px] font-[400] text-[#0A0A0A] transition-all duration-[120ms] hover:border-[#0A0A0A] hover:bg-[#F5F5F5] disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-full border border-[#E5E5E5] pl-3.5 pr-4 text-[14px] font-medium text-[#0A0A0A] transition-colors hover:bg-[#F4F4F5] disabled:pointer-events-none disabled:opacity-40"
                 >
+                  <ArrowLeft02Icon size={17} strokeWidth={1.8} />
                   Voltar
                 </button>
               )}
@@ -1140,10 +1210,10 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                     advanceTo(2);
                   }}
                   disabled={!canAdvanceDetails}
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-6 text-[13px] font-semibold text-white shadow-[0_10px_24px_rgba(37,99,235,0.24)] transition hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-45"
+                  className={BOTAO_PRINCIPAL}
                 >
                   Continuar para conexão
-                  <ArrowRight size={13} />
+                  <ArrowRight02Icon size={18} strokeWidth={1.8} />
                 </button>
               )}
               {step === 2 && (
@@ -1157,10 +1227,10 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                     advanceTo(3);
                   }}
                   disabled={!canAdvanceConnection}
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-6 text-[13px] font-semibold text-white shadow-[0_10px_24px_rgba(37,99,235,0.24)] transition hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-45"
+                  className={BOTAO_PRINCIPAL}
                 >
                   {isConnectedToML === null ? "Verificando conta…" : "Continuar para revisão"}
-                  <ArrowRight size={13} />
+                  <ArrowRight02Icon size={18} strokeWidth={1.8} />
                 </button>
               )}
               {step === 3 && (
@@ -1178,7 +1248,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                 />
               )}
               {step === 5 && (
-                <button onClick={handleClose} className="inline-flex h-11 items-center justify-center rounded-full bg-[#2563EB] px-6 text-[13px] font-semibold text-white">
+                <button onClick={handleClose} className={BOTAO_PRINCIPAL}>
                   Concluir
                 </button>
               )}
@@ -1186,34 +1256,6 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
           </div>
         </div>
 
-        {/* ============== RIGHT — PRODUCT DETAIL ============== */}
-        <div className="hidden w-[300px] shrink-0 flex-col border-l border-[#E5EDFF] bg-[#F8FBFF] md:flex">
-          <div className="flex items-center justify-between px-6 pt-7 pb-4">
-            <h3 className="text-[13px] font-semibold text-[#0A0A0A]">Detalhes do produto</h3>
-          </div>
-          <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-5" style={{ scrollbarWidth: "thin" }}>
-            {/* Image + title */}
-            <div className="flex gap-3">
-              <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-white border border-gray-100">
-                {img ? <img src={img} alt={title} className="h-full w-full object-cover" /> : null}
-              </div>
-              <div className="min-w-0">
-                <p className="text-[12.5px] font-semibold text-[#0A0A0A] leading-snug line-clamp-2">{title || product.title}</p>
-              </div>
-            </div>
-
-            {/* Divider */}
-            <div className="h-px bg-gray-200" />
-
-            {/* Info rows — só o essencial para decidir */}
-            <div className="space-y-3">
-              <DetailRow label="Custo para você" value={formatBRL(costPrice)} />
-              <DetailRow label="Seu preço" value={<span className="font-semibold text-[#0A0A0A]">{formatBRL(sellPrice || costPrice * 2)}</span>} />
-              <DetailRow label="Sobra bruta estimada" value={<span className={profit > 0 ? "text-[#0A0A0A] font-medium" : "text-red-500"}>{formatBRL(profit)}</span>} />
-              <DetailRow label="Estoque" value={`${stockQty} un`} />
-            </div>
-          </div>
-        </div>
 
       </div>
 
@@ -1261,35 +1303,44 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
 
 
 
-      {/* Animations */}
+      {/* Entrada de cada etapa + barra de rolagem e seleção no tom do painel. */}
       <style>{`
         .step-fade {
-          animation: stepIn 150ms ease both;
+          animation: stepIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
         }
         @keyframes stepIn {
-          from { opacity: 0; transform: translateY(4px); }
+          from { opacity: 0; transform: translateY(6px); }
           to   { opacity: 1; transform: translateY(0); }
         }
+        @media (prefers-reduced-motion: reduce) {
+          .step-fade { animation: none; }
+        }
+        .import-drawer ::selection { background: rgba(37, 99, 235, 0.18); }
+        .import-drawer__scroll { scrollbar-width: thin; scrollbar-color: #E5E5E5 transparent; }
       `}</style>
     </div>
   , document.body);
 };
 
-/* ---------- Small presentational helpers ---------- */
+/* ---------- Peças de apresentação ---------- */
 
-const Row = ({ label, value, strong }: { label: string; value: React.ReactNode; strong?: boolean }) => (
-  <div className="flex items-center justify-between px-4 py-2.5">
-    <span className="text-[12px] text-gray-500">{label}</span>
-    <span className={`text-[12.5px] text-right truncate max-w-[60%] ${strong ? "font-semibold text-[#0A0A0A]" : "text-[#0A0A0A]"}`}>
-      {value}
-    </span>
+/** Fala curta do Tilo dentro do fluxo: rosto do urso + texto, sem moldura de chat. */
+const FalaDoTilo = ({ children, pensando = false }: { children: React.ReactNode; pensando?: boolean }) => (
+  <div className="flex items-start gap-3">
+    <AtlasAvatarIcon size={36} animated={pensando} className="mt-0.5" />
+    <div className="min-w-0 rounded-2xl rounded-tl-md bg-[#F7F7F8] px-4 py-3">
+      <p className="text-[12px] font-semibold text-[#0A0A0A]">Tilo</p>
+      <p className={`mt-0.5 text-[14px] leading-[1.55] text-[#525252] ${pensando ? "animate-pulse" : ""}`}>{children}</p>
+    </div>
   </div>
 );
 
-const DetailRow = ({ label, value }: { label: string; value: React.ReactNode }) => (
-  <div className="flex items-center justify-between">
-    <span className="text-[11.5px] text-gray-500">{label}</span>
-    <span className="text-[12px] text-[#0A0A0A]">{value}</span>
+const Row = ({ label, value, strong }: { label: string; value: React.ReactNode; strong?: boolean }) => (
+  <div className="flex items-center justify-between gap-4 px-4 py-3">
+    <dt className="min-w-0 text-[13.5px] text-[#737373]">{label}</dt>
+    <dd className={`max-w-[60%] shrink-0 truncate text-right text-[14px] tabular-nums ${strong ? "font-semibold text-[#0A0A0A]" : "text-[#0A0A0A]"}`}>
+      {value}
+    </dd>
   </div>
 );
 

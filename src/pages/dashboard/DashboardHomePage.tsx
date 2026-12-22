@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUpRight, ChevronDown, PlayCircle } from "lucide-react";
 import {
@@ -37,6 +37,8 @@ import { TILO_CREATE_ACTIONS } from "@/lib/tiloCreateActions";
 import { TiloIntegracoes } from "@/components/dashboard/TiloBandeja";
 
 import { useIsMobile } from "@/hooks/use-mobile";
+import { marcarPainelAberto, painelJaFoiAberto } from "@/lib/entradaNoPainel";
+import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
 
 type AtlasMessage = {
   id: string;
@@ -1173,10 +1175,29 @@ const DashboardHomePage = () => {
 };
 
 // No celular o Início é a vitrine dos mais vendidos (19/12/2026), com o botão para o
-// catálogo completo; no desktop continua o painel de onboarding.
+// catálogo completo. No desktop o Catálogo é o novo início (22/12/2026): a primeira
+// entrada em /dashboard vai para ele; depois, "Novo chat" abre esta página normalmente.
 const DashboardHomeRoute = () => {
   const isMobile = useIsMobile();
+  const { pathname, search } = useLocation();
+  // Decidido uma vez, na montagem. A largura vem direto da janela porque o
+  // useIsMobile ainda responde "desktop" no primeiro render. Com ideia da landing
+  // ou parâmetros na URL (retornos de OAuth/checkout) a pessoa fica aqui.
+  const [irAoCatalogo] = useState(
+    () =>
+      pathname === "/dashboard" &&
+      !search &&
+      !painelJaFoiAberto() &&
+      typeof window !== "undefined" &&
+      window.innerWidth >= 768 &&
+      !temIdeiaDaLanding(),
+  );
 
+  useEffect(() => {
+    marcarPainelAberto();
+  }, []);
+
+  if (irAoCatalogo) return <Navigate to="/dashboard/catalogo" replace />;
   if (isMobile) return <MobileInicioVitrine />;
 
   return <DashboardHomePage />;
