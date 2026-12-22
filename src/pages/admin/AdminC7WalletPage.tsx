@@ -58,6 +58,8 @@ type Conferencia = {
   soma_saldos: number;
   diferenca: number | null;
   em_pedidos: number;
+  /** Saques pedidos com PIX ainda não confirmado (fora do disponível, ainda na carteira da C7). */
+  em_saque?: number;
   a_entrar?: number;
   adiantado: number;
   sacado: number;
@@ -423,7 +425,9 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
     onError: (e: Error) => veloToast.error(`Não deu para conferir: ${e.message}`),
   });
 
-  const sobra = c.diferenca === null ? null : Math.round((c.diferenca - c.pendente_c7 - c.em_pedidos) * 100) / 100;
+  const emSaque = c.em_saque ?? 0;
+  const reservadoTotal = Math.round((c.em_pedidos + emSaque) * 100) / 100;
+  const sobra = c.diferenca === null ? null : Math.round((c.diferenca - c.pendente_c7 - reservadoTotal) * 100) / 100;
   const tetoNum = numero(teto);
   const tetoInvalido = teto.trim() === "" || !(tetoNum >= 0);
   const tetoIgual = !tetoInvalido && tetoNum === i.reembolso_teto_diario;
@@ -511,13 +515,17 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
             />
           </div>
           <div className="c7w-stats mt-2.5">
-            <Numero rotulo="Reservado para os lotes" valor={brl(c.em_pedidos)} nota="Pago pelos vendedores, a C7 ainda não cobrou" />
+            <Numero
+              rotulo="Reservado"
+              valor={brl(reservadoTotal)}
+              nota={emSaque > 0 ? `Lotes ${brl(c.em_pedidos)} · em saque ${brl(emSaque)}` : "Lotes pagos que a C7 ainda não cobrou e saques em andamento"}
+            />
             <Numero rotulo="C7 deve à Velo" valor={brl(c.pendente_c7)} nota="Adiantado − sacado" />
             <Numero
               rotulo="Sobra sem explicação"
               valor={brl(sobra)}
               tom={sobra === null ? undefined : Math.abs(sobra) >= 0.01 ? "ruim" : "bom"}
-              nota="Diferença − reservado − C7 deve (o certo é R$ 0,00)"
+              nota="Diferença − reservado (lotes e saques) − C7 deve (o certo é R$ 0,00)"
             />
           </div>
           {(c.a_entrar ?? 0) > 0 ? (
@@ -1302,7 +1310,7 @@ function AbaSaques() {
             <ErroCarga mensagem={mensagemDe(q.data, q.error)} onTentar={() => void q.refetch()} />
           ) : (
             <div className="c7w-stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))" }}>
-              <Numero rotulo="Adiantado" valor={q.isLoading ? "…" : brl(q.data?.adiantado)} nota="Reembolsos de pedido pagos" />
+              <Numero rotulo="Adiantado" valor={q.isLoading ? "…" : brl(q.data?.adiantado)} nota="Reembolsos de pedido e saques pagos" />
               <Numero rotulo="Sacado" valor={q.isLoading ? "…" : brl(q.data?.sacado)} nota="Saques da C7" />
               <Numero
                 rotulo="Pendente"

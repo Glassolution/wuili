@@ -66,6 +66,7 @@ import {
   vistaRecarga,
 } from "../_shared/c7CompraFluxo.ts";
 import { diaDoSaque, textoDoDia } from "../_shared/c7Lote.ts";
+import { paraValidaPay } from "../_shared/chavePix.ts";
 import { jaDevolvidoAoSaldo, situacaoGuardada, verificarReembolso } from "../_shared/c7Reembolso.ts";
 import {
   abrirDevolucaoDeSaldo,
@@ -386,7 +387,7 @@ async function estado(supa: Supa, userId: string, compraId: string) {
 // ── acesso e livro ──────────────────────────────────────────────────────────
 async function acesso(supa: Supa, userId: string, liberadoNoModo: boolean, liberado: boolean) {
   if (!liberadoNoModo) return { ok: true, ativo: false, liberado: false };
-  const { data: perfil } = await supa.from("profiles").select("pix_key").eq("user_id", userId).maybeSingle();
+  const { data: perfil } = await supa.from("profiles").select("pix_key,pix_key_type").eq("user_id", userId).maybeSingle();
   const saldo = await lerSaldo(supa, userId);
   return {
     ok: true,
@@ -399,7 +400,8 @@ async function acesso(supa: Supa, userId: string, liberadoNoModo: boolean, liber
     reservado: await reservado(supa, userId),
     devolucao: await devolucaoPendente(supa, userId),
     saque: saqueSePedirAgora(),
-    tem_chave_pix: !!perfil?.pix_key,
+    // Chave no formato que a ValidaPay aceita (chavePix.ts); inválida = pede para cadastrar de novo.
+    tem_chave_pix: !!paraValidaPay(perfil?.pix_key, perfil?.pix_key_type),
     pagar_automatico: await lerPagarAutomatico(supa, userId),
     espera: await esperaDeSaldo(supa, userId, Number(saldo)),
     reembolsos_abertos: await reembolsosAbertos(supa, userId),
@@ -465,11 +467,56 @@ type CompraDaVenda = { id: string; user_id: string; estado: string; valor_pago: 
 type CreditoDaVenda = { compra_id: string; status: string; valor: number; origem: string; created_at: string; creditado_em: string | null; cancelado_motivo: string | null };
 type ReembolsoVenda = { id: string; compra_id: string; status: string; valor: number; motivo_recusa: string | null; created_at: string; decidido_em: string | null };
 
+/**
+ * Foto de cada venda (janela "Pedir reembolso"). orders.product_image quase sempre vem vazio
+ * nas vendas do ML (22/12/2026): usa a miniatura do anúncio (user_publications pelo id do
+ * item no JSON da venda) ou a 1ª foto do produto do catálogo. http → https.
+ */
+async function fotosDasVendas(supa: Supa, userId: string, linhas: Array<Record<string, unknown>>): Promise<Map<string, string>> {
+  const fotos = new Map<string, string>();
+  const https = (u: unknown) => (typeof u === "string" && u.trim() ? u.trim().replace(/^http:\/\//i, "https://") : null);
+  const itemDa = (raw: unknown): string | null => {
+    const itens = (raw as { order_items?: Array<{ item?: { id?: string } }> } | null)?.order_items;
+    const id = Array.isArray(itens) ? itens[0]?.item?.id : null;
+    return typeof id === "string" && id ? id : null;
+  };
+  const faltam = linhas.filter((l) => {
+    const f = https(l.product_image);
+    if (f) fotos.set(String(l.ml_order_id), f);
+    return !f;
+  });
+  if (faltam.length === 0) return fotos;
+  const itens = [...new Set(faltam.map((l) => itemDa(l.raw)).filter((x): x is string => !!x))];
+  const pubs = new Map<string, { thumbnail: string | null; catalog_product_id: string | null }>();
+  if (itens.length) {
+    const { data } = await supa.from("user_publications").select("ml_item_id,thumbnail,catalog_product_id")
+      .eq("user_id", userId).in("ml_item_id", itens).limit(200);
+    for (const p of (data ?? []) as Array<{ ml_item_id: string; thumbnail: string | null; catalog_product_id: string | null }>) pubs.set(p.ml_item_id, p);
+  }
+  const catalogo = [...new Set(faltam.map((l) => (l.catalog_product_id as string | null) ?? pubs.get(itemDa(l.raw) ?? "")?.catalog_product_id ?? null)
+    .filter((x): x is string => !!x))];
+  const imagens = new Map<string, string>();
+  if (catalogo.length) {
+    const { data } = await supa.from("catalog_products").select("id,images").in("id", catalogo);
+    for (const c of (data ?? []) as Array<{ id: string; images: unknown }>) {
+      const primeira = Array.isArray(c.images) ? https(c.images.find((i) => typeof i === "string" && i.trim())) : null;
+      if (primeira) imagens.set(c.id, primeira);
+    }
+  }
+  for (const l of faltam) {
+    const pub = pubs.get(itemDa(l.raw) ?? "");
+    const cat = (l.catalog_product_id as string | null) ?? pub?.catalog_product_id ?? null;
+    const f = https(pub?.thumbnail) ?? (cat ? imagens.get(cat) ?? null : null);
+    if (f) fotos.set(String(l.ml_order_id), f);
+  }
+  return fotos;
+}
+
 async function vendas(supa: Supa, userId: string, pagina: unknown) {
   const p = Math.max(0, Math.min(500, Math.floor(Number(pagina) || 0)));
   const sellers = await sellersDoUsuario(supa, userId);
   const { data, count } = await supa.from("orders")
-    .select("id,ml_order_id,status,product_title,product_image,quantity,sale_price,total_amount,ordered_at,created_at,raw", { count: "exact" })
+    .select("id,ml_order_id,status,product_title,product_image,catalog_product_id,quantity,sale_price,total_amount,ordered_at,created_at,raw", { count: "exact" })
     .eq("platform", "mercadolivre").or(filtroDono(userId, sellers)).not("ml_order_id", "is", null)
     .order("ordered_at", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false })
     .range(p * POR_PAGINA_VENDAS, p * POR_PAGINA_VENDAS + POR_PAGINA_VENDAS - 1);
@@ -493,6 +540,7 @@ async function vendas(supa: Supa, userId: string, pagina: unknown) {
       .in("compra_id", compras.map((c) => c.id)).order("created_at", { ascending: true });
     for (const k of (ks ?? []) as CreditoDaVenda[]) creditos.set(k.compra_id, k); // fica o mais recente
   }
+  const fotos = await fotosDasVendas(supa, userId, linhas);
   const lista = linhas.map((l) => {
     const id = String(l.ml_order_id);
     const c = compras.find((x) => x.ml_order_ids.includes(id)) ?? null;
@@ -512,7 +560,7 @@ async function vendas(supa: Supa, userId: string, pagina: unknown) {
     return {
       ml_order_id: id,
       titulo: l.product_title,
-      imagem: l.product_image,
+      imagem: fotos.get(String(l.ml_order_id)) ?? null,
       quantidade: l.quantity,
       valor_venda: Number(l.total_amount ?? l.sale_price ?? 0),
       data: l.ordered_at ?? l.created_at,
@@ -592,8 +640,11 @@ async function livro(supa: Supa, userId: string, pagina: unknown) {
 async function devolverSaldo(supa: Supa, userId: string) {
   const pendente = await devolucaoPendente(supa, userId);
   if (pendente) return json({ ok: true, devolucao: pendente, mensagem: `Você já tem um saque pedido. Pagamento previsto: ${pendente.previsto_texto}.` });
-  const { data: perfil } = await supa.from("profiles").select("pix_key").eq("user_id", userId).maybeSingle();
+  const { data: perfil } = await supa.from("profiles").select("pix_key,pix_key_type").eq("user_id", userId).maybeSingle();
   if (!perfil?.pix_key) return json({ ok: false, motivo: "sem_chave_pix", mensagem: "Cadastre sua chave Pix para receber o saque." });
+  if (!paraValidaPay(perfil.pix_key, perfil.pix_key_type)) {
+    return json({ ok: false, motivo: "sem_chave_pix", mensagem: "Sua chave Pix está incompleta ou inválida. Cadastre de novo para receber o saque." });
+  }
   const saldo = await lerSaldo(supa, userId);
   if (saldo < 1) return json({ ok: false, motivo: "sem_saldo", mensagem: "Você não tem saldo disponível para sacar." });
   const r = await abrirDevolucaoDeSaldo(supa, { userId, valor: saldo, motivo: "Devolução do Saldo Velo pedida pelo vendedor", pedidoPeloVendedor: true });

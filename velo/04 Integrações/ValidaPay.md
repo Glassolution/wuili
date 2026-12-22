@@ -1,6 +1,6 @@
 ---
-atualizado: 2026-12-03
-fontes: [supabase/functions/_shared/validapay.ts, AGENTS.md, roadmap.md]
+atualizado: 2026-12-22
+fontes: [supabase/functions/_shared/validapay.ts, supabase/functions/_shared/chavePix.ts, AGENTS.md, roadmap.md]
 ---
 # ValidaPay
 
@@ -20,6 +20,13 @@ Gateway de pagamento atual (cartão e Pix) das assinaturas da Velo. Substituiu M
 - **Voucher Base (02/12/2026):** republicada somente `validapay-checkout`, única importadora de `_shared/coupons.ts`. Quatro sessões reais, todas HTTP 200, confirmaram no Pix e cartão: Base R$ 34,93 na primeira cobrança e R$ 49,90/mês depois; Pro R$ 49,90 e R$ 89,90/mês depois. Desconto apenas no ciclo 1, sem anual/Business e até 30/06/2027. Dez testes passaram (3 Vitest e 7 Deno); nenhuma cobrança concluída, quatro assinaturas pendentes de teste removidas. Preços e secrets preservados.
 
 Ver também: [[Assinatura e checkout]], [[Cancelamento confirmado no provedor]], [[Tabelas - Assinaturas e pagamentos]].
+
+## PIX de saída (saque), lido na documentação em 22/12/2026
+- Endpoint certo: **POST `/v1/wallet/withdraw`** (escopo `wallet/write`), corpo `{ amount (reais), pixKey, pixKeyType: CPF|CNPJ|EMAIL|PHONE|EVP }`. `/v1/wallet/transfers` **não existe** na documentação. O 403 do teste de 22/12 veio daí e/ou da credencial sem o escopo; o único 403 documentado é "escopo fora da credencial".
+- Formatos: CPF/CNPJ só dígitos; telefone `+55` + DDD + número, sem espaços; e-mail; aleatória = UUID. Normalização em `_shared/chavePix.ts` (`paraValidaPay`), usado também pela tela da chave Pix (`PixKeyModal`).
+- Resposta `CONFIRMED` ou `PROCESSING` (não é falha: confere em GET `/v1/wallet/withdrawals/:id`, final `CONFIRMED`|`ERROR`). Sem webhook e sem chave de idempotência: mesmo valor para a mesma conta em 5 min = `DUPLICATE_OUTBOUND_TRANSACTION` (tratado como incerto).
+- **Bloqueio em produção:** "só é possível sacar para contas de mesma titularidade" (`OWNERSHIP_MISMATCH`): o saque só vai para chave do mesmo CPF/CNPJ da conta ValidaPay. Pagar vendedor (terceiro) depende de a ValidaPay liberar PIX para terceiros ou outro produto (perguntar ao suporte). Taxa R$ 0,47 por saque; limite diário padrão R$ 3.000.
+- Usado em `sacarPix`/`consultarSaquePix` (`c7-carteira-admin`). O `sendPixPayout` antigo (afiliados, `admin-pay-seller`) ainda usa os endpoints que não existem → [[Próximos passos]].
 
 ## Preços integrais restaurados (03/12/2026)
 - Base mensal R$39,90, Pro mensal R$79,90, Business preservado R$189,90; dois produtos/preços novos, sem alterar produtos ou contratos anteriores. Configuração compartilhada em `_shared/planPriceConfig.ts` com secrets novos `VALIDAPAY_PRICE_BASE_20261203`/`VALIDAPAY_PRICE_PRO_20261203`.

@@ -560,6 +560,43 @@ export async function sendPixPayout(input: {
     : new ValidaPayError("Não foi possível enviar o Pix de repasse", 500, lastError);
 }
 
+// ── Saque (PIX de saída) ────────────────────────────────────────────────────
+// docs.validapay.com.br › Saques (lido em 22/12/2026): POST /v1/wallet/withdraw, escopo
+// wallet/write, corpo { amount (reais), pixKey, pixKeyType: CPF|CNPJ|EMAIL|PHONE|EVP }.
+// Responde CONFIRMED ou PROCESSING ("PROCESSING não é falha": confirmar depois em
+// GET /v1/wallet/withdrawals/:withdrawalId, status final CONFIRMED ou ERROR; não há webhook).
+// Sem idempotency-key: a ValidaPay recusa o mesmo valor na mesma conta em 5 min com
+// DUPLICATE_OUTBOUND_TRANSACTION. Em produção a chave de destino precisa ser da MESMA
+// titularidade (CPF/CNPJ) da conta ValidaPay (OWNERSHIP_MISMATCH). Rota sem o escopo na
+// credencial responde 403.
+export type SaquePix = { withdrawalId: string; status: string; amount?: number; feeAmount?: number };
+
+export async function sacarPix(input: { amount: number; pixKey: string; pixKeyType: "CPF" | "CNPJ" | "EMAIL" | "PHONE" | "EVP" }): Promise<SaquePix> {
+  // deno-lint-ignore no-explicit-any -- payload do gateway não é tipado
+  const r = await validaPayFetch<any>("/v1/wallet/withdraw", {
+    method: "POST",
+    scope: "wallet/write",
+    body: JSON.stringify({ amount: Number(input.amount.toFixed(2)), pixKey: input.pixKey, pixKeyType: input.pixKeyType }),
+  });
+  const n = r?.data ?? r;
+  return { withdrawalId: String(n?.withdrawalId ?? n?.id ?? ""), status: String(n?.status ?? "").toUpperCase(), amount: n?.amount, feeAmount: n?.feeAmount };
+}
+
+export async function consultarSaquePix(withdrawalId: string): Promise<SaquePix> {
+  // deno-lint-ignore no-explicit-any -- payload do gateway não é tipado
+  const r = await validaPayFetch<any>(`/v1/wallet/withdrawals/${encodeURIComponent(withdrawalId)}`, { method: "GET", scope: "wallet/read" });
+  const n = r?.data ?? r;
+  return { withdrawalId: String(n?.withdrawalId ?? n?.id ?? withdrawalId), status: String(n?.status ?? "").toUpperCase(), amount: n?.amount, feeAmount: n?.feeAmount };
+}
+
+/** Código de erro da ValidaPay no corpo (ex.: OWNERSHIP_MISMATCH), se houver. */
+export function codigoDoErro(e: unknown): string {
+  const d = (e as ValidaPayError)?.details as Record<string, unknown> | string | null | undefined;
+  if (!d || typeof d === "string") return "";
+  const c = d.code ?? d.error ?? (d.error as Record<string, unknown> | undefined)?.code ?? d.errorCode;
+  return typeof c === "string" ? c : "";
+}
+
 /** Comparação de strings resistente a timing attacks. */
 export function safeEqual(a: string, b: string): boolean {
   const ab = new TextEncoder().encode(a);

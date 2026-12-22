@@ -3,7 +3,7 @@
 // "verificar_reembolso"): passou → vai para o admin; não passou → o motivo.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, CircleCheck, Info, Loader2 } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, Loader2, Package } from "lucide-react";
 import { BotoesJanela, classeBotao, JanelaCarteira, type Variante } from "./JanelaCarteira";
 import { CHAVE_ACESSO_C7, chamarC7, formatBRL, type ListaVendasCarteira, rotuloDaVendaNaCarteira, type VendaDaCarteira } from "./compraC7";
 
@@ -17,6 +17,20 @@ const TOM: Record<string, string> = {
 };
 
 const dataCurta = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
+
+// Foto da venda; sem foto ou link quebrado, o ícone de pacote (nunca um quadro vazio).
+function FotoDaVenda({ src }: { src: string | null }) {
+  const [falhou, setFalhou] = useState(false);
+  return (
+    <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-black/[0.06] bg-white dark:border-white/10 dark:bg-white/5">
+      {src && !falhou ? (
+        <img src={src} alt="" className="h-full w-full object-contain p-0.5" loading="lazy" referrerPolicy="no-referrer" onError={() => setFalhou(true)} />
+      ) : (
+        <Package size={18} strokeWidth={1.5} className="text-[#A1A1AA]" />
+      )}
+    </span>
+  );
+}
 
 function LinhaVenda({ v, escolhida, onEscolher }: { v: VendaDaCarteira; escolhida: boolean; onEscolher: () => void }) {
   const r = rotuloDaVendaNaCarteira(v);
@@ -41,11 +55,7 @@ function LinhaVenda({ v, escolhida, onEscolher }: { v: VendaDaCarteira; escolhid
         >
           {escolhida && <span className="h-2 w-2 rounded-full bg-[#2563EB]" />}
         </span>
-        {v.imagem ? (
-          <img src={v.imagem} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-[#F4F4F5] object-cover" loading="lazy" />
-        ) : (
-          <span className="h-10 w-10 shrink-0 rounded-lg bg-[#F4F4F5] dark:bg-white/10" />
-        )}
+        <FotoDaVenda src={v.imagem} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium text-[#111111] dark:text-white">{v.titulo}</span>
           <span className="block text-[11px] text-[#8E8E93]">
@@ -130,7 +140,9 @@ export default function PedirReembolsoJanela({ variante, onFechar }: { variante:
       ) : vendas.length === 0 ? (
         <p className="py-8 text-center text-[13px] text-[#737373]">Nenhuma venda do Mercado Livre ainda.</p>
       ) : (
-        <ul className="mt-2 space-y-2">
+        // data-velo-flat-buttons: a regra global de relevo (index.css, botões com classe "bg-[#1…")
+        // pegava o "dark:bg-[#1E3A8A]" da linha e punha sombra borrada no título e no número.
+        <ul className="mt-2 space-y-2" data-velo-flat-buttons>
           {vendas.map((v) => (
             <LinhaVenda
               key={v.ml_order_id}

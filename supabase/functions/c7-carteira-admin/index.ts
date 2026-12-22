@@ -10,7 +10,7 @@
 //  • saldos { busca, pagina }               → Saldo Velo por vendedor.
 //  • livro { user_id?, tipo?, pagina }      → livro-caixa (c7_movimentos).
 //  • reembolsos { filtro: abertos|todos, pagina }
-//  • enviar_reembolso { id, valor? }        → aprova e manda o PIX (sendPixPayout).
+//  • enviar_reembolso { id, valor? }        → aprova e manda o PIX (ValidaPay POST /v1/wallet/withdraw, ver validapay.ts sacarPix).
 //  • marcar_reembolso { id, enviado, ref? } → resolve um PIX de resultado incerto
 //                                              depois de conferir na ValidaPay.
 //  • recusar_reembolso { id, motivo }
@@ -63,7 +63,8 @@ import { diaDoSaque, textoDoDia } from "../_shared/c7Lote.ts";
 import { FILTRO_NAO_LIGADO } from "../_shared/c7Sync.ts";
 import { mlFetch } from "../_shared/mlClient.ts";
 import { getSellerAccessToken } from "../_shared/mlSellerToken.ts";
-import { sendPixPayout, ValidaPayError } from "../_shared/validapay.ts";
+import { codigoDoErro, consultarSaquePix, sacarPix, ValidaPayError } from "../_shared/validapay.ts";
+import { paraValidaPay } from "../_shared/chavePix.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -136,17 +137,22 @@ async function somar(supa: Supa, tabela: string, coluna: string, filtros: (q: Su
 
 // ── conferência ─────────────────────────────────────────────────────────────
 async function conferencia(supa: Supa) {
-  const [cart, somaRpc, adiantado, sacado, reservadaRpc, aEntrarRpc] = await Promise.all([
+  const [cart, somaRpc, adiantado, sacado, reservadaRpc, aEntrarRpc, emSaqueRpc] = await Promise.all([
     lerCarteiraC7(),
     supa.rpc("c7_soma_saldos"),
-    somar(supa, "c7_reembolsos", "valor", (q) => q.eq("tipo", "pedido").eq("status", "enviado")),
+    // Adiantado: PIX que a Velo já pagou pela ValidaPay com dinheiro que está na carteira da C7
+    // (reembolso de pedido e, desde 22/12, saque do Saldo Velo).
+    somar(supa, "c7_reembolsos", "valor", (q) => q.in("tipo", ["pedido", "saldo"]).eq("status", "enviado")),
     somar(supa, "c7_saques", "valor", (q) => q),
     supa.rpc("c7_soma_reservada"),
     supa.rpc("c7_soma_a_entrar"),
+    supa.rpc("c7_soma_em_saque"),
   ]);
   const somaSaldos = Number(somaRpc?.data ?? 0);
   // Reservado para os lotes (na fila ou enviando): ainda está na carteira da C7 e já tem dono.
   const emPedidos = r2(Number(reservadaRpc?.data ?? 0));
+  // Em saque: saque pedido, PIX ainda não confirmado (saiu do disponível, continua na carteira da C7).
+  const emSaque = r2(Number(emSaqueRpc?.data ?? 0));
   const carteira = cart.ok ? Number(cart.dados.saldo) : null;
   const pendenteC7 = r2(adiantado - sacado);
   return {
@@ -159,18 +165,21 @@ async function conferencia(supa: Supa) {
     soma_saldos: somaSaldos,
     diferenca: carteira === null ? null : r2(carteira - somaSaldos),
     em_pedidos: emPedidos,
+    em_saque: emSaque,
     // O que a C7 ainda vai creditar (não entra na conta: só vira disponível quando o admin marca).
     a_entrar: r2(Number(aEntrarRpc?.data ?? 0)),
     adiantado,
     sacado,
     pendente_c7: pendenteC7,
-    // Trava = disponível + reservado. O "a entrar" nunca conta.
-    menor: carteira !== null && carteira + 0.009 < somaSaldos + emPedidos,
+    // Trava = disponível + reservado (lotes e saques em andamento). O "a entrar" nunca conta.
+    menor: carteira !== null && carteira + 0.009 < somaSaldos + emPedidos + emSaque,
     em: new Date().toISOString(),
   };
 }
 
 async function conferir(supa: Supa) {
+  // Fecha os PIX que ficaram em processamento na ValidaPay antes de conferir.
+  await conferirSaquesValidaPay(supa, null).catch(() => null);
   const c = await conferencia(supa);
   await supa.from("c7_sync_state").update({ conferencia_em: c.em, conferencia: c }).eq("id", 1);
   if (!c.ok) {
@@ -178,7 +187,7 @@ async function conferir(supa: Supa) {
       `Não deu para ler a carteira da C7 (${c.erro}). Confira na página Carteira C7.`);
   } else if (c.menor) {
     await avisarAdmins(supa, "c7-conferencia-menor", 20, "Carteira C7 menor que os Saldos Velo",
-      `A carteira da C7 tem ${brl(c.carteira_c7 ?? 0)}; os Saldos Velo disponíveis somam ${brl(c.soma_saldos)} e o reservado para os lotes ${brl(c.em_pedidos)}. Veja a página Carteira C7.`);
+      `A carteira da C7 tem ${brl(c.carteira_c7 ?? 0)}; os Saldos Velo disponíveis somam ${brl(c.soma_saldos)} o reservado para os lotes ${brl(c.em_pedidos)} e os saques em andamento ${brl(c.em_saque)}. Veja a página Carteira C7.`);
   }
   const antigos = await creditosAntigos(supa);
   if (antigos.quantidade > 0) {
@@ -318,6 +327,18 @@ async function avisarSemChave(supa: Supa, userId: string, valor: number, reembol
   });
 }
 
+/** Texto amigável para a recusa da ValidaPay (o detalhe técnico vai junto, curto). */
+function mensagemDaValidaPay(status: number, msg: string): string {
+  if (msg === "OWNERSHIP_MISMATCH") return "A ValidaPay só permite saque para chave Pix do mesmo CPF/CNPJ da conta da Velo (OWNERSHIP_MISMATCH).";
+  if (msg === "INSUFFICIENT_BALANCE") return "Sem saldo disponível na conta ValidaPay da Velo.";
+  if (msg === "DAILY_LIMIT_EXCEEDED") return "Passou do limite diário de saque da ValidaPay.";
+  if (msg === "INVALID_PIX_KEY" || msg === "PIX_KEY_NOT_FOUND") return "A chave Pix do vendedor não foi aceita (inválida ou não encontrada).";
+  if (status === 403) return "A ValidaPay não autorizou o envio. Confira a permissão de PIX de saída da conta.";
+  if (status === 401) return "A ValidaPay recusou a chave de acesso (401). Confira a VALIDAPAY_API_KEY.";
+  if (status === 400 || status === 422) return `A ValidaPay recusou os dados do PIX (chave Pix ou valor): ${msg.slice(0, 160)}`;
+  return `A ValidaPay recusou o PIX (${status}): ${msg.slice(0, 160)}`;
+}
+
 /** Aprova e manda o PIX. Erro de rede/5xx: o resultado fica incerto ("enviando") para conferir. */
 type ResultadoPix = { ok: boolean; http?: number; status?: string; motivo?: string; mensagem?: string; valor?: number };
 
@@ -325,11 +346,13 @@ type ResultadoPix = { ok: boolean; http?: number; status?: string; motivo?: stri
 async function enviarPix(supa: Supa, adminId: string, id: string, valor: number | null): Promise<ResultadoPix> {
   const { data: r } = await supa.from("c7_reembolsos").select("id,user_id,tipo,valor,motivo").eq("id", id).maybeSingle();
   if (!r) return { ok: false, http: 404, mensagem: MENSAGENS.nao_encontrado };
-  const { data: perfil } = await supa.from("profiles").select("pix_key").eq("user_id", r.user_id).maybeSingle();
+  const { data: perfil } = await supa.from("profiles").select("pix_key,pix_key_type").eq("user_id", r.user_id).maybeSingle();
   const chave = String(perfil?.pix_key ?? "").trim();
-  if (!chave) {
+  // Formato da ValidaPay (CPF/CNPJ só dígitos, telefone +55…, tipo da chave): ver chavePix.ts.
+  const destino = paraValidaPay(chave, perfil?.pix_key_type ?? null);
+  if (!chave || !destino) {
     await avisarSemChave(supa, r.user_id, Number(r.valor), r.id);
-    await supa.from("c7_reembolsos").update({ erro: "sem chave Pix; vendedor avisado", updated_at: new Date().toISOString() })
+    await supa.from("c7_reembolsos").update({ erro: chave ? "chave Pix inválida; vendedor avisado" : "sem chave Pix; vendedor avisado", updated_at: new Date().toISOString() })
       .eq("id", id).in("status", ["pendente", "falhou"]);
     return { ok: false, motivo: "sem_chave_pix", mensagem: MENSAGENS.sem_chave_pix };
   }
@@ -339,23 +362,44 @@ async function enviarPix(supa: Supa, adminId: string, id: string, valor: number 
 
   const valorPix = Number(ini.valor);
   try {
-    const resp = await sendPixPayout({
-      pixKey: chave,
-      amount: valorPix,
-      description: r.tipo === "pedido" ? "Velo - reembolso de pedido C7" : "Velo - saque do Saldo Velo",
-      externalReference: `c7reemb_${id}`,
-    });
-    const node = (resp?.data ?? resp) as Record<string, unknown>;
-    const ref = String(node?.id ?? node?.transferId ?? node?.endToEndId ?? node?.e2eId ?? "") || null;
-    await supa.rpc("c7_reembolso_concluir", { p_id: id, p_enviado: true, p_ref: ref, p_resposta: resp, p_erro: null, p_admin: adminId });
-    return { ok: true, status: "enviado", valor: valorPix };
+    const saque = await sacarPix({ amount: valorPix, pixKey: destino.pixKey, pixKeyType: destino.pixKeyType });
+    if (saque.status === "CONFIRMED") {
+      await supa.rpc("c7_reembolso_concluir", { p_id: id, p_enviado: true, p_ref: saque.withdrawalId || null, p_resposta: saque, p_erro: null, p_admin: adminId });
+      return { ok: true, status: "enviado", valor: valorPix };
+    }
+    if (saque.status === "ERROR") {
+      await supa.rpc("c7_reembolso_concluir", { p_id: id, p_enviado: false, p_ref: null, p_resposta: saque, p_erro: "ValidaPay: saque com ERROR", p_admin: adminId });
+      return { ok: false, motivo: "falhou", mensagem: "A ValidaPay não concluiu o PIX. Nada foi enviado." };
+    }
+    // PROCESSING: a ValidaPay ainda está processando. Fica "enviando" (em saque) com o id;
+    // conferirSaquesValidaPay confirma depois (Pagar todos, conferência diária).
+    await supa.from("c7_reembolsos").update({
+      validapay_ref: saque.withdrawalId || null, validapay_resposta: saque,
+      erro: "processando na ValidaPay", updated_at: new Date().toISOString(),
+    }).eq("id", id).eq("status", "enviando");
+    return { ok: true, status: "processando", valor: valorPix, mensagem: "PIX em processamento na ValidaPay. A Velo confere e confirma sozinha." };
   } catch (e) {
     const status = e instanceof ValidaPayError ? e.status : 0;
-    const msg = e instanceof Error ? e.message : String(e);
-    const recusadoDeVez = status >= 400 && status < 500 && status !== 408 && status !== 409 && status !== 429; // 409: pode ser o mesmo PIX repetido
+    const codigo = codigoDoErro(e);
+    const msg = codigo || (e instanceof Error ? e.message : String(e));
+    // 409, 408, 429 e DUPLICATE_OUTBOUND_TRANSACTION: pode ser o mesmo PIX repetido → incerto.
+    const recusadoDeVez = status >= 400 && status < 500 && status !== 408 && status !== 409 && status !== 429 &&
+      codigo !== "DUPLICATE_OUTBOUND_TRANSACTION";
     if (recusadoDeVez) {
-      await supa.rpc("c7_reembolso_concluir", { p_id: id, p_enviado: false, p_ref: null, p_resposta: null, p_erro: `ValidaPay ${status}: ${msg}`, p_admin: adminId });
-      return { ok: false, motivo: "falhou", mensagem: `A ValidaPay recusou o PIX: ${msg}. Nada foi enviado; dá para tentar de novo ou recusar.` };
+      // Falha definitiva: nada saiu. Saque do Saldo Velo volta sozinho ao disponível (com aviso);
+      // reembolso de pedido fica "falhou" para tentar de novo.
+      const motivoErro = mensagemDaValidaPay(status, msg);
+      const { data: fim } = await supa.rpc("c7_reembolso_concluir", { p_id: id, p_enviado: false, p_ref: null, p_resposta: null, p_erro: `ValidaPay ${status}: ${motivoErro}`, p_admin: adminId });
+      if (status === 403) {
+        await avisarAdmins(supa, "validapay-pix-saida-403", 6, "ValidaPay não autorizou o PIX de saída",
+          "A ValidaPay respondeu 403 ao enviar um PIX. Confira a permissão de PIX de saída (transferências) da conta na ValidaPay.");
+      }
+      const voltou = fim?.saldo_devolvido === true;
+      return {
+        ok: false,
+        motivo: status === 403 ? "nao_autorizado" : "falhou",
+        mensagem: `${motivoErro} Nada foi enviado.${voltou ? " O valor voltou para o saldo disponível do vendedor, que foi avisado." : " Dá para tentar de novo ou recusar."}`,
+      };
     }
     await supa.from("c7_reembolsos").update({ erro: `resultado incerto (${status || "rede"}): ${msg}`.slice(0, 500), updated_at: new Date().toISOString() })
       .eq("id", id).eq("status", "enviando");
@@ -410,21 +454,54 @@ async function saquesSemana(supa: Supa) {
   };
 }
 
+/**
+ * PIX que ficaram PROCESSING na ValidaPay: consulta o saque e fecha (CONFIRMED → enviado;
+ * ERROR → falha definitiva, saque volta ao disponível). Sem resposta: continua em saque.
+ */
+async function conferirSaquesValidaPay(supa: Supa, adminId: string | null) {
+  const { data } = await supa.from("c7_reembolsos").select("id,validapay_ref")
+    .eq("status", "enviando").not("validapay_ref", "is", null).limit(50);
+  const r = { confirmados: 0, com_erro: 0, processando: 0 };
+  for (const l of (data ?? []) as Array<{ id: string; validapay_ref: string }>) {
+    try {
+      const s = await consultarSaquePix(l.validapay_ref);
+      if (s.status === "CONFIRMED") {
+        await supa.rpc("c7_reembolso_concluir", { p_id: l.id, p_enviado: true, p_ref: l.validapay_ref, p_resposta: s, p_erro: null, p_admin: adminId });
+        r.confirmados++;
+      } else if (s.status === "ERROR") {
+        await supa.rpc("c7_reembolso_concluir", { p_id: l.id, p_enviado: false, p_ref: null, p_resposta: s, p_erro: "ValidaPay: saque com ERROR", p_admin: adminId });
+        r.com_erro++;
+      } else r.processando++;
+    } catch {
+      r.processando++;
+    }
+  }
+  return r;
+}
+
 /** Paga os saques de um dia (e os atrasados de antes), um PIX por vez, até 90 s por chamada. */
 async function pagarSaquesSemana(supa: Supa, adminId: string, dia: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return json({ ok: false, mensagem: "Dia inválido." }, 400);
+  await conferirSaquesValidaPay(supa, adminId);
   const { data } = await supa.from("c7_reembolsos").select("id,valor,created_at")
     .eq("tipo", "saldo").in("status", ["pendente", "falhou"]).order("created_at").limit(500);
   const doDia = ((data ?? []) as Array<{ id: string; valor: number; created_at: string }>).filter((l) => diaDoSaque(new Date(l.created_at)) <= dia);
   const inicio = Date.now();
-  const r = { enviados: 0, valor_enviado: 0, sem_chave: 0, falharam: 0, incertos: 0, restantes: 0 };
+  const r = { enviados: 0, valor_enviado: 0, processando: 0, sem_chave: 0, falharam: 0, incertos: 0, restantes: 0 };
   for (const l of doDia) {
     if (Date.now() - inicio > 90_000) {
       r.restantes++;
       continue;
     }
     const x = await enviarPix(supa, adminId, l.id, null);
-    if (x.ok) {
+    if (x.motivo === "nao_autorizado") {
+      // Problema da conta ValidaPay, não do vendedor: para aqui para não devolver todos os saques à toa.
+      r.falharam++;
+      r.restantes = doDia.length - (r.enviados + r.processando + r.sem_chave + r.falharam + r.incertos);
+      return json({ ok: false, ...r, mensagem: `${x.mensagem} Os outros saques continuam esperando.` });
+    }
+    if (x.ok && x.status === "processando") r.processando++;
+    else if (x.ok) {
       r.enviados++;
       r.valor_enviado = Math.round((r.valor_enviado + Number(x.valor ?? l.valor)) * 100) / 100;
     } else if (x.motivo === "sem_chave_pix") r.sem_chave++;
@@ -432,8 +509,9 @@ async function pagarSaquesSemana(supa: Supa, adminId: string, dia: string) {
     else r.falharam++;
   }
   const partes = [`${r.enviados} PIX enviados (${brl(r.valor_enviado)})`];
-  if (r.sem_chave) partes.push(`${r.sem_chave} sem chave Pix (vendedor avisado)`);
-  if (r.falharam) partes.push(`${r.falharam} recusados pela ValidaPay`);
+  if (r.processando) partes.push(`${r.processando} em processamento na ValidaPay (a Velo confirma depois)`);
+  if (r.sem_chave) partes.push(`${r.sem_chave} sem chave Pix válida (vendedor avisado)`);
+  if (r.falharam) partes.push(`${r.falharam} recusados pela ValidaPay (o valor voltou ao saldo do vendedor)`);
   if (r.incertos) partes.push(`${r.incertos} sem confirmação: confira na ValidaPay antes de marcar`);
   if (r.restantes) partes.push(`${r.restantes} ficaram para a próxima rodada: clique de novo`);
   return json({ ok: true, ...r, mensagem: partes.join(" · ") + "." });
@@ -446,7 +524,11 @@ async function marcarReembolso(supa: Supa, adminId: string, id: string, enviado:
   });
   if (error) throw new Error(`c7_reembolso_concluir: ${error.message}`);
   if (!data?.ok) return json({ ok: false, mensagem: MENSAGENS[data?.erro] ?? `Não deu: ${data?.erro}` });
-  return json({ ok: true, status: data.status });
+  return json({
+    ok: true,
+    status: data.status,
+    mensagem: data.saldo_devolvido ? "Marcado como não enviado. O valor voltou para o saldo disponível do vendedor." : undefined,
+  });
 }
 
 async function recusarReembolso(supa: Supa, adminId: string, id: string, motivo: string) {
@@ -475,7 +557,7 @@ async function saques(supa: Supa) {
   const { data } = await supa.from("c7_saques").select("id,valor,sacado_em,observacao,registrado_por,created_at")
     .order("sacado_em", { ascending: false }).limit(200);
   const [adiantado, sacado] = await Promise.all([
-    somar(supa, "c7_reembolsos", "valor", (q) => q.eq("tipo", "pedido").eq("status", "enviado")),
+    somar(supa, "c7_reembolsos", "valor", (q) => q.in("tipo", ["pedido", "saldo"]).eq("status", "enviado")),
     somar(supa, "c7_saques", "valor", (q) => q),
   ]);
   return { ok: true, linhas: (data ?? []).map((l: Record<string, unknown>) => ({ ...l, valor: Number(l.valor) })), adiantado, sacado, pendente: r2(adiantado - sacado) };

@@ -290,11 +290,14 @@ async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: 
       resumo.carteira_sem_resposta++;
       return "parar";
     }
-    const [{ data: soma }, { data: reservada }] = await Promise.all([supa.rpc("c7_soma_saldos"), supa.rpc("c7_soma_reservada")]);
-    const somaSaldos = Math.round((Number(soma ?? 0) + Number(reservada ?? 0)) * 100) / 100;
+    const [{ data: soma }, { data: reservada }, { data: emSaque }] = await Promise.all([
+      supa.rpc("c7_soma_saldos"), supa.rpc("c7_soma_reservada"), supa.rpc("c7_soma_em_saque"),
+    ]);
+    // Saque pedido e ainda não pago também é dinheiro de vendedor parado na carteira da C7.
+    const somaSaldos = Math.round((Number(soma ?? 0) + Number(reservada ?? 0) + Number(emSaque ?? 0)) * 100) / 100;
     if (Number(cart.dados.saldo) + 0.009 < somaSaldos) {
       await avisarAdmins(supa, "c7-carteira-menor", 2, "Carteira C7 menor que os Saldos Velo",
-        `A carteira da C7 tem ${brl(Number(cart.dados.saldo))}, mas os Saldos Velo disponíveis + o reservado para os lotes somam ${brl(somaSaldos)}. A fila de compras parou até conferir.`);
+        `A carteira da C7 tem ${brl(Number(cart.dados.saldo))}, mas os Saldos Velo disponíveis + o reservado para os lotes + os saques em andamento somam ${brl(somaSaldos)}. A fila de compras parou até conferir.`);
       resumo.parada_carteira_menor++;
       return "parar";
     }
