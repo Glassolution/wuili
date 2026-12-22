@@ -743,6 +743,13 @@
       "when": 1797796772186,
       "tag": "0105_0105_c7_chaves_saque",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797971193793,
+      "tag": "0106_0106_c7_saque_em_saque",
+      "breakpoints": true
     }
   ]
 }

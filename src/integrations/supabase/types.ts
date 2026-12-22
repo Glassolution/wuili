@@ -6756,6 +6756,15 @@ export type Database = {
         }
         Returns: Json
       }
+      c7_reembolso_falha_definitiva: {
+        Args: {
+          p_admin: string
+          p_erro: string
+          p_id: string
+          p_resposta: Json
+        }
+        Returns: Json
+      }
       c7_reembolso_iniciar: {
         Args: {
           p_admin: string
@@ -6784,6 +6793,7 @@ export type Database = {
       }
       c7_soltar_fila: { Args: Record<PropertyKey, never>; Returns: undefined }
       c7_soma_a_entrar: { Args: Record<PropertyKey, never>; Returns: number }
+      c7_soma_em_saque: { Args: Record<PropertyKey, never>; Returns: number }
       c7_soma_reservada: { Args: Record<PropertyKey, never>; Returns: number }
       c7_soma_saldos: { Args: Record<PropertyKey, never>; Returns: number }
       catalog_gallery_urls_hash: { Args: { p_images: Json }; Returns: string }
