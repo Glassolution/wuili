@@ -1,3 +1,6 @@
+## Conectar antes de pagar ao publicar — 22/12/2026
+- [x] Catálogo e formulário do Tilo voltam a pedir a conexão do Mercado Livre antes dos planos (desfaz a mudança de 17/12, que derrubou os pagamentos de 31% para 10% de quem clica num plano).
+
 ## Pagar antes de conectar ao publicar — 17/12/2026
 - [x] Abrir os planos antes da conexão para contas sem acesso pago no catálogo; esperar a leitura do plano e preservar contas pagas.
 - [x] No formulário do Tilo, priorizar os planos e ocultar a conexão para contas grátis, sem mudar preços nem limites.

@@ -82,6 +82,9 @@ import AtlasPublishComposer from "@/components/dashboard/AtlasPublishComposer";
 describe("AtlasPublishComposer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Cada teste começa sem rascunho salvo de outro.
+    window.localStorage.clear();
+    window.sessionStorage.clear();
     Object.assign(planState, { plan: "base", loading: false, canPublishProducts: true, isFree: false });
     // Produto do catálogo e integração do Mercado Livre conectada.
     maybeSingle
@@ -96,35 +99,15 @@ describe("AtlasPublishComposer", () => {
     await screen.findByDisplayValue(/Fone Bluetooth TWS/);
   };
 
-  it("abre os planos sem pedir conexão no catálogo para quem ainda não pagou", async () => {
+  it("pede a conexão do Mercado Livre no catálogo antes de mostrar os planos a quem ainda não pagou", async () => {
     Object.assign(planState, { plan: "gratis", canPublishProducts: false, isFree: true });
+    maybeSingle.mockReset().mockResolvedValue({ data: null, error: null });
     const close = vi.fn();
     render(<MemoryRouter><ImportProductModal open onClose={close} product={PRODUTO} /></MemoryRouter>);
-    await waitFor(() => expect(openUpgrade).toHaveBeenCalledWith({ defaultPlan: "base", origin: "product_import", productId: "prod-1" }));
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("Continuar para conexão")).not.toBeInTheDocument();
-    expect(maybeSingle).not.toHaveBeenCalled();
-    expect(invoke).not.toHaveBeenCalled();
-  });
-
-  it("espera confirmar o plano antes de abrir conexão ou pagamento", () => {
-    Object.assign(planState, { plan: "gratis", loading: true, canPublishProducts: false, isFree: true });
-    render(<MemoryRouter><ImportProductModal open onClose={vi.fn()} product={PRODUTO} /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar para conexão" }));
+    expect(await screen.findByRole("button", { name: "Conectar Mercado Livre" })).toBeInTheDocument();
     expect(openUpgrade).not.toHaveBeenCalled();
-    expect(maybeSingle).not.toHaveBeenCalled();
-    expect(screen.queryByText("Continuar para conexão")).not.toBeInTheDocument();
-  });
-
-  it("oferece o plano no Tilo antes de exigir a conta do Mercado Livre", async () => {
-    Object.assign(planState, { plan: "gratis", canPublishProducts: false, isFree: true });
-    maybeSingle.mockReset().mockResolvedValueOnce({ data: PRODUTO, error: null }).mockResolvedValueOnce({ data: null, error: null });
-    await carregar();
-    expect(screen.queryByRole("button", { name: /Conectar Mercado Livre/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Agora a descrição/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Revisar antes de publicar/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Publicar no Mercado Livre$/ }));
-    expect(openUpgrade).toHaveBeenCalledTimes(1);
-    expect(publicarNoMercadoLivre).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
   });
 
   it("mantém a publicação do catálogo disponível para assinantes Go", async () => {
@@ -258,8 +241,8 @@ describe("AtlasPublishComposer", () => {
     expect(screen.getByRole("button", { name: /^Publicar no Mercado Livre$/ })).not.toBeDisabled();
   });
 
-  it.each(["base", "go"])("oferece conectar para assinantes %s sem conta do Mercado Livre", async (plan) => {
-    Object.assign(planState, { plan, isFree: plan === "go" });
+  it.each(["gratis", "base", "go"])("oferece conectar no plano %s sem conta do Mercado Livre, antes de qualquer pagamento", async (plan) => {
+    Object.assign(planState, { plan, isFree: plan !== "base", canPublishProducts: plan !== "gratis" });
     maybeSingle.mockReset();
     maybeSingle
       .mockResolvedValueOnce({ data: PRODUTO, error: null })
@@ -272,5 +255,6 @@ describe("AtlasPublishComposer", () => {
     fireEvent.click(screen.getByRole("button", { name: /Revisar antes de publicar/ }));
     expect(screen.getByRole("button", { name: /^Publicar no Mercado Livre$/ })).toBeDisabled();
     expect(publicarNoMercadoLivre).not.toHaveBeenCalled();
+    expect(openUpgrade).not.toHaveBeenCalled();
   });
 });

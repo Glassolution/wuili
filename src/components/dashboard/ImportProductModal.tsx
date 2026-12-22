@@ -86,17 +86,6 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   const upgradeModal = useUpgradeModal();
   const planLimits = usePlanLimits();
   const isStartMode = false;
-  const needsPayment = planLimits.plan === "gratis";
-  const paymentOpened = useRef(false);
-
-  // Não montar a conexão antes de confirmar acesso pago, nem ao retomar rascunhos.
-  useEffect(() => {
-    if (!open) { paymentOpened.current = false; return; }
-    if (planLimits.loading || !needsPayment || !product || paymentOpened.current) return;
-    paymentOpened.current = true;
-    onClose();
-    upgradeModal.open({ defaultPlan: "base", origin: "product_import", productId: product.id });
-  }, [open, planLimits.loading, needsPayment, product, onClose, upgradeModal]);
 
   const [step, setStep] = useState(1); // Start at step 1 (details)
   const [title, setTitle] = useState("");
@@ -155,7 +144,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   // "Genérica" como fallback; sem modelo, cai para uma versão curta do título.
   // Check ML connection
   useEffect(() => {
-    if (!user || !open || planLimits.loading || needsPayment) return;
+    if (!user || !open) return;
     (async () => {
       const { data } = await supabase
         .from("user_integrations")
@@ -165,7 +154,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
         .maybeSingle();
       setIsConnectedToML(!!data?.access_token);
     })();
-  }, [user, open, planLimits.loading, needsPayment]);
+  }, [user, open]);
 
   // Animate
   useEffect(() => {
@@ -399,15 +388,15 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   };
 
   useEffect(() => {
-    if (!open || planLimits.loading || needsPayment || step !== 3 || description.trim() || generatingDesc || autoDescriptionAttempted.current) return;
+    if (!open || step !== 3 || description.trim() || generatingDesc || autoDescriptionAttempted.current) return;
     autoDescriptionAttempted.current = true;
     void handleGenerateDescription();
-  }, [description, generatingDesc, open, step, planLimits.loading, needsPayment]);
+  }, [description, generatingDesc, open, step]);
 
   // Sugere um nome diferente já no campo editável. Uma resposta atrasada nunca
   // sobrescreve uma restauração de rascunho nem algo que a pessoa digitou.
   useEffect(() => {
-    if (!open || planLimits.loading || needsPayment || !product || !user?.id || autoTitleAttempted.current.has(product.id)) return;
+    if (!open || !product || !user?.id || autoTitleAttempted.current.has(product.id)) return;
     autoTitleAttempted.current.add(product.id);
     const draft = readProductImportDraft(user.id, product.id);
     const original = product.title.length > MAX_TITLE_LENGTH
@@ -421,7 +410,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
       })
       .catch((error) => console.warn("[titulo-anuncio] sugestão indisponível:", error));
     return () => { active = false; };
-  }, [open, product, user?.id, planLimits.loading, needsPayment]);
+  }, [open, product, user?.id]);
 
   const trackError = (detail: string) => {
     trackMobileHomeEvent(user?.id, "import_flow_error", { productId: product?.id, detail });
@@ -656,7 +645,6 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
     irParaPaginaDePlanos();
   };
 
-  if (planLimits.loading || needsPayment) return null;
   if (!open && !visible) return null;
   if (!product) return null;
 
@@ -721,7 +709,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                 <p className="text-[12.5px] text-[#64748B] mt-0.5">
                   {planLimits.canPublishProducts
                     ? "Confira os detalhes, conecte sua conta e revise antes de publicar."
-                    : "Escolha seu plano antes de conectar a conta do Mercado Livre."}
+                    : "Confira os detalhes, conecte sua conta e revise. Depois você escolhe seu plano."}
                 </p>
               </div>
             </div>

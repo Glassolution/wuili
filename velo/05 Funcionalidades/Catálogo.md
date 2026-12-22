@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-19
+atualizado: 2026-12-22
 fontes: [CLAUDE.md, roadmap.md]
 ---
 # Catálogo
@@ -27,5 +27,5 @@ Produtos da [[C7Drop]] para o usuário escolher e importar.
 
 Tabelas: [[Tabelas - Catálogo]].
 
-## Pagamento antes de conectar ao publicar
-Ao abrir Publicar produto sem plano pago, ImportProductModal abre PlansUpgradeModal antes de mostrar qualquer etapa de conexão, inclusive ao retomar um rascunho. Aguarda a leitura do plano; com acesso pago, mantém Detalhes → Conexão → Revisão. AtlasPublishComposer também verifica o plano antes de exigir conexão e não oferece conectar para contas grátis. Go legado com assinatura em vigor é acesso pago e não deve ser enviado ao pagamento pela classificação isFree. Preços e limites permanecem iguais.
+## Conexão antes do pagamento ao publicar
+Desde 22/12/2026 a ordem voltou a ser Detalhes → Conexão do Mercado Livre → Revisão → planos, também para contas sem plano pago (`ImportProductModal`, `AtlasPublishComposer`). O teste de 17 a 22/12, que abria os planos antes da conexão, foi retirado: de quem clicou num plano sem ter conectado, 2 de 21 pagaram; antes, 21 de 67. Preços e limites permanecem iguais. O cartão do Tilo (`AtlasAnuncioPronto`) continua abrindo os planos no Publicar → [[Pagamento no Publicar do anúncio]].
