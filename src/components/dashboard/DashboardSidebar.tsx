@@ -28,6 +28,7 @@ import { definirContaNoPainel } from "@/lib/contaNoPainel";
 import { definirFimDoTeste } from "@/lib/prazoDoTeste";
 import { bestAccessSubscription, resolveAccessPlan } from "@/lib/subscriptionAccess";
 import { AFFILIATE_APPLICATION_EVENT } from "@/pages/dashboard/AffiliateQuizPage";
+import { ESTADO_NOVO_CHAT } from "@/lib/entradaNoPainel";
 import "./DashboardSidebar.css";
 
 type IconeDoItem = ComponentType<IconeReferenciaProps>;
@@ -64,7 +65,7 @@ const SECOES: NavSecao[] = [
     titulo: "Criar",
     itens: [
       { id: "catalogo", label: "Catálogo", Icon: ShoppingCart01Icon, to: "/dashboard/catalogo" },
-      { id: "inicio", label: "Novo chat", Icon: PlusSignIcon, to: "/dashboard", end: true },
+      { id: "inicio", label: "Novo chat", Icon: PlusSignIcon, to: "/dashboard", end: true, state: ESTADO_NOVO_CHAT },
       // Conectar o Mercado Livre é o passo sem o qual não se vende (substituiu
       // "Modelos" a pedido do dono, 29/11/2026).
       { id: "integracoes", label: "Integrações", Icon: Plug01Icon, to: "/dashboard/conexoes" },
@@ -152,8 +153,9 @@ const SidebarNavLink = ({ item, recolhida, contador = 0 }: { item: NavItem; reco
     className: "velo-sidebar-link",
   };
 
-  // "Novo projeto" é uma ação: nunca fica aceso.
-  if (item.state) {
+  // "Novo projeto" é uma ação: nunca fica aceso. O "Novo chat" (com `end`) leva
+  // a marca no state e continua aceso no chat (NavLink abaixo).
+  if (item.state && !item.end) {
     return (
       <li>
         <Link to={item.to} state={item.state} {...comum}>
@@ -179,7 +181,7 @@ const SidebarNavLink = ({ item, recolhida, contador = 0 }: { item: NavItem; reco
 
   return (
     <li>
-      <NavLink to={item.to} end={item.end} {...comum}>
+      <NavLink to={item.to} end={item.end} state={item.state} {...comum}>
         {conteudo}
       </NavLink>
     </li>

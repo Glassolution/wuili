@@ -37,7 +37,7 @@ import { TILO_CREATE_ACTIONS } from "@/lib/tiloCreateActions";
 import { TiloIntegracoes } from "@/components/dashboard/TiloBandeja";
 
 import { useIsMobile } from "@/hooks/use-mobile";
-import { marcarPainelAberto, painelJaFoiAberto } from "@/lib/entradaNoPainel";
+import { veioPeloNovoChat } from "@/lib/entradaNoPainel";
 import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
 
 type AtlasMessage = {
@@ -1175,29 +1175,27 @@ const DashboardHomePage = () => {
 };
 
 // No celular o Início é a vitrine dos mais vendidos (19/12/2026), com o botão para o
-// catálogo completo. No desktop o Catálogo é o novo início (22/12/2026): a primeira
-// entrada em /dashboard vai para ele; depois, "Novo chat" abre esta página normalmente.
+// catálogo completo. No desktop o Catálogo é o início (22/12/2026): /dashboard leva
+// a ele, e o chat do Tilo só abre pelo "Novo chat" ou com ideia da landing
+// (src/lib/entradaNoPainel.ts).
 const DashboardHomeRoute = () => {
   const isMobile = useIsMobile();
-  const { pathname, search } = useLocation();
-  // Decidido uma vez, na montagem. A largura vem direto da janela porque o
-  // useIsMobile ainda responde "desktop" no primeiro render. Com ideia da landing
-  // ou parâmetros na URL (retornos de OAuth/checkout) a pessoa fica aqui.
+  const { pathname, search, hash, state } = useLocation();
+  // Decidido uma vez, ao abrir a página: a ideia da landing é consumida pelo chat
+  // logo depois, e refazer a conta tiraria a pessoa da conversa. A largura vem
+  // direto da janela porque o useIsMobile ainda responde "desktop" no primeiro render.
   const [irAoCatalogo] = useState(
     () =>
       pathname === "/dashboard" &&
-      !search &&
-      !painelJaFoiAberto() &&
       typeof window !== "undefined" &&
       window.innerWidth >= 768 &&
+      !veioPeloNovoChat(state) &&
       !temIdeiaDaLanding(),
   );
 
-  useEffect(() => {
-    marcarPainelAberto();
-  }, []);
-
-  if (irAoCatalogo) return <Navigate to="/dashboard/catalogo" replace />;
+  // Parâmetros e hash seguem junto (retornos de OAuth do ML, checkout etc. são
+  // tratados pelo layout em qualquer página do painel).
+  if (irAoCatalogo) return <Navigate to={{ pathname: "/dashboard/catalogo", search, hash }} replace />;
   if (isMobile) return <MobileInicioVitrine />;
 
   return <DashboardHomePage />;
