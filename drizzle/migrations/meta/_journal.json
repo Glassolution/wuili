@@ -750,6 +750,13 @@
       "when": 1797971193793,
       "tag": "0106_0106_c7_saque_em_saque",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797976595599,
+      "tag": "0107_0107_c7_saque_manual",
+      "breakpoints": true
     }
   ]
 }

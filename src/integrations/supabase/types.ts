@@ -912,6 +912,31 @@ export type Database = {
         }
         Relationships: []
       }
+      c7_chave_pix_trocas: {
+        Row: {
+          final_antiga: string | null
+          final_nova: string | null
+          id: number
+          trocada_em: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          final_antiga?: string | null
+          final_nova?: string | null
+          id?: number
+          trocada_em?: string
+          user_id: string
+        }
+        Update: {
+          final_antiga?: string | null
+          final_nova?: string | null
+          id?: number
+          trocada_em?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       c7_compras: {
         Row: {
           automatica: boolean
@@ -1039,6 +1064,7 @@ export type Database = {
           cancelado_motivo: string | null
           compra_id: string
           created_at: string
+          creditado_automatico: boolean
           creditado_em: string | null
           creditado_por: string | null
           id: string
@@ -1057,6 +1083,7 @@ export type Database = {
           cancelado_motivo?: string | null
           compra_id: string
           created_at?: string
+          creditado_automatico?: boolean
           creditado_em?: string | null
           creditado_por?: string | null
           id?: string
@@ -1074,6 +1101,7 @@ export type Database = {
           cancelado_motivo?: string | null
           compra_id?: string
           created_at?: string
+          creditado_automatico?: boolean
           creditado_em?: string | null
           creditado_por?: string | null
           id?: string
@@ -1265,13 +1293,18 @@ export type Database = {
           aprovado_por: string | null
           automatico: boolean
           compra_id: string | null
+          confirmado_valor_alto: boolean
           created_at: string
+          e2e_id: string | null
           enviado_em: string | null
           erro: string | null
           id: string
           motivo: string
+          pago_em: string | null
+          pago_por: string | null
           pedido_pelo_vendedor: boolean
           pix_chave: string | null
+          pix_chave_tipo: string | null
           status: string
           tipo: string
           updated_at: string
@@ -1286,13 +1319,18 @@ export type Database = {
           aprovado_por?: string | null
           automatico?: boolean
           compra_id?: string | null
+          confirmado_valor_alto?: boolean
           created_at?: string
+          e2e_id?: string | null
           enviado_em?: string | null
           erro?: string | null
           id?: string
           motivo: string
+          pago_em?: string | null
+          pago_por?: string | null
           pedido_pelo_vendedor?: boolean
           pix_chave?: string | null
+          pix_chave_tipo?: string | null
           status?: string
           tipo: string
           updated_at?: string
@@ -1306,13 +1344,18 @@ export type Database = {
           aprovado_por?: string | null
           automatico?: boolean
           compra_id?: string | null
+          confirmado_valor_alto?: boolean
           created_at?: string
+          e2e_id?: string | null
           enviado_em?: string | null
           erro?: string | null
           id?: string
           motivo?: string
+          pago_em?: string | null
+          pago_por?: string | null
           pedido_pelo_vendedor?: boolean
           pix_chave?: string | null
+          pix_chave_tipo?: string | null
           status?: string
           tipo?: string
           updated_at?: string
@@ -1333,6 +1376,7 @@ export type Database = {
       }
       c7_reembolsos_venda: {
         Row: {
+          automatico: boolean
           compra_id: string
           created_at: string
           decidido_em: string | null
@@ -1351,6 +1395,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          automatico?: boolean
           compra_id: string
           created_at?: string
           decidido_em?: string | null
@@ -1368,6 +1413,7 @@ export type Database = {
           verificacao?: NonNullable<Json>
         }
         Update: {
+          automatico?: boolean
           compra_id?: string
           created_at?: string
           decidido_em?: string | null
@@ -1444,10 +1490,13 @@ export type Database = {
       c7_sync_state: {
         Row: {
           alertas_enviados: NonNullable<Json>
+          carteira_base: number | null
+          carteira_sobra_anterior: number | null
           compra_api: string
           compra_trava_ate: string | null
           conferencia: Json | null
           conferencia_em: string | null
+          credito_automatico: boolean
           criar_produtos_api: boolean
           cursor_atualizado_desde: string | null
           diagnostico_token: string | null
@@ -1479,10 +1528,13 @@ export type Database = {
         ComputedFields: never
         Insert: {
           alertas_enviados?: NonNullable<Json>
+          carteira_base?: number | null
+          carteira_sobra_anterior?: number | null
           compra_api?: string
           compra_trava_ate?: string | null
           conferencia?: Json | null
           conferencia_em?: string | null
+          credito_automatico?: boolean
           criar_produtos_api?: boolean
           cursor_atualizado_desde?: string | null
           diagnostico_token?: string | null
@@ -1513,10 +1565,13 @@ export type Database = {
         }
         Update: {
           alertas_enviados?: NonNullable<Json>
+          carteira_base?: number | null
+          carteira_sobra_anterior?: number | null
           compra_api?: string
           compra_trava_ate?: string | null
           conferencia?: Json | null
           conferencia_em?: string | null
+          credito_automatico?: boolean
           criar_produtos_api?: boolean
           cursor_atualizado_desde?: string | null
           diagnostico_token?: string | null
@@ -1544,6 +1599,46 @@ export type Database = {
           ultimo_sucesso_em?: string | null
           updated_at?: string
           usar_preco_vip?: boolean
+        }
+        Relationships: []
+      }
+      c7_validapay_retiradas: {
+        Row: {
+          created_at: string
+          criado_por: string | null
+          erro: string | null
+          id: string
+          resposta: Json | null
+          semana: string
+          status: string
+          updated_at: string
+          valor: number
+          withdrawal_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          criado_por?: string | null
+          erro?: string | null
+          id?: string
+          resposta?: Json | null
+          semana: string
+          status?: string
+          updated_at?: string
+          valor: number
+          withdrawal_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          criado_por?: string | null
+          erro?: string | null
+          id?: string
+          resposta?: Json | null
+          semana?: string
+          status?: string
+          updated_at?: string
+          valor?: number
+          withdrawal_id?: string | null
         }
         Relationships: []
       }
@@ -6676,6 +6771,7 @@ export type Database = {
       }
       apply_visitor_origin: { Args: { p_visitor_id: string }; Returns: boolean }
       auth_email_exists: { Args: { p_email: string }; Returns: boolean }
+      c7_chave_norm: { Args: { t: string }; Returns: string }
       c7_compra_devolver_ao_saldo: {
         Args: { p_compra: string; p_motivo: string; p_valor: number }
         Returns: Json
@@ -6693,6 +6789,7 @@ export type Database = {
         Args: { p_compra: string; p_estado: string; p_motivo: string }
         Returns: Json
       }
+      c7_conferir_livro: { Args: Record<PropertyKey, never>; Returns: Json }
       c7_credito_abrir: {
         Args: {
           p_admin: string
@@ -6783,6 +6880,7 @@ export type Database = {
         Args: { p_admin: string; p_id: string }
         Returns: Json
       }
+      c7_reembolso_venda_aprovar_auto: { Args: { p_id: string }; Returns: Json }
       c7_reembolso_venda_recusar: {
         Args: { p_admin: string; p_id: string; p_motivo: string }
         Returns: Json
@@ -6791,11 +6889,38 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      c7_saque_abrir: {
+        Args: {
+          p_chave: string
+          p_chave_tipo: string
+          p_compra?: string
+          p_motivo: string
+          p_pedido_pelo_vendedor: boolean
+          p_user: string
+          p_valor: number
+        }
+        Returns: Json
+      }
+      c7_saque_liberado: { Args: { p_user: string }; Returns: Json }
+      c7_saque_marcar_nao_pago: {
+        Args: { p_admin: string; p_id: string; p_motivo: string }
+        Returns: Json
+      }
+      c7_saque_marcar_pago: {
+        Args: {
+          p_admin: string
+          p_confirmar_alto?: boolean
+          p_e2e: string
+          p_id: string
+        }
+        Returns: Json
+      }
       c7_soltar_fila: { Args: Record<PropertyKey, never>; Returns: undefined }
       c7_soma_a_entrar: { Args: Record<PropertyKey, never>; Returns: number }
       c7_soma_em_saque: { Args: Record<PropertyKey, never>; Returns: number }
       c7_soma_reservada: { Args: Record<PropertyKey, never>; Returns: number }
       c7_soma_saldos: { Args: Record<PropertyKey, never>; Returns: number }
+      c7_totais_carteira: { Args: Record<PropertyKey, never>; Returns: Json }
       catalog_gallery_urls_hash: { Args: { p_images: Json }; Returns: string }
       catalog_payload_access_allowed: {
         Args: {
