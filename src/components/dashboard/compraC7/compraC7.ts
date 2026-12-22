@@ -156,7 +156,7 @@ export type DevolucaoSaldo = { id: string; valor: number; status: string; create
 
 export type AcessoC7 = {
   ok: boolean;
-  /** Vendedor no fluxo da API (compra_api = todos, ou admin para admin): Saldo Velo visível. */
+  /** Vendedor no público da compra pela API (grupos + vendedores escolhidos, 0108): Saldo Velo visível. */
   ativo: boolean;
   /** E a API da C7 está no ar: só aí as telas escondem os links do fornecedor. */
   liberado: boolean;

@@ -24,6 +24,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { veloToast } from "@/components/ui/velo-toast";
 import "@/styles/admin-c7-carteira.css";
+import { E2E_RE, normalizarE2e } from "../../../supabase/functions/_shared/c7E2e";
 
 /**
  * Carteira C7 (Etapa 2, rodada 3, 18/12/2026): o dinheiro da compra pela API da C7.
@@ -48,6 +49,8 @@ import "@/styles/admin-c7-carteira.css";
  */
 
 type Vendedor = { user_id: string; nome: string; email: string | null; tem_pix: boolean };
+type GrupoPublico = "admin" | "base" | "pro" | "business";
+type PublicoResumo = { grupos: GrupoPublico[]; usuarios: Vendedor[]; texto: string; todos: boolean };
 type Conferencia = {
   ok: boolean;
   erro: string | null;
@@ -81,8 +84,9 @@ type Resumo = {
   mensagem?: string;
   interruptores: {
     compra_api: "desligada" | "admin" | "todos";
+    /** Quem vê a compra pela API (0108): grupos + vendedores escolhidos. */
+    publico?: PublicoResumo;
     reembolso_automatico: boolean;
-    reembolso_teto_diario: number;
     credito_automatico?: boolean;
     api_fora: boolean;
     usar_preco_vip: boolean;
@@ -124,7 +128,7 @@ type Movimento = {
 };
 type Saque = { id: string; valor: number; sacado_em: string; observacao: string | null };
 
-type Aba = "resumo" | "pedidos" | "creditos" | "reembolsos" | "saldos" | "livro" | "saques" | "lancamento";
+type Aba = "resumo" | "pendencias" | "vendedores" | "c7" | "lancamento";
 type Tom = "bom" | "ruim" | "aviso" | "info";
 
 const TIPOS_LIVRO: Record<string, string> = {
@@ -144,11 +148,22 @@ const STATUS_REEMBOLSO: Record<Reembolso["status"], { rotulo: string; tom?: Tom 
   enviado: { rotulo: "Enviado", tom: "bom" },
   recusado: { rotulo: "Recusado" },
 };
-const MODOS: Array<{ valor: Resumo["interruptores"]["compra_api"]; rotulo: string; dica: string; texto: string }> = [
-  { valor: "desligada", rotulo: "Desligada", dica: "Ninguém vê o Pagar", texto: "Ninguém vê o botão Pagar. Todos seguem com o Comprar no fornecedor." },
-  { valor: "admin", rotulo: "Só admin", dica: "Teste real", texto: "Só contas admin veem o botão Pagar (teste real)." },
-  { valor: "todos", rotulo: "Todos", dica: "Todos os vendedores", texto: "Todos os vendedores pagam pela Velo os envios ligados à C7." },
+const GRUPOS_PUBLICO: Array<{ id: GrupoPublico; rotulo: string; dica: string }> = [
+  { id: "admin", rotulo: "Admins", dica: "Contas admin (teste real)" },
+  { id: "base", rotulo: "Plano Base", dica: "Assinantes do Base" },
+  { id: "pro", rotulo: "Plano Pro", dica: "Assinantes do Pro" },
+  { id: "business", rotulo: "Plano Business", dica: "Assinantes do Business" },
 ];
+const PLANOS_PUBLICO: GrupoPublico[] = ["base", "pro", "business"];
+/** Mesmo texto da c7-carteira-admin (textoDoPublico). */
+function textoDoPublico(grupos: GrupoPublico[], vendedores: number): string {
+  if (PLANOS_PUBLICO.every((g) => grupos.includes(g))) return "Todos";
+  if (grupos.length === 0 && vendedores === 0) return "Desligada";
+  const nomes: Record<GrupoPublico, string> = { admin: "Admins", base: "Base", pro: "Pro", business: "Business" };
+  const partes = GRUPOS_PUBLICO.filter((g) => grupos.includes(g.id)).map((g) => nomes[g.id]);
+  if (vendedores) partes.push(`${vendedores} ${vendedores === 1 ? "vendedor" : "vendedores"}`);
+  return partes.length > 1 ? `${partes.slice(0, -1).join(", ")} e ${partes.at(-1)}` : partes[0];
+}
 
 const brl = (n: number | null | undefined) =>
   n === null || n === undefined ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(n));
@@ -410,13 +425,173 @@ function useAcaoDeDialogo<A>(fn: (a: A) => Promise<Resposta>, sucesso: string, a
 }
 
 // ── resumo ──────────────────────────────────────────────────────────────────
-type Mudanca = { campo: "compra_api" | "reembolso_automatico" | "reembolso_teto_diario" | "credito_automatico"; valor: string | boolean | number; titulo: string; texto: string };
+type Mudanca = { campo: "reembolso_automatico" | "credito_automatico"; valor: boolean; titulo: string; texto: string };
+
+// ── quem vê a compra pela API (0108) ─────────────────────────────────────────
+// Grupos (admins e planos) + vendedores escolhidos por e-mail. Nenhum = desligada; os três
+// planos = todos. Vale para o Pagar, o Saldo Velo, o pagamento automático e as IAs.
+function CartaoPublico({ publico, modo, apiFora }: { publico: PublicoResumo | undefined; modo: Resumo["interruptores"]["compra_api"]; apiFora: boolean }) {
+  const inicial = publico ?? { grupos: modo === "todos" ? ["admin", "base", "pro", "business"] : modo === "admin" ? ["admin"] : [], usuarios: [], texto: "", todos: modo === "todos" };
+  const [grupos, setGrupos] = useState<GrupoPublico[]>(inicial.grupos as GrupoPublico[]);
+  const [vendedores, setVendedores] = useState<Vendedor[]>(inicial.usuarios);
+  const [confirmar, setConfirmar] = useState(false);
+  const [busca, setBusca] = useState("");
+  const [termo, setTermo] = useState("");
+  const chaveServidor = JSON.stringify([inicial.grupos, inicial.usuarios.map((u) => u.user_id)]);
+  useEffect(() => {
+    setGrupos(inicial.grupos as GrupoPublico[]);
+    setVendedores(inicial.usuarios);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recarrega só quando o servidor muda
+  }, [chaveServidor]);
+  useEffect(() => {
+    const t = setTimeout(() => setTermo(busca.trim()), 300);
+    return () => clearTimeout(t);
+  }, [busca]);
+  const achados = useQuery({
+    queryKey: ["c7-carteira", "buscar-vendedor", termo],
+    queryFn: () => chamar<Resposta & { linhas: Vendedor[] }>({ acao: "buscar_vendedor", busca: termo }),
+    enabled: termo.length >= 3,
+  });
+  const salvar = useAcaoDeDialogo(
+    () => chamar<Resposta>({ acao: "publico", grupos, usuarios: vendedores.map((v) => v.user_id) }),
+    "Público salvo.",
+    () => setConfirmar(false),
+  );
+  const ids = vendedores.map((v) => v.user_id).sort().join(",");
+  const mudou = JSON.stringify([[...grupos].sort(), ids]) !== JSON.stringify([[...(inicial.grupos as GrupoPublico[])].sort(), inicial.usuarios.map((u) => u.user_id).sort().join(",")]);
+  const textoAgora = textoDoPublico(inicial.grupos as GrupoPublico[], inicial.usuarios.length);
+  const textoNovo = textoDoPublico(grupos, vendedores.length);
+  const todos = PLANOS_PUBLICO.every((g) => grupos.includes(g));
+  const desligada = grupos.length === 0 && vendedores.length === 0;
+  const alternar = (g: GrupoPublico) => setGrupos((atual) => (atual.includes(g) ? atual.filter((x) => x !== g) : [...atual, g]));
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[13px] font-semibold">Quem vê a compra pela API</p>
+        <Etiqueta tom={textoAgora === "Todos" ? "bom" : textoAgora === "Desligada" ? undefined : "aviso"} ponto>
+          {textoAgora === "Desligada" ? "Desligada" : textoAgora === "Todos" ? "Ligada para todos" : textoAgora}
+        </Etiqueta>
+      </div>
+      <p className="mt-1 text-[12.5px] leading-snug text-[var(--c7-text-3)]">
+        Vale para o botão Pagar, o Saldo Velo, o pagamento automático e o texto novo das IAs. Pode marcar mais de um; nenhum = desligada; os três planos = todos.
+      </p>
+      <div className="c7w-seg c7w-seg--grupos mt-3" role="group" aria-label="Grupos que veem a compra pela API">
+        {GRUPOS_PUBLICO.map((g) => (
+          <button key={g.id} type="button" aria-pressed={grupos.includes(g.id)} onClick={() => alternar(g.id)} className="c7w-seg-opt c7w-seg-opt--marcar">
+            <span className="c7w-seg-name">
+              <span className="c7w-caixa" aria-hidden="true">{grupos.includes(g.id) ? <CheckCircle2 size={14} /> : null}</span>
+              {g.rotulo}
+            </span>
+            <span className="c7w-seg-hint">{g.dica}</span>
+          </button>
+        ))}
+      </div>
+
+      <label className="c7w-field mt-3" htmlFor="c7w-busca-vendedor">
+        Vendedores escolhidos
+      </label>
+      <div className="relative mt-1.5">
+        <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--c7-text-3)]" />
+        <input
+          id="c7w-busca-vendedor"
+          type="search"
+          inputMode="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          placeholder="Buscar pelo e-mail"
+          className="c7w-input c7w-input--bare w-full pl-8"
+        />
+      </div>
+      {termo.length >= 3 ? (
+        <ul className="c7w-achados" aria-label="Vendedores encontrados">
+          {achados.isLoading ? (
+            <li className="c7w-muted px-3 py-2">Buscando...</li>
+          ) : (achados.data?.linhas ?? []).length === 0 ? (
+            <li className="c7w-muted px-3 py-2">Nenhum e-mail encontrado.</li>
+          ) : (
+            (achados.data?.linhas ?? []).map((v) => {
+              const ja = vendedores.some((x) => x.user_id === v.user_id);
+              return (
+                <li key={v.user_id}>
+                  <button
+                    type="button"
+                    disabled={ja}
+                    onClick={() => {
+                      setVendedores((a) => [...a, v]);
+                      setBusca("");
+                    }}
+                    className="c7w-achado"
+                  >
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="c7w-strong">{v.nome}</span> <span className="c7w-muted">{v.email}</span>
+                    </span>
+                    <span className="text-[12px] font-semibold text-[var(--c7-accent)]">{ja ? "Na lista" : "Adicionar"}</span>
+                  </button>
+                </li>
+              );
+            })
+          )}
+        </ul>
+      ) : null}
+      {vendedores.length ? (
+        <ul className="c7w-chips mt-2" aria-label="Vendedores na lista">
+          {vendedores.map((v) => (
+            <li key={v.user_id} className="c7w-chip">
+              <span className="truncate" title={v.email ?? undefined}>{v.email ?? v.nome}</span>
+              <button type="button" aria-label={`Tirar ${v.email ?? v.nome}`} onClick={() => setVendedores((a) => a.filter((x) => x.user_id !== v.user_id))} className="c7w-chip-x">
+                <X size={12} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="c7w-muted mt-1.5">Nenhum vendedor escolhido.</p>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" disabled={!mudou} onClick={() => { salvar.limparErro(); setConfirmar(true); }} className="c7w-btn c7w-btn--sm c7w-btn--primary">
+          Salvar público
+        </button>
+        {mudou ? (
+          <button type="button" onClick={() => { setGrupos(inicial.grupos as GrupoPublico[]); setVendedores(inicial.usuarios); }} className="c7w-btn c7w-btn--sm c7w-btn--ghost">
+            Desfazer
+          </button>
+        ) : null}
+        {mudou ? <span className="c7w-muted">Novo: {textoNovo}</span> : null}
+      </div>
+      {apiFora ? (
+        <div className="c7w-alert mt-3" data-tom="ruim">
+          <AlertTriangle size={15} />
+          <div className="c7w-alert-body text-[12.5px]">A sync da C7 está de reserva (falhas seguidas): o botão Pagar está escondido até voltar.</div>
+        </div>
+      ) : null}
+      <Confirmar
+        aberto={confirmar}
+        titulo={`Compra pela API: ${textoNovo}?`}
+        texto={
+          desligada
+            ? "Ninguém vê o botão Pagar. Todos seguem com o Comprar no fornecedor. Compras já pagas continuam na fila."
+            : todos
+              ? "Todos os vendedores pagam pela Velo os envios ligados à C7 e passam a ver o Saldo Velo e o texto novo das IAs."
+              : `Só ${textoNovo.toLowerCase().startsWith("admins") ? "" : "quem é de "}${textoNovo} vê o botão Pagar, o Saldo Velo e o texto novo das IAs. Os outros seguem com o Comprar no fornecedor.`
+        }
+        rotulo="Salvar"
+        pendente={salvar.isPending}
+        erro={salvar.erro}
+        onConfirmar={() => salvar.mutate(undefined)}
+        onFechar={() => setConfirmar(false)}
+      />
+    </>
+  );
+}
 
 function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos }: { resumo: Resumo; onAbrirReembolsos: () => void; onAbrirPedidos: () => void; onAbrirCreditos: () => void }) {
   const qc = useQueryClient();
   const [mudanca, setMudanca] = useState<Mudanca | null>(null);
-  const [teto, setTeto] = useState(String(resumo.interruptores.reembolso_teto_diario).replace(".", ","));
-  useEffect(() => setTeto(String(resumo.interruptores.reembolso_teto_diario).replace(".", ",")), [resumo.interruptores.reembolso_teto_diario]);
   const c = resumo.conferencia;
   const i = resumo.interruptores;
 
@@ -439,10 +614,6 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
   const emSaque = c.em_saque ?? 0;
   const reservadoTotal = Math.round((c.em_pedidos + emSaque) * 100) / 100;
   const sobra = c.diferenca === null ? null : Math.round((c.diferenca - c.pendente_c7 - reservadoTotal) * 100) / 100;
-  const tetoNum = numero(teto);
-  const tetoInvalido = teto.trim() === "" || !(tetoNum >= 0);
-  const tetoIgual = !tetoInvalido && tetoNum === i.reembolso_teto_diario;
-  const modoAtual = MODOS.find((m) => m.valor === i.compra_api);
   const usoChave = c.limite_diario ? Math.min(100, Math.round(((c.gasto_hoje ?? 0) / c.limite_diario) * 100)) : null;
 
   return (
@@ -596,40 +767,7 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
       </div>
 
       <Cartao titulo="Interruptores" sub="Toda mudança pede confirmação.">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[13px] font-semibold">Compra pela API</p>
-          <Etiqueta tom={i.compra_api === "todos" ? "bom" : i.compra_api === "admin" ? "aviso" : undefined} ponto>
-            {i.compra_api === "desligada" ? "Desligada" : i.compra_api === "admin" ? "Ligada só para admin" : "Ligada para todos"}
-          </Etiqueta>
-        </div>
-        <div className="c7w-seg mt-3" role="radiogroup" aria-label="Compra pela API">
-          {MODOS.map((m) => (
-            <button
-              key={m.valor}
-              type="button"
-              role="radio"
-              aria-checked={m.valor === i.compra_api}
-              data-tom={m.valor}
-              className="c7w-seg-opt"
-              onClick={() =>
-                m.valor !== i.compra_api && abrir({ campo: "compra_api", valor: m.valor, titulo: `Compra pela API: ${m.rotulo}?`, texto: m.texto })
-              }
-            >
-              <span className="c7w-seg-name">
-                <span className="c7w-dot" />
-                {m.rotulo}
-              </span>
-              <span className="c7w-seg-hint">{m.dica}</span>
-            </button>
-          ))}
-        </div>
-        <p className="mt-2.5 text-[12.5px] leading-snug text-[var(--c7-text-3)]">{modoAtual?.texto}</p>
-        {i.api_fora ? (
-          <div className="c7w-alert mt-3" data-tom="ruim">
-            <AlertTriangle size={15} />
-            <div className="c7w-alert-body text-[12.5px]">A sync da C7 está de reserva (falhas seguidas): o botão Pagar está escondido até voltar.</div>
-          </div>
-        ) : null}
+        <CartaoPublico publico={i.publico} modo={i.compra_api} apiFora={i.api_fora} />
 
         <div className="c7w-sep" />
 
@@ -638,7 +776,7 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
             <p className="text-[13px] font-semibold">Reembolso automático</p>
             <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--c7-text-3)]">
               {i.reembolso_automatico
-                ? `Ligado: reembolso de venda que passa nas 5 conferências é aprovado sozinho até ${brl(i.reembolso_teto_diario)} por dia; acima disso espera você.`
+                ? "Ligado: reembolso de venda que passa nas conferências (produto ainda não enviado, venda cancelada no ML há até 48 h) é aprovado sozinho e fica \"a entrar\"."
                 : "Desligado: todo reembolso de venda espera a sua aprovação."}
             </p>
           </div>
@@ -655,43 +793,15 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
                 titulo: i.reembolso_automatico ? "Desligar o reembolso automático?" : "Ligar o reembolso automático?",
                 texto: i.reembolso_automatico
                   ? "Todo reembolso volta a esperar a sua aprovação."
-                  : `Reembolsos de venda que passarem nas 5 conferências serão aprovados sozinhos (vão para "a entrar") até ${brl(i.reembolso_teto_diario)} por dia. Acima do teto, continuam esperando você. Saques seguem manuais.`,
+                  : 'Reembolsos de venda que passarem nas conferências serão aprovados sozinhos e vão para "a entrar" (só ficam disponíveis quando a C7 creditar). Parciais continuam esperando você. Resumo às 20h e alerta se fugir do normal. Saques seguem manuais.',
               })
             }
           />
         </div>
 
-        <div className="mt-4">
-          <label className="c7w-field" htmlFor="c7w-teto">
-            Teto diário do reembolso automático (R$)
-          </label>
-          <div className="mt-1.5 flex gap-2">
-            <input
-              id="c7w-teto"
-              inputMode="decimal"
-              value={teto}
-              aria-invalid={tetoInvalido}
-              onChange={(e) => setTeto(e.target.value.replace(/[^\d.,]/g, ""))}
-              className="c7w-input c7w-input--bare min-w-0 flex-1"
-            />
-            <button
-              type="button"
-              disabled={tetoIgual || tetoInvalido}
-              onClick={() =>
-                abrir({
-                  campo: "reembolso_teto_diario",
-                  valor: tetoNum,
-                  titulo: "Mudar o teto diário?",
-                  texto: `De ${brl(i.reembolso_teto_diario)} para ${brl(tetoNum)} por dia. O que passar do teto fica esperando você.`,
-                })
-              }
-              className="c7w-btn h-10"
-            >
-              Salvar
-            </button>
-          </div>
-          {tetoInvalido ? <span className="c7w-field-error">Digite um valor, ex.: 300,00.</span> : null}
-        </div>
+        <p className="mt-2 text-[12px] leading-snug text-[var(--c7-text-3)]">
+          Sem teto diário: o aprovado sozinho fica "a entrar" e só vira disponível quando a C7 credita. Você recebe um resumo às 20h e um alerta na hora se fugir do normal (mesmo vendedor com 3 ou mais no dia, ou total do dia acima do dobro da média de 14 dias). Reembolso parcial no ML sempre espera você.
+        </p>
 
         <div className="c7w-sep" />
 
@@ -700,8 +810,8 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
             <p className="text-[13px] font-semibold">"C7 creditou" automático</p>
             <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--c7-text-3)]">
               {i.credito_automatico
-                ? "Ligado: quando a carteira da C7 sobe o valor exato de pedidos cancelados, estornados ou reembolsados na C7, o \"a entrar\" vira disponível sozinho. Valor que não fecha espera você."
-                : "Desligado: você marca \"C7 creditou\" em Créditos da C7."}
+                ? "Ligado: quando a carteira da C7 sobe o valor exato de créditos \"a entrar\" (pedidos cancelados na C7 ou reembolsos de venda da Lista para o Caio), o valor vira disponível sozinho. Valor que não fecha, ou dois créditos de mesmo valor, espera você."
+                : "Desligado: você marca \"C7 creditou\" em Pendências › Créditos da C7."}
             </p>
           </div>
           <button
@@ -717,7 +827,7 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos 
                 titulo: i.credito_automatico ? 'Desligar o "C7 creditou" automático?' : 'Ligar o "C7 creditou" automático?',
                 texto: i.credito_automatico
                   ? 'Os créditos voltam a esperar você marcar "C7 creditou".'
-                  : "A partir da próxima leitura da carteira, o que a C7 creditar e fechar exato com créditos \"a entrar\" de pedidos cancelados na C7 (mesmo valor em duas leituras seguidas) vai para o disponível do vendedor, com aviso. Antes de ligar, marque os créditos que a C7 já fez.",
+                  : "A partir da próxima leitura da carteira, o que a C7 creditar e fechar exato com créditos \"a entrar\" (pedidos cancelados na C7 ou reembolsos de venda; mesmo valor em duas leituras seguidas) vai para o disponível do vendedor, com aviso. Antes de ligar, marque os créditos que a C7 já fez.",
               })
             }
           />
@@ -760,8 +870,8 @@ type GrupoSaques = {
 };
 type AcaoSaque = { tipo: "pago"; s: SaqueDaSemana; e2e: string; alto: boolean } | { tipo: "nao_pago"; s: SaqueDaSemana; motivo: string } | { tipo: "retirar"; g: GrupoSaques };
 
-const E2E_RE = /^E\d{8}\d{12}[A-Z0-9]{11}$/;
-const limparE2e = (v: string) => v.replace(/\s/g, "").toUpperCase();
+// Normalização igual à da c7-carteira-admin: aceita espaços, hífens e minúsculas.
+const limparE2e = normalizarE2e;
 const valorParaColar = (v: number) => v.toFixed(2).replace(".", ",");
 
 async function copiar(texto: string, oque: string) {
@@ -837,7 +947,9 @@ function LinhaSaque({ s, onAcao }: { s: SaqueDaSemana; onAcao: (a: AcaoSaque) =>
   );
 }
 
-function CartaoSaquesSemana() {
+/** modo "retirada" (aba C7): só o total pago de cada semana e a retirada da ValidaPay. */
+function CartaoSaquesSemana({ modo = "pagar" }: { modo?: "pagar" | "retirada" }) {
+  const retirada = modo === "retirada";
   const [acao, setAcao] = useState<AcaoSaque | null>(null);
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
   const q = useQuery({
@@ -858,22 +970,34 @@ function CartaoSaquesSemana() {
     executar.limparErro();
     setAcao(a);
   };
-  const grupos = q.data?.ok === false ? [] : q.data?.grupos ?? [];
+  const todosGrupos = q.data?.ok === false ? [] : q.data?.grupos ?? [];
+  const grupos = retirada ? todosGrupos.filter((g) => g.total_pago > 0) : todosGrupos;
   const e2eOk = acao?.tipo === "pago" && E2E_RE.test(limparE2e(acao.e2e));
   const precisaAlto = acao?.tipo === "pago" && acao.s.valor > 500;
   const bloqueado = acao?.tipo === "pago" ? !e2eOk || (precisaAlto && !acao.alto) : false;
 
   return (
     <Cartao
-      titulo="Saques da semana"
-      sub="Pedidos até quinta são pagos na sexta. Faça cada PIX no banco, na chave do momento do pedido, e marque como pago com o ID da transação (E2E) do comprovante."
+      titulo={retirada ? "Retirada da ValidaPay" : "Saques da semana"}
+      sub={
+        retirada
+          ? "Depois de pagar os saques da semana no banco, traga o total marcado como pago da ValidaPay para a conta da Velo (mesma titularidade). Uma vez por semana."
+          : "Pedidos até quinta são pagos na sexta. Faça cada PIX no banco, na chave do momento do pedido, e marque como pago com o ID da transação (E2E) do comprovante."
+      }
     >
+      {retirada && q.data?.ok !== false && !q.isLoading && !q.data?.validapay_saque_configurado ? (
+        <p className="c7w-muted mb-3">A retirada está desligada: falta o secret VALIDAPAY_SAQUE_CHAVE_PIX (chave Pix da conta da Velo) nas Edge Functions.</p>
+      ) : null}
       {q.isLoading ? (
         <Carregando />
       ) : q.isError || q.data?.ok === false ? (
         <ErroCarga mensagem={mensagemDe(q.data, q.error)} onTentar={() => void q.refetch()} />
       ) : grupos.length === 0 ? (
-        <Vazio icone={CheckCircle2} tom="bom" titulo="Nenhum saque esperando" texto="Quando um vendedor pedir o saque do saldo liberado, ele entra no pagamento da sexta." />
+        retirada ? (
+          <Vazio icone={Landmark} titulo="Nada para trazer" texto="Quando houver saques marcados como pagos na semana, o total aparece aqui." />
+        ) : (
+          <Vazio icone={CheckCircle2} tom="bom" titulo="Nenhum saque esperando" texto="Quando um vendedor pedir o saque do saldo liberado, ele entra no pagamento da sexta." />
+        )
       ) : (
         <div className="c7w-list">
           {grupos.map((g) => {
@@ -895,18 +1019,20 @@ function CartaoSaquesSemana() {
                     <p className="c7w-muted">Marcado como pago</p>
                     <p className="text-[18px] font-semibold tabular-nums">{brl(g.total_pago)}</p>
                   </div>
-                  <div className="c7w-actions">
-                    <button type="button" onClick={() => setAbertos((a) => ({ ...a, [g.dia]: !mostrar }))} className="c7w-btn c7w-btn--sm">
-                      {mostrar ? "Esconder" : "Ver"}
-                    </button>
-                  </div>
+                  {retirada ? null : (
+                    <div className="c7w-actions">
+                      <button type="button" onClick={() => setAbertos((a) => ({ ...a, [g.dia]: !mostrar }))} className="c7w-btn c7w-btn--sm">
+                        {mostrar ? "Esconder" : "Ver"}
+                      </button>
+                    </div>
+                  )}
                 </div>
-                {mostrar ? (
+                {mostrar && !retirada ? (
                   <ul className="c7w-saques">
                     {g.linhas.map((l) => <LinhaSaque key={l.id} s={l} onAcao={abrir} />)}
                   </ul>
                 ) : null}
-                {g.total_pago > 0 && q.data?.validapay_saque_configurado ? (
+                {retirada && g.total_pago > 0 && q.data?.validapay_saque_configurado ? (
                   <div className="c7w-meta">
                     {g.retirada_validapay && g.retirada_validapay.status !== "falhou" ? (
                       <span>
@@ -973,9 +1099,19 @@ function CartaoSaquesSemana() {
                 className="c7w-input font-mono"
               />
               {acao.e2e.trim() !== "" && !e2eOk ? (
-                <span className="c7w-field-error">O E2E tem 32 caracteres e começa com E. Copie do comprovante do PIX.</span>
+                <span className="c7w-field-error">
+                  {limparE2e(acao.e2e).length !== 32 ? `Tem ${limparE2e(acao.e2e).length} de 32 caracteres. ` : ""}O E2E começa com E e tem 32 letras e números. Copie do comprovante do PIX.
+                </span>
+              ) : e2eOk && limparE2e(acao.e2e) !== acao.e2e ? (
+                <span className="c7w-muted mt-1.5 block break-all">Vai ser salvo como {limparE2e(acao.e2e)}</span>
               ) : null}
             </label>
+            <details className="c7w-ajuda mt-2">
+              <summary>Onde acho o E2E no comprovante?</summary>
+              <p>
+                No comprovante do PIX que você fez no banco, procure <strong>ID da transação</strong>, <strong>Identificador</strong>, <strong>ID/Código E2E</strong> ou <strong>End to End</strong>. É um código que começa com <strong>E</strong> e tem 32 letras e números (ex.: E12345678202612221500ABCDEFGHIJK). Pode colar com espaços, hífens ou em minúsculas: a Velo arruma.
+              </p>
+            </details>
             {precisaAlto ? (
               <label className="c7w-check mt-3">
                 <input type="checkbox" checked={acao.alto} onChange={(e) => setAcao({ ...acao, alto: e.target.checked })} />
@@ -1596,6 +1732,9 @@ type ReembolsoVenda = {
   motivo_recusa: string | null;
   decidido_em: string | null;
   created_at: string;
+  parcial?: boolean;
+  aberto_pela_velo?: boolean;
+  automatico?: boolean;
   verificacao: { em?: string; horas_desde?: number; conferencias?: string[]; ml?: Array<{ ml_order_id: string; situacao: string; status: string | null; mudou_em: string | null }> } | null;
   vendedor: Vendedor;
   compra: { c7_pedido_id: string | null; etq?: string | null; c7_status: string | null; estado: string; flex: boolean; valor_pago: number | null; taxa_flex: number; itens: string[]; feita_em: string | null; devolvida: boolean } | null;
@@ -1654,7 +1793,15 @@ function AbaReembolsosPedidos() {
           </Etiqueta>
           <Etiqueta tom="ruim">{r.ml_situacao === "cancelada" ? "Cancelada no ML" : "Reembolsada no ML"}</Etiqueta>
           {r.verificacao?.horas_desde !== undefined ? <Etiqueta>{Math.round(r.verificacao.horas_desde)} h após o ML</Etiqueta> : null}
+          {r.parcial ? <Etiqueta tom="aviso">Reembolso parcial no ML</Etiqueta> : null}
+          {r.aberto_pela_velo ? <Etiqueta tom="info">Aberto pela Velo</Etiqueta> : null}
+          {r.automatico ? <Etiqueta tom="info">Aprovado sozinho</Etiqueta> : null}
         </div>
+        {r.parcial && r.status === "pendente" ? (
+          <p className="c7w-neg-alert mt-2 text-[12.5px]">
+            O comprador recebeu de volta só parte do valor no ML. Nunca é aprovado sozinho: confira no ML antes de aprovar o valor inteiro.
+          </p>
+        ) : null}
         <p className="c7w-muted mt-2 break-words">
           Venda ML {r.ml_order_ids.join(", ")} · no ML desde {dataHora(r.ml_mudou_em)} · pedido {dataHora(r.created_at)}
         </p>
@@ -2201,7 +2348,7 @@ function IconeItem({ ok }: { ok: boolean | null }) {
   return <Clock3 size={16} style={{ color: "var(--c7-text-3)" }} />;
 }
 
-function AbaLancamento({ resumo }: { resumo: Resumo }) {
+function AbaLancamento({ resumo, onIrParaPublico }: { resumo: Resumo; onIrParaPublico: () => void }) {
   const i = resumo.interruptores;
   const [acao, setAcao] = useState<AcaoLancamento | null>(null);
   const [simCriar, setSimCriar] = useState<SimulacaoCriar | null>(null);
@@ -2308,6 +2455,9 @@ function AbaLancamento({ resumo }: { resumo: Resumo }) {
                 </div>
                 {c.id === "bot" && c.ok === false ? (
                   <button type="button" onClick={() => abrir({ tipo: "bot" })} className="c7w-btn c7w-btn--sm">Desligar</button>
+                ) : null}
+                {c.id === "todos" && c.ok === false ? (
+                  <button type="button" onClick={onIrParaPublico} className="c7w-btn c7w-btn--sm">Escolher</button>
                 ) : null}
               </li>
             ))}
@@ -2478,38 +2628,114 @@ function AbaLancamento({ resumo }: { resumo: Resumo }) {
 }
 
 // ── página ──────────────────────────────────────────────────────────────────
+// 5 abas (22/12/2026): Resumo; Pendências (reembolsos de pedidos, créditos da C7 com a Lista
+// para o Caio e saques da semana); Vendedores (saldos + livro-caixa); C7 (saques da C7 e
+// retirada da ValidaPay); Lançamento (some quando o checklist inteiro está pronto).
 const ABAS: Array<{ id: Aba; rotulo: string }> = [
   { id: "resumo", rotulo: "Resumo" },
-  { id: "pedidos", rotulo: "Reembolsos de pedidos" },
-  { id: "creditos", rotulo: "Créditos da C7" },
-  { id: "reembolsos", rotulo: "Saques e PIX" },
-  { id: "saldos", rotulo: "Saldos" },
-  { id: "livro", rotulo: "Livro-caixa" },
-  { id: "saques", rotulo: "Saques da C7" },
+  { id: "pendencias", rotulo: "Pendências" },
+  { id: "vendedores", rotulo: "Vendedores" },
+  { id: "c7", rotulo: "C7" },
   { id: "lancamento", rotulo: "Lançamento" },
 ];
+
+type GrupoPendencia = "pedidos" | "creditos" | "saques";
+
+function AbaPendencias({ contagem, foco }: { contagem: Record<GrupoPendencia, number>; foco: GrupoPendencia | null }) {
+  const refs = { pedidos: useRef<HTMLElement>(null), creditos: useRef<HTMLElement>(null), saques: useRef<HTMLElement>(null) };
+  useEffect(() => {
+    if (foco) refs[foco].current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando muda o foco
+  }, [foco]);
+  const grupos: Array<{ id: GrupoPendencia; rotulo: string }> = [
+    { id: "pedidos", rotulo: "Reembolsos de pedidos" },
+    { id: "creditos", rotulo: "Créditos da C7" },
+    { id: "saques", rotulo: "Saques da semana" },
+  ];
+  return (
+    <div className="grid gap-4">
+      <nav className="c7w-grupos" aria-label="Grupos de pendências">
+        {grupos.map((g) => (
+          <button key={g.id} type="button" onClick={() => refs[g.id].current?.scrollIntoView({ behavior: "smooth", block: "start" })} className="c7w-grupo-chip">
+            {g.rotulo}
+            <span className="c7w-count" data-zero={contagem[g.id] === 0 || undefined}>{contagem[g.id]}</span>
+          </button>
+        ))}
+      </nav>
+      <section ref={refs.pedidos} className="c7w-grupo" aria-label="Reembolsos de pedidos">
+        <AbaReembolsosPedidos />
+      </section>
+      <section ref={refs.creditos} className="c7w-grupo" aria-label="Créditos da C7">
+        <AbaCreditos />
+      </section>
+      <section ref={refs.saques} className="c7w-grupo grid gap-4" aria-label="Saques da semana">
+        <CartaoSaquesSemana />
+        <AbaReembolsos />
+      </section>
+    </div>
+  );
+}
+
+function AbaVendedores() {
+  const [vendedor, setVendedor] = useState<Vendedor | null>(null);
+  const livroRef = useRef<HTMLDivElement>(null);
+  return (
+    <div className="grid gap-4">
+      <AbaSaldos
+        onVerLivro={(v) => {
+          setVendedor(v);
+          setTimeout(() => livroRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+        }}
+      />
+      <div ref={livroRef} className="c7w-grupo">
+        <AbaLivro vendedor={vendedor} onLimparVendedor={() => setVendedor(null)} />
+      </div>
+    </div>
+  );
+}
+
+function AbaC7() {
+  return (
+    <div className="grid gap-4">
+      <CartaoSaquesSemana modo="retirada" />
+      <AbaSaques />
+    </div>
+  );
+}
 
 export default function AdminC7WalletPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const [aba, setAba] = useState<Aba>("resumo");
-  const [vendedorLivro, setVendedorLivro] = useState<Vendedor | null>(null);
+  const [foco, setFoco] = useState<GrupoPendencia | null>(null);
   const resumo = useQuery({
     queryKey: ["c7-carteira", "resumo"],
     queryFn: () => chamar<Resumo>({ acao: "resumo" }),
     refetchOnWindowFocus: false,
   });
-  const abertos = (resumo.data?.reembolsos_abertos ?? 0) + (resumo.data?.reembolsos_incertos ?? 0);
-  const pedidosAbertos = resumo.data?.reembolsos_venda_abertos ?? 0;
-  const creditosAEntrar = resumo.data?.creditos?.quantidade ?? 0;
+  const contagem: Record<GrupoPendencia, number> = {
+    pedidos: resumo.data?.reembolsos_venda_abertos ?? 0,
+    creditos: resumo.data?.creditos?.quantidade ?? 0,
+    saques: (resumo.data?.reembolsos_abertos ?? 0) + (resumo.data?.reembolsos_incertos ?? 0),
+  };
+  const pendencias = contagem.pedidos + contagem.creditos + contagem.saques;
+  const checklist = resumo.data?.checklist ?? [];
+  // Lançamento some quando tudo do checklist está pronto (item sem verificação não conta).
+  const lancamentoPronto = checklist.length > 0 && checklist.every((c) => c.ok !== false);
+  const abas = ABAS.filter((a) => a.id !== "lancamento" || !lancamentoPronto || aba === "lancamento");
   const atualizando = qc.isFetching({ queryKey: ["c7-carteira"] }) > 0;
+  const irPara = (g: GrupoPendencia) => {
+    setAba("pendencias");
+    setFoco(null);
+    setTimeout(() => setFoco(g), 0);
+  };
 
   return (
     <AdminShell
       active="refunds"
       userId={user?.id ?? ""}
       title="Carteira C7"
-      subtitle="Dinheiro da compra pela API da C7: conferência, Saldos Velo, livro-caixa, reembolsos por PIX e saques."
+      subtitle="Dinheiro da compra pela API da C7: conferência, pendências, Saldos Velo e saques."
       actions={
         <button
           type="button"
@@ -2523,12 +2749,10 @@ export default function AdminC7WalletPage() {
     >
       <div className="c7w" data-admin-native>
         <div className="c7w-tabs" role="tablist" aria-label="Seções da carteira">
-          {ABAS.map((a) => (
+          {abas.map((a) => (
             <button key={a.id} type="button" role="tab" aria-selected={aba === a.id} onClick={() => setAba(a.id)} className="c7w-tab">
               {a.rotulo}
-              {a.id === "reembolsos" && abertos > 0 ? <span className="c7w-count">{abertos}</span> : null}
-              {a.id === "pedidos" && pedidosAbertos > 0 ? <span className="c7w-count">{pedidosAbertos}</span> : null}
-              {a.id === "creditos" && creditosAEntrar > 0 ? <span className="c7w-count">{creditosAEntrar}</span> : null}
+              {a.id === "pendencias" && pendencias > 0 ? <span className="c7w-count">{pendencias}</span> : null}
             </button>
           ))}
         </div>
@@ -2545,32 +2769,17 @@ export default function AdminC7WalletPage() {
                 </div>
               </div>
             ) : resumo.data?.ok ? (
-              <AbaResumo resumo={resumo.data} onAbrirReembolsos={() => setAba("reembolsos")} onAbrirPedidos={() => setAba("pedidos")} onAbrirCreditos={() => setAba("creditos")} />
+              <AbaResumo resumo={resumo.data} onAbrirReembolsos={() => irPara("saques")} onAbrirPedidos={() => irPara("pedidos")} onAbrirCreditos={() => irPara("creditos")} />
             ) : (
               <ErroCarga mensagem={mensagemDe(resumo.data, resumo.error)} onTentar={() => void resumo.refetch()} />
             )
           ) : null}
-          {aba === "pedidos" ? <AbaReembolsosPedidos /> : null}
-          {aba === "creditos" ? <AbaCreditos /> : null}
-          {aba === "reembolsos" ? (
-            <div className="grid gap-4">
-              <CartaoSaquesSemana />
-              <AbaReembolsos />
-            </div>
-          ) : null}
+          {aba === "pendencias" ? <AbaPendencias contagem={contagem} foco={foco} /> : null}
+          {aba === "vendedores" ? <AbaVendedores /> : null}
+          {aba === "c7" ? <AbaC7 /> : null}
           {aba === "lancamento" ? (
-            resumo.data?.ok ? <AbaLancamento resumo={resumo.data} /> : resumo.isLoading ? <div className="c7w-card"><Carregando /></div> : <ErroCarga mensagem={mensagemDe(resumo.data, resumo.error)} onTentar={() => void resumo.refetch()} />
+            resumo.data?.ok ? <AbaLancamento resumo={resumo.data} onIrParaPublico={() => setAba("resumo")} /> : resumo.isLoading ? <div className="c7w-card"><Carregando /></div> : <ErroCarga mensagem={mensagemDe(resumo.data, resumo.error)} onTentar={() => void resumo.refetch()} />
           ) : null}
-          {aba === "saldos" ? (
-            <AbaSaldos
-              onVerLivro={(v) => {
-                setVendedorLivro(v);
-                setAba("livro");
-              }}
-            />
-          ) : null}
-          {aba === "livro" ? <AbaLivro vendedor={vendedorLivro} onLimparVendedor={() => setVendedorLivro(null)} /> : null}
-          {aba === "saques" ? <AbaSaques /> : null}
         </div>
       </div>
     </AdminShell>

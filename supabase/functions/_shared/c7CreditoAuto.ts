@@ -11,3 +11,17 @@ export function escolherCreditos<T extends { valor: number }>(sobra: number, can
   if (iguais.length > 1) return [];
   return cent(candidatos.reduce((a, k) => a + k.valor, 0)) === alvo ? candidatos : [];
 }
+
+/**
+ * Créditos "a entrar" que podem fechar com o dinheiro novo na carteira: os de pedido que a
+ * C7 cancelou/estornou/reembolsou (status da compra) e os de reembolso de venda aprovado
+ * (Lista para o Caio: a C7 credita sem mudar o status do pedido). Sem estes, um crédito do
+ * Caio ficava sem par e travava os próximos automáticos até o admin marcar à mão (0108).
+ */
+export function filtrarCandidatos<T extends { compra_id: string; origem?: string | null }>(
+  creditos: T[],
+  statusDaCompra: Map<string, string | null>,
+  semEnvio: Set<string>,
+): T[] {
+  return creditos.filter((k) => k.origem === "reembolso_venda" || semEnvio.has(String(statusDaCompra.get(k.compra_id) ?? "")));
+}

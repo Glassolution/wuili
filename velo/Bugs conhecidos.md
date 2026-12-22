@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-20
+atualizado: 2026-12-22
 ---
 # Bugs conhecidos
 
@@ -49,6 +49,7 @@ Fonte: `00_maestro_relatorio.md` (18–19/08/2026). Verificar no código antes d
 - Muito código morto (páginas `*Old`, `DashboardRedesignPage`, ~37 componentes, ~34 pacotes).
 
 ## Resolvidos
+- **Reembolso de venda aceitava produto já enviado, parcial como inteiro e prazo pelo last_updated** — `_shared/c7Reembolso.ts` — 22/12/2026, resolvido na 0108: compra C7 ENVIADO/ENTREGUE/DEVOLVIDO (ou etiqueta UTILIZADA) abria crédito em dinheiro e podia coexistir com o produto guardado; reembolso parcial saía com o valor inteiro e aprovável sozinho; qualquer atualização do pedido reiniciava as 48 h. E o "C7 creditou" automático travava com crédito de reembolso de venda (só aceitava pedido cancelado na C7) → [[Compra pela API da C7]].
 - Aviso de venda descartado quando a conta ML está em duas contas Velo — `_shared/mlWebhookQueue.ts` agora lê todas as conexões, usa o token da mais recente que funcionar e entrega a venda à conta que publicou o anúncio (`_shared/mlIntegrationOwner.ts`, com teste); evento encerrado sem pedido guarda o motivo em `ml_webhook_queue.last_error` (`skipped_*`, `ml_get_*`) — 2026-12-20.
 - **Título sugerido pela IA vinha cortado e travava a publicação** ("/ FT-" no Fone FT-1825, erro mostrado como "peso/medidas"): desde 09/12 (`799156e5`) o `chat` em `mode: product_title` usava `max_tokens: 120`, que o modelo gastava raciocinando; a resposta voltava truncada e ia direto para o campo do título. Agora o `chat` usa 2000 tokens com raciocínio baixo e devolve erro se a resposta não terminar; `tituloSugeridoEhConfiavel` (`src/lib/publicacaoMercadoLivre.ts`) só aceita sugestão inteira do mesmo produto, senão fica o título original; `mapMLError` do `ml-publish` trata `item.title.*` antes do aviso de peso/medidas. 8 chamadas reais devolveram títulos completos; `chat` e `ml-publish` publicadas — 2026-12-19.
 - **1ª sync completa da C7 não gravou nenhuma ligação** — `c7-sync-catalogo` — 18/12/2026, resolvido no mesmo dia. O update da ligação filtrava `.neq("c7_link_status","ligado")`, que no Postgres não casa NULL: 0 linhas, sem erro, e o código contava como ligado (e gravou custo/estoque nos 1.163 sem ligação). Agora usa `FILTRO_NAO_LIGADO` (`is.null` OU `neq.ligado`) com `.select()` e só conta com 1 linha afetada (`afetouUmaLinha`); recém-ligado não conta como já sincronizado nas travas. Regra geral: **nunca filtrar coluna que pode ser NULL só com `neq`**. Teste em `c7Sync.test.ts`.

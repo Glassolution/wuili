@@ -19,26 +19,54 @@ const dataValida = (v: unknown): string | null => {
 };
 const maisRecente = (datas: Array<string | null>): string | null =>
   datas.filter((d): d is string => !!d).sort().at(-1) ?? null;
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+const PAGAMENTO_DEVOLVIDO = new Set(["refunded", "charged_back"]);
+const PAGAMENTO_SEM_VALOR = new Set(["rejected", "cancelled"]);
+
+/** Data do reembolso de um pagamento: o reembolso em si, nunca a última atualização do pedido. */
+function dataDoReembolso(p: MlPedido): string | null {
+  const refunds = Array.isArray(p?.refunds) ? p.refunds : [];
+  return maisRecente(refunds.map((r: MlPedido) => dataValida(r?.date_created)))
+    ?? dataValida(p?.date_refunded)
+    ?? dataValida(p?.date_last_modified)
+    ?? dataValida(p?.date_last_updated);
+}
 
 /**
  * Situação da venda para o comprador: reembolsada (pagamento devolvido, inteiro
- * ou em parte), cancelada, ou vendida. `mudou_em` = quando cancelou/reembolsou.
+ * ou em parte), cancelada, ou vendida. `mudou_em` = quando cancelou/reembolsou:
+ * cancel_detail.date ou a data do reembolso do pagamento. last_updated do pedido NÃO
+ * serve (qualquer atualização do pedido mexe nela e reiniciaria o prazo de 48 h).
+ * `parcial`: o comprador recebeu de volta menos do que pagou (venda não cancelada).
  */
-export function situacaoDaVenda(o: MlPedido): { situacao: SituacaoMl; mudou_em: string | null } {
-  const pagamentos = Array.isArray(o?.payments) ? o.payments : [];
-  const devolvidos = pagamentos.filter((p: MlPedido) =>
-    ["refunded", "charged_back"].includes(String(p?.status ?? "").toLowerCase()) || Number(p?.transaction_amount_refunded ?? 0) > 0
+export function situacaoDaVenda(o: MlPedido): { situacao: SituacaoMl; mudou_em: string | null; parcial?: boolean } {
+  const pagamentos = (Array.isArray(o?.payments) ? o.payments : []) as MlPedido[];
+  const devolvidos = pagamentos.filter((p) =>
+    PAGAMENTO_DEVOLVIDO.has(String(p?.status ?? "").toLowerCase()) || Number(p?.transaction_amount_refunded ?? 0) > 0
   );
-  const ultimaAtualizacao = dataValida(o?.last_updated) ?? dataValida(o?.date_last_updated);
+  const cancelada = String(o?.status ?? "").toLowerCase() === "cancelled";
+  const dataCancelamento = dataValida(o?.cancel_detail?.date);
   if (devolvidos.length > 0) {
+    let pago = 0;
+    let devolvido = 0;
+    for (const p of pagamentos) {
+      const st = String(p?.status ?? "").toLowerCase();
+      if (PAGAMENTO_SEM_VALOR.has(st)) continue;
+      const valor = Number(p?.total_paid_amount ?? (Number(p?.transaction_amount ?? 0) + Number(p?.shipping_cost ?? 0)));
+      const volta = Number(p?.transaction_amount_refunded ?? 0);
+      pago += Number.isFinite(valor) ? valor : 0;
+      // "refunded" sem o valor informado: devolvido inteiro.
+      devolvido += volta > 0 ? volta : PAGAMENTO_DEVOLVIDO.has(st) ? (Number.isFinite(valor) ? valor : 0) : 0;
+    }
+    const parcial = !cancelada && pago > 0 && r2(devolvido) < r2(pago) - 0.01;
     return {
       situacao: "reembolsada",
-      mudou_em: maisRecente(devolvidos.map((p: MlPedido) => dataValida(p?.date_last_modified) ?? dataValida(p?.date_last_updated))) ?? ultimaAtualizacao,
+      mudou_em: maisRecente(devolvidos.map(dataDoReembolso)) ?? dataCancelamento,
+      ...(parcial ? { parcial: true } : {}),
     };
   }
-  if (String(o?.status ?? "").toLowerCase() === "cancelled") {
-    return { situacao: "cancelada", mudou_em: dataValida(o?.cancel_detail?.date) ?? ultimaAtualizacao };
-  }
+  if (cancelada) return { situacao: "cancelada", mudou_em: dataCancelamento };
   return { situacao: "vendida", mudou_em: null };
 }
 
@@ -54,7 +82,21 @@ export type CompraParaReembolso = {
   valor_pago: number | null;
   c7_status: string | null;
   devolvida_ao_saldo_em: string | null;
+  c7_etiqueta?: { status?: string | null } | null;
+  guardado_ate?: string | null;
 };
+
+/** Status da C7 em que o produto já saiu (ou voltou): aí é devolução, não reembolso em dinheiro. */
+export const C7_JA_ENVIADO = new Set(["ENVIADO", "ENTREGUE", "DEVOLVIDO"]);
+export const MSG_JA_ENVIADO = "O produto já foi enviado. Use o botão Devolução ou reembolso no pedido.";
+
+/** O produto já saiu da C7 (status, etiqueta UTILIZADA) ou voltou guardado. Mesma regra da 0108. */
+export function compraJaEnviada(c: CompraParaReembolso | null): boolean {
+  if (!c) return false;
+  return C7_JA_ENVIADO.has(String(c.c7_status ?? "").toUpperCase())
+    || String(c.c7_etiqueta?.status ?? "").toUpperCase() === "UTILIZADA"
+    || !!c.guardado_ate;
+}
 
 export type EntradaVerificacao = {
   compra: CompraParaReembolso | null;
@@ -63,12 +105,12 @@ export type EntradaVerificacao = {
   /** Reembolso por PIX do fluxo antigo (tipo 'pedido') em andamento ou enviado. */
   reembolsoPixAntigo: boolean;
   /** Consulta ao ML na hora, uma por venda do envio. null = ML não respondeu. */
-  ml: Array<{ situacao: SituacaoMl; mudou_em: string | null }> | null;
+  ml: Array<{ situacao: SituacaoMl; mudou_em: string | null; parcial?: boolean }> | null;
   agora: Date;
 };
 
 export type ResultadoVerificacao =
-  | { ok: true; valor: number; situacao: "cancelada" | "reembolsada"; mudou_em: string; horas: number }
+  | { ok: true; valor: number; situacao: "cancelada" | "reembolsada"; mudou_em: string; horas: number; parcial: boolean }
   | { ok: false; motivo: string; mensagem: string; ja_devolvido?: boolean };
 
 const ESTADOS_DEVOLVIDOS = new Set(["recusada", "cancelada", "ja_paga_fora"]);
@@ -105,6 +147,8 @@ export function verificarReembolso(e: EntradaVerificacao): ResultadoVerificacao 
         : "Esta venda não foi paga pela Velo. O reembolso vale só para pedidos pagos aqui.",
     };
   }
+  // Produto já saiu (ou voltou): pela regra da C7 é devolução (sem defeito = guardado), não dinheiro.
+  if (compraJaEnviada(c)) return { ok: false, motivo: "ja_enviado", mensagem: MSG_JA_ENVIADO };
   if (e.reembolsoPixAntigo) {
     return { ok: false, motivo: "ja_reembolsado", mensagem: "Esta venda já tem um reembolso por PIX em andamento ou concluído." };
   }
@@ -135,5 +179,21 @@ export function verificarReembolso(e: EntradaVerificacao): ResultadoVerificacao 
     return { ok: false, motivo: "fora_do_prazo", mensagem: "Passaram mais de 48 horas desde o cancelamento no Mercado Livre. O reembolso precisa ser pedido em até 48 horas." };
   }
   const situacao = e.ml.some((v) => v.situacao === "reembolsada") ? "reembolsada" : "cancelada";
-  return { ok: true, valor: Math.round(Number(c.valor_pago) * 100) / 100, situacao, mudou_em: quando, horas: Math.max(0, Math.round(horas * 10) / 10) };
+  // Reembolso parcial no ML: passa na verificação, mas nunca é aprovado sozinho (vai para o admin).
+  const parcial = e.ml.some((v) => v.parcial === true);
+  return { ok: true, valor: Math.round(Number(c.valor_pago) * 100) / 100, situacao, mudou_em: quando, horas: Math.max(0, Math.round(horas * 10) / 10), parcial };
+}
+
+// ── Fora do normal (0108: no lugar do teto diário) ──────────────────────────
+export const ALERTA_VENDEDOR_POR_DIA = 3;
+/** Sem histórico a média é zero: abaixo deste total do dia não alerta (evita alarme no 1º reembolso). */
+export const ALERTA_TOTAL_PISO = 100;
+
+export function foraDoNormal(n: { do_vendedor_hoje?: number; total_hoje?: number; media_14d?: number }): { vendedor: boolean; total: boolean } {
+  const total = Number(n.total_hoje ?? 0);
+  const media = Number(n.media_14d ?? 0);
+  return {
+    vendedor: Number(n.do_vendedor_hoje ?? 0) >= ALERTA_VENDEDOR_POR_DIA,
+    total: total >= ALERTA_TOTAL_PISO && total > 2 * media,
+  };
 }

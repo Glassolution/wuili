@@ -4,8 +4,10 @@
 -- Datas no fuso de São Paulo.
 
 -- 0) Interruptores de uma vez (rodar antes e depois de cada etapa).
-SELECT compra_api, usar_preco_vip, criar_produtos_api, scraper_so_reserva,
-       retirada_nao_ligados_em, reembolso_automatico, reembolso_teto_diario, credito_automatico,
+-- Público (0108): compra_api_grupos (admin/base/pro/business) + vendedores escolhidos.
+SELECT compra_api_grupos, cardinality(compra_api_usuarios) AS vendedores_escolhidos, compra_api,
+       usar_preco_vip, criar_produtos_api, scraper_so_reserva,
+       retirada_nao_ligados_em, reembolso_automatico, credito_automatico,
        reserva_ativa, falhas_seguidas, ultimo_completo_em, conferencia_em
 FROM public.c7_sync_state WHERE id = 1;
 
@@ -93,3 +95,20 @@ WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT
 SELECT sum(saldo) AS soma_disponivel, count(*) FILTER (WHERE saldo > 0) AS vendedores_com_saldo FROM public.c7_saldos;
 SELECT status, count(*), sum(valor) FROM public.c7_reembolsos WHERE tipo = 'saldo' GROUP BY status ORDER BY status;
 SELECT public.c7_conferir_livro();  -- função só de leitura (0107), rodar no SQL Editor (service role)
+
+-- 11) Reembolsos de venda de hoje (0108): status, aprovados sozinhos, parciais e abertos pela Velo.
+SELECT status, count(*) AS qtd, sum(valor) AS total,
+       count(*) FILTER (WHERE automatico) AS aprovados_sozinhos,
+       count(*) FILTER (WHERE parcial) AS parciais,
+       count(*) FILTER (WHERE aberto_pela_velo) AS abertos_pela_velo
+FROM public.c7_reembolsos_venda
+WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'
+GROUP BY status ORDER BY status;
+
+-- 11b) Números do alerta (pedidos do dia, total, média de 14 dias, aprovados sozinhos).
+SELECT public.c7_reembolsos_venda_numeros(NULL);  -- só leitura (0108), SQL Editor (service role)
+
+-- 12) Trava da 0108: compra com produto guardado E crédito vivo (deve vir vazio).
+SELECT c.id, c.c7_status, c.guardado_ate, k.status AS credito, k.valor
+FROM public.c7_compras c JOIN public.c7_creditos k ON k.compra_id = c.id
+WHERE c.guardado_ate IS NOT NULL AND k.status IN ('a_entrar', 'creditado');

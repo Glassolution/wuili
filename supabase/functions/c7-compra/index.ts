@@ -1,8 +1,8 @@
 // c7-compra
 // ---------
 // Botão "Pagar" do pedido (Etapa 2): o vendedor logado paga o pedido da C7
-// dentro da Velo. Só funciona com c7_sync_state.compra_api = 'todos', ou
-// 'admin' para admin (fase de teste). Compra só pelo clique.
+// dentro da Velo. Só para o público escolhido na Carteira C7 (grupos admin/base/pro/business
+// e vendedores escolhidos; c7Publico.ts, 0108).
 //
 // Body { acao }:
 //  • "lista"   { ml_order_ids }  → para cada venda: se dá para pagar pela API (envio
@@ -53,7 +53,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { C7SemChave, consultarRecargaC7, cotarPedidoC7, valorDaRecarga } from "../_shared/c7Api.ts";
 import { quantoFalta } from "../_shared/c7Compra.ts";
-import { carregarEnvios, conferirNoMl, corpoDoPedido, type Envio, filtroDono, sellersDoUsuario, situacoesNoMl } from "../_shared/c7Envio.ts";
+import { carregarEnvios, conferirNoMl, corpoDoPedido, type Envio, filtroDono, sellersDoUsuario } from "../_shared/c7Envio.ts";
 import {
   atualizarRecarga,
   COLUNAS_RECARGA,
@@ -67,10 +67,11 @@ import {
 } from "../_shared/c7CompraFluxo.ts";
 import { diaDoSaque, textoDoDia } from "../_shared/c7Lote.ts";
 import { paraValidaPay } from "../_shared/chavePix.ts";
-import { jaDevolvidoAoSaldo, situacaoGuardada, verificarReembolso } from "../_shared/c7Reembolso.ts";
+import { jaDevolvidoAoSaldo, situacaoGuardada } from "../_shared/c7Reembolso.ts";
+import { abrirReembolsoVenda } from "../_shared/c7ReembolsoVenda.ts";
+import { liberadoPara } from "../_shared/c7Publico.ts";
 import {
   abrirDevolucaoDeSaldo,
-  avisarAdmins,
   chamarFila,
   COLUNAS_COMPRA,
   type Compra,
@@ -472,7 +473,7 @@ async function preferencias(supa: Supa, userId: string, valor: unknown) {
 
 // ── vendas e reembolso ──────────────────────────────────────────────────────
 const POR_PAGINA_VENDAS = 20;
-type CompraDaVenda = { id: string; user_id: string; estado: string; valor_pago: number | null; c7_status: string | null; devolvida_ao_saldo_em: string | null; ml_order_ids: string[]; total: number | null; c7_etiqueta: { codigo?: string } | null };
+type CompraDaVenda = { id: string; user_id: string; estado: string; valor_pago: number | null; c7_status: string | null; devolvida_ao_saldo_em: string | null; ml_order_ids: string[]; total: number | null; c7_etiqueta: { codigo?: string; status?: string | null } | null; guardado_ate?: string | null };
 type CreditoDaVenda = { compra_id: string; status: string; valor: number; origem: string; created_at: string; creditado_em: string | null; cancelado_motivo: string | null };
 type ReembolsoVenda = { id: string; compra_id: string; status: string; valor: number; motivo_recusa: string | null; created_at: string; decidido_em: string | null };
 
@@ -533,7 +534,7 @@ async function vendas(supa: Supa, userId: string, pagina: unknown) {
   const ids = linhas.map((l) => String(l.ml_order_id));
   const compras: CompraDaVenda[] = [];
   if (ids.length > 0) {
-    const { data: cs } = await supa.from("c7_compras").select("id,user_id,estado,valor_pago,c7_status,devolvida_ao_saldo_em,ml_order_ids,total,c7_etiqueta")
+    const { data: cs } = await supa.from("c7_compras").select("id,user_id,estado,valor_pago,c7_status,devolvida_ao_saldo_em,ml_order_ids,total,c7_etiqueta,guardado_ate")
       .eq("user_id", userId).overlaps("ml_order_ids", ids);
     compras.push(...((cs ?? []) as CompraDaVenda[]));
   }
@@ -585,67 +586,11 @@ async function vendas(supa: Supa, userId: string, pagina: unknown) {
   return { ok: true, vendas: lista, total: count ?? 0, pagina: p, por_pagina: POR_PAGINA_VENDAS };
 }
 
+// Pedir reembolso: as conferências e o registro ficam em _shared/c7ReembolsoVenda.ts (o
+// acompanhamento da fila usa o mesmo caminho para abrir sozinho).
 async function verificarReembolsoVenda(supa: Supa, userId: string, mlOrderId: string) {
-  const envio = (await carregarEnvios(supa, userId, [mlOrderId])).get(mlOrderId);
-  if (!envio) return json({ ok: false, motivo: "nao_encontrada", mensagem: "Venda não encontrada na sua conta." });
-  const { data: c } = await supa.from("c7_compras").select("id,user_id,estado,valor_pago,c7_status,devolvida_ao_saldo_em,ml_order_ids,c7_pedido_id,c7_etiqueta")
-    .eq("chave_envio", envio.chave).maybeSingle();
-  const compra = c && c.user_id === userId ? c : null;
-  let pedidoExistente: "pendente" | "aprovado" | null = null;
-  let reembolsoPixAntigo = false;
-  if (compra) {
-    const { data: rv } = await supa.from("c7_reembolsos_venda").select("status").eq("compra_id", compra.id).in("status", ["pendente", "aprovado"]).limit(1).maybeSingle();
-    pedidoExistente = (rv?.status as "pendente" | "aprovado" | undefined) ?? null;
-    const { count } = await supa.from("c7_reembolsos").select("id", { count: "exact", head: true }).eq("compra_id", compra.id).eq("tipo", "pedido").neq("status", "recusado");
-    reembolsoPixAntigo = (count ?? 0) > 0;
-  }
-  // Consulta ao ML na hora só quando o resto já passou (sem gastar chamada à toa).
-  const preliminar = verificarReembolso({ compra, pedidoExistente, reembolsoPixAntigo, ml: [], agora: new Date() });
-  const precisaMl = preliminar.ok || preliminar.motivo === "venda_ativa";
-  const ml = precisaMl ? await situacoesNoMl(supa, envio) : [];
-  const resultado = verificarReembolso({ compra, pedidoExistente, reembolsoPixAntigo, ml, agora: new Date() });
-  if (!resultado.ok) return json({ ok: false, motivo: resultado.motivo, mensagem: resultado.mensagem, ja_devolvido: resultado.ja_devolvido === true });
-
-  const verificacao = {
-    em: new Date().toISOString(),
-    compra: { id: compra!.id, estado: compra!.estado, valor_pago: compra!.valor_pago, c7_status: compra!.c7_status, c7_pedido_id: compra!.c7_pedido_id, etq: etqDaCompra(compra) },
-    ml,
-    horas_desde: resultado.horas,
-    conferencias: ["venda paga pela Velo", "cancelada ou reembolsada no Mercado Livre", "um pedido por venda", "até 48 horas", "valor até o pago na C7"],
-  };
-  const { data: novo, error } = await supa.from("c7_reembolsos_venda").insert({
-    user_id: userId, compra_id: compra!.id, ml_order_id: mlOrderId, ml_order_ids: envio.mlOrderIds, valor: resultado.valor,
-    ml_situacao: resultado.situacao, ml_mudou_em: resultado.mudou_em, verificacao,
-  }).select("id,status,valor,created_at").single();
-  if (error) {
-    return json({ ok: false, motivo: "pedido_aberto", mensagem: /duplicate|unique/i.test(error.message) ? "Você já pediu o reembolso desta venda. Ele está em análise." : "Não deu para registrar agora. Tente de novo." });
-  }
-  // Reembolso automático (0107): passou nas 5 conferências e cabe no teto diário → aprovado
-  // sozinho (vai para "a entrar"). Desligado ou acima do teto → fica para o admin.
-  const { data: auto } = await supa.rpc("c7_reembolso_venda_aprovar_auto", { p_id: novo.id });
-  if (auto?.ok) {
-    await supa.from("notifications").insert({
-      user_id: userId,
-      title: "Reembolso aprovado",
-      message: `${brlTexto(Number(auto.valor))} estão "a entrar" no seu Saldo Velo. Assim que a C7 creditar, o valor fica disponível para usar ou sacar.`,
-      type: "success",
-      metadata: { origem: "c7-compra", reembolso_venda_id: novo.id, automatico: true },
-    });
-    return json({
-      ok: true,
-      reembolso: { ...novo, status: "aprovado", estado: "aprovado" },
-      mensagem: "Reembolso aprovado. O valor fica \"a entrar\" no seu Saldo Velo até a C7 creditar; aí fica disponível para usar ou sacar.",
-    });
-  }
-  await avisarAdmins(supa, `c7-reembolso-venda-${novo.id}`, 24, "Reembolso de venda para analisar",
-    `Venda ${mlOrderId} ${resultado.situacao} no Mercado Livre: reembolso de R$ ${resultado.valor.toFixed(2).replace(".", ",")} passou na verificação. Veja em Carteira C7 › Reembolsos de pedidos.`);
-  return json({
-    ok: true,
-    reembolso: { ...novo, estado: "pendente" },
-    mensagem: "Reembolso verificado e enviado para a Velo analisar. Aprovado, o valor fica \"a entrar\" no seu Saldo Velo até a C7 creditar; aí fica disponível para usar ou sacar.",
-  });
+  return json(await abrirReembolsoVenda(supa, userId, mlOrderId));
 }
-
 
 const POR_PAGINA_LIVRO = 30;
 async function livro(supa: Supa, userId: string, pagina: unknown) {
@@ -711,9 +656,10 @@ Deno.serve(async (req) => {
   });
   const quem = await usuario(req, supa);
   if (!quem) return json({ error: "Não autenticado" }, 401);
-  const { modo, apiFora } = await lerModoCompra(supa);
-  // API da C7 fora (sync com 3 falhas seguidas): volta o "Comprar no fornecedor".
-  const liberadoNoModo = modo === "todos" || (modo === "admin" && quem.admin);
+  const { publico, apiFora } = await lerModoCompra(supa);
+  // Público escolhido na Carteira C7 (grupos + vendedores, 0108). API da C7 fora (sync com
+  // 3 falhas seguidas): volta o "Comprar no fornecedor".
+  const liberadoNoModo = await liberadoPara(supa, quem.id, publico, quem.admin);
   const liberado = liberadoNoModo && !apiFora;
   const body = (await req.json().catch(() => ({}))) as {
     acao?: string;

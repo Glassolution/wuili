@@ -2,25 +2,27 @@
 // c7-compra (vendedor) e pela c7-compras-cron (fila). Sem regra de dinheiro
 // aqui: o saldo só muda por public.c7_lancar / c7_recarga_paga (migration 0100).
 import { quandoComprar } from "./c7Lote.ts";
+import { lerPublico, type ModoCompra, modoDoPublico, type PublicoCompra } from "./c7Publico.ts";
 
 // deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
 type Supa = any;
 
-export type ModoCompra = "desligada" | "admin" | "todos";
+export type { ModoCompra } from "./c7Publico.ts";
 
 /**
- * Interruptores da compra. `apiFora`: a sync do catálogo falhou 3 vezes seguidas
+ * Interruptores da compra. `publico`: quem vê (0108, c7Publico.ts); `modo` é o resumo
+ * (desligada/admin/todos). `apiFora`: a sync do catálogo falhou 3 vezes seguidas
  * (o scraper entrou de reserva). Aí a tela volta ao "Comprar no fornecedor".
  */
-export async function lerModoCompra(supa: Supa): Promise<{ modo: ModoCompra; reembolsoAutomatico: boolean; teto: number; apiFora: boolean }> {
+export async function lerModoCompra(supa: Supa): Promise<{ modo: ModoCompra; publico: PublicoCompra; reembolsoAutomatico: boolean; apiFora: boolean }> {
   const { data } = await supa.from("c7_sync_state")
-    .select("compra_api,reembolso_automatico,reembolso_teto_diario,reserva_ativa,falhas_seguidas").eq("id", 1).maybeSingle();
-  const modo = (data?.compra_api ?? "desligada") as ModoCompra;
+    .select("reembolso_automatico,reserva_ativa,falhas_seguidas").eq("id", 1).maybeSingle();
+  const publico = await lerPublico(supa);
   return {
-    modo: ["desligada", "admin", "todos"].includes(modo) ? modo : "desligada",
+    modo: modoDoPublico(publico),
+    publico,
     reembolsoAutomatico: data?.reembolso_automatico === true,
-    teto: Number(data?.reembolso_teto_diario ?? 0),
     apiFora: data?.reserva_ativa === true || Number(data?.falhas_seguidas ?? 0) >= 3,
   };
 }

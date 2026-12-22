@@ -24,7 +24,10 @@
 //  • recusar_reembolso { id, motivo }
 //  • devolver_saldo { user_id, valor? }     → abre o saque do Saldo Velo (em saque); o admin paga e marca como pago.
 //  • saques / registrar_saque { valor, data, observacao }
-//  • interruptor { campo, valor }           → compra_api / reembolso_automatico / reembolso_teto_diario.
+//  • interruptor { campo, valor }           → reembolso_automatico / credito_automatico (o teto diário saiu na 0108).
+//  • publico { grupos, usuarios }           → quem vê a compra pela API (0108): grupos admin/base/pro/business +
+//                                             vendedores escolhidos; nenhum = desligada; os três planos = todos.
+//  • buscar_vendedor { busca }              → vendedores pelo e-mail (até 10), para a lista do público.
 //  • conferir                               → conferência (cron diário): alerta se a carteira
 //                                              da C7 ficar menor que a soma dos Saldos Velo.
 //
@@ -72,6 +75,8 @@ import { abertosPorVaga, atualizarRecarga, COLUNAS_RECARGA, criarRecargaAvulsa, 
 import { MAX_PENDENTES_POR_CHAVE, nomeDaChave, nomeDoSegredo, vagasDeRecarga, vagasSemSegredo } from "../_shared/c7Chaves.ts";
 import { diaDoSaque, textoDoDia } from "../_shared/c7Lote.ts";
 import { FILTRO_NAO_LIGADO } from "../_shared/c7Sync.ts";
+import { normalizarE2e } from "../_shared/c7E2e.ts";
+import { GRUPOS_PUBLICO, lerPublico, modoDoPublico, normalizarPublico, publicoTodos, textoDoPublico } from "../_shared/c7Publico.ts";
 import { mlFetch } from "../_shared/mlClient.ts";
 import { getSellerAccessToken } from "../_shared/mlSellerToken.ts";
 import { codigoDoErro, consultarSaquePix, sacarPix, ValidaPayError } from "../_shared/validapay.ts";
@@ -233,7 +238,7 @@ async function conferir(supa: Supa) {
   const antigos = await creditosAntigos(supa);
   if (antigos.quantidade > 0) {
     await avisarAdmins(supa, "c7-creditos-antigos", 20, "Créditos da C7 parados há mais de 15 dias",
-      `${antigos.quantidade} crédito(s) somando ${brl(antigos.valor)} esperam a C7 creditar há mais de 15 dias. Decida em Carteira C7 › Créditos da C7.`);
+      `${antigos.quantidade} crédito(s) somando ${brl(antigos.valor)} esperam a C7 creditar há mais de 15 dias. Decida em Carteira C7 › Pendências.`);
   }
   return c;
 }
@@ -241,18 +246,25 @@ async function conferir(supa: Supa) {
 // ── resumo ──────────────────────────────────────────────────────────────────
 async function resumo(supa: Supa) {
   const [{ data: estado }, conf, { count: abertos }, { count: incertos }, { count: vendaAbertos }] = await Promise.all([
-    supa.from("c7_sync_state").select("compra_api,reembolso_automatico,reembolso_teto_diario,credito_automatico,conferencia_em,conferencia,reserva_ativa,usar_preco_vip,criar_produtos_api,scraper_so_reserva,retirada_nao_ligados_em").eq("id", 1).maybeSingle(),
+    supa.from("c7_sync_state").select("compra_api,reembolso_automatico,credito_automatico,conferencia_em,conferencia,reserva_ativa,usar_preco_vip,criar_produtos_api,scraper_so_reserva,retirada_nao_ligados_em").eq("id", 1).maybeSingle(),
     conferencia(supa),
     supa.from("c7_reembolsos").select("id", { count: "exact", head: true }).in("status", ["pendente", "falhou"]),
     supa.from("c7_reembolsos").select("id", { count: "exact", head: true }).eq("status", "enviando"),
     supa.from("c7_reembolsos_venda").select("id", { count: "exact", head: true }).eq("status", "pendente"),
   ]);
+  const pub = await lerPublico(supa);
+  const ps = await perfis(supa, pub.usuarios);
   return {
     ok: true,
     interruptores: {
-      compra_api: estado?.compra_api ?? "desligada",
+      compra_api: modoDoPublico(pub),
+      publico: {
+        grupos: pub.grupos,
+        usuarios: pub.usuarios.map((id) => vendedor(ps.get(id), id)),
+        texto: textoDoPublico(pub),
+        todos: publicoTodos(pub),
+      },
       reembolso_automatico: estado?.reembolso_automatico === true,
-      reembolso_teto_diario: Number(estado?.reembolso_teto_diario ?? 0),
       credito_automatico: estado?.credito_automatico === true,
       api_fora: estado?.reserva_ativa === true,
       usar_preco_vip: estado?.usar_preco_vip === true,
@@ -260,7 +272,7 @@ async function resumo(supa: Supa) {
       scraper_so_reserva: estado?.scraper_so_reserva === true,
       retirada_nao_ligados_em: estado?.retirada_nao_ligados_em ?? null,
     },
-    checklist: await checklist(supa, estado ?? null),
+    checklist: await checklist(supa, estado ?? null, pub),
     reembolsos_venda_abertos: vendaAbertos ?? 0,
     creditos: await resumoCreditos(supa),
     conferencia: conf,
@@ -602,7 +614,8 @@ const MENSAGENS_PAGO: Record<string, string> = {
 
 /** PIX feito à mão no banco: grava o E2E (único), quem marcou e quando. O valor não muda. */
 async function marcarPago(supa: Supa, adminId: string, id: string, e2e: string, confirmarAlto: boolean) {
-  const { data, error } = await supa.rpc("c7_saque_marcar_pago", { p_id: id, p_e2e: e2e, p_admin: adminId, p_confirmar_alto: confirmarAlto });
+  // Aceita colado com espaços, hífens ou em minúsculas (0108).
+  const { data, error } = await supa.rpc("c7_saque_marcar_pago", { p_id: id, p_e2e: normalizarE2e(e2e), p_admin: adminId, p_confirmar_alto: confirmarAlto });
   if (error) throw new Error(`c7_saque_marcar_pago: ${error.message}`);
   if (!data?.ok) return json({ ok: false, motivo: data?.erro, mensagem: MENSAGENS_PAGO[data?.erro] ?? `Não deu: ${data?.erro}` });
   return json({ ok: true, status: "enviado", mensagem: `Marcado como pago (${brl(Number(data.valor))}). O vendedor foi avisado.` });
@@ -698,7 +711,7 @@ async function devolverSaldo(supa: Supa, adminId: string, userId: string, valor:
     return json({ ok: false, mensagem: textos[aberto.erro] ?? `Não deu para abrir o saque: ${aberto.erro}` });
   }
   void adminId;
-  return json({ ok: true, mensagem: `Saque de ${brl(v)} aberto. Faça o PIX e marque como pago em Saques e PIX › Saques da semana.` });
+  return json({ ok: true, mensagem: `Saque de ${brl(v)} aberto. Faça o PIX e marque como pago em Pendências › Saques da semana.` });
 }
 
 // ── saques ──────────────────────────────────────────────────────────────────
@@ -726,7 +739,7 @@ async function registrarSaque(supa: Supa, adminId: string, valor: number, data: 
 // o valor volta ao Saldo Velo (c7_reembolso_venda_aprovar); recusar exige motivo.
 async function reembolsosVenda(supa: Supa, filtro: string, pagina: number) {
   let q = supa.from("c7_reembolsos_venda")
-    .select("id,user_id,compra_id,ml_order_id,ml_order_ids,valor,ml_situacao,ml_mudou_em,verificacao,status,motivo_recusa,decidido_em,created_at", { count: "exact" })
+    .select("id,user_id,compra_id,ml_order_id,ml_order_ids,valor,ml_situacao,ml_mudou_em,verificacao,status,motivo_recusa,decidido_em,created_at,parcial,aberto_pela_velo,automatico", { count: "exact" })
     .order("created_at", { ascending: filtro === "abertos" });
   if (filtro === "abertos") q = q.eq("status", "pendente");
   const { data, count } = await q.range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
@@ -766,6 +779,8 @@ const MENSAGENS_VENDA: Record<string, string> = {
   status_aprovado: "Este reembolso já foi aprovado.",
   status_recusado: "Este reembolso já foi recusado.",
   ja_devolvido: "Esta venda já tem crédito aberto (a entrar ou creditado): C7 cancelou ou outro reembolso.",
+  ja_enviado: "O produto já foi enviado pela C7 (ou voltou guardado): é devolução, não reembolso em dinheiro. Recuse com esse motivo.",
+  produto_guardado: "Esta compra tem produto guardado na C7: não abre crédito em dinheiro.",
   nao_paga_na_c7: "Esta compra não foi paga na C7.",
   valor_invalido: "Valor inválido.",
   reembolso_pix_aberto: "Esta venda já tem um reembolso por PIX do fluxo antigo.",
@@ -915,6 +930,7 @@ const MENSAGENS_CREDITO: Record<string, string> = {
   sem_motivo: "Escreva o motivo: o vendedor vai ler.",
   nao_encontrada: "Compra não encontrada.",
   nao_paga_na_c7: "Esta compra não foi paga na C7.",
+  produto_guardado: "Esta compra tem produto guardado na C7: crédito em dinheiro e produto guardado não convivem.",
   reembolso_pix_aberto: "Esta compra tem reembolso por PIX do fluxo antigo.",
   valor_invalido: "Valor inválido.",
   acima_do_pago: "O valor passa do que foi pago na C7.",
@@ -988,6 +1004,10 @@ async function registrarGuardado(supa: Supa, compraId: string, observacao: strin
   const { data, error } = await supa.from("c7_compras").update({
     guardado_ate: ate, guardado_em: new Date().toISOString(), guardado_obs: observacao.trim().slice(0, 300) || null, updated_at: new Date().toISOString(),
   }).eq("id", compraId).eq("estado", "feita").select("id,user_id,ml_order_ids").maybeSingle();
+  // Trigger da 0108: crédito a entrar (ou creditado) e produto guardado não convivem.
+  if (error && /c7_guardado_com_credito/.test(error.message)) {
+    return json({ ok: false, mensagem: "Esta venda já tem crédito a entrar ou creditado. Cancele o crédito antes de registrar o produto guardado." });
+  }
   if (error) throw new Error(error.message);
   if (!data) return json({ ok: false, mensagem: "Compra não encontrada ou não paga na C7." });
   const br = ate.split("-").reverse().join("/");
@@ -1034,7 +1054,7 @@ async function testeRecargaEstado(supa: Supa, adminId: string, id: string) {
 // ── Rodada 4: checklist e retirada dos não ligados ──────────────────────────
 type ItemChecklist = { id: string; titulo: string; ok: boolean | null; detalhe: string };
 
-async function checklist(supa: Supa, estado: Record<string, unknown> | null): Promise<ItemChecklist[]> {
+async function checklist(supa: Supa, estado: Record<string, unknown> | null, pub: Awaited<ReturnType<typeof lerPublico>>): Promise<ItemChecklist[]> {
   const [{ data: bot }, { data: faq }] = await Promise.all([
     supa.from("dropship_worker_settings").select("enabled").eq("id", true).maybeSingle(),
     supa.from("help_articles").select("content").eq("slug", "pos-venda-fluxo").maybeSingle(),
@@ -1061,7 +1081,7 @@ async function checklist(supa: Supa, estado: Record<string, unknown> | null): Pr
     { id: "criar", titulo: "Produtos novos criados pela API (c7-<id>)", ok: estado?.criar_produtos_api === true, detalhe: estado?.criar_produtos_api === true ? "Ligado." : "Desligado. Simule antes de ligar." },
     { id: "scraper", titulo: "Scraper só de reserva", ok: estado?.scraper_so_reserva === true, detalhe: estado?.scraper_so_reserva === true ? "O scraper só roda com a API fora." : "O scraper ainda atualiza os produtos não ligados." },
     { id: "retirar", titulo: "Não ligados fora do catálogo (anúncios pausados)", ok: !!estado?.retirada_nao_ligados_em, detalhe: estado?.retirada_nao_ligados_em ? `Feito em ${new Date(String(estado.retirada_nao_ligados_em)).toLocaleDateString("pt-BR")}.` : "Simule para ver quantos produtos e vendedores." },
-    { id: "todos", titulo: "Compra pela API para todos", ok: estado?.compra_api === "todos", detalhe: `Agora: ${estado?.compra_api ?? "desligada"}.` },
+    { id: "todos", titulo: "Compra pela API para todos os planos", ok: publicoTodos(pub), detalhe: `Agora: ${textoDoPublico(pub)}. Marque Base, Pro e Business em Resumo › Quem vê a compra pela API.` },
     { id: "auto", titulo: "Reembolso automático continua desligado", ok: estado?.reembolso_automatico !== true, detalhe: estado?.reembolso_automatico === true ? "Está ligado: desligue." : "Desligado." },
   ];
 }
@@ -1285,9 +1305,7 @@ async function lerTodos<T>(montar: (de: number, ate: number) => Promise<{ data: 
 // ── interruptores ───────────────────────────────────────────────────────────
 async function interruptor(supa: Supa, campo: string, valor: unknown) {
   let mudanca: Record<string, unknown>;
-  if (campo === "compra_api" && ["desligada", "admin", "todos"].includes(String(valor))) mudanca = { compra_api: String(valor) };
-  else if (campo === "reembolso_automatico" && typeof valor === "boolean") mudanca = { reembolso_automatico: valor };
-  else if (campo === "reembolso_teto_diario" && Number(valor) >= 0 && Number(valor) <= 100000) mudanca = { reembolso_teto_diario: r2(Number(valor)) };
+  if (campo === "reembolso_automatico" && typeof valor === "boolean") mudanca = { reembolso_automatico: valor };
   else if (["usar_preco_vip", "criar_produtos_api", "scraper_so_reserva"].includes(campo) && typeof valor === "boolean") mudanca = { [campo]: valor };
   // "C7 creditou" automático: ao ligar ou desligar, a base da carteira recomeça na próxima leitura.
   else if (campo === "credito_automatico" && typeof valor === "boolean") mudanca = { credito_automatico: valor, carteira_base: null, carteira_sobra_anterior: null };
@@ -1296,6 +1314,32 @@ async function interruptor(supa: Supa, campo: string, valor: unknown) {
   if (error) throw new Error(`c7_sync_state: ${error.message}`);
   console.log("[c7-carteira-admin] interruptor", campo, JSON.stringify(mudanca));
   return json({ ok: true });
+}
+
+// ── público da compra pela API (0108) ───────────────────────────────────────
+// grupos (admin/base/pro/business) + vendedores escolhidos. compra_api segue em sincronia
+// (desligada/admin/todos) para quem ainda o lê.
+async function salvarPublico(supa: Supa, grupos: unknown, usuarios: unknown) {
+  if (!Array.isArray(grupos) || !grupos.every((g) => (GRUPOS_PUBLICO as string[]).includes(String(g)))) return json({ ok: false, mensagem: "Grupo inválido." }, 400);
+  const pub = normalizarPublico(grupos, usuarios);
+  if (Array.isArray(usuarios) && usuarios.length !== pub.usuarios.length) return json({ ok: false, mensagem: "Vendedor inválido na lista." }, 400);
+  if (pub.usuarios.length) {
+    const { data } = await supa.from("profiles").select("user_id").in("user_id", pub.usuarios);
+    if ((data ?? []).length !== pub.usuarios.length) return json({ ok: false, mensagem: "Algum vendedor da lista não existe mais. Tire e tente de novo." });
+  }
+  const { error } = await supa.from("c7_sync_state")
+    .update({ compra_api_grupos: pub.grupos, compra_api_usuarios: pub.usuarios, compra_api: modoDoPublico(pub) }).eq("id", 1);
+  if (error) throw new Error(`c7_sync_state: ${error.message}`);
+  console.log("[c7-carteira-admin] público", JSON.stringify({ grupos: pub.grupos, usuarios: pub.usuarios.length }));
+  return json({ ok: true, mensagem: `Compra pela API: ${textoDoPublico(pub)}.` });
+}
+
+/** Busca por e-mail para a lista de vendedores escolhidos. */
+async function buscarVendedor(supa: Supa, busca: string) {
+  const b = busca.trim().toLowerCase().replace(/[%,()*]/g, "");
+  if (b.length < 3) return { ok: true, linhas: [] };
+  const { data } = await supa.from("profiles").select("user_id,display_name,email").ilike("email", `%${b}%`).order("email").limit(10);
+  return { ok: true, linhas: ((data ?? []) as Array<{ user_id: string; display_name: string | null; email: string | null }>).map((p) => ({ user_id: p.user_id, nome: p.display_name || p.email?.split("@")[0] || "Vendedor", email: p.email ?? null })) };
 }
 
 Deno.serve(async (req) => {
@@ -1332,6 +1376,8 @@ Deno.serve(async (req) => {
       case "saques": return json(await saques(supa));
       case "registrar_saque": return await registrarSaque(supa, adminId, Number(b.valor), String(b.data ?? ""), String(b.observacao ?? ""));
       case "interruptor": return await interruptor(supa, String(b.campo), b.valor);
+      case "publico": return await salvarPublico(supa, b.grupos, b.usuarios ?? []);
+      case "buscar_vendedor": return json(await buscarVendedor(supa, String(b.busca ?? "")));
       case "reembolsos_venda": return json(await reembolsosVenda(supa, b.filtro === "todos" ? "todos" : "abertos", pagina));
       case "aprovar_reembolso_venda": return await aprovarReembolsoVenda(supa, adminId, String(b.id));
       case "recusar_reembolso_venda": return await recusarReembolsoVenda(supa, adminId, String(b.id), String(b.motivo ?? ""));

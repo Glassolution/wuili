@@ -38,6 +38,13 @@
 //         sobra acima da base é dinheiro que a C7 pôs na carteira. Se a sobra fechar exato
 //         com créditos "a entrar" de pedidos CANCELADO/ESTORNADO/REEMBOLSADO e se repetir em
 //         duas leituras seguidas, os créditos passam para o disponível. Não fecha → admin.
+//     0108 (22/12/2026):
+//       – o "C7 creditou" automático também casa créditos de reembolso de venda aprovado
+//         (Lista para o Caio), com a mesma regra de ambiguidade;
+//       – venda cancelada/reembolsada no ML com a compra feita e a C7 ainda sem enviar →
+//         abre o pedido de reembolso pelo vendedor (mesmas conferências) e avisa;
+//       – DEVOLVIDO com crédito vivo não vira produto guardado (trigger): avisa o admin;
+//       – a partir das 20h, resumo do dia dos reembolsos aprovados sozinhos para os admins.
 //
 // Nunca cobra 2x: a Idempotency-Key é fixa por compra e o corpo é o guardado.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
@@ -57,7 +64,10 @@ import { desfechoDoErro } from "../_shared/c7Compra.ts";
 import { carregarEnvios, conferirNoMl, filtroDono, sellersDoUsuario } from "../_shared/c7Envio.ts";
 import { avisarAdmins, COLUNAS_COMPRA, type Compra, entrarNoLote, lerModoCompra, lerSaldo } from "../_shared/c7CompraBanco.ts";
 import { gravarCotacao } from "../_shared/c7CompraFluxo.ts";
-import { escolherCreditos } from "../_shared/c7CreditoAuto.ts";
+import { escolherCreditos, filtrarCandidatos } from "../_shared/c7CreditoAuto.ts";
+import { liberadoPara } from "../_shared/c7Publico.ts";
+import { situacaoGuardada } from "../_shared/c7Reembolso.ts";
+import { abrirReembolsoVenda } from "../_shared/c7ReembolsoVenda.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -197,14 +207,14 @@ async function avisarVendedor(supa: Supa, userId: string, titulo: string, mensag
 async function automaticos(supa: Supa, resumo: Record<string, number>, inicio: number) {
   const modo = await lerModoCompra(supa);
   if (modo.modo === "desligada" || modo.apiFora) return;
+  // Público da compra (0108): só quem está nele paga automaticamente.
+  const noPublico = new Map<string, boolean>();
   const { data: prefs } = await supa.from("c7_preferencias").select("user_id").eq("pagar_automatico", true).limit(300);
   let cotacoes = 0;
   for (const { user_id: userId } of (prefs ?? []) as Array<{ user_id: string }>) {
     if (Date.now() - inicio > ORCAMENTO_MS / 2 || cotacoes >= MAX_COTACOES_AUTO) return;
-    if (modo.modo === "admin") {
-      const { data: adm } = await supa.rpc("is_admin", { _user_id: userId });
-      if (adm !== true) continue;
-    }
+    if (!noPublico.has(userId)) noPublico.set(userId, await liberadoPara(supa, userId, modo.publico));
+    if (!noPublico.get(userId)) continue;
     const sellers = await sellersDoUsuario(supa, userId);
     const desde = new Date(Date.now() - 3 * 86_400_000).toISOString();
     const { data: vendas } = await supa.from("orders").select("ml_order_id").eq("platform", "mercadolivre").or(filtroDono(userId, sellers))
@@ -457,7 +467,7 @@ async function acompanhar(supa: Supa, inicio: number) {
     .is("guardado_ate", null).gte("feita_em", new Date(Date.now() - 45 * 86_400_000).toISOString())
     .lt("ultima_consulta_em", new Date(Date.now() - 6 * 3_600_000).toISOString())
     .order("ultima_consulta_em", { ascending: true }).limit(40);
-  const resumo = { consultadas: 0, mudaram: 0, sem_envio: 0, guardados: 0, creditados_auto: 0 };
+  const resumo = { consultadas: 0, mudaram: 0, sem_envio: 0, guardados: 0, creditados_auto: 0, reembolsos_abertos_pela_velo: 0 };
   const vistas = new Set<string>();
   const entreguesDaVez = new Set(((entregues ?? []) as Compra[]).map((c) => c.id));
   for (const c of [...(data ?? []), ...(entregues ?? [])] as Compra[]) {
@@ -482,9 +492,15 @@ async function acompanhar(supa: Supa, inicio: number) {
     if (p.status === "DEVOLVIDO" && !c.guardado_ate) {
       // Devolução chegou na C7: produto guardado por 60 dias (devolução sem defeito não gera dinheiro).
       const ate = new Date(Date.now() - 3 * 3_600_000 + DIAS_GUARDADO * 86_400_000).toISOString().slice(0, 10);
-      const { data: g } = await supa.from("c7_compras").update({
+      // Crédito a entrar (ou creditado) e produto guardado não coexistem (trigger da 0108):
+      // com crédito vivo, o admin decide.
+      const { data: g, error: eg } = await supa.from("c7_compras").update({
         guardado_ate: ate, guardado_em: agoraIso(), guardado_obs: "Automático: pedido DEVOLVIDO na C7", updated_at: agoraIso(),
       }).eq("id", c.id).is("guardado_ate", null).select("id").maybeSingle();
+      if (eg) {
+        await avisarAdmins(supa, `c7-guardado-com-credito-${c.id}`, 72, "Devolução com crédito aberto",
+          `O pedido ${p.etiqueta?.codigo ?? c.c7_pedido_id} voltou DEVOLVIDO na C7, mas a venda já tem crédito a entrar ou creditado. Não registrei o produto guardado: decida em Carteira C7 › Pendências.`);
+      }
       if (g) {
         resumo.guardados++;
         await avisarVendedor(supa, c.user_id, "Produto guardado na C7",
@@ -512,17 +528,73 @@ async function acompanhar(supa: Supa, inicio: number) {
     }
   }
   if (Date.now() - inicio < ORCAMENTO_MS) resumo.creditados_auto = await creditarAutomatico(supa);
+  if (Date.now() - inicio < ORCAMENTO_MS) resumo.reembolsos_abertos_pela_velo = await abrirReembolsosDetectados(supa, inicio);
+  await resumoDiarioReembolsos(supa).catch((e) => console.error("[c7-compras-cron] resumo diário:", e instanceof Error ? e.message : e));
   return { ok: true, resumo };
+}
+
+// ── venda cancelada no ML antes de a C7 enviar (0108) ───────────────────────
+// A compra foi feita na C7, a C7 ainda não enviou e a venda aparece cancelada/reembolsada
+// no ML (orders, atualizada pelo webhook/sincronização do ML): abre o pedido de reembolso
+// pelo vendedor, com as mesmas conferências do botão (consulta o ML na hora), e avisa. Assim
+// ninguém perde o prazo de 48 h por não perceber. Uma tentativa por compra (pedido recusado
+// antes não é reaberto).
+const MAX_DETECTADOS_POR_RODADA = 10;
+const C7_ANTES_DO_ENVIO = ["NOVO", "PAGO", "EM_PROCESSAMENTO"];
+
+async function abrirReembolsosDetectados(supa: Supa, inicio: number): Promise<number> {
+  const { data } = await supa.from("c7_compras").select("id,user_id,ml_order_ids,c7_status,c7_etiqueta")
+    .eq("estado", "feita").is("devolvida_ao_saldo_em", null).is("guardado_ate", null)
+    .gte("feita_em", new Date(Date.now() - 20 * 86_400_000).toISOString())
+    .or(`c7_status.is.null,c7_status.in.(${C7_ANTES_DO_ENVIO.join(",")})`)
+    .order("feita_em", { ascending: false }).limit(300);
+  const compras = ((data ?? []) as Array<{ id: string; user_id: string; ml_order_ids: string[]; c7_etiqueta: { status?: string } | null }>)
+    .filter((c) => String(c.c7_etiqueta?.status ?? "").toUpperCase() !== "UTILIZADA" && (c.ml_order_ids ?? []).length > 0);
+  if (compras.length === 0) return 0;
+  const ids = [...new Set(compras.flatMap((c) => c.ml_order_ids.map(String)))];
+  const situacao = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: os } = await supa.from("orders").select("ml_order_id,status,raw").in("ml_order_id", ids.slice(i, i + 200));
+    for (const o of (os ?? []) as Array<{ ml_order_id: string; status: string | null; raw: unknown }>) {
+      situacao.set(String(o.ml_order_id), situacaoGuardada(o.status, o.raw));
+    }
+  }
+  const candidatas = compras.filter((c) => c.ml_order_ids.some((id) => ["cancelada", "reembolsada"].includes(situacao.get(String(id)) ?? "")));
+  if (candidatas.length === 0) return 0;
+  const { data: jaPedidas } = await supa.from("c7_reembolsos_venda").select("compra_id").in("compra_id", candidatas.map((c) => c.id));
+  const pedidas = new Set(((jaPedidas ?? []) as Array<{ compra_id: string }>).map((r) => r.compra_id));
+  let n = 0;
+  for (const c of candidatas) {
+    if (n >= MAX_DETECTADOS_POR_RODADA || Date.now() - inicio > ORCAMENTO_MS) break;
+    if (pedidas.has(c.id)) continue;
+    const venda = c.ml_order_ids.find((id) => ["cancelada", "reembolsada"].includes(situacao.get(String(id)) ?? "")) ?? c.ml_order_ids[0];
+    const r = await abrirReembolsoVenda(supa, c.user_id, String(venda), { pelaVelo: true }).catch((e) => {
+      console.error(`[c7-compras-cron] reembolso detectado ${c.id}:`, e instanceof Error ? e.message : e);
+      return null;
+    });
+    if (r?.ok) n++;
+  }
+  return n;
+}
+
+// ── resumo diário do reembolso automático (0108, no lugar do teto) ──────────
+async function resumoDiarioReembolsos(supa: Supa) {
+  const hora = Number(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false }));
+  if (hora < 20) return;
+  const { data: n } = await supa.rpc("c7_reembolsos_venda_numeros", { p_user: null });
+  if (!n || (Number(n.auto_hoje) === 0 && Number(n.pendentes) === 0)) return;
+  await avisarAdmins(supa, "c7-resumo-reembolso-auto", 20, "Resumo do dia: reembolsos de venda",
+    `Hoje: ${n.auto_hoje} ${Number(n.auto_hoje) === 1 ? "aprovado" : "aprovados"} sozinho(s), somando ${brl(Number(n.auto_total_hoje))} (ficam "a entrar" até a C7 creditar). ${n.pendentes} esperando você em Carteira C7 › Pendências.`);
 }
 
 /** Créditos "a entrar" de pedidos que a C7 cancelou/estornou/reembolsou, mais antigos primeiro. */
 async function creditosCandidatos(supa: Supa) {
-  const { data } = await supa.from("c7_creditos").select("id,user_id,compra_id,valor,created_at").eq("status", "a_entrar").order("created_at").limit(300);
-  const ks = (data ?? []) as Array<{ id: string; user_id: string; compra_id: string; valor: number; created_at: string }>;
+  const { data } = await supa.from("c7_creditos").select("id,user_id,compra_id,origem,valor,created_at").eq("status", "a_entrar").order("created_at").limit(300);
+  const ks = (data ?? []) as Array<{ id: string; user_id: string; compra_id: string; origem: string; valor: number; created_at: string }>;
   if (ks.length === 0) return [];
   const { data: cs } = await supa.from("c7_compras").select("id,c7_status").in("id", [...new Set(ks.map((k) => k.compra_id))]);
-  const sem = new Set(((cs ?? []) as Array<{ id: string; c7_status: string | null }>).filter((c) => C7_STATUS_SEM_ENVIO.has(String(c.c7_status ?? ""))).map((c) => c.id));
-  return ks.filter((k) => sem.has(k.compra_id)).map((k) => ({ ...k, valor: Number(k.valor) }));
+  const status = new Map(((cs ?? []) as Array<{ id: string; c7_status: string | null }>).map((c) => [c.id, c.c7_status]));
+  return filtrarCandidatos(ks, status, C7_STATUS_SEM_ENVIO).map((k) => ({ ...k, valor: Number(k.valor) }));
 }
 
 async function creditarAutomatico(supa: Supa): Promise<number> {
@@ -549,7 +621,7 @@ async function creditarAutomatico(supa: Supa): Promise<number> {
   if (escolhidos.length === 0) {
     await supa.from("c7_sync_state").update({ carteira_sobra_anterior: sobra }).eq("id", 1);
     await avisarAdmins(supa, "c7-credito-sem-par", 24, "Carteira da C7 subiu sem par",
-      `A carteira da C7 tem ${brl(sobra)} a mais do que a Velo explica, e isso não fecha com nenhum crédito "a entrar" de pedido cancelado na C7. Marque "C7 creditou" à mão em Carteira C7 › Créditos da C7.`);
+      `A carteira da C7 tem ${brl(sobra)} a mais do que a Velo explica, e isso não fecha com nenhum crédito "a entrar" (pedido cancelado na C7 ou reembolso de venda da Lista para o Caio). Marque "C7 creditou" à mão em Carteira C7 › Pendências.`);
     return 0;
   }
   let n = 0;

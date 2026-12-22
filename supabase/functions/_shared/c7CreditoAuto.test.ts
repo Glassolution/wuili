@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { escolherCreditos } from "./c7CreditoAuto";
+import { escolherCreditos, filtrarCandidatos } from "./c7CreditoAuto";
 
 const k = (id: string, valor: number) => ({ id, valor });
 describe("C7 creditou automático", () => {
@@ -20,5 +20,26 @@ describe("C7 creditou automático", () => {
   });
   it("centavos sem erro de arredondamento", () => {
     expect(escolherCreditos(0.3, [k("a", 0.1), k("b", 0.2)]).length).toBe(2);
+  });
+});
+
+describe("0108: créditos de reembolso de venda também casam", () => {
+  const sem = new Set(["CANCELADO", "ESTORNADO", "REEMBOLSADO"]);
+  const status = new Map<string, string | null>([["c1", "CANCELADO"], ["c2", "PAGO"], ["c3", "PAGO"], ["c4", "ENVIADO"]]);
+  const ks = [
+    { id: "k1", compra_id: "c1", origem: "c7_cancelou", valor: 30 },
+    { id: "k2", compra_id: "c2", origem: "reembolso_venda", valor: 45 },
+    { id: "k3", compra_id: "c3", origem: "produto_errado", valor: 45 },
+    { id: "k4", compra_id: "c4", origem: "reembolso_venda", valor: 12 },
+  ];
+  it("entram: C7 cancelou e reembolso de venda (sem mudar o status da C7); fica de fora o resto", () => {
+    expect(filtrarCandidatos(ks, status, sem).map((k) => k.id)).toEqual(["k1", "k2", "k4"]);
+  });
+  it("crédito do Caio de reembolso de venda é liberado pelo valor exato", () => {
+    expect(escolherCreditos(45, filtrarCandidatos(ks, status, sem)).map((k) => k.id)).toEqual(["k2"]);
+  });
+  it("ambiguidade continua: dois de mesmo valor = não libera", () => {
+    const dois = [...ks, { id: "k5", compra_id: "c2", origem: "reembolso_venda", valor: 45 }];
+    expect(escolherCreditos(45, filtrarCandidatos(dois, status, sem))).toEqual([]);
   });
 });
