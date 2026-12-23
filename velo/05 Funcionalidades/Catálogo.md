@@ -27,5 +27,5 @@ Produtos da [[C7Drop]] para o usuário escolher e importar.
 
 Tabelas: [[Tabelas - Catálogo]].
 
-## Conexão antes do pagamento ao publicar
-Desde 22/12/2026 a ordem voltou a ser Detalhes → Conexão do Mercado Livre → Revisão → planos, também para contas sem plano pago (`ImportProductModal`, `AtlasPublishComposer`). O teste de 17 a 22/12, que abria os planos antes da conexão, foi retirado: de quem clicou num plano sem ter conectado, 2 de 21 pagaram; antes, 21 de 67. Preços e limites permanecem iguais. O cartão do Tilo (`AtlasAnuncioPronto`) continua abrindo os planos no Publicar → [[Pagamento no Publicar do anúncio]].
+## Pagamento antes da conexão ao publicar
+Desde 23/12/2026, por decisão explícita do dono, a conta gratuita volta a ver os planos antes da conexão (`ImportProductModal`, `AtlasPublishComposer`). No catálogo, abrir a publicação já abre os planos e fecha o formulário; depois do pagamento, a retomada leva ao mesmo produto e o fluxo segue Detalhes → Conexão do Mercado Livre → Revisão. No Tilo, a conexão fica oculta até o plano permitir publicar; o botão final abre os planos antes de validar a conexão. O Go legado conserva seu acesso. Preços e limites permanecem iguais. Histórico: esta ordem esteve no ar de 17 a 22/12 e foi retirada após conversão menor (2 de 21 contra 21 de 67), mas o dono pediu sua restauração em 23/12. O cartão do Tilo (`AtlasAnuncioPronto`) continua abrindo os planos no Publicar → [[Pagamento no Publicar do anúncio]].

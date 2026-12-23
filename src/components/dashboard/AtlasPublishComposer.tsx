@@ -84,6 +84,8 @@ const entrada =
 const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => {
   const { user } = useAuth();
   const planLimits = usePlanLimits();
+  // O Go legado conserva sua permissão; só o gratuito precisa pagar primeiro.
+  const needsPayment = planLimits.plan === "gratis";
   const upgradeModal = useUpgradeModal();
   // Quem explica a conta de vendedor bloqueada é o Tilo, na conversa — antes
   // era um modal de tutorial que aparecia sem contexto nenhum.
@@ -210,6 +212,8 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
   };
 
   const conectarMercadoLivre = async () => {
+    if (planLimits.loading) return;
+    if (needsPayment) { upgradeModal.open(); return; }
     if (conectando) return;
     setConectando(true);
     try {
@@ -253,8 +257,6 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
 
   const publicar = useCallback(async () => {
     if (publicandoRef.current || !produto) return;
-    if (!validar()) return;
-
     if (planLimits.loading) {
       veloToast.info("Verificando seu plano...");
       return;
@@ -263,6 +265,9 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
       upgradeModal.open();
       return;
     }
+
+    // Só exigimos a conexão depois que o plano permite publicar.
+    if (!validar()) return;
 
     // Descarta motivos de uma tentativa anterior antes de consultar o ML novamente.
     setMlMissingCodes(null);
@@ -514,7 +519,7 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
                 </p>
               )}
 
-              {conectadoAoMl === false && (
+              {!planLimits.loading && !needsPayment && conectadoAoMl === false && (
                 <div className="rounded-[10px] bg-[#FFF7ED] px-2.5 py-2">
                   <p className="text-[11.5px] text-[#9A3412]">
                     Sua conta do Mercado Livre ainda não está conectada. Sua senha nunca passa pela Velo.
@@ -660,7 +665,7 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
                 <button
                   type="button"
                   onClick={() => void publicar()}
-                  disabled={publicando || verificandoVendedor || conectadoAoMl === false}
+                  disabled={publicando || verificandoVendedor || planLimits.loading || (!needsPayment && conectadoAoMl === false)}
                   className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] px-4 py-2 text-[12.5px] font-bold text-white transition-colors hover:bg-[#1D4ED8] disabled:cursor-wait disabled:opacity-60"
                 >
                   {publicando || verificandoVendedor ? (

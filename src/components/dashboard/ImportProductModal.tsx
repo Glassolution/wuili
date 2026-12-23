@@ -115,6 +115,20 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   const upgradeModal = useUpgradeModal();
   const planLimits = usePlanLimits();
   const isStartMode = false;
+  // O Go legado conserva sua permissão de publicação; só o plano gratuito
+  // precisa pagar antes de ver a etapa de conexão.
+  const needsPayment = planLimits.plan === "gratis";
+  const paymentOpened = useRef(false);
+
+  // Quem ainda não tem plano escolhe e paga primeiro. Depois do pagamento, a
+  // retomada abre o mesmo produto e aí sim permite conectar o Mercado Livre.
+  useEffect(() => {
+    if (!open) { paymentOpened.current = false; return; }
+    if (planLimits.loading || !needsPayment || !product || paymentOpened.current) return;
+    paymentOpened.current = true;
+    onClose();
+    upgradeModal.open({ defaultPlan: "base", origin: "product_import", productId: product.id });
+  }, [open, planLimits.loading, needsPayment, product, onClose, upgradeModal]);
 
   const [step, setStep] = useState(1); // Start at step 1 (details)
   const [title, setTitle] = useState("");
@@ -171,9 +185,9 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   // São pré-preenchidos com o que veio do scraper (quando existir) e podem
   // ser editados pelo usuário na etapa de Revisão. Sem marca, o backend usa
   // "Genérica" como fallback; sem modelo, cai para uma versão curta do título.
-  // Check ML connection
+  // A conexão só é consultada depois de confirmado o acesso pago.
   useEffect(() => {
-    if (!user || !open) return;
+    if (!user || !open || planLimits.loading || needsPayment) return;
     (async () => {
       const { data } = await supabase
         .from("user_integrations")
@@ -183,7 +197,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
         .maybeSingle();
       setIsConnectedToML(!!data?.access_token);
     })();
-  }, [user, open]);
+  }, [user, open, planLimits.loading, needsPayment]);
 
   // Animate
   useEffect(() => {
@@ -418,15 +432,15 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   };
 
   useEffect(() => {
-    if (!open || step !== 3 || description.trim() || generatingDesc || autoDescriptionAttempted.current) return;
+    if (!open || planLimits.loading || needsPayment || step !== 3 || description.trim() || generatingDesc || autoDescriptionAttempted.current) return;
     autoDescriptionAttempted.current = true;
     void handleGenerateDescription();
-  }, [description, generatingDesc, open, step]);
+  }, [description, generatingDesc, open, step, planLimits.loading, needsPayment]);
 
   // Sugere um nome diferente já no campo editável. Uma resposta atrasada nunca
   // sobrescreve uma restauração de rascunho nem algo que a pessoa digitou.
   useEffect(() => {
-    if (!open || !product || !user?.id || autoTitleAttempted.current.has(product.id)) return;
+    if (!open || planLimits.loading || needsPayment || !product || !user?.id || autoTitleAttempted.current.has(product.id)) return;
     autoTitleAttempted.current.add(product.id);
     const draft = readProductImportDraft(user.id, product.id);
     const original = product.title.length > MAX_TITLE_LENGTH
@@ -440,7 +454,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
       })
       .catch((error) => console.warn("[titulo-anuncio] sugestão indisponível:", error));
     return () => { active = false; };
-  }, [open, product, user?.id]);
+  }, [open, product, user?.id, planLimits.loading, needsPayment]);
 
   const trackError = (detail: string) => {
     trackMobileHomeEvent(user?.id, "import_flow_error", { productId: product?.id, detail });
@@ -675,6 +689,8 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
     irParaPaginaDePlanos();
   };
 
+  // Não renderizar detalhes nem conexão enquanto o plano não foi confirmado.
+  if (planLimits.loading || needsPayment) return null;
   if (!open && !visible) return null;
   if (!product) return null;
 
