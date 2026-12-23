@@ -260,8 +260,8 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
   const dataHoraCurta = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
   const outrosItens: Array<{ rotulo: string; valor: number; dica: string; cor: string; onClick?: () => void }> = [
-    { rotulo: "A entrar", valor: aEntrar, dica: DICA_A_ENTRAR, cor: aEntrar > 0 ? "text-[#B45309] dark:text-[#FCD34D]" : "text-[#18181B] dark:text-white", onClick: () => setJanela("historico") },
-    { rotulo: "Reservado", valor: reservado, dica: DICA_RESERVADO, cor: "text-[#18181B] dark:text-white" },
+    { rotulo: "A entrar", valor: aEntrar, dica: DICA_A_ENTRAR, cor: aEntrar > 0 ? "text-[#15803D] dark:text-[#4ADE80]" : "text-[#18181B] dark:text-white", onClick: () => setJanela("historico") },
+    { rotulo: "Reservado", valor: reservado, dica: DICA_RESERVADO, cor: reservado > 0 ? "text-[#C2410C] dark:text-[#FDBA74]" : "text-[#18181B] dark:text-white" },
   ];
   const itensSecundarios = (
     <div className="mt-4 space-y-2">
@@ -427,10 +427,14 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
   );
 
   // Linha fina em Pedidos (pedido do dono, 22/12/2026): o resto fica no painel "Ver carteira".
-  const extras = [
-    aEntrar > 0 ? `+ ${formatBRL(aEntrar)} a entrar` : null,
-    reservado > 0 ? `${formatBRL(reservado)} reservado` : null,
-  ].filter(Boolean).join(" · ");
+  const temExtras = aEntrar > 0 || reservado > 0;
+  const extras = (
+    <>
+      {aEntrar > 0 && <span className="text-[#15803D] dark:text-[#4ADE80]">+ {formatBRL(aEntrar)} a entrar</span>}
+      {aEntrar > 0 && reservado > 0 && <span className={textoFraco}> · </span>}
+      {reservado > 0 && <span className="text-[#C2410C] dark:text-[#FDBA74]">{formatBRL(reservado)} reservado</span>}
+    </>
+  );
   const esperando = automatico && espera && espera.quantidade > 0
     ? (espera.quantidade === 1 ? "1 pedido esperando saldo" : `${espera.quantidade} pedidos esperando saldo`)
     : null;
@@ -461,7 +465,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
         </div>
         <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-black/[0.06] pt-1.5 dark:border-white/10">
           <span className={`min-w-0 text-[12px] leading-snug tabular-nums ${esperando ? "font-medium text-[#B45309] dark:text-[#FCD34D]" : textoFraco}`}>
-            {esperando ?? (extras || "Nada a entrar nem reservado")}
+            {esperando ?? (temExtras ? extras : "Nada a entrar nem reservado")}
           </span>
           <button type="button" onClick={() => setCarteira(true)} className="inline-flex shrink-0 items-center text-[13px] font-semibold text-[#2563EB] active:opacity-70 dark:text-[#60A5FA]">
             Ver carteira <ChevronRight size={14} strokeWidth={2} />
@@ -478,7 +482,7 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
       <Wallet size={16} strokeWidth={1.8} className="shrink-0 text-[#18181B] dark:text-white" />
       <span className="text-[13px] text-[#52525B] dark:text-[#A1A1AA]">Saldo Velo</span>
       <span className="text-[15px] font-semibold tabular-nums text-[#18181B] dark:text-white">{formatBRL(saldo)}</span>
-      {extras && <span className={`text-[12px] tabular-nums ${textoFraco}`}>{extras}</span>}
+      {temExtras && <span className={`text-[12px] tabular-nums ${textoFraco}`}>{extras}</span>}
       {seloAutomatico}
       {esperando && <span className="text-[12px] font-medium text-[#B45309] dark:text-[#FCD34D]">{esperando}</span>}
       <span className="ml-auto flex items-center gap-1">
