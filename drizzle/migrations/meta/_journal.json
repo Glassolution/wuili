@@ -764,6 +764,13 @@
       "when": 1797982551770,
       "tag": "0108_0108_c7_publico_reembolso",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1797989350970,
+      "tag": "0109_landing_trafego_tipo",
+      "breakpoints": true
     }
   ]
 }

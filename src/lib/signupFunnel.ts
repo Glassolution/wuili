@@ -3,6 +3,7 @@ import { lerCookieTtp, tiktokCadastroConcluido, tiktokCadastroServidor } from "@
 import { metaVeloCadastroConcluido } from "@/lib/veloMetaPixel";
 import { salvarCliqueMetaNoPerfil } from "@/lib/veloMetaClique";
 import { recuperarOrigemDoVisitante } from "@/lib/origemVisitante";
+import { tipoDeTrafegoAtual } from "@/lib/tipoDeTrafego";
 
 /*
   Medição da etapa de login/cadastro. Reaproveita a mesma tabela de eventos da landing
@@ -65,6 +66,7 @@ export function trackSignup(event: string, detail?: string) {
         p_referrer: typeof document !== "undefined" ? document.referrer || null : null,
         p_origem: origem.utm_source || origem.signup_source || null,
         p_browser: detectInAppBrowser() ? "interno" : "normal",
+        p_trafego: tipoDeTrafegoAtual(),
       })
       .then(({ error }) => {
         if (error) console.warn("[medição] cadastro não registrado:", error.message);

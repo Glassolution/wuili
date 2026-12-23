@@ -3099,6 +3099,7 @@ export type Database = {
           id: string
           origem: string | null
           referrer: string | null
+          trafego: string | null
           utm_campaign: string | null
           utm_medium: string | null
           visitor_id: string | null
@@ -3113,6 +3114,7 @@ export type Database = {
           id?: string
           origem?: string | null
           referrer?: string | null
+          trafego?: string | null
           utm_campaign?: string | null
           utm_medium?: string | null
           visitor_id?: string | null
@@ -3126,6 +3128,7 @@ export type Database = {
           id?: string
           origem?: string | null
           referrer?: string | null
+          trafego?: string | null
           utm_campaign?: string | null
           utm_medium?: string | null
           visitor_id?: string | null
@@ -6734,6 +6737,10 @@ export type Database = {
           validapay_subscription_id: string
         }[]
       }
+      admin_rastreio_visitas: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       admin_support_tickets_page: {
         Args: {
           p_date?: string
@@ -7311,6 +7318,7 @@ export type Database = {
         Args: { p_project: string; p_user: string }
         Returns: boolean
       }
+      landing_tipo_trafego: { Args: { p_trafego: string }; Returns: string }
       ml_variation_backfill_candidates: {
         Args: { p_limit?: number; p_offset?: number }
         Returns: {
@@ -7665,6 +7673,7 @@ export type Database = {
           p_event: string
           p_origem?: string
           p_referrer?: string
+          p_trafego?: string
           p_utm_campaign?: string
           p_utm_medium?: string
           p_visitor_id?: string
@@ -7692,6 +7701,7 @@ export type Database = {
           p_event: string
           p_origem?: string
           p_referrer?: string
+          p_trafego?: string
           p_visitor_id?: string
         }
         Returns: boolean

@@ -1,3 +1,4 @@
+import { tipoDeTrafegoAtual } from "@/lib/tipoDeTrafego";
 import { type CSSProperties, FormEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BookOpen, Headphones, Megaphone, Package, TrendingUp, Truck, Users } from "lucide-react";
@@ -188,6 +189,7 @@ export default function Index() {
         p_utm_medium: params.get("utm_medium"),
         p_utm_campaign: params.get("utm_campaign"),
         p_browser: interno ? "interno" : "normal",
+        p_trafego: tipoDeTrafegoAtual(),
       });
     } catch {
       /* medição nunca pode quebrar a página */

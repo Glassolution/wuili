@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-22
+atualizado: 2026-12-23
 fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx, src/components/admin/AdminAtelier.tsx]
 ---
 # Painel admin
@@ -64,3 +64,11 @@ fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx
 - **Atualizações:** mural por dia, tipos Atualização / Decisão / Bloqueio / Conquista, ⌘+Enter publica, autor apaga a sua.
 - Dados reais: `src/lib/adminWork.ts` (tipos, leituras com react-query, escrita, datas em horário de Belém, Realtime com um canal por tela viva). Tabelas na migration `0085_admin_work_mode.sql` (aplicada em 11/12/2026, tipos no `types.ts`, sem `as any`) → [[Migrations pendentes]]. Se a tabela faltar, as telas mostram um aviso em vez de quebrar.
 - Código: `src/pages/admin/AdminWork*Page.tsx`, `src/components/admin/work/WorkParts.tsx` (janela, editores, etiquetas, caixa de atualização), `WorkPage.tsx`, `WorkSidebar.tsx`, `WorkTopbar.tsx`, troca de moldura em `AdminFrame` (`AdminShell.tsx`), `src/styles/admin-work.css`, chave em `AdminNewSidebar.tsx`. Celular: o menu de baixo do admin ainda não tem o Work.
+
+## Rastreio: visitante real × automático × interno (23/12/2026)
+
+- "Visitantes no site" (aba Acessos e cadastros, admin novo e antigo) conta só gente de verdade. Acessos automáticos e testes internos aparecem num aviso à parte; nada é apagado.
+- Na gravação: `landing_events.trafego` (`real`, `automatico`, `interno`; nulo = antes da separação). O navegador informa (`src/lib/tipoDeTrafego.ts`: `navigator.webdriver`, user-agent de robô, endereço de teste, navegador que já abriu o admin) e o banco confere o user-agent (`landing_tipo_trafego`), nas RPCs `rpc_landing_track` e `rpc_signup_track`.
+- Na leitura: RPC `admin_rastreio_visitas(p_from, p_to)` (só admin) devolve as visitas classificadas. Vale também para o histórico: é automático o acesso de computador, sem origem, cujo visitante só tem aquela visita e que chega a até 60 s de outro igual (rajada); é interno o que tem referrer de localhost/preview.
+- Ainda não separado: aba Funil e demais abas do Rastreio (RPCs de coorte), que seguem contando todos os eventos.
+- Migration `0109_landing_trafego_tipo.sql`.

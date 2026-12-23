@@ -5,6 +5,7 @@ import type { ComponentType, SVGProps } from "react";
 import { AdminDateRangePicker, type DateRange } from "@/components/admin/AdminDateRangePicker";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages } from "@/lib/adminWalletFetch";
+import { fetchVisitas } from "@/lib/adminRastreioAcessos";
 
 /*
  * Acessos e cadastros: quantas pessoas abriram o site, quantas entraram na
@@ -155,17 +156,8 @@ const fetchAccessData = async (from: number, to: number) => {
   const fromIso = new Date(from).toISOString();
   const toIso = new Date(to).toISOString();
   const [visits, sessions, signups] = await Promise.all([
-    fetchAllPages<VisitRow>((a, b) =>
-      supabase
-        .from("landing_events")
-        .select("visitor_id,device,created_at")
-        .eq("event", "landing_view")
-        .gte("created_at", fromIso)
-        .lt("created_at", toIso)
-        .order("created_at")
-        .order("id")
-        .range(a, b),
-    ),
+    // só visitantes reais: acessos automáticos e testes internos ficam fora
+    fetchVisitas(fromIso, toIso).then((linhas) => linhas.filter((v) => v.tipo === "real")),
     // quem estava usando a Velo na janela: sessão começou antes do fim e ainda
     // estava ativa depois do início
     fetchAllPages<SessionRow>((a, b) =>

@@ -23,6 +23,16 @@ const ROWS: Record<string, unknown[]> = {
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
+    rpc: (_fn: string, args: { p_from: string; p_to: string }) => {
+      calls.push({ table: "landing_events", gte: args.p_from, lt: args.p_to });
+      const linhas = (ROWS.landing_events as Array<{ visitor_id: string; device: string; created_at: string }>).map((v) => [
+        v.visitor_id,
+        v.device,
+        v.created_at,
+        "real",
+      ]);
+      return Promise.resolve({ data: linhas, error: null });
+    },
     from: (table: string) => {
       const rec = { table, gte: null as unknown, lt: null as unknown };
       const chain: Record<string, unknown> = {

@@ -1,11 +1,14 @@
 import type { DateRange } from "@/components/admin/AdminDateRangePicker";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages } from "@/lib/adminWalletFetch";
+import type { TipoDeTrafego } from "@/lib/tipoDeTrafego";
 
 /*
  * Acessos e cadastros (aba Rastreio do admin novo): quantas pessoas abriram o
  * site, entraram na conta e criaram conta num período. Sempre pessoas
  * diferentes, nunca cliques. Fuso de Belém (UTC−3, sem horário de verão).
+ * Visitante = só gente de verdade: acessos automáticos e testes internos vêm
+ * classificados do banco (admin_rastreio_visitas) e ficam fora da conta.
  * O admin antigo tem a própria cópia em AdminAccessPanelOld.
  */
 
@@ -136,28 +139,40 @@ export const buildWindow = (preset: Preset | "custom", custom: DateRange | null,
   return { from, to, span: fullEnd - from, grouping, buckets, comparedTo, range };
 };
 
-type VisitRow = { visitor_id: string | null; device: string | null; created_at: string };
+export type VisitRow = { visitor_id: string | null; device: string | null; created_at: string; tipo: TipoDeTrafego };
 type SessionRow = { user_id: string; started_at: string; last_seen_at: string };
 type SignupRow = { user_id: string | null; created_at: string };
 
-export type Totals = { visitantes: number; entraram: number; contas: number; celularPct: number | null };
+export type Totals = {
+  /** Só visitantes reais. */
+  visitantes: number;
+  entraram: number;
+  contas: number;
+  celularPct: number | null;
+  /** Visitantes fora da conta: robôs/varreduras e testes da equipe. */
+  automaticos: number;
+  internos: number;
+};
 export type Point = { start: number; visitantes: number; entraram: number; contas: number };
+
+/** Visitas à página inicial já classificadas pelo banco (real, automático, interno). */
+export const fetchVisitas = async (fromIso: string, toIso: string): Promise<VisitRow[]> => {
+  const { data, error } = await supabase.rpc("admin_rastreio_visitas", { p_from: fromIso, p_to: toIso });
+  if (error) throw error;
+  const linhas = (Array.isArray(data) ? data : []) as Array<[string | null, string | null, string, string]>;
+  return linhas.map(([visitor_id, device, created_at, tipo]) => ({
+    visitor_id,
+    device,
+    created_at,
+    tipo: tipo === "automatico" || tipo === "interno" ? tipo : "real",
+  }));
+};
 
 export const fetchAccessData = async (from: number, to: number) => {
   const fromIso = new Date(from).toISOString();
   const toIso = new Date(to).toISOString();
   const [visits, sessions, signups] = await Promise.all([
-    fetchAllPages<VisitRow>((a, b) =>
-      supabase
-        .from("landing_events")
-        .select("visitor_id,device,created_at")
-        .eq("event", "landing_view")
-        .gte("created_at", fromIso)
-        .lt("created_at", toIso)
-        .order("created_at")
-        .order("id")
-        .range(a, b),
-    ),
+    fetchVisitas(fromIso, toIso),
     // quem estava usando a Velo na janela: sessão começou antes do fim e ainda
     // estava ativa depois do início
     fetchAllPages<SessionRow>((a, b) =>
@@ -192,9 +207,13 @@ export const summarize = (data: AccessData, from: number, to: number): Totals =>
     return t >= from && t < to;
   };
   const visitors = new Map<string, string | null>();
+  const automaticos = new Set<string>();
+  const internos = new Set<string>();
   for (const v of data.visits) {
     if (!v.visitor_id || !inside(v.created_at)) continue;
-    if (!visitors.has(v.visitor_id)) visitors.set(v.visitor_id, v.device);
+    if (v.tipo === "automatico") automaticos.add(v.visitor_id);
+    else if (v.tipo === "interno") internos.add(v.visitor_id);
+    else if (!visitors.has(v.visitor_id)) visitors.set(v.visitor_id, v.device);
   }
   const users = new Set<string>();
   for (const s of data.sessions) {
@@ -208,6 +227,8 @@ export const summarize = (data: AccessData, from: number, to: number): Totals =>
     entraram: users.size,
     contas,
     celularPct: comDevice.length >= 10 ? Math.round((celular / comDevice.length) * 100) : null,
+    automaticos: automaticos.size,
+    internos: internos.size,
   };
 };
 
@@ -221,7 +242,7 @@ export const toSeries = (data: AccessData, win: AccessWindow): Point[] => {
 
   for (const v of data.visits) {
     const t = Date.parse(v.created_at);
-    if (!v.visitor_id || t < win.from || t >= win.to) continue;
+    if (!v.visitor_id || v.tipo !== "real" || t < win.from || t >= win.to) continue;
     visitantes[indexOf(t)].add(v.visitor_id);
   }
   for (const s of data.sessions) {

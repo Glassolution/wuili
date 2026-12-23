@@ -259,6 +259,15 @@ const AcessosTab = () => {
           </TrkMessage>
         ) : null}
 
+        {atual && atual.automaticos + atual.internos > 0 ? (
+          <TrkMessage>
+            Fora da conta de visitantes neste período:{" "}
+            <strong>{int(atual.automaticos)}</strong> {atual.automaticos === 1 ? "acesso automático" : "acessos automáticos"} (robôs e
+            varreduras) e <strong>{int(atual.internos)}</strong> {atual.internos === 1 ? "teste interno" : "testes internos"}. Entra como
+            automático o acesso que se identifica como robô ou que chega em rajada, pelo computador, sem origem e sem tocar em nada.
+          </TrkMessage>
+        ) : null}
+
         <TrkStats
           loading={loading}
           items={[
@@ -267,7 +276,7 @@ const AcessosTab = () => {
               color: SERIES[0].color,
               value: int(atual?.visitantes ?? 0),
               foot: delta("visitantes"),
-              info: `Pessoas diferentes que abriram a página inicial da Velo, com ou sem conta.${
+              info: `Pessoas diferentes que abriram a página inicial da Velo, com ou sem conta. Acessos automáticos e testes internos ficam fora.${
                 atual?.celularPct != null ? ` ${atual.celularPct}% pelo celular.` : ""
               }`,
             },

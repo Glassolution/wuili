@@ -6,6 +6,7 @@ import { AdminPageLoading } from "@/components/admin/AdminPageLoading";
 import { ADMIN_PAGE_SCROLL_CLASS, AdminLayoutContext, AdminTabActiveContext } from "@/components/admin/adminLayoutContext";
 import { getAdminPanelStyle } from "@/lib/adminPanelStyle";
 import { preloadAdminPages } from "@/pages/admin/adminPages";
+import { marcarNavegadorInterno } from "@/lib/tipoDeTrafego";
 
 /** Quantas abas ficam vivas (montadas e escondidas) para a volta ser instantânea. */
 const MAX_LIVE_TABS = 6;
@@ -27,6 +28,11 @@ export const AdminLayout = () => {
 
   // Depois que a página aberta assentar, baixa o código das outras abas em
   // segundo plano, uma de cada vez.
+  // Navegador que abriu o admin é da equipe: as visitas dele não contam como visitante.
+  useEffect(() => {
+    marcarNavegadorInterno();
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(() => {
