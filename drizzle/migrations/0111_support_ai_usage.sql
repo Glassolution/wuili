@@ -22,3 +22,6 @@ CREATE POLICY "Admins leem o gasto da IA do suporte"
   ON public.support_ai_usage FOR SELECT TO authenticated
   USING (public.is_admin(auth.uid()));
 -- Sem policy de escrita: só a function (service role) grava.
+REVOKE ALL ON TABLE public.support_ai_usage FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE public.support_ai_usage TO authenticated;
+GRANT ALL ON TABLE public.support_ai_usage TO service_role;
