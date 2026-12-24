@@ -9,6 +9,7 @@ import {
   Sent02Icon,
   Settings02Icon,
   ShoppingCart01Icon,
+  UserGroupIcon,
 } from "hugeicons-react";
 import {
   IconeGloboCursor,
@@ -86,6 +87,8 @@ const SECOES: NavSecao[] = [
         // Página própria desde 29/11/2026 (recebidas + preferências).
         to: "/dashboard/notificacoes",
       },
+      // Voltou ao menu a pedido do dono (24/12/2026); tinha saído em 24/11.
+      { id: "comunidade", label: "Comunidade", Icon: UserGroupIcon, to: "/dashboard/comunidade" },
       { id: "configuracoes", label: "Configurações", Icon: Settings02Icon, to: ROTA_DAS_CONFIGURACOES },
     ],
   },
