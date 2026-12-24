@@ -771,6 +771,13 @@
       "when": 1797989350970,
       "tag": "0109_landing_trafego_tipo",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1798086065132,
+      "tag": "0110_0110_c7_colchao",
+      "breakpoints": true
     }
   ]
 }

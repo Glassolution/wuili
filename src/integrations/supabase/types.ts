@@ -912,6 +912,73 @@ export type Database = {
         }
         Relationships: []
       }
+      c7_adiantamentos: {
+        Row: {
+          compra_id: string
+          created_at: string
+          credito_id: string
+          id: string
+          perdido_em: string | null
+          perdido_motivo: string | null
+          perdido_por: string | null
+          recuperado_automatico: boolean
+          recuperado_em: string | null
+          recuperado_por: string | null
+          status: string
+          updated_at: string
+          user_id: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          compra_id: string
+          created_at?: string
+          credito_id: string
+          id?: string
+          perdido_em?: string | null
+          perdido_motivo?: string | null
+          perdido_por?: string | null
+          recuperado_automatico?: boolean
+          recuperado_em?: string | null
+          recuperado_por?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+          valor: number
+        }
+        Update: {
+          compra_id?: string
+          created_at?: string
+          credito_id?: string
+          id?: string
+          perdido_em?: string | null
+          perdido_motivo?: string | null
+          perdido_por?: string | null
+          recuperado_automatico?: boolean
+          recuperado_em?: string | null
+          recuperado_por?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "c7_adiantamentos_compra_id_fkey"
+            columns: ["compra_id"]
+            isOneToOne: true
+            referencedRelation: "c7_compras"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "c7_adiantamentos_credito_id_fkey"
+            columns: ["credito_id"]
+            isOneToOne: true
+            referencedRelation: "c7_creditos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       c7_chave_pix_trocas: {
         Row: {
           final_antiga: string | null
@@ -936,6 +1003,83 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      c7_colchao: {
+        Row: {
+          a_cobrir: number
+          id: number
+          saldo: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          a_cobrir?: number
+          id?: number
+          saldo?: number
+          updated_at?: string
+        }
+        Update: {
+          a_cobrir?: number
+          id?: number
+          saldo?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      c7_colchao_movimentos: {
+        Row: {
+          compra_id: string | null
+          created_at: string
+          criado_por: string | null
+          id: number
+          observacao: string | null
+          recarga_id: string | null
+          ref: string
+          saldo_depois: number
+          tipo: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          compra_id?: string | null
+          created_at?: string
+          criado_por?: string | null
+          id?: never
+          observacao?: string | null
+          recarga_id?: string | null
+          ref: string
+          saldo_depois: number
+          tipo: string
+          valor: number
+        }
+        Update: {
+          compra_id?: string | null
+          created_at?: string
+          criado_por?: string | null
+          id?: never
+          observacao?: string | null
+          recarga_id?: string | null
+          ref?: string
+          saldo_depois?: number
+          tipo?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "c7_colchao_movimentos_compra_id_fkey"
+            columns: ["compra_id"]
+            isOneToOne: false
+            referencedRelation: "c7_compras"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "c7_colchao_movimentos_recarga_id_fkey"
+            columns: ["recarga_id"]
+            isOneToOne: false
+            referencedRelation: "c7_recargas"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       c7_compras: {
         Row: {
@@ -1226,6 +1370,7 @@ export type Database = {
           compra_id: string | null
           copia_e_cola: string | null
           created_at: string
+          destino: string
           erro: string | null
           expira_em: string | null
           id: string
@@ -1246,6 +1391,7 @@ export type Database = {
           compra_id?: string | null
           copia_e_cola?: string | null
           created_at?: string
+          destino?: string
           erro?: string | null
           expira_em?: string | null
           id?: string
@@ -1265,6 +1411,7 @@ export type Database = {
           compra_id?: string | null
           copia_e_cola?: string | null
           created_at?: string
+          destino?: string
           erro?: string | null
           expira_em?: string | null
           id?: string
@@ -6791,7 +6938,28 @@ export type Database = {
       }
       apply_visitor_origin: { Args: { p_visitor_id: string }; Returns: boolean }
       auth_email_exists: { Args: { p_email: string }; Returns: boolean }
+      c7_adiantamento_perder: {
+        Args: { p_admin: string; p_id: string; p_motivo: string }
+        Returns: Json
+      }
+      c7_adiantamento_recuperar: {
+        Args: { p_admin: string; p_automatico?: boolean; p_id: string }
+        Returns: Json
+      }
       c7_chave_norm: { Args: { t: string }; Returns: string }
+      c7_colchao_lancar: {
+        Args: {
+          p_compra?: string
+          p_criado_por?: string
+          p_observacao?: string
+          p_recarga?: string
+          p_ref: string
+          p_tipo: string
+          p_valor: number
+        }
+        Returns: Json
+      }
+      c7_colchao_resumo: { Args: Record<PropertyKey, never>; Returns: Json }
       c7_compra_devolver_ao_saldo: {
         Args: { p_compra: string; p_motivo: string; p_valor: number }
         Returns: Json
@@ -6829,6 +6997,10 @@ export type Database = {
           p_reembolso_venda: string
           p_valor: number
         }
+        Returns: Json
+      }
+      c7_credito_adiantar: {
+        Args: { p_admin: string; p_credito: string }
         Returns: Json
       }
       c7_credito_cancelar: {
