@@ -5691,46 +5691,6 @@ export type Database = {
         }
         Relationships: []
       }
-      support_ai_usage: {
-        Row: {
-          created_at: string
-          error: string | null
-          http_status: number
-          id: number
-          model: string
-          origem: string
-          output_tokens: number
-          prompt_tokens: number
-          thinking_tokens: number
-          total_tokens: number
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          error?: string | null
-          http_status: number
-          id?: never
-          model: string
-          origem: string
-          output_tokens?: number
-          prompt_tokens?: number
-          thinking_tokens?: number
-          total_tokens?: number
-        }
-        Update: {
-          created_at?: string
-          error?: string | null
-          http_status?: number
-          id?: never
-          model?: string
-          origem?: string
-          output_tokens?: number
-          prompt_tokens?: number
-          thinking_tokens?: number
-          total_tokens?: number
-        }
-        Relationships: []
-      }
       support_escalations: {
         Row: {
           assigned_admin: string | null
