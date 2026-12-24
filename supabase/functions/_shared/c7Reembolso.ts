@@ -133,7 +133,7 @@ export function verificarReembolso(e: EntradaVerificacao): ResultadoVerificacao 
       motivo: "ja_devolvido",
       ja_devolvido: true,
       mensagem: aEntrar
-        ? "O valor desta venda já está voltando para o seu Saldo Velo (a entrar, até a C7 creditar). Não precisa pedir."
+        ? "O valor desta venda já voltou ou está a entrar no seu Saldo Velo. Não precisa pedir."
         : "O pedido desta venda não chegou a sair na C7: o valor ficou no seu Saldo Velo. Não precisa pedir.",
     };
   }
@@ -153,7 +153,7 @@ export function verificarReembolso(e: EntradaVerificacao): ResultadoVerificacao 
     return { ok: false, motivo: "ja_reembolsado", mensagem: "Esta venda já tem um reembolso por PIX em andamento ou concluído." };
   }
   if (e.pedidoExistente === "aprovado") {
-    return { ok: false, motivo: "ja_reembolsado", mensagem: "O reembolso desta venda já foi aprovado: o valor está a entrar no seu Saldo Velo." };
+    return { ok: false, motivo: "ja_reembolsado", mensagem: "O reembolso desta venda já foi aprovado: veja o valor no seu Saldo Velo." };
   }
   if (e.pedidoExistente === "pendente") {
     return { ok: false, motivo: "pedido_aberto", mensagem: "Você já pediu o reembolso desta venda. Ele está em análise." };

@@ -16,12 +16,16 @@
 // recarga.estornada → tira do saldo só o que ainda não tinha saído
 //                     (public.c7_recarga_estornada). Saldo negativo segura os
 //                     pedidos do vendedor até cobrir.
+// Aporte do colchão (c7_recargas.destino = 'colchao', 0110): as mesmas funções do banco
+// creditam ou tiram do colchão da Velo, nunca do vendedor. Aporte estornado depois de usado
+// vira "a cobrir" e os admins são avisados.
 //
 // Responde 2xx rápido (a C7 espera até 10 s e tenta de novo em 10 s, 1 min,
 // 5 min e 30 min). Erro nosso → 500, para a C7 mandar de novo.
 // Nunca loga o segredo nem a chave da API.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { segredosDoWebhook } from "../_shared/c7Chaves.ts";
+import { avisarAdmins } from "../_shared/c7CompraBanco.ts";
 import { verificarAssinaturaC7 } from "../_shared/c7Webhook.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -125,6 +129,10 @@ Deno.serve(async (req) => {
       });
       if (error) throw new Error(error.message);
       resultado = (data ?? {}) as Record<string, unknown>;
+      if (Number(resultado.a_cobrir ?? 0) > 0) {
+        await avisarAdmins(supa, `c7-aporte-estornado-${r.id}`, 24, "Aporte do colchão estornado",
+          `Um PIX de aporte voltou para quem pagou depois de já ter sido usado. Faltam R$ ${numero(resultado.a_cobrir).toFixed(2).replace(".", ",")} no colchão: a fila pode parar até um novo aporte em Carteira C7 › Resumo.`);
+      }
     } else {
       resultado = { ignorado: true };
     }

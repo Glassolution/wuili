@@ -114,7 +114,7 @@ export default function PedirReembolsoJanela({ variante, onFechar }: { variante:
         <Info size={16} className="mt-0.5 shrink-0" />
         <span>
           Vale para vendas canceladas ou reembolsadas no Mercado Livre, pedido em até 48 horas.
-          <span className="mt-1 block text-[12px] opacity-80">O valor fica “a entrar” até a fornecedora confirmar.</span>
+          <span className="mt-1 block text-[12px] opacity-80">Aprovado, o valor cai no seu Saldo Velo. Vale para pedidos que a fornecedora ainda não enviou.</span>
         </span>
       </div>
 

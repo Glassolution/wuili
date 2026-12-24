@@ -49,14 +49,14 @@ function Historico({ variante, onFechar }: { variante: Variante; onFechar: () =>
         <>
         {pagina === 0 && creditos.length > 0 && (
           <div className="mt-3 rounded-xl bg-[#FFFBEB] px-3 py-1 dark:bg-[#422006]">
-            <p className="pt-2 text-[12px] font-semibold text-[#92400E] dark:text-[#FDE68A]">A entrar · ficam disponíveis quando a C7 creditar</p>
+            <p className="pt-2 text-[12px] font-semibold text-[#92400E] dark:text-[#FDE68A]">A entrar · ficam disponíveis assim que forem confirmados</p>
             <ul className="divide-y divide-[#92400E]/10 dark:divide-white/10">
               {creditos.map((k) => (
                 <li key={k.id} className="flex items-center justify-between gap-3 py-2.5">
                   <span className="min-w-0">
                     <span className="block truncate text-[14px] text-[#111111] dark:text-white">{ORIGENS_DO_CREDITO[k.origem] ?? "Crédito da C7"}</span>
                     <span className="block text-[12px] text-[#8E8E93]">
-                      {dataCurta(k.created_at)}{k.status === "cancelado" ? ` · não creditado${k.cancelado_motivo ? `: ${k.cancelado_motivo}` : ""}` : " · aguardando a C7"}
+                      {dataCurta(k.created_at)}{k.status === "cancelado" ? ` · não creditado${k.cancelado_motivo ? `: ${k.cancelado_motivo}` : ""}` : " · aguardando confirmação"}
                     </span>
                   </span>
                   <span className={`shrink-0 text-[14px] font-semibold tabular-nums ${k.status === "cancelado" ? "text-[#A1A1AA] line-through" : "text-[#92400E] dark:text-[#FDE68A]"}`}>
@@ -251,11 +251,11 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
 
   // Textos miúdos de cada item (pedido do dono, 21/12/2026).
   const DICA_DISPONIVEL = "Dinheiro que você pode usar nos pedidos ou sacar.";
-  const DICA_A_ENTRAR = "Valor de venda cancelada esperando a confirmação da fornecedora. Pode levar alguns dias úteis. Depois de confirmado, vai para o disponível.";
+  const DICA_A_ENTRAR = "Valor esperando confirmação, como um pedido que a fornecedora cancelou. Pode levar alguns dias úteis. Reembolso de venda aprovado costuma cair direto no disponível.";
   const DICA_RESERVADO = "Separado para pedidos pagos que vão para a fornecedora no próximo envio.";
   const DICA_AUTOMATICO = "Ligado: quando a etiqueta sair, a Velo paga o pedido sozinha com o seu saldo. Sem saldo, o pedido espera e você é avisado.";
   const DICA_SACAR = "Os saques são pagos uma vez por semana, toda sexta-feira, na chave Pix cadastrada. Pedidos até quinta entram no pagamento da semana.";
-  const DICA_MINIMO = `Valor mínimo de saque: ${formatBRL(minimoSaque)}. Dinheiro de recarga pode ser sacado 7 dias depois do depósito; reembolsos podem ser sacados na hora.`;
+  const DICA_MINIMO = `Valor mínimo de saque: ${formatBRL(minimoSaque)}. Depósitos e reembolsos de venda podem ser sacados depois de 7 dias; para pagar pedidos, valem na hora.`;
   const dataCurtaDia = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
   const dataHoraCurta = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -385,9 +385,9 @@ export default function SaldoVeloCartao({ variante }: { variante: Variante }) {
             </span>
             {lib && lib.bloqueado > 0 ? (
               <ul className={`mt-1.5 space-y-0.5 text-[12px] leading-snug ${textoFraco}`}>
-                {(lib.liberacoes.length ? lib.liberacoes : [{ valor: lib.bloqueado, em: "" }]).map((x, i) => (
+                {(lib.liberacoes.length ? lib.liberacoes : [{ valor: lib.bloqueado, em: "", tipo: undefined }]).map((x, i) => (
                   <li key={i} className="flex justify-between gap-3">
-                    <span>Recarga recente{x.em ? `, libera em ${dataCurtaDia(x.em)}` : ""}</span>
+                    <span>{x.tipo === "reembolso" ? "Reembolso recente" : "Recarga recente"}{x.em ? `, libera em ${dataCurtaDia(x.em)}` : ""}</span>
                     <span className="tabular-nums">{formatBRL(x.valor)}</span>
                   </li>
                 ))}

@@ -89,7 +89,8 @@ export type SaqueLiberado = {
   saldo: number;
   liberado: number;
   bloqueado: number;
-  liberacoes: Array<{ valor: number; em: string }>;
+  /** tipo: recarga (depósito) ou reembolso pago pelo colchão da Velo (0110), os dois 7 dias. */
+  liberacoes: Array<{ valor: number; em: string; tipo?: string }>;
   chave_bloqueada_ate: string | null;
   minimo: number;
 };
@@ -100,7 +101,7 @@ export async function lerSaqueLiberado(supa: Supa, userId: string): Promise<Saqu
     saldo: Number(d.saldo ?? 0),
     liberado: Number(d.liberado ?? 0),
     bloqueado: Number(d.bloqueado ?? 0),
-    liberacoes: Array.isArray(d.liberacoes) ? (d.liberacoes as Array<{ valor: number; em: string }>).map((x) => ({ valor: Number(x.valor), em: String(x.em) })) : [],
+    liberacoes: Array.isArray(d.liberacoes) ? (d.liberacoes as Array<{ valor: number; em: string; tipo?: string }>).map((x) => ({ valor: Number(x.valor), em: String(x.em), tipo: String(x.tipo ?? "recarga") })) : [],
     chave_bloqueada_ate: d.chave_bloqueada_ate ? String(d.chave_bloqueada_ate) : null,
     minimo: Number(d.minimo ?? 20),
   };

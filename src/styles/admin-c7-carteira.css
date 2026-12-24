@@ -516,20 +516,11 @@ button.c7w-alert:hover { filter: brightness(0.985); }
 .c7w-seg-name { white-space: nowrap; }
 @media (max-width: 420px) { .c7w-seg-opt { padding: 10px 8px; } .c7w-seg-name { gap: 5px; font-size: 12.5px; } }
 
-/* ── Lista para o Caio e créditos parados (20/12/2026) ─────────────────── */
-.c7w-caio {
-  margin: 0;
-  max-height: 320px;
-  overflow: auto;
-  padding: 12px 14px;
-  border: 1px solid var(--c7-line);
-  border-radius: 10px;
-  background: var(--c7-soft);
-  color: var(--c7-text);
-  font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
+/* ── Créditos parados, adiantados e aporte no colchão ──────────────────── */
+.c7w-aporte { margin-bottom: 12px; padding: 14px; border: 1px solid var(--c7-line); border-radius: 12px; background: var(--c7-soft); }
+.c7w-filter--rola { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.c7w-filter--rola::-webkit-scrollbar { display: none; }
+.c7w-filter--rola > button { flex-shrink: 0; white-space: nowrap; }
 .c7w-item[data-destaque] { box-shadow: inset 3px 0 0 var(--c7-bad); padding-left: 14px; }
 .c7w-mcard[data-destaque] { box-shadow: inset 3px 0 0 var(--c7-bad); }
 
@@ -588,3 +579,5 @@ button.c7w-alert:hover { filter: brightness(0.985); }
 .c7w-ajuda summary { cursor: pointer; color: var(--c7-accent); font-weight: 600; list-style: none; }
 .c7w-ajuda summary::-webkit-details-marker { display: none; }
 .c7w-ajuda p { margin-top: 6px; }
+/* Grupo de pendências nunca passa da largura da tela (o filtro rola por dentro). */
+.c7w-grupo, .c7w-grupo > * { min-width: 0; }

@@ -98,9 +98,9 @@ export async function gravarPixGerado(supa: Supa, recId: string, d: C7Recarga): 
 }
 
 /** PIX do vendedor ainda aberto (mais de 5 min de validade). `excetoCompra`: ignora o PIX desta compra. */
-export async function pixAbertoDoVendedor(supa: Supa, userId: string, excetoCompra?: string): Promise<RecargaLinha | null> {
+export async function pixAbertoDoVendedor(supa: Supa, userId: string, excetoCompra?: string, destino: "vendedor" | "colchao" = "vendedor"): Promise<RecargaLinha | null> {
   const { data } = await supa.from("c7_recargas").select(COLUNAS_RECARGA)
-    .eq("user_id", userId).eq("status", "pendente")
+    .eq("user_id", userId).eq("status", "pendente").eq("destino", destino)
     .gt("expira_em", new Date(Date.now() + 5 * 60_000).toISOString())
     .order("created_at", { ascending: false }).limit(5);
   const linhas = ((data ?? []) as RecargaLinha[]).filter((r) => !excetoCompra || r.compra_id !== excetoCompra);
@@ -137,14 +137,16 @@ export async function criarRecargaAvulsa(
   supa: Supa,
   userId: string,
   valorBruto: number,
-  origem: "carteira" | "teste",
+  origem: "carteira" | "teste" | "colchao",
 ): Promise<{ ok: true; recarga: ReturnType<typeof vistaRecarga>; reaproveitado?: boolean; mensagem?: string } | { ok: false; motivo: string; mensagem: string }> {
   const valor = Math.round(Number(valorBruto) * 100) / 100;
   if (!valorDeRecargaValido(valor)) {
     return { ok: false, motivo: "valor_invalido", mensagem: "Escolha um valor entre R$ 10,00 e R$ 10.000,00." };
   }
   // Um PIX aberto por vendedor (a C7 aceita só 5 pendentes por chave): reaproveita.
-  const aberta = await pixAbertoDoVendedor(supa, userId);
+  // "colchao" (0110): aporte da Velo; o banco credita o colchão, nunca o Saldo Velo do admin.
+  const destino = origem === "colchao" ? "colchao" : "vendedor";
+  const aberta = await pixAbertoDoVendedor(supa, userId, undefined, destino);
   if (aberta && !aberta.compra_id) {
     return {
       ok: true,
@@ -159,7 +161,7 @@ export async function criarRecargaAvulsa(
 
   const chave = `velo-rec-${origem}-${userId}-${Date.now().toString(36)}`;
   const { data: nova, error } = await supa.from("c7_recargas")
-    .insert({ user_id: userId, compra_id: null, idempotency_key: chave, valor, status: "criando" }).select("id").single();
+    .insert({ user_id: userId, compra_id: null, idempotency_key: chave, valor, status: "criando", destino }).select("id").single();
   if (error || !nova) return { ok: false, motivo: "repetido", mensagem: "Não deu para gerar o PIX agora. Tente de novo." };
 
   const g = await gerarPixComVaga(supa, nova.id, valor, chave);

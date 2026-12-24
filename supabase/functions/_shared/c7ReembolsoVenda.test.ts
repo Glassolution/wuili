@@ -11,10 +11,12 @@ vi.mock("./c7Envio.ts", () => ({
   carregarEnvios: async (_s: unknown, userId: string, ids: string[]) => new Map([[ids[0], { chave: "k1", userId, mlOrderIds: ids }]]),
   situacoesNoMl: async () => ml,
 }));
+let naC7 = "pode";
+vi.mock("./c7PedidoAgora.ts", () => ({ conferirPedidoNaC7: async () => ({ situacao: naC7, c7_status: "PAGO" }) }));
 import { abrirReembolsoVenda } from "./c7ReembolsoVenda";
 
 const U = "11111111-1111-1111-1111-111111111111";
-function fakeSupa(o: { c7_status?: string; auto?: boolean; numeros?: Record<string, number> }) {
+function fakeSupa(o: { c7_status?: string; auto?: boolean; colchao?: boolean; numeros?: Record<string, number> }) {
   const inseridos: Record<string, unknown[]> = { c7_reembolsos_venda: [], notifications: [] };
   const rpcs: string[] = [];
   const compra = { id: "c1", user_id: U, estado: "feita", valor_pago: 50, c7_status: o.c7_status ?? "PAGO", devolvida_ao_saldo_em: null, ml_order_ids: ["900"], c7_pedido_id: "p1", c7_etiqueta: { codigo: "ETQ1", status: "GERADA" }, guardado_ate: null };
@@ -36,7 +38,7 @@ function fakeSupa(o: { c7_status?: string; auto?: boolean; numeros?: Record<stri
     from: q,
     rpc: async (nome: string) => {
       rpcs.push(nome);
-      if (nome === "c7_reembolso_venda_aprovar_auto") return { data: o.auto ? { ok: true, valor: 50 } : { ok: false, erro: "desligado" } };
+      if (nome === "c7_reembolso_venda_aprovar_auto") return { data: o.auto ? { ok: true, valor: 50, pago_pelo_colchao: o.colchao === true } : { ok: false, erro: "desligado" } };
       if (nome === "c7_reembolsos_venda_numeros") return { data: o.numeros ?? { do_vendedor_hoje: 1, total_hoje: 50, media_14d: 100 } };
       return { data: null };
     },
@@ -45,7 +47,7 @@ function fakeSupa(o: { c7_status?: string; auto?: boolean; numeros?: Record<stri
 const agora = new Date().toISOString();
 
 describe("abrir pedido de reembolso (0108)", () => {
-  beforeEach(() => { avisos.length = 0; ml = [{ ml_order_id: "900", situacao: "cancelada", mudou_em: agora, status: "cancelled" }]; });
+  beforeEach(() => { avisos.length = 0; naC7 = "pode"; ml = [{ ml_order_id: "900", situacao: "cancelada", mudou_em: agora, status: "cancelled" }]; });
 
   it("produto já enviado: recusa sem consultar nem gravar", async () => {
     const s = fakeSupa({ c7_status: "ENVIADO" });
@@ -64,11 +66,37 @@ describe("abrir pedido de reembolso (0108)", () => {
     expect(avisos.join("\n")).toMatch(/reembolso parcial no ML/);
   });
 
-  it("automático ligado: aprovado, a entrar, vendedor avisado", async () => {
+  it("automático, colchão cobre: cai na hora no Saldo Velo", async () => {
+    const s = fakeSupa({ auto: true, colchao: true });
+    const r = await abrirReembolsoVenda(s, U, "900");
+    expect(r).toMatchObject({ ok: true, reembolso: { estado: "aprovado" } });
+    expect(s.inseridos.notifications[0]).toMatchObject({ title: "Reembolso aprovado: R$ 50,00 no seu Saldo Velo" });
+    expect(JSON.stringify(s.inseridos.notifications)).not.toMatch(/a entrar/);
+    expect(avisos.join()).not.toMatch(/Colchão/);
+  });
+
+  it("automático, colchão não cobre: a entrar e o admin é avisado para aportar", async () => {
     const s = fakeSupa({ auto: true });
     const r = await abrirReembolsoVenda(s, U, "900");
     expect(r).toMatchObject({ ok: true, reembolso: { estado: "aprovado" } });
     expect(JSON.stringify(s.inseridos.notifications)).toMatch(/a entrar/);
+    expect(avisos.join()).toMatch(/Colchão da Velo não cobriu/);
+  });
+
+  it("C7 despachou agora: recusa sem gravar nem pagar", async () => {
+    naC7 = "despachado";
+    const s = fakeSupa({ auto: true, colchao: true });
+    expect(await abrirReembolsoVenda(s, U, "900")).toMatchObject({ ok: false, motivo: "ja_enviado" });
+    expect(s.inseridos.c7_reembolsos_venda).toHaveLength(0);
+    expect(s.rpcs).not.toContain("c7_reembolso_venda_aprovar_auto");
+  });
+
+  it("C7 sem resposta: não paga sozinho, fica para o admin", async () => {
+    naC7 = "sem_resposta";
+    const s = fakeSupa({ auto: true, colchao: true });
+    expect(await abrirReembolsoVenda(s, U, "900")).toMatchObject({ ok: true, reembolso: { estado: "pendente" } });
+    expect(s.rpcs).not.toContain("c7_reembolso_venda_aprovar_auto");
+    expect(avisos.join()).toMatch(/a C7 não respondeu/);
   });
 
   it("aberto pela Velo (acompanhamento): marca e avisa o vendedor que o pedido foi feito por ele", async () => {

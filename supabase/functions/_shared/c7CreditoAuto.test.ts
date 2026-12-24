@@ -23,6 +23,20 @@ describe("C7 creditou automático", () => {
   });
 });
 
+describe("0110: a entrar e adiantados pelo colchão na mesma lista", () => {
+  const credito = { destino: "vendedor", id: "k1", valor: 30 };
+  const adiantado = { destino: "colchao", id: "a1", valor: 45 };
+  it("valor exato do adiantado volta ao colchão", () => {
+    expect(escolherCreditos(45, [credito, adiantado])).toEqual([adiantado]);
+  });
+  it("mesmo valor nos dois tipos: não adivinha", () => {
+    expect(escolherCreditos(45, [{ ...credito, valor: 45 }, adiantado])).toEqual([]);
+  });
+  it("a soma dos dois fecha: os dois", () => {
+    expect(escolherCreditos(75, [credito, adiantado])).toHaveLength(2);
+  });
+});
+
 describe("0108: créditos de reembolso de venda também casam", () => {
   const sem = new Set(["CANCELADO", "ESTORNADO", "REEMBOLSADO"]);
   const status = new Map<string, string | null>([["c1", "CANCELADO"], ["c2", "PAGO"], ["c3", "PAGO"], ["c4", "ENVIADO"]]);
@@ -35,7 +49,7 @@ describe("0108: créditos de reembolso de venda também casam", () => {
   it("entram: C7 cancelou e reembolso de venda (sem mudar o status da C7); fica de fora o resto", () => {
     expect(filtrarCandidatos(ks, status, sem).map((k) => k.id)).toEqual(["k1", "k2", "k4"]);
   });
-  it("crédito do Caio de reembolso de venda é liberado pelo valor exato", () => {
+  it("crédito da C7 de reembolso de venda é liberado pelo valor exato", () => {
     expect(escolherCreditos(45, filtrarCandidatos(ks, status, sem)).map((k) => k.id)).toEqual(["k2"]);
   });
   it("ambiguidade continua: dois de mesmo valor = não libera", () => {

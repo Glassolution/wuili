@@ -27,7 +27,7 @@ export function useVendaC7(mlOrderId: string | null | undefined) {
 
 const DICA_PAGAR = "Os pedidos vão para a fornecedora em dias úteis: às 12h (às 11h no FLEX). Vendas depois desse horário vão no próximo dia útil.";
 const DICA_GUARDADO = "Devolução sem defeito não gera reembolso em dinheiro. O produto fica guardado na fornecedora por 60 dias.";
-const REGRAS_DEVOLUCAO = "Sem defeito: não gera dinheiro; o produto fica guardado na fornecedora por 60 dias. Com defeito: troca. Produto errado ou indisponível: o valor fica a entrar no seu Saldo Velo até a C7 creditar. Venda cancelada no Mercado Livre: peça o reembolso em até 48 horas em Pedidos › Saldo Velo.";
+const REGRAS_DEVOLUCAO = "Este botão é para devolução do produto. Sem defeito: não gera dinheiro; o produto fica guardado na fornecedora por 60 dias. Com defeito: troca. Produto errado ou indisponível: o valor fica a entrar no seu Saldo Velo. Venda cancelada no Mercado Livre antes do envio: peça o reembolso em até 48 horas em Pedidos › Saldo Velo.";
 
 export default function CompraC7Bloco({
   mlOrderId,

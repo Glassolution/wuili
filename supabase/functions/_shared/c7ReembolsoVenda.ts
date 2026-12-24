@@ -2,10 +2,13 @@
 // carteira (c7-compra) e pelo acompanhamento (c7-compras-cron), que abre sozinho quando vê
 // que a venda foi cancelada/reembolsada no ML e a C7 ainda não enviou. Mesmas conferências
 // nos dois casos (verificarReembolso); dinheiro só pelas funções do banco
-// (c7_reembolso_venda_aprovar_auto → c7_credito_abrir: "a entrar" até a C7 creditar).
+// (c7_reembolso_venda_aprovar_auto). Desde a 0110 (24/12/2026): antes de aprovar, consulta o
+// pedido na C7 na hora; aprovado, o colchão da Velo paga e o valor cai no disponível na hora.
+// Colchão não cobre → "a entrar" até a C7 creditar, e o admin é avisado para aportar.
 import { avisarAdmins, etqDaCompra } from "./c7CompraBanco.ts";
 import { carregarEnvios, situacoesNoMl } from "./c7Envio.ts";
-import { foraDoNormal, verificarReembolso } from "./c7Reembolso.ts";
+import { conferirPedidoNaC7 } from "./c7PedidoAgora.ts";
+import { foraDoNormal, MSG_JA_ENVIADO, verificarReembolso } from "./c7Reembolso.ts";
 
 // deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
@@ -20,6 +23,30 @@ export type ResultadoAbrir = {
   ja_devolvido?: boolean;
   reembolso?: Record<string, unknown> & { estado: "pendente" | "aprovado" };
 };
+
+/**
+ * Aviso do reembolso aprovado ao vendedor. Pago pelo colchão: já está no disponível (saque em
+ * 7 dias). Colchão não cobriu: "a entrar" até a C7 creditar, e o admin é avisado para aportar.
+ */
+export async function avisarAprovado(
+  supa: Supa,
+  p: { userId: string; valor: number; pagoPeloColchao: boolean; reembolsoId: string; prefixo?: string; metadata?: Record<string, unknown> },
+) {
+  const v = brl(p.valor);
+  await supa.from("notifications").insert({
+    user_id: p.userId,
+    title: p.pagoPeloColchao ? `Reembolso aprovado: ${v} no seu Saldo Velo` : "Reembolso aprovado",
+    message: p.pagoPeloColchao
+      ? `${p.prefixo ?? ""}O valor já está disponível para pagar pedidos. Para sacar por PIX, libera em 7 dias.`
+      : `${p.prefixo ?? ""}${v} estão "a entrar" no seu Saldo Velo e ficam disponíveis assim que forem confirmados. Você recebe um aviso.`,
+    type: "success",
+    metadata: { origem: "c7-carteira", reembolso_venda_id: p.reembolsoId, ...(p.metadata ?? {}) },
+  });
+  if (!p.pagoPeloColchao) {
+    await avisarAdmins(supa, "c7-colchao-nao-cobre", 6, "Colchão da Velo não cobriu um reembolso",
+      `O reembolso de ${v} foi aprovado, mas o colchão não cobre: ficou "a entrar". Faça um aporte em Carteira C7 › Resumo e depois use "Pagar com o colchão" em Pendências.`);
+  }
+}
 
 /** Alerta na hora quando foge do normal (mesmo vendedor 3+ no dia, total do dia > 2× a média de 14 dias). */
 export async function alertarSeForaDoNormal(supa: Supa, userId: string) {
@@ -58,9 +85,14 @@ export async function abrirReembolsoVenda(supa: Supa, userId: string, mlOrderId:
   const resultado = verificarReembolso({ compra, pedidoExistente, reembolsoPixAntigo, ml, agora: new Date() });
   if (!resultado.ok) return { ok: false, motivo: resultado.motivo, mensagem: resultado.mensagem, ja_devolvido: resultado.ja_devolvido === true };
 
+  // A C7 na hora: despachado = devolução, não reembolso. Sem resposta: registra e o admin decide
+  // (a aprovação consulta de novo).
+  const naC7 = await conferirPedidoNaC7(supa, compra!);
+  if (naC7.situacao === "despachado") return { ok: false, motivo: "ja_enviado", mensagem: MSG_JA_ENVIADO };
+
   const verificacao = {
     em: new Date().toISOString(),
-    compra: { id: compra!.id, estado: compra!.estado, valor_pago: compra!.valor_pago, c7_status: compra!.c7_status, c7_pedido_id: compra!.c7_pedido_id, etq: etqDaCompra(compra) },
+    compra: { id: compra!.id, estado: compra!.estado, valor_pago: compra!.valor_pago, c7_status: naC7.c7_status ?? compra!.c7_status, c7_consulta: naC7.situacao, c7_pedido_id: compra!.c7_pedido_id, etq: etqDaCompra(compra) },
     ml,
     horas_desde: resultado.horas,
     parcial: resultado.parcial,
@@ -77,30 +109,31 @@ export async function abrirReembolsoVenda(supa: Supa, userId: string, mlOrderId:
   }
   const prefixo = opts.pelaVelo ? `A venda ${mlOrderId} foi ${resultado.situacao} no Mercado Livre e a Velo pediu o reembolso por você. ` : "";
   // Reembolso automático (0108): passou nas conferências e não é parcial → aprovado sozinho
-  // (vai para "a entrar"). Desligado ou parcial → fica para o admin.
-  const { data: auto } = resultado.parcial ? { data: null } : await supa.rpc("c7_reembolso_venda_aprovar_auto", { p_id: novo.id });
+  // (o colchão paga na hora; sem saldo nele, "a entrar"). Desligado, parcial ou C7 sem
+  // resposta → fica para o admin.
+  const { data: auto } = resultado.parcial || naC7.situacao !== "pode" ? { data: null } : await supa.rpc("c7_reembolso_venda_aprovar_auto", { p_id: novo.id });
   await alertarSeForaDoNormal(supa, userId).catch(() => undefined);
   if (auto?.ok) {
-    await supa.from("notifications").insert({
-      user_id: userId,
-      title: "Reembolso aprovado",
-      message: `${prefixo}${brl(Number(auto.valor))} estão "a entrar" no seu Saldo Velo. Assim que a C7 creditar, o valor fica disponível para usar ou sacar.`,
-      type: "success",
-      metadata: { origem: "c7-compra", reembolso_venda_id: novo.id, automatico: true, aberto_pela_velo: opts.pelaVelo === true },
+    const pago = auto.pago_pelo_colchao === true;
+    await avisarAprovado(supa, {
+      userId, valor: Number(auto.valor), pagoPeloColchao: pago, reembolsoId: novo.id, prefixo,
+      metadata: { automatico: true, aberto_pela_velo: opts.pelaVelo === true },
     });
     return {
       ok: true,
       reembolso: { ...novo, status: "aprovado", estado: "aprovado" },
-      mensagem: "Reembolso aprovado. O valor fica \"a entrar\" no seu Saldo Velo até a C7 creditar; aí fica disponível para usar ou sacar.",
+      mensagem: pago
+        ? `Reembolso aprovado: ${brl(Number(auto.valor))} no seu Saldo Velo. Já dá para pagar pedidos; para sacar, libera em 7 dias.`
+        : `Reembolso aprovado: ${brl(Number(auto.valor))} "a entrar" no seu Saldo Velo. Você recebe um aviso quando ficar disponível.`,
     };
   }
   await avisarAdmins(supa, `c7-reembolso-venda-${novo.id}`, 24, "Reembolso de venda para analisar",
-    `Venda ${mlOrderId} ${resultado.situacao} no Mercado Livre: reembolso de ${brl(resultado.valor)} passou na verificação${resultado.parcial ? " (atenção: reembolso parcial no ML)" : ""}${opts.pelaVelo ? ", aberto pela Velo" : ""}. Veja em Carteira C7 › Pendências.`);
+    `Venda ${mlOrderId} ${resultado.situacao} no Mercado Livre: reembolso de ${brl(resultado.valor)} passou na verificação${resultado.parcial ? " (atenção: reembolso parcial no ML)" : ""}${naC7.situacao === "sem_resposta" ? " (a C7 não respondeu à consulta do pedido)" : ""}${opts.pelaVelo ? ", aberto pela Velo" : ""}. Veja em Carteira C7 › Pendências.`);
   if (opts.pelaVelo) {
     await supa.from("notifications").insert({
       user_id: userId,
       title: "Reembolso pedido para você",
-      message: `${prefixo}Ele está em análise. Aprovado, o valor fica "a entrar" no seu Saldo Velo até a C7 creditar.`,
+      message: `${prefixo}Ele está em análise. Aprovado, o valor cai no seu Saldo Velo.`,
       type: "info",
       metadata: { origem: "c7-compra", reembolso_venda_id: novo.id, aberto_pela_velo: true },
     });
@@ -108,6 +141,6 @@ export async function abrirReembolsoVenda(supa: Supa, userId: string, mlOrderId:
   return {
     ok: true,
     reembolso: { ...novo, estado: "pendente" },
-    mensagem: "Reembolso verificado e enviado para a Velo analisar. Aprovado, o valor fica \"a entrar\" no seu Saldo Velo até a C7 creditar; aí fica disponível para usar ou sacar.",
+    mensagem: "Reembolso verificado e enviado para a Velo analisar. Aprovado, o valor cai no seu Saldo Velo.",
   };
 }

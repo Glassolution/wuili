@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-22
+atualizado: 2026-12-24
 fontes: [src/pages/admin/AdminC7WalletPage.tsx, supabase/functions/c7-carteira-admin/index.ts, supabase/functions/c7-sync-catalogo/index.ts, drizzle/rodada4/c7_faq_fluxo_api.sql, drizzle/rodada4/consultas_lancamento.sql]
 ---
 # Roteiro do lançamento da compra pela API (Rodada 4)
@@ -11,6 +11,8 @@ Passo a passo do dia em que a compra pela API abre para todos os planos → [[Co
 ## Véspera
 - Lovable publica `c7-carteira-admin`, `support-assistant` e `atlas-chat` (os textos novos só aparecem para quem tem a API liberada, hoje só admin).
 - Itens 3 e 4 do checklist (chaves extras de recarga e atlas-chat publicado) prontos.
+
+- **Colchão da Velo** (0110, 24/12): migration aplicada e funções publicadas; fazer o primeiro aporte em Resumo › Colchão da Velo. Sem ele, reembolso aprovado fica "a entrar".
 
 ## No dia, em ordem
 0. **Saúde:** Resumo com Conferência verde, "Livro-caixa confere" e sem aviso de sync de reserva. Consulta 0 (`reserva_ativa = false`, `ultimo_completo_em` de menos de 26 h).

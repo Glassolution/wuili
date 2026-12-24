@@ -408,7 +408,7 @@ async function acesso(supa: Supa, userId: string, liberadoNoModo: boolean, liber
     reservado: await reservado(supa, userId),
     devolucao: await devolucaoPendente(supa, userId),
     saque: saqueSePedirAgora(),
-    // Quanto pode sacar agora: recarga só 7 dias depois, chave trocada há < 24 h bloqueia (0107).
+    // Quanto pode sacar agora: recarga e reembolso do colchão (0110) só 7 dias depois, chave trocada há < 24 h bloqueia (0107).
     saque_liberado: await lerSaqueLiberado(supa, userId),
     // Chave no formato que a ValidaPay aceita (chavePix.ts); inválida = pede para cadastrar de novo.
     tem_chave_pix: !!paraValidaPay(perfil?.pix_key, perfil?.pix_key_type),
@@ -616,7 +616,7 @@ async function devolverSaldo(supa: Supa, userId: string) {
   if (!paraValidaPay(perfil.pix_key, perfil.pix_key_type)) {
     return json({ ok: false, motivo: "sem_chave_pix", mensagem: "Sua chave Pix está incompleta ou inválida. Cadastre de novo para receber o saque." });
   }
-  // Saca tudo o que está liberado (recarga só 7 dias depois; mínimo R$ 20).
+  // Saca tudo o que está liberado (depósito e reembolso só 7 dias depois; mínimo R$ 20).
   const lib = await lerSaqueLiberado(supa, userId);
   if (lib.chave_bloqueada_ate) {
     return json({ ok: false, motivo: "chave_bloqueada", mensagem: `Sua chave Pix foi alterada há pouco. Por segurança, novos saques ficam liberados a partir de ${dataHoraSp(lib.chave_bloqueada_ate)}.` });
@@ -626,7 +626,7 @@ async function devolverSaldo(supa: Supa, userId: string) {
     return json({
       ok: false,
       motivo: "abaixo_do_minimo",
-      mensagem: `O saque mínimo é de ${brlTexto(lib.minimo)}. Liberado para saque agora: ${brlTexto(lib.liberado)}.${prox ? ` Mais ${brlTexto(prox.valor)} liberam em ${dataSp(prox.em)}.` : ""}`,
+      mensagem: `O saque mínimo é de ${brlTexto(lib.minimo)}. Depósitos e reembolsos liberam para saque em 7 dias. Liberado para saque agora: ${brlTexto(lib.liberado)}.${prox ? ` Mais ${brlTexto(prox.valor)} liberam em ${dataSp(prox.em)}.` : ""}`,
     });
   }
   const r = await abrirDevolucaoDeSaldo(supa, { userId, valor: lib.liberado, motivo: "Saque do Saldo Velo pedido pelo vendedor", pedidoPeloVendedor: true });

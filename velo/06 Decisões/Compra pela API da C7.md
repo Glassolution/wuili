@@ -1,6 +1,6 @@
 ---
 fontes: [drizzle/migrations/0099_0100_c7_carteira.sql, drizzle/migrations/0101_c7_compra_fila.sql, supabase/functions/c7-webhook, supabase/functions/c7-compra, supabase/functions/c7-compras-cron, supabase/functions/c7-carteira-admin, drizzle/migrations/0102_c7_carteira_admin.sql, src/pages/admin/AdminC7WalletPage.tsx, src/components/dashboard/compraC7, supabase/functions/_shared/c7Envio.ts, supabase/functions/_shared/c7CompraBanco.ts, supabase/functions/_shared/c7Compra.ts, supabase/functions/_shared/c7Webhook.ts, supabase/functions/_shared/c7Api.ts, supabase/functions/_shared/c7FluxoApi.ts, drizzle/rodada4/c7_faq_fluxo_api.sql, supabase/functions/_shared/c7Chaves.ts, supabase/functions/_shared/c7Lote.ts, drizzle/migrations/0105_c7_chaves_saque.sql, drizzle/migrations/0106_c7_saque_em_saque.sql, supabase/functions/_shared/chavePix.ts, drizzle/migrations/0107_c7_saque_manual.sql, supabase/functions/_shared/c7CreditoAuto.ts, drizzle/rodada4/consultas_lancamento.sql, drizzle/migrations/0108_c7_publico_reembolso.sql, supabase/functions/_shared/c7Publico.ts, supabase/functions/_shared/c7ReembolsoVenda.ts]
-atualizado: 2026-12-22
+atualizado: 2026-12-24
 ---
 # Compra pela API da C7 (Etapa 2)
 
@@ -111,6 +111,18 @@ atualizado: 2026-12-22
 
 ## Saldo Velo enxuto em Pedidos (22/12, pedido do dono)
 - Em Pedidos fica só uma linha fina (`SaldoVeloCartao`): saldo, "+ a entrar" e "reservado" só quando > 0, selo **Automático** se ligado, aviso de pedido esperando saldo, **Colocar dinheiro** e **Ver carteira**. O resto foi para o painel **Carteira Velo** (`JanelaCarteira` com `lateral`: painel pela direita no desktop, folha de baixo no celular): saldo em destaque, A entrar e Reservado com os textos miúdos, Colocar dinheiro / Sacar / Pedir reembolso, Pagar automaticamente e os 5 últimos lançamentos com "Ver tudo". As janelas abertas dali voltam ao painel ao fechar. Sem mudança de regra ou banco.
+
+## Colchão da Velo: reembolso na hora (24/12, migration 0110)
+**Decisão (dono, 24/12/2026):** a C7 não tem estorno pela API e não confirmou se devolve sozinha quando a venda é cancelada antes do despacho. A Velo adianta o reembolso com dinheiro dela guardado na carteira da C7 e recupera depois. **Vale sobre o que está acima** sobre "reembolso de venda aprovado fica a entrar", "reembolso sacável na hora" e "Lista para o Caio".
+- **Colchão** (`c7_colchao`, livro `c7_colchao_movimentos`): separado dos Saldos Velo, nunca negativo (CHECK). Entra por **Aportar no colchão** (PIX, `c7_recargas.destino = 'colchao'`, nunca vai para vendedor). Trava da fila e conferência: carteira ≥ saldos + reservado + em saque + **colchão**.
+- **Aprovar reembolso de venda** (automático ou admin): antes, `GET /pedidos/{id}` na hora (`_shared/c7PedidoAgora.ts`); despachado (ENVIADO/ENTREGUE/DEVOLVIDO ou etiqueta UTILIZADA) → recusa; C7 sem resposta → não paga (o automático deixa para o admin). O banco também exige consulta de menos de 10 min.
+  - Colchão cobre: sai do colchão e entra no **disponível** do vendedor na hora (`reembolso_venda`), e abre um **adiantamento** (`c7_adiantamentos`, um por compra): "a C7 deve".
+  - Não cobre: "a entrar" (fluxo antigo) e aviso ao admin para aportar; depois dá para usar **Pagar com o colchão** em Créditos da C7.
+  - C7 cancelou, produto errado e indisponível **não** usam o colchão: seguem "a entrar".
+- **Saque:** reembolso pago pelo colchão só sai 7 dias depois (como o depósito); para pagar pedido, vale na hora.
+- **Recuperação:** "C7 creditou" automático olha créditos a entrar e adiantados na mesma lista (dois de mesmo valor = espera o admin); adiantado volta ao colchão. O resto: Pendências › **Adiantados da Velo** (este mês, mês passado, abertos, encerrados; mais de 30 dias em destaque), **Copiar para a C7** uma vez por mês, **C7 creditou** à mão ou **Perdido** com motivo (prejuízo da Velo, não mexe em saldo).
+- **Riscos avisados ao admin:** C7 despacha pedido já reembolsado; aporte estornado depois de usado (`a_cobrir`, coberto pelo próximo aporte).
+- A Lista para o Caio diária saiu. O botão "Devolução ou reembolso" do pedido fica só para devolução de produto.
 
 **Rodadas:** 1) dinheiro (migration 0100, `c7Api` de escrita, `c7-webhook`) · 2) compra (`c7-compra`, `c7-compras-cron`, tela Pagar, devolução pelo WhatsApp (11) 94044-0067, endereço da C7 no FAQ e na IA) + teste real com `compra_api = 'admin'` · 3) admin (Carteira C7, reembolsos, saques, conferência diária) · 4) lançamento (`compra_api = 'todos'`, `usar_preco_vip`, produtos novos pela API; reembolso automático continua desligado) · 5) carteira do vendedor, pagar automaticamente, reembolso de venda (48 h), modo de teste e checklist do lançamento · 6) lote em dia útil, saldo a entrar, Lista para o Caio, ETQ e produto guardado · 7) rodízio de chaves de recarga, pausa dos anúncios fora do catálogo, saque semanal e textos miúdos.
 

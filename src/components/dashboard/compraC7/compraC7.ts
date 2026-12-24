@@ -142,7 +142,7 @@ export const MOTIVOS_C7: Record<string, string> = {
 /** WhatsApp de devoluções da C7, com a mensagem pronta. O número do pedido para a C7 é o ETQ da etiqueta. */
 export function linkDevolucaoC7(p: { etq: string | null; mlOrderIds: string[]; produtos: string[] }): string {
   const linhas = [
-    "Olá! Sou lojista e preciso de uma devolução ou reembolso.",
+    "Olá! Sou lojista e preciso tratar a devolução de um produto.",
     p.etq ? `Pedido na C7: ${p.etq}` : null,
     p.mlOrderIds.length ? `Venda no Mercado Livre: ${p.mlOrderIds.join(", ")}` : null,
     p.produtos.length ? `Produto: ${p.produtos.join("; ")}` : null,
@@ -169,12 +169,13 @@ export type AcessoC7 = {
   devolucao?: DevolucaoSaldo | null;
   /** Quando um saque pedido agora seria pago. */
   saque?: { previsto_em: string; previsto_texto: string } | null;
-  /** Quanto pode sacar agora: recarga só 7 dias depois; chave trocada há < 24 h bloqueia (0107). */
+  /** Quanto pode sacar agora: recarga e reembolso de venda só 7 dias depois; chave trocada há < 24 h bloqueia (0107). */
   saque_liberado?: {
     saldo: number;
     liberado: number;
     bloqueado: number;
-    liberacoes: Array<{ valor: number; em: string }>;
+    /** tipo: recarga (depósito) ou reembolso de venda adiantado pela Velo (0110). */
+    liberacoes: Array<{ valor: number; em: string; tipo?: string }>;
     chave_bloqueada_ate: string | null;
     minimo: number;
   } | null;
@@ -220,7 +221,7 @@ export function rotuloDaVendaNaCarteira(v: VendaDaCarteira): { texto: string; to
   if (v.reembolso?.estado === "a_entrar") return { texto: "A entrar no saldo", tom: "aviso" };
   if (v.reembolso?.estado === "creditado") return { texto: "Devolvido ao saldo", tom: "bom" };
   if (v.reembolso?.estado === "ja_devolvido") return { texto: "Já devolvido ao saldo", tom: "bom" };
-  if (v.reembolso?.estado === "aprovado") return { texto: "Aprovado · a entrar", tom: "aviso" };
+  if (v.reembolso?.estado === "aprovado") return { texto: "Reembolso aprovado", tom: "bom" };
   if (v.reembolso?.estado === "pendente") return { texto: "Reembolso em análise", tom: "aviso" };
   if (v.reembolso?.estado === "recusado") return { texto: "Reembolso recusado", tom: "ruim" };
   if (v.situacao === "cancelada") return { texto: "Cancelada no Mercado Livre", tom: "ruim" };
@@ -272,5 +273,5 @@ export const TIPOS_DO_SALDO: Record<string, string> = {
   devolucao_pix: "Saque por PIX",
   devolucao_volta: "Saque não concluído (valor de volta)",
   ajuste: "Ajuste da Velo",
-  reembolso_venda: "Reembolso de venda (C7 creditou)",
+  reembolso_venda: "Reembolso de venda",
 };

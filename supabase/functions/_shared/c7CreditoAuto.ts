@@ -1,7 +1,8 @@
 // "C7 creditou" automático (22/12/2026): escolhe os créditos "a entrar" que fecham exato
 // com o dinheiro que apareceu na carteira da C7. Regra conservadora: um único crédito de
 // mesmo valor, ou todos os candidatos juntos. Dois de mesmo valor, ou soma que não fecha →
-// nada (fica para o admin). Testado em c7CreditoAuto.test.ts.
+// nada (fica para o admin). Desde a 0110 os candidatos incluem os reembolsos adiantados pelo
+// colchão da Velo (voltam ao colchão), na mesma lista e com a mesma regra. Testado em c7CreditoAuto.test.ts.
 export function escolherCreditos<T extends { valor: number }>(sobra: number, candidatos: T[]): T[] {
   const cent = (v: number) => Math.round(v * 100);
   const alvo = cent(sobra);
@@ -15,8 +16,8 @@ export function escolherCreditos<T extends { valor: number }>(sobra: number, can
 /**
  * Créditos "a entrar" que podem fechar com o dinheiro novo na carteira: os de pedido que a
  * C7 cancelou/estornou/reembolsou (status da compra) e os de reembolso de venda aprovado
- * (Lista para o Caio: a C7 credita sem mudar o status do pedido). Sem estes, um crédito do
- * Caio ficava sem par e travava os próximos automáticos até o admin marcar à mão (0108).
+ * (a C7 credita sem mudar o status do pedido). Sem estes, um crédito da
+ * C7 ficava sem par e travava os próximos automáticos até o admin marcar à mão (0108).
  */
 export function filtrarCandidatos<T extends { compra_id: string; origem?: string | null }>(
   creditos: T[],
