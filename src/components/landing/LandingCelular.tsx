@@ -169,80 +169,30 @@ function LinhaLegal({ erro, className = "" }: { erro: boolean; className?: strin
 const emailValido = (valor: string) => !valor || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor);
 
 /*
-  Barra preta fixa no pé (molde da referência): título, campo em pílula de 68px com o
-  rótulo que sobe ao digitar e o botão redondo de seta; a linha legal fica fora, sobre um
-  degradê branco que esconde o que passa por trás.
+  Barra preta fixa no pé (molde da referência): título e botão em pílula de 68px com a
+  seta; a linha legal fica fora, sobre um degradê branco que esconde o que passa por trás.
+  25/12/2026, pedido do dono: o campo "Digite seu e-mail" virou botão — um toque já leva
+  ao cadastro, sem precisar digitar nada na landing.
 */
 function BarraDoEmail({ logado, aoEnviar }: { logado: boolean; aoEnviar: (email: string) => void }) {
-  const [email, setEmail] = useState("");
-  const [erro, setErro] = useState(false);
-  const id = useId();
-
-  const enviar = (evento: FormEvent) => {
-    evento.preventDefault();
-    const limpo = email.trim();
-    if (!emailValido(limpo)) {
-      setErro(true);
-      return;
-    }
-    aoEnviar(limpo);
-  };
-
   return (
     <div className="fixed inset-x-0 bottom-4 z-40 px-2 before:absolute before:inset-x-0 before:-bottom-4 before:top-0 before:-z-10 before:bg-gradient-to-t before:from-white before:to-transparent">
       <div className="flex flex-col gap-y-1 rounded-[40px] bg-[#02090A] px-2.5 pb-[2px] pt-4">
         <h2 className={`${FONTE} px-5 text-[24px] font-normal leading-9 text-white`}>
           {logado ? "Continue de onde parou" : "Crie sua conta na Velo"}
         </h2>
-        {logado ? (
-          <button
-            type="button"
-            onClick={() => aoEnviar("")}
-            className="relative flex h-[68px] w-full items-center rounded-full bg-[#171717] pl-5 pr-[72px] text-left text-[20px] leading-7 text-white shadow-[inset_0_0_0_2px_rgba(255,255,255,0.2)]"
-          >
-            Ir para o painel
-            <span className="absolute right-1 top-1 grid size-[60px] place-items-center rounded-full bg-[#171717]">
-              <Seta />
-            </span>
-          </button>
-        ) : (
-          <form onSubmit={enviar} noValidate className="relative">
-            <input
-              id={id}
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder=" "
-              value={email}
-              onChange={(evento) => {
-                setEmail(evento.target.value);
-                if (erro) setErro(false);
-              }}
-              aria-invalid={erro}
-              className={`peer block h-[68px] w-full rounded-full bg-[#171717] pb-2 pl-6 pr-[72px] pt-7 text-[16px] text-white outline-none transition-shadow focus:shadow-[inset_0_0_0_2px_rgba(255,255,255,0.6)] ${
-                erro ? "shadow-[inset_0_0_0_2px_#F87171]" : "shadow-[inset_0_0_0_2px_rgba(255,255,255,0.2)]"
-              }`}
-            />
-            <label
-              htmlFor={id}
-              className="pointer-events-none absolute left-5 top-[20px] text-[20px] leading-7 text-white transition-all duration-150 peer-focus:top-[10px] peer-focus:text-[12px] peer-focus:leading-4 peer-focus:text-white/60 peer-[:not(:placeholder-shown)]:top-[10px] peer-[:not(:placeholder-shown)]:text-[12px] peer-[:not(:placeholder-shown)]:leading-4 peer-[:not(:placeholder-shown)]:text-white/60"
-            >
-              Digite seu e-mail
-            </label>
-            <button
-              type="submit"
-              aria-label="Criar conta"
-              className="absolute right-1 top-1 grid size-[60px] place-items-center rounded-full bg-[#171717] text-white transition active:scale-95"
-            >
-              <Seta />
-            </button>
-            <span className="block pt-2" />
-          </form>
-        )}
+        <button
+          type="button"
+          onClick={() => aoEnviar("")}
+          className="relative flex h-[68px] w-full items-center rounded-full bg-[#171717] pl-5 pr-[72px] text-left text-[20px] leading-7 text-white shadow-[inset_0_0_0_2px_rgba(255,255,255,0.2)] transition active:scale-[0.98]"
+        >
+          {logado ? "Ir para o painel" : "Criar minha conta"}
+          <span className="absolute right-1 top-1 grid size-[60px] place-items-center rounded-full bg-[#171717]">
+            <Seta />
+          </span>
+        </button>
       </div>
-      <LinhaLegal erro={erro} className="px-2 pt-1 text-[12px] leading-[18px] text-black [&_a]:text-black" />
+      <LinhaLegal erro={false} className="px-2 pt-1 text-[12px] leading-[18px] text-black [&_a]:text-black" />
     </div>
   );
 }
