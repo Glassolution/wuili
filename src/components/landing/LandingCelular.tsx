@@ -169,11 +169,10 @@ function LinhaLegal({ erro, className = "" }: { erro: boolean; className?: strin
 const emailValido = (valor: string) => !valor || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor);
 
 /*
-  Barra preta fixa no pé (molde da referência): título e botão em pílula de 68px, branca
-  sobre o preto da barra, com a seta num círculo preto — tem que parecer botão à primeira
-  vista. A linha legal fica fora, sobre um degradê branco que esconde o que passa por trás.
-  25/12/2026, pedido do dono: o campo "Digite seu e-mail" virou botão de um toque; na
-  2ª rodada o dono pediu para ficar claro que é botão, então a pílula saiu do preto.
+  Barra preta fixa no pé (molde da referência): título e botão em pílula de 68px com a
+  seta; a linha legal fica fora, sobre um degradê branco que esconde o que passa por trás.
+  25/12/2026, pedido do dono: o campo "Digite seu e-mail" virou botão — um toque já leva
+  ao cadastro, sem precisar digitar nada na landing.
 */
 function BarraDoEmail({ logado, aoEnviar }: { logado: boolean; aoEnviar: (email: string) => void }) {
   return (
@@ -185,10 +184,10 @@ function BarraDoEmail({ logado, aoEnviar }: { logado: boolean; aoEnviar: (email:
         <button
           type="button"
           onClick={() => aoEnviar("")}
-          className="relative flex h-[68px] w-full items-center rounded-full bg-white pl-5 pr-[72px] text-left text-[20px] font-[550] leading-7 text-black shadow-[0_3px_14px_rgba(0,0,0,0.35)] transition active:scale-[0.98]"
+          className="relative flex h-[68px] w-full items-center rounded-full bg-[#171717] pl-5 pr-[72px] text-left text-[20px] leading-7 text-white shadow-[inset_0_0_0_2px_rgba(255,255,255,0.2)] transition active:scale-[0.98]"
         >
           {logado ? "Ir para o painel" : "Criar minha conta"}
-          <span className="absolute right-1 top-1 grid size-[60px] place-items-center rounded-full bg-black text-white">
+          <span className="absolute right-1 top-1 grid size-[60px] place-items-center rounded-full bg-[#171717]">
             <Seta />
           </span>
         </button>
