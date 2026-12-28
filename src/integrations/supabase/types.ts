@@ -1961,7 +1961,6 @@ export type Database = {
           block_reasons: Json | null
           brand: string | null
           c7_ausente_desde: string | null
-          c7_category: string | null
           c7_link_method: string | null
           c7_link_status: string | null
           c7_linked_at: string | null
@@ -1973,11 +1972,9 @@ export type Database = {
           c7_sku: string | null
           c7drop_id: string | null
           category: string | null
-          category_regra: number | null
           cost_price: number
           created_at: string | null
           description: string | null
-          etiqueta: string | null
           external_id: string
           gallery_urls_hash: string | null
           gtin: string | null
@@ -2002,7 +1999,6 @@ export type Database = {
           orders_count: number | null
           original_price: number | null
           product_url: string | null
-          ranking_score: number
           rating: number | null
           reviews_count: number | null
           scraped_at: string | null
@@ -2022,7 +2018,6 @@ export type Database = {
           block_reasons?: Json | null
           brand?: string | null
           c7_ausente_desde?: string | null
-          c7_category?: string | null
           c7_link_method?: string | null
           c7_link_status?: string | null
           c7_linked_at?: string | null
@@ -2034,11 +2029,9 @@ export type Database = {
           c7_sku?: string | null
           c7drop_id?: string | null
           category?: string | null
-          category_regra?: number | null
           cost_price: number
           created_at?: string | null
           description?: string | null
-          etiqueta: string | null
           external_id: string
           gallery_urls_hash?: string | null
           gtin?: string | null
@@ -2063,7 +2056,6 @@ export type Database = {
           orders_count?: number | null
           original_price?: number | null
           product_url?: string | null
-          ranking_score?: number
           rating?: number | null
           reviews_count?: number | null
           scraped_at?: string | null
@@ -2082,7 +2074,6 @@ export type Database = {
           block_reasons?: Json | null
           brand?: string | null
           c7_ausente_desde?: string | null
-          c7_category?: string | null
           c7_link_method?: string | null
           c7_link_status?: string | null
           c7_linked_at?: string | null
@@ -2094,11 +2085,9 @@ export type Database = {
           c7_sku?: string | null
           c7drop_id?: string | null
           category?: string | null
-          category_regra?: number | null
           cost_price?: number
           created_at?: string | null
           description?: string | null
-          etiqueta?: string | null
           external_id?: string
           gallery_urls_hash?: string | null
           gtin?: string | null
@@ -2123,7 +2112,6 @@ export type Database = {
           orders_count?: number | null
           original_price?: number | null
           product_url?: string | null
-          ranking_score?: number
           rating?: number | null
           reviews_count?: number | null
           scraped_at?: string | null
