@@ -36,6 +36,7 @@ import {
   montarAtributosMl,
   primeiraImagemDoProduto,
   publicarNoMercadoLivre,
+  tituloInicialDoAnuncio,
   type ProdutoDoCatalogo,
 } from "@/lib/publicacaoMercadoLivre";
 
@@ -149,7 +150,7 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
         if (!data) throw new Error("Produto não encontrado no catálogo.");
 
         const carregado = data as unknown as ProdutoDoCatalogo;
-        const tituloCurto = carregado.title.slice(0, MAX_TITULO_ML);
+        const tituloCurto = tituloInicialDoAnuncio(carregado.title);
         setProduto(carregado);
         setTitulo(tituloCurto);
         setPreco(Math.round((carregado.cost_price ?? 0) * MULTIPLICADOR_SUGERIDO * 100) / 100);
@@ -176,7 +177,7 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
   useEffect(() => {
     if (!produto || !user?.id || tituloSugeridoTentado.current.has(produto.id)) return;
     tituloSugeridoTentado.current.add(produto.id);
-    const original = produto.title.slice(0, MAX_TITULO_ML);
+    const original = tituloInicialDoAnuncio(produto.title);
     let active = true;
     void gerarTituloVariadoComIa({ titulo: original, categoria: produto.category })
       .then((sugestao) => {

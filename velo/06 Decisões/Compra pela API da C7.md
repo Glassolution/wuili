@@ -1,6 +1,6 @@
 ---
 fontes: [drizzle/migrations/0099_0100_c7_carteira.sql, drizzle/migrations/0101_c7_compra_fila.sql, supabase/functions/c7-webhook, supabase/functions/c7-compra, supabase/functions/c7-compras-cron, supabase/functions/c7-carteira-admin, drizzle/migrations/0102_c7_carteira_admin.sql, src/pages/admin/AdminC7WalletPage.tsx, src/components/dashboard/compraC7, supabase/functions/_shared/c7Envio.ts, supabase/functions/_shared/c7CompraBanco.ts, supabase/functions/_shared/c7Compra.ts, supabase/functions/_shared/c7Webhook.ts, supabase/functions/_shared/c7Api.ts, supabase/functions/_shared/c7FluxoApi.ts, drizzle/rodada4/c7_faq_fluxo_api.sql, supabase/functions/_shared/c7Chaves.ts, supabase/functions/_shared/c7Lote.ts, drizzle/migrations/0105_c7_chaves_saque.sql, drizzle/migrations/0106_c7_saque_em_saque.sql, supabase/functions/_shared/chavePix.ts, drizzle/migrations/0107_c7_saque_manual.sql, supabase/functions/_shared/c7CreditoAuto.ts, drizzle/rodada4/consultas_lancamento.sql, drizzle/migrations/0108_c7_publico_reembolso.sql, supabase/functions/_shared/c7Publico.ts, supabase/functions/_shared/c7ReembolsoVenda.ts]
-atualizado: 2026-12-24
+atualizado: 2026-12-28
 ---
 # Compra pela API da C7 (Etapa 2)
 
@@ -111,6 +111,15 @@ atualizado: 2026-12-24
 
 ## Saldo Velo enxuto em Pedidos (22/12, pedido do dono)
 - Em Pedidos fica só uma linha fina (`SaldoVeloCartao`): saldo, "+ a entrar" e "reservado" só quando > 0, selo **Automático** se ligado, aviso de pedido esperando saldo, **Colocar dinheiro** e **Ver carteira**. O resto foi para o painel **Carteira Velo** (`JanelaCarteira` com `lateral`: painel pela direita no desktop, folha de baixo no celular): saldo em destaque, A entrar e Reservado com os textos miúdos, Colocar dinheiro / Sacar / Pedir reembolso, Pagar automaticamente e os 5 últimos lançamentos com "Ver tudo". As janelas abertas dali voltam ao painel ao fechar. Sem mudança de regra ou banco.
+
+## Colchão = Saldo Velo de uma conta (28/12, migration 0112)
+**Decisão (dono, 28/12/2026):** o colchão deixa de ser um saldo separado e passa a ser o **disponível** do Saldo Velo da conta do dono. Vale sobre o que a seção abaixo diz de `c7_colchao`, aporte e trava.
+- A conta fica em `c7_sync_state.colchao_user_id` (trocável, não fixa no código). Sem conta: reembolso aprovado fica "a entrar" e o admin é avisado.
+- Adiantar: `colchao_adiantamento` (−) no livro da conta e `reembolso_venda` (+) no do vendedor, na mesma transação. Mesmas travas: consulta à C7 antes, não paga despachado, um por compra, nunca negativo. Venda da própria conta não é adiantada.
+- Recuperar: `colchao_recuperacao` (+) para a conta que pagou (`c7_adiantamentos.conta_user_id`), uma vez só.
+- Compras e saques dessa conta usam o mesmo saldo. O aporte é a recarga normal dela; saíram o botão e a ação `aporte`.
+- Conferência e trava da fila: o dinheiro já está em "Saldos Velo", não se soma de novo. `c7_conferir_livro` compara adiantamentos com o livro.
+- Aviso ao admin abaixo de **R$ 100** (no reembolso e a cada 30 min no cron, no máximo um por dia).
 
 ## Colchão da Velo: reembolso na hora (24/12, migration 0110)
 **Decisão (dono, 24/12/2026):** a C7 não tem estorno pela API e não confirmou se devolve sozinha quando a venda é cancelada antes do despacho. A Velo adianta o reembolso com dinheiro dela guardado na carteira da C7 e recupera depois. **Vale sobre o que está acima** sobre "reembolso de venda aprovado fica a entrar", "reembolso sacável na hora" e "Lista para o Caio".

@@ -25,6 +25,7 @@ import {
   listaDeImagens,
   montarAtributosMl,
   publicarNoMercadoLivre,
+  tituloInicialDoAnuncio,
   type ProdutoDoCatalogo,
 } from "@/lib/publicacaoMercadoLivre";
 
@@ -143,7 +144,7 @@ const AtlasAnuncioPronto = ({ produtoId, compacto = false }: Props) => {
           return;
         }
 
-        const titulo = item.title.replace(/\s+/g, " ").trim().slice(0, MAX_TITULO_ML).trim();
+        const titulo = tituloInicialDoAnuncio(item.title.replace(/\s+/g, " ").trim()).trim();
         const custo = item.cost_price ?? 0;
         const preco = Math.round(custo * MULTIPLICADOR_SUGERIDO * 100) / 100;
 

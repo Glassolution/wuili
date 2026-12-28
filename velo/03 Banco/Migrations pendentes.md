@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-24
+atualizado: 2026-12-28
 ---
 # Migrations pendentes
 
@@ -7,6 +7,7 @@ Migrations que estão no repositório e **ainda não foram aplicadas** no Supaba
 
 **Como a Lovable aplica (18/12/2026):** a ferramenta dela não roda um arquivo pronto; ela cria a própria migration com o mesmo SQL e, ao aplicar, registra sozinha a entrada no `meta/_journal.json` e o `meta/00xx_snapshot.json` (foi assim na 0091 e na 0092). Por isso: commitar só o `.sql`, **sem** mexer no journal, e no prompt autorizar que ela crie a migration própria com o SQL do arquivo, mantendo o mesmo nome. A Lovable também não tem a service role: para ela disparar uma function por SQL (`net.http_post`), use a anon key que os crons usam + um token de uso único guardado no banco (exemplo: `c7_novo_token_diagnostico()`).
 
+- `drizzle/migrations/0112_c7_colchao_conta.sql` (28/12/2026): o colchão vira o Saldo Velo da conta em `c7_sync_state.colchao_user_id`; aplicar **antes** do deploy das funções da C7 → [[Compra pela API da C7]].
 - `drizzle/migrations/0111_support_ai_usage.sql` (24/12/2026, a Lovable pode renumerar): tabela de gasto da página IA do suporte, só admin lê → [[Tabelas - Suporte e Central de Ajuda]]. Aplicar antes do deploy da `support-assistant`.
 - `drizzle/migrations/0110_c7_colchao.sql` (24/12/2026): colchão da Velo (`c7_recargas.destino`, tabelas `c7_colchao`, `c7_colchao_movimentos`, `c7_adiantamentos` com RLS e sem policy, só service role; reembolso na hora, recuperação, saque em 7 dias) → [[Compra pela API da C7]].
 - `drizzle/migrations/0107_c7_saque_manual.sql` (22/12/2026): saque manual com travas (E2E único, chave snapshot, troca de chave bloqueia 24 h, recarga sacável em 7 dias, mínimo R$ 20, confirmação acima de R$ 500), `c7_conferir_livro`, reembolso de venda automático dentro do teto, base do "C7 creditou" automático. Tabelas novas `c7_chave_pix_trocas` e `c7_validapay_retiradas` com RLS sem policy (só service role); trigger novo em `profiles` (não mexe em policy) → [[Compra pela API da C7]].

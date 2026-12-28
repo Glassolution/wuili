@@ -13,6 +13,8 @@ import {
   composeRefundChatDetails,
   formatRefundFeedback,
   PRAZO_REEMBOLSO,
+  REFUND_FALTOU_MAX,
+  REFUND_FALTOU_PERGUNTA,
   REFUND_REASONS,
   type RefundMode,
 } from "@/lib/refundEligibility";
@@ -42,7 +44,7 @@ import {
 */
 
 type Mensagem = { role: "user" | "assistant"; content: string };
-type Proposta = { motivo: string; resumo: string; houve_erro: boolean; pode_contatar: boolean };
+type Proposta = { motivo: string; resumo: string; houve_erro: boolean; pode_contatar: boolean; o_que_faltou?: string };
 type Conversa = { mensagens: Mensagem[]; proposta: Proposta | null; propostaApos: number | null };
 
 const MAX_CHARS = 1000;
@@ -535,6 +537,7 @@ function CartaoConfirmacao({
 }) {
   const [houveErro, setHouveErro] = useState<"sim" | "nao">(proposta.houve_erro ? "sim" : "nao");
   const [contato, setContato] = useState<"sim" | "nao">(proposta.pode_contatar ? "sim" : "nao");
+  const [faltou, setFaltou] = useState(proposta.o_que_faltou ?? "");
   const [ciente, setCiente] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -543,6 +546,7 @@ function CartaoConfirmacao({
   const detalhes = composeRefundChatDetails(
     proposta.resumo,
     mensagens.filter((m) => m.role === "user").map((m) => m.content),
+    faltou,
   );
   const pronto = Boolean(assinatura) && motivoValido && ciente && formatRefundFeedback(detalhes, houveErro === "sim", contato === "sim") !== null;
 
@@ -590,6 +594,21 @@ function CartaoConfirmacao({
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <SimNao legenda="Aconteceu algum erro na Velo?" nome="cartao-houve-erro" valor={houveErro} onChange={setHouveErro} />
         <SimNao legenda="Podemos falar com você?" nome="cartao-contato" valor={contato} onChange={setContato} />
+      </div>
+
+      <div className="mt-4">
+        <label htmlFor="cartao-o-que-faltou" className="text-[14px] font-medium text-[#0F172A]">
+          {REFUND_FALTOU_PERGUNTA} <span className="font-normal text-[#6E6E80]">(opcional)</span>
+        </label>
+        <textarea
+          id="cartao-o-que-faltou"
+          rows={2}
+          maxLength={REFUND_FALTOU_MAX}
+          value={faltou}
+          onChange={(e) => setFaltou(e.target.value)}
+          placeholder="Se quiser, conte aqui. Ajuda a gente a melhorar."
+          className="mt-1.5 block w-full resize-none rounded-[10px] border border-[#D4D9E0] bg-white px-3 py-2.5 text-[16px] leading-[1.5] text-[#0F172A] outline-none transition placeholder:text-[#8A94A3] focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 sm:text-[14.5px] [field-sizing:content]"
+        />
       </div>
 
       <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-[10px] border border-[#FCD34D] bg-[#FFFBEB] p-3.5 text-[14px] leading-[1.55] text-[#3F3A2E]">

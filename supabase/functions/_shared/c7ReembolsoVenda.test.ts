@@ -13,7 +13,7 @@ vi.mock("./c7Envio.ts", () => ({
 }));
 let naC7 = "pode";
 vi.mock("./c7PedidoAgora.ts", () => ({ conferirPedidoNaC7: async () => ({ situacao: naC7, c7_status: "PAGO" }) }));
-import { abrirReembolsoVenda } from "./c7ReembolsoVenda";
+import { abrirReembolsoVenda, avisarAprovado, avisarColchaoBaixo } from "./c7ReembolsoVenda";
 
 const U = "11111111-1111-1111-1111-111111111111";
 function fakeSupa(o: { c7_status?: string; auto?: boolean; colchao?: boolean; numeros?: Record<string, number> }) {
@@ -45,6 +45,27 @@ function fakeSupa(o: { c7_status?: string; auto?: boolean; colchao?: boolean; nu
   };
 }
 const agora = new Date().toISOString();
+
+describe("avisos do colchão (0112: saldo da conta configurada)", () => {
+  beforeEach(() => { avisos.length = 0; });
+  const supa = (resumo: unknown) => ({ rpc: async () => ({ data: resumo }), from: () => ({ insert: async () => ({ error: null }) }) });
+
+  it("avisa abaixo de R$ 100, e só com conta configurada", async () => {
+    await avisarColchaoBaixo(supa({ conta_user_id: U, disponivel: 100, minimo: 100 }));
+    await avisarColchaoBaixo(supa({ conta_user_id: null, disponivel: 0, minimo: 100 }));
+    expect(avisos).toHaveLength(0);
+    await avisarColchaoBaixo(supa({ conta_user_id: U, disponivel: 99.99, minimo: 100 }));
+    expect(avisos.join()).toMatch(/abaixo do mínimo.*R\$ 99,99/);
+  });
+
+  it("não pagou: explica o motivo; venda da própria conta não gera alerta", async () => {
+    const p = { userId: U, valor: 50, pagoPeloColchao: false, reembolsoId: "r1" };
+    await avisarAprovado(supa(null), { ...p, colchaoErro: "propria_conta" });
+    expect(avisos).toHaveLength(0);
+    await avisarAprovado(supa(null), { ...p, colchaoErro: "sem_conta_colchao" });
+    expect(avisos.join()).toMatch(/nenhuma conta está configurada/);
+  });
+});
 
 describe("abrir pedido de reembolso (0108)", () => {
   beforeEach(() => { avisos.length = 0; naC7 = "pode"; ml = [{ ml_order_id: "900", situacao: "cancelada", mudou_em: agora, status: "cancelled" }]; });
@@ -80,7 +101,7 @@ describe("abrir pedido de reembolso (0108)", () => {
     const r = await abrirReembolsoVenda(s, U, "900");
     expect(r).toMatchObject({ ok: true, reembolso: { estado: "aprovado" } });
     expect(JSON.stringify(s.inseridos.notifications)).toMatch(/a entrar/);
-    expect(avisos.join()).toMatch(/Colchão da Velo não cobriu/);
+    expect(avisos.join()).toMatch(/Colchão da Velo não pagou/);
   });
 
   it("C7 despachou agora: recusa sem gravar nem pagar", async () => {

@@ -97,12 +97,26 @@ export const REFUND_REASONS = [
 ] as const;
 export type RefundReason = (typeof REFUND_REASONS)[number];
 
+/** Pergunta opcional do atendimento: a pessoa pode pular e o pedido segue igual. */
+export const REFUND_FALTOU_PERGUNTA = "O que faltou na Velo pra dar certo pra você?";
+export const REFUND_FALTOU_MAX = 500;
+const REFUND_FALTOU_ROTULO = "O que faltou na Velo:";
+
+/** Separa a resposta opcional do resto do texto, para a equipe ver em destaque. */
+export function separarOQueFaltou(detalhes: string | null | undefined): { faltou: string | null; resto: string } {
+  const texto = detalhes ?? "";
+  const achado = texto.match(/^O que faltou na Velo: (.+)$/m);
+  if (!achado) return { faltou: null, resto: texto };
+  return { faltou: achado[1].trim(), resto: texto.replace(achado[0], "").replace(/\n{3,}/g, "\n\n").trim() };
+}
+
 /**
  * Texto que a equipe lê no pedido feito pelo atendimento: o resumo da IA e as
  * palavras do próprio cliente, sempre dentro do limite do campo.
  */
-export function composeRefundChatDetails(resumo: string, mensagensDoCliente: string[]): string {
-  const cabecalho = `Resumo do atendimento (IA): ${resumo.trim()}`;
+export function composeRefundChatDetails(resumo: string, mensagensDoCliente: string[], oQueFaltou = ""): string {
+  const faltou = oQueFaltou.replace(/\s+/g, " ").trim().slice(0, REFUND_FALTOU_MAX);
+  const cabecalho = `Resumo do atendimento (IA): ${resumo.trim()}${faltou ? `\n\n${REFUND_FALTOU_ROTULO} ${faltou}` : ""}`;
   const palavras = mensagensDoCliente.map((m) => m.trim()).filter(Boolean);
   // Espaço das linhas "Ocorreu algum erro?" / "Autoriza contato?" do formatRefundFeedback.
   const limite = REFUND_FEEDBACK_MAX_LENGTH - 120;

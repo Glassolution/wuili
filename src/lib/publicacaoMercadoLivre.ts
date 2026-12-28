@@ -1,4 +1,10 @@
 import { supabase, supabaseAnonKey, supabaseUrl } from "@/integrations/supabase/client";
+import {
+  marcasInventadas,
+  organizarMarcaNoTitulo,
+  podeSerMarcaDoProduto,
+  REGRA_MARCA_NO_TITULO,
+} from "../../supabase/functions/_shared/tituloMarca";
 
 /**
  * Núcleo da publicação no Mercado Livre.
@@ -34,6 +40,8 @@ export type ProdutoDoCatalogo = {
   weight?: number | null;
   product_url?: string | null;
 };
+
+export { REGRA_MARCA_NO_TITULO };
 
 /** Teto de caracteres do título de anúncio no Mercado Livre. */
 export const MAX_TITULO_ML = 60;
@@ -189,9 +197,20 @@ export const inferProductBrand = (product: ProdutoDoCatalogo | null, title: stri
   if (explicitBrand) return explicitBrand;
 
   const normalizedSource = normalizeText(sourceText);
-  const knownBrand = KNOWN_BRANDS.find((entry) =>
-    entry.patterns.some((pattern) => hasBrandPattern(normalizedSource, pattern))
-  );
+  // Marca famosa citada só como compatibilidade ("Para iPhone") não é a marca do
+  // produto: com ela na ficha, o Mercado Livre pede nota de originalidade.
+  const titulos = normalizeText(`${product?.title ?? ""} ${title}`);
+  const posicao = (entry: { patterns: string[] }) => {
+    const onde = entry.patterns.map((p) => titulos.indexOf(normalizeText(p))).filter((i) => i >= 0);
+    return onde.length ? Math.min(...onde) : Number.MAX_SAFE_INTEGER;
+  };
+  const knownBrand = KNOWN_BRANDS
+    .filter((entry) => entry.patterns.some((pattern) => hasBrandPattern(normalizedSource, pattern)))
+    .filter((entry) => podeSerMarcaDoProduto(entry.label, product?.title ?? "") || (
+      !entry.patterns.some((p) => hasBrandPattern(normalizeText(product?.title ?? ""), p)) &&
+      podeSerMarcaDoProduto(entry.label, title)
+    ))
+    .sort((a, b) => posicao(a) - posicao(b))[0];
   if (knownBrand) return knownBrand.label;
 
   const supplierBrand = cleanBrandCandidate(product?.supplier_name);
@@ -480,6 +499,10 @@ export const tituloSugeridoEhConfiavel = (original: string, sugestao: string): b
   return emComum >= Math.min(2, doOriginal.size);
 };
 
+/** Título que já vem no campo: o do catálogo, no teto do ML e com a marca do aparelho no fim. */
+export const tituloInicialDoAnuncio = (tituloDoCatalogo: string): string =>
+  organizarMarcaNoTitulo(tituloDoCatalogo.slice(0, MAX_TITULO_ML), tituloDoCatalogo);
+
 /**
  * Sugere um título diferente sem sair dos fatos do produto. A sugestão aparece
  * no campo editável; se a IA falhar, o título original continua preenchido.
@@ -496,6 +519,7 @@ Categoria: ${dados.categoria || "Não informada"}
 Regras:
 - Português brasileiro natural, com as palavras que um comprador usaria na busca.
 - Preserve marca, modelo, quantidade, cor, tamanho, voltagem e demais fatos existentes.
+- ${REGRA_MARCA_NO_TITULO}
 - Não invente atributos, benefícios, público, desconto, frete, prazo ou garantia.
 - Não use preço, promoção, excesso de adjetivos nem palavras em caixa alta.
 - Máximo de ${MAX_TITULO_ML} caracteres.
@@ -509,7 +533,11 @@ Regras:
   if (!titulo || !tituloSugeridoEhConfiavel(dados.titulo, titulo)) {
     throw new Error("A IA não devolveu um título utilizável.");
   }
-  return titulo;
+  if (marcasInventadas(titulo, dados.titulo).length > 0) {
+    throw new Error("A IA citou uma marca que não é do produto.");
+  }
+  // O prompt pede, mas quem garante a marca do aparelho no fim é o código.
+  return organizarMarcaNoTitulo(titulo, dados.titulo);
 };
 
 /**

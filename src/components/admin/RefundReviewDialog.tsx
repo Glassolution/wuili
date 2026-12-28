@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, MessageSquare, StickyNote, XCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { separarOQueFaltou } from "@/lib/refundEligibility";
 import {
   describeRefundEvent,
   fetchRefundEvents,
@@ -60,6 +61,7 @@ export function RefundReviewDialog({
   onClose: () => void;
   onAction: (action: RefundReviewAction, message: string) => Promise<unknown>;
 }) {
+  const { faltou, resto } = separarOQueFaltou(row?.reason_details);
   const [message, setMessage] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +130,13 @@ export function RefundReviewDialog({
 
         <section className="rounded-xl border border-[#E5E7EB] p-4 text-[13px]">
           <p className="font-semibold text-[#171715]">{row.reason}</p>
-          {row.reason_details ? <p className="mt-1 whitespace-pre-wrap leading-5 text-[#475467]">{row.reason_details}</p> : null}
+          {faltou ? (
+            <p className="mt-2 rounded-lg bg-[#F8FAFC] px-3 py-2 leading-5 text-[#171715]">
+              <span className="block text-[11px] font-semibold text-[#667085]">O que faltou na Velo</span>
+              {faltou}
+            </p>
+          ) : null}
+          {resto ? <p className="mt-2 whitespace-pre-wrap leading-5 text-[#475467]">{resto}</p> : null}
           {row.admin_response ? (
             <p className="mt-3 rounded-lg bg-[#F8FAFC] px-3 py-2 text-[#171715]">
               <span className="block text-[11px] font-semibold text-[#667085]">Última resposta ao cliente</span>

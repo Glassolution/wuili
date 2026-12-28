@@ -64,7 +64,8 @@
 // venda na hora; a C7 devolve depois (sozinha ou pela lista mensal).
 //  • aprovar_reembolso_venda { id }         → consulta o pedido na C7 na hora (não despachado) e aprova:
 //                                              o colchão paga; se não cobre, fica "a entrar".
-//  • aporte { valor } / aporte_estado { id } → PIX de recarga que vai para o colchão, nunca para um vendedor.
+//  Colchão (0112, 28/12/2026): é o Saldo Velo disponível da conta em c7_sync_state.colchao_user_id.
+//  Recarga normal dela é o aporte; o valor já está em soma_saldos e não é somado de novo.
 //  • pagar_com_colchao { id }               → crédito de reembolso de venda que esperava → pago pelo colchão.
 //  • adiantados { filtro }                  → lista (este_mes | mes_passado | abertos | encerrados) com o
 //                                              texto para copiar e mandar à C7 uma vez por mês.
@@ -109,7 +110,7 @@ const json = (body: unknown, status = 200) =>
 type Supa = any;
 
 const POR_PAGINA = 50;
-const TIPOS_LIVRO = ["recarga", "estorno_recarga", "pedido", "pedido_volta", "devolucao_pix", "devolucao_volta", "ajuste", "reembolso_venda"];
+const TIPOS_LIVRO = ["recarga", "estorno_recarga", "pedido", "pedido_volta", "devolucao_pix", "devolucao_volta", "ajuste", "reembolso_venda", "colchao_adiantamento", "colchao_recuperacao"];
 const brl = (n: number) => `R$ ${n.toFixed(2).replace(".", ",")}`;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -183,9 +184,11 @@ async function conferencia(supa: Supa) {
     supa.from("c7_sync_state").select("credito_automatico,carteira_base").eq("id", 1).maybeSingle(),
     supa.rpc("c7_colchao_resumo"),
   ]);
-  const col = (colchaoRpc?.data ?? {}) as Record<string, number>;
+  const col = (colchaoRpc?.data ?? {}) as Record<string, number> & { conta_user_id?: string | null };
+  const contaColchao = col.conta_user_id ?? null;
   const colchao = {
-    saldo: Number(col.saldo ?? 0), a_cobrir: Number(col.a_cobrir ?? 0), c7_deve: Number(col.c7_deve ?? 0),
+    conta: contaColchao ? vendedor((await perfis(supa, [contaColchao])).get(contaColchao), contaColchao) : null,
+    disponivel: Number(col.disponivel ?? 0), minimo: Number(col.minimo ?? 100), c7_deve: Number(col.c7_deve ?? 0),
     abertos: Number(col.abertos ?? 0), antigos: Number(col.antigos ?? 0), perdido: Number(col.perdido ?? 0),
   };
   // Livro-caixa por vendedor (0107): disponível = soma do livro; saque aberto com débito e sem volta.
@@ -225,10 +228,10 @@ async function conferencia(supa: Supa) {
     adiantado,
     sacado,
     pendente_c7: pendenteC7,
-    // Dinheiro da Velo na carteira da C7 (0110), separado dos Saldos Velo.
+    // Saldo Velo da conta do colchão (0112): já está dentro de soma_saldos.
     colchao,
-    // Trava = disponível + reservado (lotes e saques em andamento) + colchão. O "a entrar" nunca conta.
-    menor: carteira !== null && carteira + 0.009 < r2(somaSaldos + emPedidos + emSaque + colchao.saldo),
+    // Trava = disponível + reservado (lotes e saques em andamento). O "a entrar" nunca conta.
+    menor: carteira !== null && carteira + 0.009 < r2(somaSaldos + emPedidos + emSaque),
     livro: livroCaixa,
     credito_auto: {
       ligado: estadoRpc?.data?.credito_automatico === true,
@@ -248,11 +251,11 @@ async function conferir(supa: Supa) {
       `Não deu para ler a carteira da C7 (${c.erro}). Confira na página Carteira C7.`);
   } else if (c.menor) {
     await avisarAdmins(supa, "c7-conferencia-menor", 20, "Carteira C7 menor que os Saldos Velo",
-      `A carteira da C7 tem ${brl(c.carteira_c7 ?? 0)}; os Saldos Velo disponíveis somam ${brl(c.soma_saldos)} o reservado para os lotes ${brl(c.em_pedidos)} , os saques em andamento ${brl(c.em_saque)} e o colchão da Velo ${brl(c.colchao.saldo)}. Veja a página Carteira C7.`);
+      `A carteira da C7 tem ${brl(c.carteira_c7 ?? 0)}; os Saldos Velo disponíveis somam ${brl(c.soma_saldos)}, o reservado para os lotes ${brl(c.em_pedidos)} e os saques em andamento ${brl(c.em_saque)}. Veja a página Carteira C7.`);
   }
   if (c.livro.ok === false) {
     await avisarAdmins(supa, "c7-livro-diverge", 20, "Saldo Velo fora do livro-caixa",
-      `${c.livro.divergentes.length} vendedor(es) com saldo diferente da soma do livro e ${c.livro.saques_inconsistentes.length} saque(s) sem o lançamento certo.${c.livro.colchao_ok === false ? " O colchão da Velo também não bate com o livro dele." : ""} Veja a Conferência na Carteira C7 antes de pagar saques.`);
+      `${c.livro.divergentes.length} vendedor(es) com saldo diferente da soma do livro e ${c.livro.saques_inconsistentes.length} saque(s) sem o lançamento certo.${c.livro.colchao_ok === false ? " Os adiantamentos do colchão também não batem com os lançamentos." : ""} Veja a Conferência na Carteira C7 antes de pagar saques.`);
   }
   const antigos = await creditosAntigos(supa);
   if (antigos.quantidade > 0) {
@@ -831,14 +834,17 @@ async function aprovarReembolsoVenda(supa: Supa, adminId: string, id: string) {
   if (error) throw new Error(`c7_reembolso_venda_aprovar: ${error.message}`);
   if (!data?.ok) return json({ ok: false, mensagem: MENSAGENS_VENDA[data?.erro] ?? `Não deu: ${data?.erro}` });
   const pago = data.pago_pelo_colchao === true;
-  await avisarAprovado(supa, { userId: data.user_id, valor: Number(data.valor), pagoPeloColchao: pago, reembolsoId: id });
+  const daPropriaConta = data.colchao_erro === "propria_conta";
+  await avisarAprovado(supa, { userId: data.user_id, valor: Number(data.valor), pagoPeloColchao: pago, colchaoErro: data.colchao_erro ?? null, reembolsoId: id });
   return json({
     ok: true,
     status: "aprovado",
     pago_pelo_colchao: pago,
     mensagem: pago
       ? `Aprovado: o colchão pagou ${brl(Number(data.valor))} e o vendedor já pode usar.`
-      : `Aprovado, mas o colchão não cobre ${brl(Number(data.valor))}: ficou "a entrar" para o vendedor. Faça um aporte e use Pagar com o colchão em Créditos da C7.`,
+      : daPropriaConta
+        ? `Aprovado: a venda é da própria conta do colchão, então ${brl(Number(data.valor))} ficam "a entrar" até a C7 creditar.`
+        : `Aprovado, mas o colchão não cobre ${brl(Number(data.valor))}: ficou "a entrar" para o vendedor. Coloque dinheiro no Saldo Velo da conta do colchão e use Pagar com o colchão em Créditos da C7.`,
   });
 }
 
@@ -969,7 +975,7 @@ async function pagarComColchao(supa: Supa, adminId: string, id: string) {
   const { data, error } = await supa.rpc("c7_credito_adiantar", { p_credito: id, p_admin: adminId });
   if (error) throw new Error(`c7_credito_adiantar: ${error.message}`);
   if (!data?.ok) {
-    if (data?.erro === "colchao_insuficiente") return json({ ok: false, motivo: data.erro, mensagem: `O colchão tem ${brl(Number(data.saldo ?? 0))} e não cobre este reembolso. Faça um aporte no Resumo.` });
+    if (data?.erro === "colchao_insuficiente") return json({ ok: false, motivo: data.erro, mensagem: `O colchão tem ${brl(Number(data.saldo ?? 0))} e não cobre este reembolso. Coloque dinheiro no Saldo Velo da conta do colchão.` });
     return json({ ok: false, mensagem: MENSAGENS_CREDITO[data?.erro] ?? `Não deu: ${data?.erro}` });
   }
   await avisarAprovado(supa, { userId: data.user_id, valor: Number(data.valor), pagoPeloColchao: true, reembolsoId: k.reembolso_venda_id ?? id });
@@ -1036,13 +1042,14 @@ const MENSAGENS_ADIANTADO: Record<string, string> = {
   status_recuperado: "Este valor já voltou para o colchão.",
   status_perdido: "Este valor já foi baixado como perdido.",
   sem_motivo: "Escreva o motivo.",
+  sem_conta_colchao: "Nenhuma conta está configurada como colchão.",
 };
 
 async function adiantadoCreditado(supa: Supa, adminId: string, id: string) {
   const { data, error } = await supa.rpc("c7_adiantamento_recuperar", { p_id: id, p_admin: adminId, p_automatico: false });
   if (error) throw new Error(`c7_adiantamento_recuperar: ${error.message}`);
   if (!data?.ok) return json({ ok: false, mensagem: MENSAGENS_ADIANTADO[data?.erro] ?? `Não deu: ${data?.erro}` });
-  return json({ ok: true, mensagem: `${brl(Number(data.valor))} voltaram para o colchão.` });
+  return json({ ok: true, mensagem: `${brl(Number(data.valor))} voltaram para o Saldo Velo da conta do colchão.` });
 }
 
 async function adiantadoPerdido(supa: Supa, adminId: string, id: string, motivo: string) {
@@ -1067,6 +1074,8 @@ const MENSAGENS_CREDITO: Record<string, string> = {
   reembolso_pix_aberto: "Esta compra tem reembolso por PIX do fluxo antigo.",
   so_reembolso_venda: "O colchão só paga reembolso de venda aprovado.",
   ja_adiantado: "Esta compra já foi paga pelo colchão.",
+  propria_conta: "Esta venda é da própria conta do colchão: o valor entra quando a C7 creditar.",
+  sem_conta_colchao: "Nenhuma conta está configurada como colchão.",
   ja_enviado: "A C7 já despachou este pedido: o colchão não paga.",
   sem_consulta_c7: MSG_C7_SEM_RESPOSTA,
   valor_invalido: "Valor inválido.",
@@ -1151,19 +1160,6 @@ async function registrarGuardado(supa: Supa, compraId: string, observacao: strin
   await avisar(supa, data.user_id, "Produto guardado na C7",
     `A devolução da venda ${data.ml_order_ids.join(", ")} chegou sem defeito: o produto fica guardado na C7 até ${br}. Devolução sem defeito não gera dinheiro.`, "success", { compra_id: compraId });
   return json({ ok: true, guardado_ate: ate, mensagem: `Registrado: guardado na C7 até ${br}.` });
-}
-
-// ── aporte no colchão (PIX pago pela Velo) ──────────────────────────────────
-async function aporte(supa: Supa, adminId: string, valor: number) {
-  return json(await criarRecargaAvulsa(supa, adminId, valor, "colchao"));
-}
-
-async function aporteEstado(supa: Supa, id: string) {
-  const { data } = await supa.from("c7_recargas").select(COLUNAS_RECARGA).eq("id", id).eq("destino", "colchao").maybeSingle();
-  if (!data) return json({ ok: false, mensagem: "PIX não encontrado." }, 404);
-  const { recarga } = await atualizarRecarga(supa, data as RecargaLinha);
-  const { data: col } = await supa.rpc("c7_colchao_resumo");
-  return json({ ok: true, recarga: vistaRecarga(recarga), colchao: Number(col?.saldo ?? 0) });
 }
 
 // ── modo de teste (só admin; nunca POST /pedidos) ───────────────────────────
@@ -1527,8 +1523,6 @@ Deno.serve(async (req) => {
       case "teste_recarga_estado": return await testeRecargaEstado(supa, adminId, String(b.id));
       case "creditos": return json(await creditos(supa, b.filtro === "todos" ? "todos" : "a_entrar", pagina));
       case "pagar_com_colchao": return await pagarComColchao(supa, adminId, String(b.id));
-      case "aporte": return await aporte(supa, adminId, Number(b.valor));
-      case "aporte_estado": return await aporteEstado(supa, String(b.id));
       case "adiantados": return json(await adiantados(supa, String(b.filtro ?? "este_mes")));
       case "adiantado_creditado": return await adiantadoCreditado(supa, adminId, String(b.id));
       case "adiantado_perdido": return await adiantadoPerdido(supa, adminId, String(b.id), String(b.motivo ?? ""));

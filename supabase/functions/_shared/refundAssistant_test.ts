@@ -8,7 +8,7 @@ import {
   sanitizeRefundChat,
   type RefundChatFacts,
 } from "./refundAssistant.ts";
-import { composeRefundChatDetails, formatRefundFeedback, REFUND_FEEDBACK_MAX_LENGTH } from "./refundPolicy.ts";
+import { composeRefundChatDetails, formatRefundFeedback, REFUND_FEEDBACK_MAX_LENGTH, separarOQueFaltou } from "./refundPolicy.ts";
 
 const base: RefundChatFacts = {
   mode: "reembolso",
@@ -24,6 +24,19 @@ const base: RefundChatFacts = {
 Deno.test("proposta válida passa e o resumo é limpo", () => {
   const p = parseRefundProposal({ motivo: "Achei caro", resumo: "  Cliente   achou o plano caro para começar.  ", houve_erro: false, pode_contatar: true });
   assertEquals(p, { motivo: "Achei caro", resumo: "Cliente achou o plano caro para começar.", houve_erro: false, pode_contatar: true });
+});
+
+Deno.test("o que faltou é opcional: ausente não muda nem barra o pedido, presente chega à equipe", () => {
+  const campos = { motivo: "Achei caro", resumo: "Cliente achou o plano caro.", houve_erro: false, pode_contatar: true };
+  assertEquals(parseRefundProposal({ ...campos, o_que_faltou: "   " }), campos);
+  assertEquals(parseRefundProposal({ ...campos, o_que_faltou: 3 }), campos);
+  assertEquals(parseRefundProposal({ ...campos, o_que_faltou: " Mais  ajuda " })?.o_que_faltou, "Mais ajuda");
+  assertEquals(composeRefundChatDetails("Resumo.", ["oi"], "  "), composeRefundChatDetails("Resumo.", ["oi"]));
+  const texto = formatRefundFeedback(composeRefundChatDetails("Resumo.", ["oi"], "Mais\najuda"), false, true);
+  const { faltou, resto } = separarOQueFaltou(texto);
+  assertEquals(faltou, "Mais ajuda");
+  assert(!resto.includes("O que faltou") && resto.includes("Resumo.") && resto.includes("- oi"));
+  assertEquals(separarOQueFaltou(null), { faltou: null, resto: "" });
 });
 
 Deno.test("proposta com motivo fora da lista ou campos errados é descartada", () => {

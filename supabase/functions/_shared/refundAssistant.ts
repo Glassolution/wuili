@@ -10,6 +10,8 @@
 import {
   CANCEL_PAGE_PATH,
   PRAZO_REEMBOLSO,
+  REFUND_FALTOU_MAX,
+  REFUND_FALTOU_PERGUNTA,
   REFUND_REASONS,
   REFUND_WINDOW_DAYS,
   type RefundMode,
@@ -41,6 +43,8 @@ export type RefundProposal = {
   resumo: string;
   houve_erro: boolean;
   pode_contatar: boolean;
+  /** Resposta opcional; ausente quando a pessoa pulou. */
+  o_que_faltou?: string;
 };
 
 /** Artigos que a IA pode indicar (endereços conferidos na Central). */
@@ -96,7 +100,7 @@ COMO ATENDER:
 1. Seja calorosa, direta e breve: no máximo 4 frases por resposta, português do Brasil, tratando por "você". Sem emojis e sem listas longas.
 2. Entenda o motivo: pergunte o que aconteceu, se não estiver claro.
 3. Se o motivo tiver solução conhecida, ofereça UMA vez o artigo que ajuda (só os endereços da lista abaixo, escritos como link Markdown, ex.: [Anúncio pausado](/ajuda/publicacao/anuncio-pausado)). Se a pessoa disser que quer o reembolso mesmo assim, siga sem insistir. Nunca tente reter com desconto, cupom, brinde ou mais prazo: isso não existe.
-4. Antes de preparar o pedido, você precisa saber: o motivo, o que aconteceu com as palavras dela, se aconteceu algum erro na Velo (sim/não) e se a equipe pode falar com ela para ajudar (sim/não). Pergunte o que faltar, de forma natural.
+4. Antes de preparar o pedido, você precisa saber: o motivo, o que aconteceu com as palavras dela, se aconteceu algum erro na Velo (sim/não) e se a equipe pode falar com ela para ajudar (sim/não). Pergunte o que faltar, de forma natural. Pergunte também, UMA única vez e deixando claro que é opcional: "${REFUND_FALTOU_PERGUNTA}". Se a pessoa pular, não responder ou já tiver dito isso, siga sem perguntar de novo: essa resposta nunca impede nem atrasa o pedido.
 5. Explique em poucas palavras o que acontece com o acesso (renovação cancelada no envio; se aprovado, plano e anúncios encerrados e 30 dias sem publicar).
 6. Quando a pessoa confirmar que quer seguir e você tiver tudo, chame a ferramenta preparar_pedido. Na mesma resposta, diga que o resumo do pedido apareceu logo abaixo para ela conferir, marcar a confirmação e tocar em "Enviar pedido".
 7. Você NUNCA envia o pedido e nunca diz que ele foi enviado, aprovado ou recusado: só o cartão de confirmação envia, e só a equipe decide. Nunca prometa aprovação nem prazo diferente do oficial.
@@ -125,6 +129,10 @@ export const REFUND_PROPOSAL_TOOL = {
           },
           houve_erro: { type: "BOOLEAN", description: "O cliente disse que aconteceu algum erro na Velo." },
           pode_contatar: { type: "BOOLEAN", description: "O cliente autorizou a equipe a falar com ele." },
+          o_que_faltou: {
+            type: "STRING",
+            description: "Opcional: o que faltou na Velo para dar certo, com as palavras do cliente. Deixe de fora se ele pulou ou não respondeu; nunca invente.",
+          },
         },
         required: ["motivo", "resumo", "houve_erro", "pode_contatar"],
       },
@@ -139,11 +147,13 @@ export function parseRefundProposal(args: unknown): RefundProposal | null {
   const motivo = REFUND_REASONS.find((m) => m === a.motivo);
   const resumo = typeof a.resumo === "string" ? a.resumo.replace(/\s+/g, " ").trim() : "";
   if (!motivo || resumo.length < 10 || typeof a.houve_erro !== "boolean" || typeof a.pode_contatar !== "boolean") return null;
+  const faltou = typeof a.o_que_faltou === "string" ? a.o_que_faltou.replace(/\s+/g, " ").trim().slice(0, REFUND_FALTOU_MAX) : "";
   return {
     motivo,
     resumo: resumo.length > RESUMO_MAX ? `${resumo.slice(0, RESUMO_MAX - 1)}…` : resumo,
     houve_erro: a.houve_erro,
     pode_contatar: a.pode_contatar,
+    ...(faltou ? { o_que_faltou: faltou } : {}),
   };
 }
 

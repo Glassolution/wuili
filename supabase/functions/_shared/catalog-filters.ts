@@ -1,5 +1,6 @@
 // Filtros e classificação compartilhados entre scrapers de catálogo (b2drop, c7drop, …).
 // Mantenha esta lista como fonte única — qualquer scraper deve importar daqui.
+import { podeSerMarcaDoProduto } from "./tituloMarca.ts";
 
 export const BLOCKLIST: string[] = [
   "vibrador",
@@ -226,7 +227,8 @@ export function detectBrand(title: string): string | null {
     const needle = stripAccents(brand).toLowerCase();
     // \b não funciona bem com "Black+Decker" — fazemos match tolerante.
     const re = new RegExp(`(^|[^a-z0-9])${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`, "i");
-    if (re.test(haystack)) return brand;
+    // "Capa Para Samsung" não é um produto Samsung.
+    if (re.test(haystack) && podeSerMarcaDoProduto(brand, title)) return brand;
   }
   return null;
 }

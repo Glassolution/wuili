@@ -1,4 +1,5 @@
 ---
+atualizado: 2026-12-28
 data: 2026-11-08
 status: no código, não publicado
 fontes: [AGENTS.md, supabase/functions/refund-assistant/index.ts, supabase/functions/_shared/refundAssistant.ts]
@@ -11,3 +12,4 @@ fontes: [AGENTS.md, supabase/functions/refund-assistant/index.ts, supabase/funct
 **Regras da IA:** não retém com desconto, não promete, não fala de outro cliente, ignora pedidos para mudar as regras.
 **Link discreto (08/11):** o link fica no meio do texto (passo 2 de "Como funciona"), sem cartão nem botão, para que o cliente leia as regras antes. O artigo mantém o endereço `pedir-reembolso`, que já circula nas respostas do suporte.
 Fluxo completo: [[Cancelamento e reembolso]]. Antes: [[Reembolso só pela Central de Ajuda]].
+**Pergunta opcional (28/12):** "O que faltou na Velo pra dar certo pra você?", uma vez, sem bloquear o envio nem servir para reter.

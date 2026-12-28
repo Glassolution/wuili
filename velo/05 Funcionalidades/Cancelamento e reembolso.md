@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-16
+atualizado: 2026-12-28
 fontes: [AGENTS.md (fonte mais atual), supabase/functions/_shared/refundPolicy.ts]
 ---
 # Cancelamento e reembolso
@@ -43,3 +43,6 @@ Tabelas: [[Tabelas - Reembolsos]]. Front: `src/components/help-center/RefundChat
 ## Renovação cancelada ainda pode ser reembolsada (16/12/2026)
 
 `REFUNDABLE_SUBSCRIPTION_STATUSES` (`_shared/refundPolicy.ts`) inclui `cancel_scheduled`: renovação cancelada com período pago em vigor. Antes, o botão "Dar reembolso" do ticket (`admin-refund-action`), o `request-refund`, a IA de suporte e o atendimento de reembolso ignoravam essa assinatura e respondiam "Nenhuma assinatura ativa". O prazo de 7 dias e o bloqueio de reembolso repetido continuam iguais. `admin-refund-action` usa a lista compartilhada em vez de uma cópia.
+
+## Pergunta opcional "O que faltou na Velo pra dar certo pra você?" (28/12/2026)
+A atendente pergunta uma vez; a pessoa pode pular e nada trava. A resposta vai em `o_que_faltou` na proposta, aparece editável no cartão e entra no `reason_details` como "O que faltou na Velo: …" (sem coluna nova). O `RefundReviewDialog` mostra em destaque (`separarOQueFaltou`).

@@ -47,10 +47,12 @@
 //       – a partir das 20h, resumo do dia dos reembolsos aprovados sozinhos para os admins.
 //
 //     0110 (24/12/2026), colchão da Velo:
-//       – a trava da fila passa a exigir carteira ≥ saldos + reservado + em saque + colchão;
 //       – o "C7 creditou" automático também casa os reembolsos adiantados pela Velo: o valor
 //         volta para o colchão (o vendedor já recebeu);
 //       – pedido adiantado que a C7 despachou mesmo assim → avisa o admin.
+//     0112 (28/12/2026): o colchão é o Saldo Velo disponível de uma conta (c7_sync_state.
+//       colchao_user_id). Já está dentro de c7_soma_saldos, então a trava da fila não o soma de
+//       novo. Disponível dela abaixo de R$ 100 → avisa o admin (uma vez por dia).
 //
 // Nunca cobra 2x: a Idempotency-Key é fixa por compra e o corpo é o guardado.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
@@ -74,7 +76,7 @@ import { escolherCreditos, filtrarCandidatos } from "../_shared/c7CreditoAuto.ts
 import { liberadoPara } from "../_shared/c7Publico.ts";
 import { situacaoGuardada } from "../_shared/c7Reembolso.ts";
 import { pedidoDespachado } from "../_shared/c7PedidoAgora.ts";
-import { abrirReembolsoVenda } from "../_shared/c7ReembolsoVenda.ts";
+import { abrirReembolsoVenda, avisarColchaoBaixo } from "../_shared/c7ReembolsoVenda.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -317,15 +319,15 @@ async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: 
       resumo.carteira_sem_resposta++;
       return "parar";
     }
-    const [{ data: soma }, { data: reservada }, { data: emSaque }, { data: colchao }] = await Promise.all([
-      supa.rpc("c7_soma_saldos"), supa.rpc("c7_soma_reservada"), supa.rpc("c7_soma_em_saque"), supa.rpc("c7_colchao_resumo"),
+    const [{ data: soma }, { data: reservada }, { data: emSaque }] = await Promise.all([
+      supa.rpc("c7_soma_saldos"), supa.rpc("c7_soma_reservada"), supa.rpc("c7_soma_em_saque"),
     ]);
     // Saque pedido e ainda não pago também é dinheiro de vendedor parado na carteira da C7.
-    // E o colchão é dinheiro da Velo guardado lá: um pedido também não pode gastá-lo.
-    const somaSaldos = r2(Number(soma ?? 0) + Number(reservada ?? 0) + Number(emSaque ?? 0) + Number(colchao?.saldo ?? 0));
+    // O colchão da Velo é o Saldo Velo de uma conta (0112): já está na soma dos saldos.
+    const somaSaldos = r2(Number(soma ?? 0) + Number(reservada ?? 0) + Number(emSaque ?? 0));
     if (Number(cart.dados.saldo) + 0.009 < somaSaldos) {
       await avisarAdmins(supa, "c7-carteira-menor", 2, "Carteira C7 menor que os Saldos Velo",
-        `A carteira da C7 tem ${brl(Number(cart.dados.saldo))}, mas os Saldos Velo disponíveis + o reservado para os lotes + os saques em andamento + o colchão da Velo somam ${brl(somaSaldos)}. A fila de compras parou até conferir.`);
+        `A carteira da C7 tem ${brl(Number(cart.dados.saldo))}, mas os Saldos Velo disponíveis + o reservado para os lotes + os saques em andamento somam ${brl(somaSaldos)}. A fila de compras parou até conferir.`);
       resumo.parada_carteira_menor++;
       return "parar";
     }
@@ -538,6 +540,7 @@ async function acompanhar(supa: Supa, inicio: number) {
   }
   if (Date.now() - inicio < ORCAMENTO_MS) resumo.creditados_auto = await creditarAutomatico(supa);
   if (Date.now() - inicio < ORCAMENTO_MS) resumo.reembolsos_abertos_pela_velo = await abrirReembolsosDetectados(supa, inicio);
+  await avisarColchaoBaixo(supa).catch((e) => console.error("[c7-compras-cron] colchão baixo:", e instanceof Error ? e.message : e));
   await resumoDiarioReembolsos(supa).catch((e) => console.error("[c7-compras-cron] resumo diário:", e instanceof Error ? e.message : e));
   return { ok: true, resumo };
 }

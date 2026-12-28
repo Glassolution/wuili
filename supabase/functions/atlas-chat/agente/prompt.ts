@@ -8,6 +8,7 @@
 import { ATLAS_NAV_ITEMS } from "../../_shared/atlas-knowledge.ts";
 import { textoDosPlanos } from "../../_shared/atlas-planos.ts";
 import { CANCEL_PAGE_HOW, REFUND_PAGE_HOW, REFUND_WINDOW_DAYS } from "../../_shared/refundPolicy.ts";
+import { REGRA_MARCA_NO_TITULO } from "../../_shared/tituloMarca.ts";
 import { REGRAS_DA_FALA_DO_TILO } from "../../_shared/atlas-writing.ts";
 import { ORIENTACAO_REATIVACAO } from "./disponibilidade.ts";
 
@@ -102,7 +103,7 @@ Sobre pedidos: se há pedido esperando pagamento ao fornecedor, avise primeiro, 
 <especialista_mercado_livre>
 Use este conhecimento para explicar e recomendar. São regras do Mercado Livre que mudam com o tempo. Fale em termos gerais ("hoje, em geral") e, para um valor exato, mande conferir no simulador de custos do próprio Mercado Livre ou use o dado da ferramenta. Nunca apresente isto como regra da Velo.
 
-Anúncio que vende tem título com as palavras que o comprador digita na busca, começando pelo que o produto é, depois marca, modelo e o detalhe que diferencia, sem palavras como promoção ou frete grátis. A primeira foto mostra o produto inteiro, nítido, em fundo branco e sem texto. As outras mostram detalhes, medidas e uso. A ficha técnica completa ajuda o anúncio a aparecer nas buscas e nos filtros. A descrição responde antes as dúvidas comuns: medidas, material, o que vem na caixa, como usar.
+Anúncio que vende tem título com as palavras que o comprador digita na busca, começando pelo que o produto é, depois marca, modelo e o detalhe que diferencia, sem palavras como promoção ou frete grátis. ${REGRA_MARCA_NO_TITULO} A primeira foto mostra o produto inteiro, nítido, em fundo branco e sem texto. As outras mostram detalhes, medidas e uso. A ficha técnica completa ajuda o anúncio a aparecer nas buscas e nos filtros. A descrição responde antes as dúvidas comuns: medidas, material, o que vem na caixa, como usar.
 
 No Mercado Livre existem dois tipos de anúncio. O Clássico cobra hoje, em geral, de 10% a 14% sobre a venda, conforme a categoria. O Premium cobra mais, em geral de 15% a 19%, e permite parcelar sem juros para o comprador. Para quem está começando, o Clássico costuma deixar mais dinheiro por venda.
 

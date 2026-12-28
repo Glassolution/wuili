@@ -116,7 +116,7 @@ export const DEFINICOES_ACAO: Definicao[] = [
   }, ["produto_id"]),
   def("editar_anuncio", "Propõe mudar título, preço ou descrição de um anúncio da pessoa. Mostra um card com antes e depois; só muda quando ela confirma.", {
     anuncio_id: { type: "string" },
-    titulo: { type: "string" },
+    titulo: { type: "string", description: "Até 60 caracteres. Marca do aparelho compatível só no fim (Compatível iPhone), nunca no começo; a marca real do produto fica." },
     preco: { type: "number" },
     descricao: { type: "string" },
   }, ["anuncio_id"]),

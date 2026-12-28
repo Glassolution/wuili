@@ -38,6 +38,7 @@ import {
 import {
   ErroDePublicacao,
   MULTIPLICADOR_SUGERIDO,
+  REGRA_MARCA_NO_TITULO,
   gerarDescricaoComIa,
   gerarTituloVariadoComIa,
   inferProductBrand,
@@ -47,6 +48,7 @@ import {
   montarCorpoDePublicacao,
   primeiraImagemDoProduto,
   publicarNoMercadoLivre,
+  tituloInicialDoAnuncio,
   type ResultadoDaPublicacao,
   type ProdutoDoCatalogo,
 } from "@/lib/publicacaoMercadoLivre";
@@ -237,9 +239,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   const [escolhas, setEscolhas] = useState<Record<string, EscolhaDeOpcao>>({});
   if (product && product.id !== lastProductId) {
     setLastProductId(product.id);
-    const truncated = product.title.length > MAX_TITLE_LENGTH
-      ? product.title.substring(0, MAX_TITLE_LENGTH)
-      : product.title;
+    const truncated = tituloInicialDoAnuncio(product.title);
     const pricing = getProductPricingEstimate(product.cost_price, product.suggested_price);
     const draft = user?.id ? readProductImportDraft(user.id, product.id) : null;
     setTitle(draft?.title ?? truncated);
@@ -389,7 +389,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
         body: {
           messages: [{
             role: "user",
-            content: `Você é um tradutor especialista em e-commerce brasileiro. Traduza o nome deste produto para português do Brasil, adaptando para linguagem de venda. Máximo ${MAX_TITLE_LENGTH} caracteres. Produto: "${product.title}". Responda APENAS com o título traduzido, sem aspas, sem explicação.`
+            content: `Você é um tradutor especialista em e-commerce brasileiro. Traduza o nome deste produto para português do Brasil, adaptando para linguagem de venda. Máximo ${MAX_TITLE_LENGTH} caracteres. ${REGRA_MARCA_NO_TITULO} Produto: "${product.title}". Responda APENAS com o título traduzido, sem aspas, sem explicação.`
           }]
         },
       });
@@ -397,7 +397,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
       const text = data?.response || data?.choices?.[0]?.message?.content || "";
       if (typeof text === "string" && text.trim()) {
         const cleaned = text.trim().replace(/^["']|["']$/g, '');
-        const truncated = cleaned.length > MAX_TITLE_LENGTH ? cleaned.substring(0, MAX_TITLE_LENGTH) : cleaned;
+        const truncated = tituloInicialDoAnuncio(cleaned);
         setTitle(truncated);
         setTranslated(true);
         veloToast.success("Título traduzido", { id: toastId });
@@ -443,9 +443,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
     if (!open || planLimits.loading || needsPayment || !product || !user?.id || autoTitleAttempted.current.has(product.id)) return;
     autoTitleAttempted.current.add(product.id);
     const draft = readProductImportDraft(user.id, product.id);
-    const original = product.title.length > MAX_TITLE_LENGTH
-      ? product.title.substring(0, MAX_TITLE_LENGTH)
-      : product.title;
+    const original = tituloInicialDoAnuncio(product.title);
     if (draft?.title && draft.title !== original) return;
     let active = true;
     void gerarTituloVariadoComIa({ titulo: original, categoria: product.category })

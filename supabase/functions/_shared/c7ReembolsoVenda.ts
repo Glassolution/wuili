@@ -4,7 +4,8 @@
 // nos dois casos (verificarReembolso); dinheiro só pelas funções do banco
 // (c7_reembolso_venda_aprovar_auto). Desde a 0110 (24/12/2026): antes de aprovar, consulta o
 // pedido na C7 na hora; aprovado, o colchão da Velo paga e o valor cai no disponível na hora.
-// Colchão não cobre → "a entrar" até a C7 creditar, e o admin é avisado para aportar.
+// Desde a 0112 (28/12/2026) o colchão é o Saldo Velo disponível da conta configurada em
+// c7_sync_state.colchao_user_id. Não cobre → "a entrar" até a C7 creditar, e o admin é avisado.
 import { avisarAdmins, etqDaCompra } from "./c7CompraBanco.ts";
 import { carregarEnvios, situacoesNoMl } from "./c7Envio.ts";
 import { conferirPedidoNaC7 } from "./c7PedidoAgora.ts";
@@ -16,6 +17,16 @@ type Supa = any;
 
 const brl = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
 
+/** Avisa os admins (uma vez por dia) quando a conta do colchão fica abaixo do mínimo (R$ 100). */
+export async function avisarColchaoBaixo(supa: Supa) {
+  const { data: k } = await supa.rpc("c7_colchao_resumo");
+  if (!k?.conta_user_id || k.disponivel === undefined) return;
+  const disponivel = Number(k.disponivel), minimo = Number(k.minimo ?? 100);
+  if (disponivel >= minimo) return;
+  await avisarAdmins(supa, "c7-colchao-baixo", 24, "Colchão da Velo abaixo do mínimo",
+    `A conta do colchão tem ${brl(disponivel)} disponíveis (mínimo ${brl(minimo)}). Coloque dinheiro no Saldo Velo dela para os reembolsos de venda continuarem saindo na hora.`);
+}
+
 export type ResultadoAbrir = {
   ok: boolean;
   motivo?: string;
@@ -26,11 +37,11 @@ export type ResultadoAbrir = {
 
 /**
  * Aviso do reembolso aprovado ao vendedor. Pago pelo colchão: já está no disponível (saque em
- * 7 dias). Colchão não cobriu: "a entrar" até a C7 creditar, e o admin é avisado para aportar.
+ * 7 dias). Colchão não cobriu: "a entrar" até a C7 creditar, e o admin é avisado.
  */
 export async function avisarAprovado(
   supa: Supa,
-  p: { userId: string; valor: number; pagoPeloColchao: boolean; reembolsoId: string; prefixo?: string; metadata?: Record<string, unknown> },
+  p: { userId: string; valor: number; pagoPeloColchao: boolean; colchaoErro?: string | null; reembolsoId: string; prefixo?: string; metadata?: Record<string, unknown> },
 ) {
   const v = brl(p.valor);
   await supa.from("notifications").insert({
@@ -42,10 +53,14 @@ export async function avisarAprovado(
     type: "success",
     metadata: { origem: "c7-carteira", reembolso_venda_id: p.reembolsoId, ...(p.metadata ?? {}) },
   });
-  if (!p.pagoPeloColchao) {
-    await avisarAdmins(supa, "c7-colchao-nao-cobre", 6, "Colchão da Velo não cobriu um reembolso",
-      `O reembolso de ${v} foi aprovado, mas o colchão não cobre: ficou "a entrar". Faça um aporte em Carteira C7 › Resumo e depois use "Pagar com o colchão" em Pendências.`);
+  // Venda da própria conta do colchão não é adiantada: espera a C7, sem alerta.
+  if (!p.pagoPeloColchao && p.colchaoErro !== "propria_conta") {
+    await avisarAdmins(supa, "c7-colchao-nao-cobre", 6, "Colchão da Velo não pagou um reembolso",
+      p.colchaoErro === "sem_conta_colchao"
+        ? `O reembolso de ${v} foi aprovado, mas nenhuma conta está configurada como colchão: ficou "a entrar".`
+        : `O reembolso de ${v} foi aprovado, mas o saldo da conta do colchão não cobre: ficou "a entrar". Coloque dinheiro no Saldo Velo dessa conta e depois use "Pagar com o colchão" em Carteira C7 › Pendências.`);
   }
+  await avisarColchaoBaixo(supa).catch(() => undefined);
 }
 
 /** Alerta na hora quando foge do normal (mesmo vendedor 3+ no dia, total do dia > 2× a média de 14 dias). */
@@ -116,7 +131,7 @@ export async function abrirReembolsoVenda(supa: Supa, userId: string, mlOrderId:
   if (auto?.ok) {
     const pago = auto.pago_pelo_colchao === true;
     await avisarAprovado(supa, {
-      userId, valor: Number(auto.valor), pagoPeloColchao: pago, reembolsoId: novo.id, prefixo,
+      userId, valor: Number(auto.valor), pagoPeloColchao: pago, colchaoErro: auto.colchao_erro ?? null, reembolsoId: novo.id, prefixo,
       metadata: { automatico: true, aberto_pela_velo: opts.pelaVelo === true },
     });
     return {

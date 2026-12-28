@@ -19,6 +19,7 @@ import {
   gerarTituloVariadoComIa,
   tituloSugeridoEhConfiavel,
   inferProductBrand,
+  tituloInicialDoAnuncio,
   listaDeImagens,
   mensagemDoErroDePublicacao,
   montarAtributosMl,
@@ -113,6 +114,24 @@ describe("inferProductBrand", () => {
 
   it("cai em Genérica quando não há pista nenhuma", () => {
     expect(inferProductBrand({ ...PRODUTO, model: null }, "Suporte articulado de mesa")).toBe("Genérica");
+  });
+});
+
+describe("marca de outra empresa", () => {
+  const agold = { ...PRODUTO, brand: null, model: null, supplier_name: null, title: "Carregador Turbo Agold 40w Ca40-6 Tipo C Para iPhone", description: "Compatível com iPhone e iPad." };
+
+  it("compatível com iPhone não vira Apple na ficha", () => {
+    expect(inferProductBrand(agold, "Carregador iPhone Turbo 40w Agold")).toBe("Genérica");
+    expect(inferProductBrand({ ...agold, title: "Rastreador Xiaomi Tag Localizador Google E Apple Find" }, "")).toBe("Xiaomi");
+    expect(inferProductBrand({ ...agold, title: "Caixa De Som Jbl Go 4" }, "Caixa De Som Jbl Go 4")).toBe("JBL");
+  });
+
+  it("título da IA com iPhone no começo sai com a marca no fim", async () => {
+    invoke.mockResolvedValue({ data: { response: "Carregador iPhone Turbo 40w Agold Ca40-6" }, error: null });
+    await expect(gerarTituloVariadoComIa({ titulo: agold.title })).resolves.toBe("Carregador Turbo 40w Agold Ca40-6 Compatível iPhone");
+    invoke.mockResolvedValue({ data: { response: "Carregador Samsung Turbo Agold 40w Tipo C" }, error: null });
+    await expect(gerarTituloVariadoComIa({ titulo: agold.title })).rejects.toThrow("marca");
+    expect(tituloInicialDoAnuncio(agold.title)).toBe("Carregador Turbo Agold 40w Ca40-6 Tipo C Compatível iPhone");
   });
 });
 

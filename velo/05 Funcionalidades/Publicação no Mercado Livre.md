@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-22
+atualizado: 2026-12-28
 fontes: [roadmap.md, AGENTS.md]
 ---
 # Publicação no Mercado Livre
@@ -36,3 +36,10 @@ Ver também: [[Mercado Livre]], [[Tabelas - Publicações ML]].
 - `publication_image_generations`: `primary_ineligible` substitui `rejected`; `primary_review_code/reason` guardam o motivo real; `retry_of` marca a única nova tentativa permitida por lojista e produto, com instrução ajustada ao motivo.
 - Sem principal e sem tentativa restante: código `PRIMARY_PHOTO_UNAVAILABLE`, pedido da fila vai para `needs_photo` e os admins recebem um aviso por produto.
 - Onde está no código: `_shared/publication-image-generation.ts` (`planPrimaryGeneration`), `_shared/ml-image-vision.ts` (`analyzePrimary`), `ml-publish`, `auto-publish-pending`.
+
+## Marca de outra empresa no título (28/12/2026)
+- Caso real: "Carregador iPhone Turbo 40w Agold…" (MLB8239963310); o ML pediu nota fiscal de originalidade.
+- `_shared/tituloMarca.ts`: a marca do aparelho compatível vai para o fim ("Compatível iPhone", ou "Para iPhone" se faltar espaço). A marca real fica onde está (Jbl Go 4, Câmera Xiaomi); quem decide é o título do catálogo. Na dúvida não muda; nunca bloqueia.
+- Vale no título que já vem preenchido, na sugestão da IA (que é descartada se citar marca que não é do produto), na tradução, no `chat` e no Tilo. O que a pessoa digita não é alterado.
+- Ficha técnica: `inferProductBrand` e `detectBrand` punham **Apple** em produto "para iPhone". Agora marca famosa só entra se for a do produto.
+- Catálogo em 28/12: 590 visíveis, 7 ajustados pela regra (3 com a marca logo no começo).

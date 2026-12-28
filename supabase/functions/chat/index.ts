@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { REGRA_MARCA_NO_TITULO } from "../_shared/tituloMarca.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -14,6 +15,7 @@ Guie o usuário neste fluxo:
 3) Após os produtos reais serem exibidos e o usuário escolher um, crie o anúncio retornando SOMENTE:
    {"tipo":"anuncio","titulo":"","descricao":"","preco":"","plataforma":"Mercado Livre"}
 4) Confirme a publicação de forma amigável.
+Título do anúncio: ${REGRA_MARCA_NO_TITULO}
 Seja direto e use linguagem simples.`;
 
 serve(async (req) => {

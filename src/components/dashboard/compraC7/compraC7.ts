@@ -274,4 +274,7 @@ export const TIPOS_DO_SALDO: Record<string, string> = {
   devolucao_volta: "Saque não concluído (valor de volta)",
   ajuste: "Ajuste da Velo",
   reembolso_venda: "Reembolso de venda",
+  // Só aparecem na conta do colchão da Velo.
+  colchao_adiantamento: "Colchão: reembolso adiantado",
+  colchao_recuperacao: "Colchão: a C7 devolveu",
 };

@@ -44,7 +44,8 @@ import { E2E_RE, normalizarE2e } from "../../../supabase/functions/_shared/c7E2e
  * Rodada 4, catálogo pela API, retirada dos não ligados e modo de teste).
  *
  * Colchão da Velo (24/12/2026): dinheiro da Velo na carteira da C7 que paga o reembolso de
- * venda na hora. Resumo mostra o saldo e o "Aportar no colchão"; Pendências ganhou os
+ * venda na hora. Desde 28/12/2026 (0112) é o Saldo Velo da conta configurada em
+ * c7_sync_state.colchao_user_id: sem aporte próprio, o Resumo só mostra. Pendências ganhou os
  * "Adiantados da Velo" (o que a C7 ainda deve), no lugar da Lista para o Caio diária.
  *
  * Saldo a entrar (20/12/2026): aba "Créditos da C7", "C7 creditou" (a entrar → disponível), cancelar com motivo,
@@ -55,7 +56,7 @@ import { E2E_RE, normalizarE2e } from "../../../supabase/functions/_shared/c7E2e
 type Vendedor = { user_id: string; nome: string; email: string | null; tem_pix: boolean };
 type GrupoPublico = "admin" | "base" | "pro" | "business";
 type PublicoResumo = { grupos: GrupoPublico[]; usuarios: Vendedor[]; texto: string; todos: boolean };
-type Colchao = { saldo: number; a_cobrir: number; c7_deve: number; abertos: number; antigos: number; perdido: number };
+type Colchao = { conta?: Vendedor | null; disponivel?: number; minimo?: number; saldo?: number; c7_deve: number; abertos: number; antigos: number; perdido: number };
 type Conferencia = {
   ok: boolean;
   erro: string | null;
@@ -69,7 +70,7 @@ type Conferencia = {
   /** Saques pedidos com PIX ainda não confirmado (fora do disponível, ainda na carteira da C7). */
   em_saque?: number;
   a_entrar?: number;
-  /** Colchão da Velo (0110): dinheiro da Velo na carteira da C7, fora dos Saldos Velo. */
+  /** Colchão da Velo (0112): Saldo Velo de uma conta, já contado em soma_saldos. */
   colchao?: Colchao;
   adiantado: number;
   sacado: number;
@@ -148,6 +149,8 @@ const TIPOS_LIVRO: Record<string, string> = {
   devolucao_volta: "Devolução recusada",
   ajuste: "Ajuste",
   reembolso_venda: "Reembolso de venda",
+  colchao_adiantamento: "Colchão: adiantado a vendedor",
+  colchao_recuperacao: "Colchão: a C7 devolveu",
 };
 const STATUS_REEMBOLSO: Record<Reembolso["status"], { rotulo: string; tom?: Tom }> = {
   pendente: { rotulo: "Pendente", tom: "aviso" },
@@ -597,98 +600,35 @@ function CartaoPublico({ publico, modo, apiFora }: { publico: PublicoResumo | un
   );
 }
 
-/** Colchão da Velo: saldo, o que a C7 deve e o aporte por PIX (vai só para o colchão). */
+/** Colchão da Velo (0112): é o Saldo Velo disponível de uma conta; recarga normal dela é o aporte. */
 function CartaoColchao({ colchao, onVerAdiantados }: { colchao: Colchao; onVerAdiantados: () => void }) {
-  const qc = useQueryClient();
-  const [aportando, setAportando] = useState(false);
-  const [valor, setValor] = useState("");
-  const [pix, setPix] = useState<RecargaTeste | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const gerar = useMutation({
-    mutationFn: () => chamar<Resposta & { recarga?: RecargaTeste }>({ acao: "aporte", valor: numero(valor) }),
-    onMutate: () => setErro(null),
-    onSuccess: (r) => (r.ok && r.recarga ? setPix(r.recarga) : setErro(r.mensagem ?? "Não deu para gerar o PIX.")),
-    onError: (e: Error) => setErro(e.message),
-  });
-  useEffect(() => {
-    if (!pix || pix.status !== "pendente") return;
-    const t = window.setInterval(async () => {
-      const r = await chamar<Resposta & { recarga?: RecargaTeste }>({ acao: "aporte_estado", id: pix.id }).catch(() => null);
-      if (!r?.ok || !r.recarga) return;
-      setPix(r.recarga);
-      if (r.recarga.status === "pago") {
-        veloToast.success(`${brl(r.recarga.valor_creditado || r.recarga.valor)} entraram no colchão.`);
-        setAportando(false);
-        setPix(null);
-        setValor("");
-        void qc.invalidateQueries({ queryKey: ["c7-carteira"] });
-      }
-    }, 5000);
-    return () => window.clearInterval(t);
-  }, [pix, qc]);
-
+  const disponivel = colchao.disponivel ?? colchao.saldo ?? 0;
+  const minimo = colchao.minimo ?? 100;
+  const baixo = disponivel < minimo;
   return (
     <Cartao
       titulo="Colchão da Velo"
-      sub="Dinheiro da Velo na carteira da C7. Paga na hora o reembolso aprovado; depois a C7 devolve."
-      acao={
-        <button type="button" onClick={() => setAportando((v) => !v)} aria-expanded={aportando} className={`c7w-btn c7w-btn--sm ${aportando ? "" : "c7w-btn--primary"}`}>
-          {aportando ? <X size={13} /> : <Wallet size={13} />} {aportando ? "Fechar" : "Aportar no colchão"}
-        </button>
+      sub={
+        colchao.conta
+          ? `Saldo Velo de ${colchao.conta.nome}. Paga na hora o reembolso aprovado; quando a C7 devolve, o valor volta para essa conta.`
+          : "Paga na hora o reembolso aprovado; depois a C7 devolve."
       }
     >
-      {colchao.a_cobrir > 0 ? (
+      {colchao.conta === null ? (
         <div className="c7w-alert mb-3" data-tom="ruim" role="alert">
           <AlertTriangle size={15} />
-          <div className="c7w-alert-body text-[12.5px]">Um aporte já usado foi estornado: faltam {brl(colchao.a_cobrir)}. O próximo aporte cobre isso primeiro.</div>
+          <div className="c7w-alert-body text-[12.5px]">Nenhuma conta configurada como colchão: todo reembolso aprovado fica "a entrar".</div>
         </div>
-      ) : null}
-      {aportando ? (
-        <div className="c7w-aporte">
-          {pix ? (
-            <>
-              <div className="flex flex-wrap items-center gap-2">
-                <strong className="text-[15px] tabular-nums">{brl(pix.valor)}</strong>
-                <Etiqueta tom={pix.status === "pendente" ? "aviso" : "ruim"} ponto>
-                  {pix.status === "pendente" ? "Esperando o pagamento" : pix.status}
-                </Etiqueta>
-              </div>
-              {pix.status === "pendente" && pix.qr_code_url ? (
-                <img src={pix.qr_code_url} alt="QR Code do PIX do aporte" className="mt-3 h-44 w-44 rounded-lg bg-white object-contain p-2" />
-              ) : null}
-              <div className="c7w-actions mt-3">
-                {pix.status === "pendente" && pix.copia_e_cola ? (
-                  <button type="button" onClick={() => void copiarTexto(pix.copia_e_cola!)} className="c7w-btn c7w-btn--sm c7w-btn--primary">
-                    <Copy size={13} /> Copiar código PIX
-                  </button>
-                ) : (
-                  <button type="button" onClick={() => setPix(null)} className="c7w-btn c7w-btn--sm">
-                    Gerar outro
-                  </button>
-                )}
-              </div>
-            </>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (numero(valor) > 0 && !gerar.isPending) gerar.mutate();
-              }}
-            >
-              <label className="c7w-field">
-                Valor do aporte
-                <input value={valor} inputMode="decimal" onChange={(e) => setValor(e.target.value)} className="c7w-input" placeholder="Ex.: 500,00" aria-invalid={erro ? true : undefined} />
-                {erro ? <span className="c7w-field-error" role="alert">{erro}</span> : null}
-              </label>
-              <button type="submit" disabled={!(numero(valor) > 0) || gerar.isPending} className="c7w-btn c7w-btn--primary mt-3">
-                {gerar.isPending ? <Loader2 size={13} className="animate-spin" /> : null} Gerar PIX
-              </button>
-            </form>
-          )}
+      ) : baixo ? (
+        <div className="c7w-alert mb-3" data-tom="ruim" role="alert">
+          <AlertTriangle size={15} />
+          <div className="c7w-alert-body text-[12.5px]">
+            Abaixo de {brl(minimo)}. Coloque dinheiro no Saldo Velo dessa conta: o que o colchão não cobrir fica "a entrar" para o vendedor.
+          </div>
         </div>
       ) : null}
       <div className="c7w-stats">
-        <Numero rotulo="No colchão" valor={brl(colchao.saldo)} tom={colchao.saldo > 0 ? "bom" : "ruim"} nota={colchao.saldo > 0 ? "Pronto para pagar reembolsos" : "Vazio: reembolso fica a entrar"} />
+        <Numero rotulo="Disponível" valor={brl(disponivel)} tom={baixo ? "ruim" : "bom"} nota="Já contado nos Saldos Velo. Compras e saques da conta usam o mesmo saldo" />
         <Numero rotulo="A receber da C7" valor={brl(colchao.c7_deve)} nota={`${colchao.abertos} ${colchao.abertos === 1 ? "reembolso adiantado" : "reembolsos adiantados"}`} />
         <Numero rotulo="Perdido" valor={brl(colchao.perdido)} nota="Prejuízo da Velo até hoje" />
       </div>
@@ -724,9 +664,8 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos,
   });
 
   const emSaque = c.em_saque ?? 0;
-  const colchao = c.colchao?.saldo ?? 0;
   const reservadoTotal = Math.round((c.em_pedidos + emSaque) * 100) / 100;
-  const sobra = c.diferenca === null ? null : Math.round((c.diferenca - c.pendente_c7 - reservadoTotal - colchao) * 100) / 100;
+  const sobra = c.diferenca === null ? null : Math.round((c.diferenca - c.pendente_c7 - reservadoTotal) * 100) / 100;
   const usoChave = c.limite_diario ? Math.min(100, Math.round(((c.gasto_hoje ?? 0) / c.limite_diario) * 100)) : null;
 
   return (
@@ -786,7 +725,7 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos,
               ) : null}
             </span>
           }
-          sub="Carteira da C7 × dinheiro que precisa estar nela: Saldos Velo, reservado, saques e colchão."
+          sub="Carteira da C7 × dinheiro que precisa estar nela: Saldos Velo, reservado e saques."
           acao={
             <button type="button" onClick={() => conferir.mutate()} disabled={conferir.isPending} className="c7w-btn c7w-btn--sm">
               {conferir.isPending ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
@@ -802,12 +741,12 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos,
           ) : null}
           <div className="c7w-stats c7w-stats--hero">
             <Numero rotulo="Carteira da C7" icone={Wallet} valor={brl(c.carteira_c7)} nota="Saldo na C7 agora" />
-            <Numero rotulo="Saldos Velo" icone={Landmark} valor={brl(c.soma_saldos)} nota="Soma do dinheiro dos vendedores" />
+            <Numero rotulo="Saldos Velo" icone={Landmark} valor={brl(c.soma_saldos)} nota="Dinheiro dos vendedores e do colchão" />
             <Numero
               rotulo="Diferença"
               valor={c.diferenca === null ? "—" : `${c.diferenca > 0 ? "+" : ""}${brl(c.diferenca)}`}
               tom={c.diferenca === null ? undefined : c.menor ? "ruim" : "bom"}
-              nota={c.diferenca === null ? "Sem leitura da carteira" : c.menor ? "Falta para saldos, reservado, saques ou colchão" : "Carteira − Saldos Velo"}
+              nota={c.diferenca === null ? "Sem leitura da carteira" : c.menor ? "Falta para saldos, reservado ou saques" : "Carteira − Saldos Velo"}
             />
           </div>
           <div className="c7w-stats mt-2.5">
@@ -821,13 +760,13 @@ function AbaResumo({ resumo, onAbrirReembolsos, onAbrirPedidos, onAbrirCreditos,
               rotulo="Sobra sem explicação"
               valor={brl(sobra)}
               tom={sobra === null ? undefined : Math.abs(sobra) >= 0.01 ? "ruim" : "bom"}
-              nota="Diferença − reservado − colchão − C7 deve à Velo (o certo é R$ 0,00)"
+              nota="Diferença − reservado − C7 deve à Velo (o certo é R$ 0,00)"
             />
           </div>
           {c.livro?.colchao_ok === false ? (
             <div className="c7w-alert mt-3" data-tom="ruim" role="alert">
               <AlertTriangle size={15} />
-              <div className="c7w-alert-body text-[12.5px]">O saldo do colchão não bate com o livro dele. Não aprove reembolsos antes de conferir.</div>
+              <div className="c7w-alert-body text-[12.5px]">Os adiantamentos do colchão não batem com os lançamentos no livro. Não aprove reembolsos antes de conferir.</div>
             </div>
           ) : null}
           {c.livro ? (
