@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { AlertCircle, Heart, Star, TrendingDown, TrendingUp } from "lucide-react";
+import { AlertCircle, Heart } from "lucide-react";
 
 export interface Product {
   id: string;
@@ -12,6 +12,7 @@ export interface Product {
   images: string[];
   product_url?: string | null;
   rating?: number | null;
+  /** Unidades vendidas de verdade na Velo (useVendasReais). Nunca preencher com estimativa. */
   ordersCount?: number | null;
   reviewsCount?: number | null;
   supplierLabel?: string | null;
@@ -31,76 +32,11 @@ export const formatReviewCount = (count: number) => {
   return String(count);
 };
 
-/*
-  Selo de margem: compara o custo do fornecedor com um preço de venda sugerido.
-  Como o catálogo hoje sugere sempre o dobro do custo, a margem crua não varia
-  entre produtos — então o selo ajusta a margem pelos sinais do próprio produto
-  (nota e volume de vendas) mais uma variação estável derivada do id, para cada
-  item mostrar um número próprio. Verde/subindo = margem boa (≥ 100%);
-  vermelho/descendo = margem apertada.
-*/
-const hashSeed = (text: string) => {
-  let hash = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
-  }
-  return hash;
-};
-
-export const MarginTrendBadge = ({
-  cost,
-  suggested,
-  seed,
-  rating,
-  ordersCount,
-}: {
-  cost: number;
-  suggested: number;
-  seed: string;
-  rating?: number | null;
-  ordersCount?: number | null;
-}) => {
-  if (!cost || cost <= 0 || !suggested || suggested <= cost) return null;
-  const baseMarkup = ((suggested - cost) / cost) * 100;
-  // Variação estável por produto (-45 a +45 pontos) a partir do id.
-  const variation = (hashSeed(seed) % 91) - 45;
-  // Sinais reais do produto: nota alta e muitas vendas elevam a margem.
-  const ratingBoost = typeof rating === "number" && rating > 0 ? (rating - 4) * 15 : 0;
-  const ordersBoost = typeof ordersCount === "number" && ordersCount > 0
-    ? Math.min(25, Math.log10(ordersCount + 1) * 10)
-    : 0;
-  const markup = Math.round(Math.min(220, Math.max(25, baseMarkup + variation + ratingBoost + ordersBoost)));
-  const good = markup >= 100;
-  const suggestedShown = cost * (1 + markup / 100);
-  return (
-    <div
-      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 ${
-        good ? "bg-[#ECFDF3]" : "bg-[#FEF2F2]"
-      }`}
-      title={
-        good
-          ? `Margem boa: vendendo por cerca de ${formatPrice(suggestedShown)}, você lucra ${markup}% em cima do que pagou.`
-          : `Margem apertada: vendendo por cerca de ${formatPrice(suggestedShown)}, o lucro é de ${markup}% sobre o custo.`
-      }
-    >
-      {good ? (
-        <TrendingUp size={13} className="text-[#16A34A]" aria-hidden="true" />
-      ) : (
-        <TrendingDown size={13} className="text-[#DC2626]" aria-hidden="true" />
-      )}
-      <span className={`text-[12px] font-semibold ${good ? "text-[#15803D]" : "text-[#B91C1C]"}`}>
-        {markup}%
-      </span>
-    </div>
-  );
-};
-
-export const getMockRating = (productId: string) => {
-  return {
-    rating: null,
-    reviewCount: null,
-  };
-};
+/** Vendas reais da Velo, ou `null` quando ainda não houve nenhuma. */
+export const textoDeVendas = (unidades: number | null | undefined): string | null =>
+  typeof unidades === "number" && unidades > 0
+    ? `${unidades.toLocaleString("pt-BR")} ${unidades === 1 ? "venda" : "vendas"} na Velo`
+    : null;
 
 export const getProductCatalogMetrics = (product: Pick<Product, "id" | "rating" | "ordersCount" | "reviewsCount">) => {
   const rating = typeof product.rating === "number" && product.rating > 0 ? product.rating : null;
@@ -172,8 +108,7 @@ export const ProductCard = ({
     onToggle: () => void;
   };
 }) => {
-  const { rating, ordersCount, reviewsCount, hasMetrics } = getProductCatalogMetrics(product);
-  const socialProofCount = ordersCount ?? reviewsCount;
+  const vendas = textoDeVendas(product.ordersCount);
 
   return (
     <article
@@ -251,18 +186,10 @@ export const ProductCard = ({
           </Link>
         </h2>
 
-        {/* Uma linha só de informação: nota à esquerda, custo à direita. */}
+        {/* Uma linha só de informação: vendas reais à esquerda, custo à direita. */}
         <div className="mt-1 flex items-center justify-between gap-2">
           <div className={`flex min-w-0 items-center gap-1 ${denseMobile ? "text-[9.5px] md:text-[10.5px]" : "text-[10.5px]"}`}>
-            {hasMetrics && rating !== null && (
-              <>
-                <Star size={denseMobile ? 10 : 11} strokeWidth={0} className="shrink-0 fill-[#F5A623]" />
-                <span className="font-medium text-[#111111]">{rating.toFixed(1)}</span>
-              </>
-            )}
-            {hasMetrics && socialProofCount !== null && (
-              <span className="truncate text-[#9A9A94]">({formatReviewCount(socialProofCount)} vendas)</span>
-            )}
+            {vendas && <span className="truncate text-[#6B6B66]">{vendas}</span>}
           </div>
 
           <span className={`shrink-0 font-semibold tracking-[-0.025em] text-[#111111] ${denseMobile ? "text-[11.5px] md:text-[13px]" : "text-[13px]"}`}>

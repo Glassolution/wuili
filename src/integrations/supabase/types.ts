@@ -7586,6 +7586,13 @@ export type Database = {
           variants: Json
         }[]
       }
+      vendas_reais_do_catalogo: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          product_id: string
+          unidades: number
+        }[]
+      }
       mobile_catalog_popularity: {
         Args: Record<PropertyKey, never>
         Returns: {

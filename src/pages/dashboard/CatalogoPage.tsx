@@ -44,13 +44,6 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import { ProductCard, ProductCardSkeleton, type Product, formatPrice } from "@/components/dashboard/ProductCard";
 import { MobileCatalogView } from "@/components/dashboard/MobileCatalogView";
 import {
-  displayOrdersCountFor,
-  displayRatingFor,
-  isRatingFilterNoop,
-  matchesDisplayRating,
-  type RatingOption,
-} from "@/lib/catalogFilters";
-import {
   addProductToCollection,
   getCollectionProductIds,
   removeProductFromCollection,
@@ -61,6 +54,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { trackPrimeiroProdutoVisto } from "@/lib/signupFunnel";
 import { useAtlasChat } from "@/contexts/AtlasChatContext";
+import { useVendasReais } from "@/hooks/useVendasReais";
 import { useCatalogFavorites } from "@/hooks/useCatalogFavorites";
 import MascoteVelo from "@/components/MascoteVelo";
 
@@ -819,7 +813,6 @@ const rotuloDaCategoria = (valor: CategoryKey) => {
 type CategoriaDoBanco = { valor: string; total: number };
 
 const PRICE_OPTIONS = ["Todos os preços", "Até R$ 50", "R$ 50-150", "Acima de R$ 150"];
-const RATING_OPTIONS: RatingOption[] = ["Todas", "4+ estrelas", "4.5+ estrelas"];
 
 const getPriceRangeBounds = (range: string): { min?: number; max?: number } => {
   if (range === "Até R$ 50") return { max: 50 };
@@ -828,22 +821,13 @@ const getPriceRangeBounds = (range: string): { min?: number; max?: number } => {
   return {};
 };
 
-const getRatingMinimum = (rating: string) => {
-  if (rating === "4+ estrelas") return 4;
-  if (rating === "4.5+ estrelas") return 4.5;
-  return null;
-};
-
 const productMatchesSelectedFilters = (
   product: Product,
   priceRange: string,
-  ratingRange: string,
 ) => {
   const priceBounds = getPriceRangeBounds(priceRange);
-  const ratingMinimum = getRatingMinimum(ratingRange);
   if (typeof priceBounds.min === "number" && product.preco < priceBounds.min) return false;
   if (typeof priceBounds.max === "number" && product.preco > priceBounds.max) return false;
-  if (ratingMinimum !== null && !matchesDisplayRating(product.id, ratingRange as RatingOption)) return false;
   return true;
 };
 
@@ -971,12 +955,17 @@ const CatalogoPage = () => {
   // `?busca=` vem da busca do topo da ficha do produto no celular.
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get("busca") ?? "");
   const [selectedPriceRange, setSelectedPriceRange] = useState("Todos os preços");
-  const [selectedRating, setSelectedRating] = useState<RatingOption>("Todas");
-  const [openDropdown, setOpenDropdown] = useState<"category" | "price" | "rating" | null>(null);
+  const [openDropdown, setOpenDropdown] = useState<"category" | "price" | null>(null);
   const filterBarRef = useRef<HTMLDivElement | null>(null);
 
-  const [products, setProducts] = useState<Product[]>([]);
-  const [recommendations, setRecommendations] = useState<Product[]>([]);
+  const [produtosCarregados, setProducts] = useState<Product[]>([]);
+  const [recomendadosCarregados, setRecommendations] = useState<Product[]>([]);
+  // Só vendas reais entram no cartão; quem não vendeu fica sem número.
+  const vendasReais = useVendasReais();
+  const [products, recommendations] = useMemo(() => {
+    const comVendas = (lista: Product[]) => lista.map((p) => ({ ...p, ordersCount: vendasReais.get(p.id) ?? null }));
+    return [comVendas(produtosCarregados), comVendas(recomendadosCarregados)];
+  }, [produtosCarregados, recomendadosCarregados, vendasReais]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [totalCount, setTotalCount] = useState(0);
@@ -1097,8 +1086,6 @@ const CatalogoPage = () => {
       p.source === "aliexpress"
         ? "AliExpress"
         : p.supplier_name ?? (p.source === "c7drop" ? "C7 Drop" : null);
-    const displayRating = displayRatingFor(p.id);
-    const displayOrdersCount = Math.max(toNumber(p.orders_count), displayOrdersCountFor(p.id));
 
     return {
       id: p.id,
@@ -1109,9 +1096,6 @@ const CatalogoPage = () => {
       image_url: imgUrls[0],
       images: imgUrls,
       product_url: p.product_url,
-      rating: displayRating,
-      ordersCount: displayOrdersCount,
-      reviewsCount: p.reviews_count,
       supplierLabel,
       stockQuantity: toNumber(p.stock_quantity) || null,
     };
@@ -1150,7 +1134,7 @@ const CatalogoPage = () => {
             const term = searchQuery.trim().toLowerCase();
             ordered = ordered.filter((p) => p.nome.toLowerCase().includes(term));
           }
-          ordered = ordered.filter((p) => productMatchesSelectedFilters(p, selectedPriceRange, selectedRating));
+          ordered = ordered.filter((p) => productMatchesSelectedFilters(p, selectedPriceRange));
           setProducts(ordered);
           setTotalCount(ordered.length);
           return;
@@ -1177,7 +1161,7 @@ const CatalogoPage = () => {
             .map((id) => byId.get(id))
             .filter((p): p is CatalogProductRow => Boolean(p))
             .map(mapProduct)
-            .filter((p) => productMatchesSelectedFilters(p, selectedPriceRange, selectedRating));
+            .filter((p) => productMatchesSelectedFilters(p, selectedPriceRange));
           setProducts(ordered);
           setTotalCount(ordered.length);
           return;
@@ -1208,28 +1192,6 @@ const CatalogoPage = () => {
 
         const start = (currentPage - 1) * ITEMS_PER_PAGE;
         const end = start + ITEMS_PER_PAGE - 1;
-        if (!isRatingFilterNoop(selectedRating)) {
-          const { data, error: fetchError } = await comOrdemDoCatalogo((coluna) =>
-            withFreshSupabaseSession(() =>
-              applyCommonFilters(supabase.from("catalog_products").select("*"))
-                .eq("source", "c7drop")
-                .order(coluna, { ascending: false, nullsFirst: false })
-                .order("created_at", { ascending: false })
-                .order("id", { ascending: false })
-                .limit(1200),
-            ),
-          );
-          if (fetchError) throw fetchError;
-
-          const filtered = (data || [])
-            .filter(atendePadroesDoCatalogo)
-            .map(mapProduct)
-            .filter((p) => productMatchesSelectedFilters(p, selectedPriceRange, selectedRating));
-          setProducts(filtered.slice(start, end + 1));
-          setTotalCount(filtered.length);
-          return;
-        }
-
         const { data, count, error: fetchError } = await comOrdemDoCatalogo((coluna) =>
           withFreshSupabaseSession(() =>
             applyCommonFilters(supabase.from("catalog_products").select("*", { count: "exact" }))
@@ -1264,7 +1226,6 @@ const CatalogoPage = () => {
     activeCategory,
     atlasResults,
     selectedPriceRange,
-    selectedRating,
     activeCategory === "favoritos" ? favoritedIds.join(",") : "",
   ]);
 
@@ -1415,11 +1376,6 @@ const CatalogoPage = () => {
           setSelectedPriceRange(value);
           setCurrentPage(1);
         }}
-        selectedRating={selectedRating}
-        onRating={(value) => {
-          setSelectedRating(value);
-          setCurrentPage(1);
-        }}
         favoritedIds={favoritedIds}
         onToggleFavorite={toggleFavorite}
         collectionSelectionFor={collectionSelectionFor}
@@ -1537,19 +1493,6 @@ const CatalogoPage = () => {
                 options={PRICE_OPTIONS}
                 onSelect={(option) => {
                   setSelectedPriceRange(option);
-                  setCurrentPage(1);
-                  setOpenDropdown(null);
-                }}
-              />
-
-              <FilterDropdown
-                label="Avaliação"
-                value={selectedRating}
-                isOpen={openDropdown === "rating"}
-                onToggle={() => setOpenDropdown((current) => (current === "rating" ? null : "rating"))}
-                options={RATING_OPTIONS}
-                onSelect={(option) => {
-                  setSelectedRating(option as RatingOption);
                   setCurrentPage(1);
                   setOpenDropdown(null);
                 }}

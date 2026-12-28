@@ -61,6 +61,7 @@ const paraProduto = (linha: LinhaEmAlta, imagem: string): Product => ({
   image_url: imagem,
   images: [imagem],
   stockQuantity: linha.stock_quantity,
+  ordersCount: linha.velo_units_sold ?? null,
 });
 
 const buscarMelhores = async (): Promise<Product[]> => {

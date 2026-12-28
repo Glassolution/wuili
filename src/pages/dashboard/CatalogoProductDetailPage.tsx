@@ -25,7 +25,6 @@ import BotaoPublicarComMascote from "@/components/dashboard/BotaoPublicarComMasc
 import { getActiveStore } from "@/components/dashboard/FirstStoreOnboarding";
 import { veloToast } from "@/components/ui/velo-toast";
 import { marcarProdutoEscolhido } from "@/lib/primeiroProduto";
-import { displayOrdersCountFor, displayRatingFor } from "@/lib/catalogFilters";
 import { proxyImageList } from "@/lib/imageProxy";
 import { useCatalogFavorites } from "@/hooks/useCatalogFavorites";
 import { useAuth } from "@/contexts/AuthContext";
@@ -70,9 +69,7 @@ type DetailedProduct = {
   product_url: string | null;
   supplier_name: string | null;
   description: string | null;
-  rating: number | null;
   stockQuantity: number | null;
-  ordersCount: number | null;
   marginPercent: number;
   weight: number | null;
   brand: string | null;
@@ -115,7 +112,6 @@ function mapProduct(p: CatalogProductRow): DetailedProduct {
   const imgs = extractImages(p.images);
   const cost = p.cost_price || 0;
   const suggested = getProductPricingEstimate(cost, p.suggested_price).suggestedSalePrice;
-  const storedOrdersCount = typeof p.orders_count === "number" ? p.orders_count : 0;
   const supplierLabel =
     p.source === "aliexpress"
       ? "AliExpress"
@@ -136,9 +132,7 @@ function mapProduct(p: CatalogProductRow): DetailedProduct {
     product_url: p.product_url ?? null,
     supplier_name: supplierLabel,
     description: p.description ?? null,
-    rating: displayRatingFor(p.id),
     stockQuantity: typeof p.stock_quantity === "number" ? p.stock_quantity : null,
-    ordersCount: Math.max(storedOrdersCount, displayOrdersCountFor(p.id)),
     marginPercent: typeof p.margin_percent === "number" ? p.margin_percent : 0,
     weight: typeof p.weight === "number" ? p.weight : null,
     brand: p.brand ?? null,

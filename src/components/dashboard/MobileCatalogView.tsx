@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowUpDown, Check, CheckCircle2, ChevronLeft, Heart, PlayCircle, Plus, Search, SlidersHorizontal, Star } from "lucide-react";
-import { formatPrice, formatReviewCount, getProductCatalogMetrics, type Product } from "@/components/dashboard/ProductCard";
-import type { RatingOption } from "@/lib/catalogFilters";
+import { ArrowUpDown, Check, CheckCircle2, ChevronLeft, Heart, PlayCircle, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { formatPrice, textoDeVendas, type Product } from "@/components/dashboard/ProductCard";
 
 type CategoriaOpcao = { valor: string; rotulo: string };
 
 const PRICE_OPTIONS = ["Todos os preços", "Até R$ 50", "R$ 50-150", "Acima de R$ 150"];
-const RATING_OPTIONS: RatingOption[] = ["Todas", "4+ estrelas", "4.5+ estrelas"];
 
 type SortKey = "popular" | "price-asc" | "price-desc";
 
@@ -36,8 +34,7 @@ export const MobileCatalogProductCard = ({
     onToggle: () => void;
   };
 }) => {
-  const { rating, ordersCount, reviewsCount, hasMetrics } = getProductCatalogMetrics(product);
-  const socialProof = ordersCount ?? reviewsCount;
+  const vendas = textoDeVendas(product.ordersCount);
   const sellPrice = typeof product.suggestedPrice === "number" && product.suggestedPrice > product.preco
     ? product.suggestedPrice
     : null;
@@ -94,15 +91,8 @@ export const MobileCatalogProductCard = ({
       </div>
 
       <div className="px-0.5 pt-1.5">
-        {hasMetrics && rating !== null && (
-          <p className="flex items-center gap-0.5 text-[10px] text-[#111111]">
-            <Star size={10} strokeWidth={0} className="fill-[#F5A623]" />
-            <span className="font-medium">{rating.toFixed(1)}</span>
-            {socialProof !== null && (
-              <span className="text-[#8E8E93]">({formatReviewCount(socialProof)})</span>
-            )}
-          </p>
-        )}
+        {/* Altura fixa: cartão com e sem venda fica alinhado na grade. */}
+        <p className="h-[15px] truncate text-[10px] font-medium leading-[15px] text-[#3A3A3C]">{vendas}</p>
 
         <p className="mt-0.5 line-clamp-2 min-h-[30px] text-[12px] font-medium leading-[15px] tracking-[-0.01em] text-[#111111]">
           <Link to={destino} onClick={abrirProduto} data-dashboard-tour="catalogo-produto-abrir">
@@ -186,8 +176,6 @@ export const MobileCatalogView = ({
   categories,
   selectedPriceRange,
   onPriceRange,
-  selectedRating,
-  onRating,
   favoritedIds,
   onToggleFavorite,
   collectionSelectionFor,
@@ -211,8 +199,6 @@ export const MobileCatalogView = ({
   categories: CategoriaOpcao[];
   selectedPriceRange: string;
   onPriceRange: (value: string) => void;
-  selectedRating: RatingOption;
-  onRating: (value: RatingOption) => void;
   favoritedIds: string[];
   onToggleFavorite: (id: string) => void;
   collectionSelectionFor?: (productId: string) => {
@@ -242,7 +228,7 @@ export const MobileCatalogView = ({
     return list;
   }, [products, sort]);
 
-  const filtersActive = selectedPriceRange !== "Todos os preços" || selectedRating !== "Todas";
+  const filtersActive = selectedPriceRange !== "Todos os preços";
 
   // Mantém a aba selecionada centralizada na faixa de categorias.
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -340,23 +326,6 @@ export const MobileCatalogView = ({
                   onClick={() => onPriceRange(option)}
                   className={`rounded-full px-3 py-1.5 text-[13px] ${
                     selectedPriceRange === option
-                      ? "bg-[#111111] text-white"
-                      : "bg-[#F2F2F7] text-[#3A3A3C]"
-                  }`}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
-            <p className="mt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#8E8E93]">Avaliação</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {RATING_OPTIONS.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => onRating(option)}
-                  className={`rounded-full px-3 py-1.5 text-[13px] ${
-                    selectedRating === option
                       ? "bg-[#111111] text-white"
                       : "bg-[#F2F2F7] text-[#3A3A3C]"
                   }`}
