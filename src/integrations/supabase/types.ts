@@ -3030,6 +3030,31 @@ export type Database = {
           },
         ]
       }
+      help_articles_backup_rodada4: {
+        Row: {
+          content: string | null
+          copiado_em: string
+          slug: string
+          summary: string | null
+          title: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          content?: string | null
+          copiado_em?: string
+          slug: string
+          summary?: string | null
+          title?: string | null
+        }
+        Update: {
+          content?: string | null
+          copiado_em?: string
+          slug?: string
+          summary?: string | null
+          title?: string | null
+        }
+        Relationships: []
+      }
       help_categories: {
         Row: {
           created_at: string

@@ -792,6 +792,13 @@
       "when": 1798479530683,
       "tag": "0112_0112_c7_colchao_conta",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1798479816221,
+      "tag": "0113_c7_faq_fluxo_api",
+      "breakpoints": true
     }
   ]
 }
