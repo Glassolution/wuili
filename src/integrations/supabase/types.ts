@@ -915,6 +915,7 @@ export type Database = {
       c7_adiantamentos: {
         Row: {
           compra_id: string
+          conta_user_id: string | null
           created_at: string
           credito_id: string
           id: string
@@ -932,6 +933,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           compra_id: string
+          conta_user_id?: string | null
           created_at?: string
           credito_id: string
           id?: string
@@ -948,6 +950,7 @@ export type Database = {
         }
         Update: {
           compra_id?: string
+          conta_user_id?: string | null
           created_at?: string
           credito_id?: string
           id?: string
@@ -1646,6 +1649,7 @@ export type Database = {
           alertas_enviados: NonNullable<Json>
           carteira_base: number | null
           carteira_sobra_anterior: number | null
+          colchao_user_id: string | null
           compra_api: string
           compra_api_grupos: string[]
           compra_api_usuarios: string[]
@@ -1686,6 +1690,7 @@ export type Database = {
           alertas_enviados?: NonNullable<Json>
           carteira_base?: number | null
           carteira_sobra_anterior?: number | null
+          colchao_user_id?: string | null
           compra_api?: string
           compra_api_grupos?: string[]
           compra_api_usuarios?: string[]
@@ -1725,6 +1730,7 @@ export type Database = {
           alertas_enviados?: NonNullable<Json>
           carteira_base?: number | null
           carteira_sobra_anterior?: number | null
+          colchao_user_id?: string | null
           compra_api?: string
           compra_api_grupos?: string[]
           compra_api_usuarios?: string[]
