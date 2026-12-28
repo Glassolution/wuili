@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { ehCategoriaVelo } from "../_shared/categoriasVelo.ts";
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 
 Deno.serve(async (req) => {
@@ -50,21 +51,24 @@ Deno.serve(async (req) => {
       .eq("is_active", true)
       .eq("is_blocked", false)
       .gt("stock_quantity", 0)
-      .order("orders_count", { ascending: false })
+      .order("ranking_score", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .range(offset, offset + limit - 1);
 
     if (category && category !== "todos") {
       const categoryMap: Record<string, string> = {
         beleza: "Beleza e Cuidados Pessoais",
-        casa: "Casa e Jardim",
-        eletronicos: "Eletrônicos e Gadgets",
-        moda: "Moda Feminina",
+        casa: "Casa e Organização",
+        eletronicos: "Celulares e Tablets",
+        moda: "Moda e Acessórios",
         esporte: "Esporte e Lazer",
         pet: "Pet",
-        bebes: "Bebês e Crianças",
-        organizacao: "Organização e Utilidades",
+        bebes: "Bebês",
+        organizacao: "Casa e Organização",
       };
-      const mapped = categoryMap[category.toLowerCase()];
+      // Aceita os apelidos antigos e o nome da própria categoria.
+      const mapped = categoryMap[category.toLowerCase()] ?? (ehCategoriaVelo(category) ? category : null);
       if (mapped) {
         query = query.eq("category", mapped);
       }

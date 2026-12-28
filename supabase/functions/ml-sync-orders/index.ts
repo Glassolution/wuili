@@ -468,10 +468,8 @@ async function syncUserOrders(
               .select("id, product_url")
               .or(isUuid ? `id.eq.${catalogProductId}` : `external_id.eq.${catalogProductId}`)
               .maybeSingle();
-            if (cp) {
-              supplierUrl = cp.product_url ?? cjProductUrl ?? null;
-              catalogProductId = cp.id; // normalize to UUID for FK
-            }
+            supplierUrl = cp?.product_url ?? cjProductUrl ?? null;
+            catalogProductId = cp?.id ?? null; // uuid: slug sem produto não entra em orders
           }
 
           if (!supplierUrl && cjProductUrl) supplierUrl = cjProductUrl;
@@ -480,14 +478,15 @@ async function syncUserOrders(
 
       // Anúncio sem vínculo com o catálogo: descobre pelo título/foto e
       // corrige o anúncio para as próximas vendas.
-      if (!supplierUrl) {
+      if (!catalogProductId && !supplierUrl) {
         const found = await resolveCatalogLink(
           adminClient,
           item?.item?.title ?? null,
           item?.item?.thumbnail_url ?? null,
           item?.item?.seller_sku ?? null,
         );
-        if (found?.product_url) {
+        // Produto criado pela API não tem product_url e mesmo assim precisa ficar ligado.
+        if (found?.id) {
           supplierUrl = found.product_url;
           catalogProductId = found.id;
           if (mlItemId) await healPublicationLink(adminClient, userId, mlItemId, found.external_id);

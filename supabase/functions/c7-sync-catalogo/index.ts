@@ -51,11 +51,16 @@
 // c7_sync_state.criar_produtos_api ligado; simular só conta e mostra exemplos.
 // Regras em _shared/c7Criar.ts (mesmas travas do scraper).
 //
+// Categorias (28/12/2026): toda rodada classifica quem está com category_regra vazia
+// ou de versão antiga (regra em _shared/categoriasVelo.ts). Só grava category,
+// c7_category, etiqueta e category_regra. {"modo":"categorias"} faz só isso.
+//
 // Quem pode chamar: cron (x-cron-secret de cron_tokens 'c7-sync-catalogo' ou
 // LOVABLE_CRON_SECRET), service role, ou admin logado.
 // Na API da C7 só faz GET /produtos. Nunca compra nem gera PIX.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { linhaDoProdutoApi, motivoParaNaoCriar, PREFIXO_API } from "../_shared/c7Criar.ts";
+import { colunasDeCategoria, REGRA_CATEGORIAS } from "../_shared/categoriasVelo.ts";
 import { autoFixProduct, complianceColumns } from "../_shared/ml-compliance-precheck.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { C7SemChave, c7Fetch, listarProdutosC7 } from "../_shared/c7Api.ts";
@@ -254,6 +259,47 @@ async function buscarFaltantes(ids: string[], destino: Map<string, C7Produto>, p
   }
   for (const id of ids.slice(MAX_BUSCAS_AVULSAS)) falhou.add(id);
   return falhou;
+}
+
+/**
+ * Põe a categoria da Velo em quem ainda não tem a regra atual. Na primeira vez guarda em
+ * c7_category o nome que veio da C7. Um erro aqui nunca derruba a sync de estoque.
+ */
+async function classificarCategorias(supa: Supa, prazo: number): Promise<Record<string, unknown>> {
+  type LinhaCat = { id: string; title: string | null; category: string | null; c7_category: string | null; ml_category_id: string | null; category_regra: number | null };
+  try {
+    const linhas = await lerTudo<LinhaCat>((from, to) =>
+      supa.from("catalog_products").select("id,title,category,c7_category,ml_category_id,category_regra")
+        .eq("source", "c7drop").or(`category_regra.is.null,category_regra.neq.${REGRA_CATEGORIAS}`).order("id").range(from, to)
+    );
+    // Mesmo resultado vai num update só: ~1.500 produtos viram ~150 chamadas.
+    const grupos = new Map<string, { patch: ReturnType<typeof colunasDeCategoria>; ids: string[] }>();
+    for (const l of linhas) {
+      const patch = colunasDeCategoria({
+        titulo: l.title,
+        mlCategoryId: l.ml_category_id,
+        c7Categoria: l.category_regra === null ? l.category : l.c7_category,
+      });
+      const chave = JSON.stringify(patch);
+      const g = grupos.get(chave) ?? { patch, ids: [] };
+      g.ids.push(l.id);
+      grupos.set(chave, g);
+    }
+    const lotes = [...grupos.values()].flatMap((g) =>
+      Array.from({ length: Math.ceil(g.ids.length / 100) }, (_, i) => ({ patch: g.patch, ids: g.ids.slice(i * 100, i * 100 + 100) }))
+    );
+    let classificados = 0, falhas = 0;
+    await emLotes(lotes, CONCORRENCIA_ESCRITA, async ({ patch, ids }) => {
+      const { error } = await supa.from("catalog_products").update(patch).in("id", ids);
+      if (error) { falhas += ids.length; console.error("[c7-sync] categorias:", error.message); return; }
+      classificados += ids.length;
+    }, prazo);
+    return { pendentes: linhas.length, classificados, falhas };
+  } catch (e) {
+    const erro = e instanceof Error ? e.message : String(e);
+    console.error("[c7-sync] categorias:", erro);
+    return { erro };
+  }
 }
 
 /** Modo "fotos": ver o cabeçalho. Não mexe em falhas/reserva/cursor. */
@@ -475,6 +521,9 @@ Deno.serve(async (req) => {
     const { data: chave, error: chaveErr } = await supa.from("c7_sync_state").select("usar_preco_vip").eq("id", 1).maybeSingle();
     const usarPrecoApi = !chaveErr && (chave as { usar_preco_vip?: boolean } | null)?.usar_preco_vip === true;
     resumo.usar_preco_vip = usarPrecoApi;
+
+    resumo.categorias = await classificarCategorias(supa, inicio + 40_000);
+    if (body.modo === "categorias") return json({ ok: true, categorias: resumo.categorias });
 
     if (body.modo === "criar") {
       const { data: flag } = await supa.from("c7_sync_state").select("criar_produtos_api").eq("id", 1).maybeSingle();

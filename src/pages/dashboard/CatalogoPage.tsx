@@ -39,6 +39,7 @@ import { useUpgradeModal } from "@/components/PlansUpgradeModal";
 import { supabase, withFreshSupabaseSession } from "@/integrations/supabase/client";
 import { veloToast } from "@/components/ui/velo-toast";
 import { proxyImageList } from "@/lib/imageProxy";
+import { comOrdemDoCatalogo } from "@/lib/ordemDoCatalogo";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { ProductCard, ProductCardSkeleton, type Product, formatPrice } from "@/components/dashboard/ProductCard";
 import { MobileCatalogView } from "@/components/dashboard/MobileCatalogView";
@@ -1208,13 +1209,15 @@ const CatalogoPage = () => {
         const start = (currentPage - 1) * ITEMS_PER_PAGE;
         const end = start + ITEMS_PER_PAGE - 1;
         if (!isRatingFilterNoop(selectedRating)) {
-          const { data, error: fetchError } = await withFreshSupabaseSession(() =>
-            applyCommonFilters(supabase.from("catalog_products").select("*"))
-              .eq("source", "c7drop")
-              .order("orders_count", { ascending: false, nullsFirst: false })
-              .order("created_at", { ascending: false })
-              .order("id", { ascending: false })
-              .limit(1200),
+          const { data, error: fetchError } = await comOrdemDoCatalogo((coluna) =>
+            withFreshSupabaseSession(() =>
+              applyCommonFilters(supabase.from("catalog_products").select("*"))
+                .eq("source", "c7drop")
+                .order(coluna, { ascending: false, nullsFirst: false })
+                .order("created_at", { ascending: false })
+                .order("id", { ascending: false })
+                .limit(1200),
+            ),
           );
           if (fetchError) throw fetchError;
 
@@ -1227,13 +1230,15 @@ const CatalogoPage = () => {
           return;
         }
 
-        const { data, count, error: fetchError } = await withFreshSupabaseSession(() =>
-          applyCommonFilters(supabase.from("catalog_products").select("*", { count: "exact" }))
-            .eq("source", "c7drop")
-            .order("orders_count", { ascending: false, nullsFirst: false })
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(start, end),
+        const { data, count, error: fetchError } = await comOrdemDoCatalogo((coluna) =>
+          withFreshSupabaseSession(() =>
+            applyCommonFilters(supabase.from("catalog_products").select("*", { count: "exact" }))
+              .eq("source", "c7drop")
+              .order(coluna, { ascending: false, nullsFirst: false })
+              .order("created_at", { ascending: false })
+              .order("id", { ascending: false })
+              .range(start, end),
+          ),
         );
         if (fetchError) throw fetchError;
         // A regra das 3 fotos já roda no banco; o filtro local é só rede de
@@ -1268,15 +1273,18 @@ const CatalogoPage = () => {
   useEffect(() => {
     const fetchRecommendations = async () => {
       try {
-        const { data, error: fetchError } = await withFreshSupabaseSession(() =>
-          supabase
-            .from("catalog_products")
-            .select("*")
-            .eq("source", "c7drop")
-            .eq("is_active", true)
-            .eq("is_blocked", false)
-            .gt("stock_quantity", 0)
-            .limit(40),
+        const { data, error: fetchError } = await comOrdemDoCatalogo((coluna) =>
+          withFreshSupabaseSession(() =>
+            supabase
+              .from("catalog_products")
+              .select("*")
+              .eq("source", "c7drop")
+              .eq("is_active", true)
+              .eq("is_blocked", false)
+              .gt("stock_quantity", 0)
+              .order(coluna, { ascending: false, nullsFirst: false })
+              .limit(40),
+          ),
         );
 
 

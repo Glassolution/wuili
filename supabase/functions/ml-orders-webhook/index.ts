@@ -417,16 +417,17 @@ Deno.serve(async (req) => {
         .eq(isUuid ? "id" : "external_id", catalogProductId)
         .maybeSingle();
       supplierUrl = cp?.product_url ?? legacyProductUrl;
-      catalogProductId = cp?.id ?? (isUuid ? catalogProductId : null);
+      catalogProductId = cp?.id ?? null;
     } else {
       supplierUrl = legacyProductUrl;
     }
 
     // Anúncio sem vínculo com o catálogo: descobre pelo título/foto e
     // corrige o anúncio para as próximas vendas.
-    if (!supplierUrl) {
+    if (!catalogProductId && !supplierUrl) {
       const found = await resolveCatalogLink(adminClient, item?.item?.title ?? null, item?.item?.thumbnail_url ?? null, item?.item?.seller_sku ?? null);
-      if (found?.product_url) {
+      // Produto criado pela API não tem product_url e mesmo assim precisa ficar ligado.
+      if (found?.id) {
         supplierUrl = found.product_url;
         catalogProductId = found.id;
         if (mlItemId) await healPublicationLink(adminClient, integration.user_id, mlItemId, found.external_id);

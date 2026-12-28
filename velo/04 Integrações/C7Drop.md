@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-22
+atualizado: 2026-12-28
 fontes: [supabase/functions/scrape-c7drop, supabase/functions/c7-api-diagnostico, _shared/c7Api.ts, _shared/c7Link.ts, _shared/c7dropBotDispatch.ts]
 ---
 # C7Drop
@@ -10,6 +10,8 @@ Fornecedor brasileiro único do catálogo atual.
 - `scrape-c7drop` lê o catálogo público. Em **jul/2026 a C7 migrou de WooCommerce para Next.js + Prisma**; URLs `wp-content` antigas morreram (imagens antigas em `catalog_products.images` podem estar quebradas).
 - Atualiza `cost_price`/estoque; `ml-sync-stock` repassa ao ML.
 - ⚠️ Em ago/2026 não havia agendamento automático do scraper → [[Bugs conhecidos]].
+
+- Categoria: sync, "Criar produtos pela API" e scraper usam a mesma regra; o nome da C7 fica em `c7_category` → [[Categorias fixas e ordem do catálogo]].
 
 ## API da C7 Integra (18/12/2026, em implantação)
 - Docs: https://www.c7integra.com.br/developers. Secret `C7_API_KEY` (já cadastrado na Lovable). 120 req/min por chave. Mesmo catálogo da C7 Drop (~1.400), mas o preço é o da faixa do plano do dono (Grupo VIP), mais barato que a faixa DROPSHIPPING que o scraper usa. **Esse preço depende do plano da C7 do dono, que vence em 14/01/2027.**

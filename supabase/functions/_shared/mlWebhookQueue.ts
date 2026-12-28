@@ -380,14 +380,14 @@ async function handleOrdersTopic(
       .eq(isUuid ? "id" : "external_id", catalogProductId)
       .maybeSingle();
     supplierUrl = cp?.product_url ?? legacyProductUrl;
-    if (cp?.id) catalogProductId = cp.id;
+    catalogProductId = cp?.id ?? null; // orders.catalog_product_id é uuid: slug sem produto não entra
     if (cp) catalogRow = cp;
   } else {
     supplierUrl = legacyProductUrl;
   }
 
   // Fallback: usa o SKU do anúncio (slug do catálogo) quando não há vínculo em user_publications
-  if (!supplierUrl) {
+  if (!catalogProductId && !supplierUrl) {
     const sellerSku = (item?.item?.seller_sku ?? "").trim();
     if (sellerSku) {
       const { data: cpSku } = await supabase
@@ -395,9 +395,10 @@ async function handleOrdersTopic(
         .select("id, product_url, title, stock_quantity, is_active")
         .eq("external_id", sellerSku)
         .maybeSingle();
-      if (cpSku?.product_url) {
-        supplierUrl = cpSku.product_url;
-        catalogProductId = catalogProductId ?? cpSku.id;
+      // Produto criado pela API não tem product_url e mesmo assim precisa ficar ligado.
+      if (cpSku?.id) {
+        supplierUrl = cpSku.product_url ?? null;
+        catalogProductId = cpSku.id;
         catalogRow = catalogRow ?? cpSku;
       }
     }
@@ -405,9 +406,9 @@ async function handleOrdersTopic(
 
   // Anúncio sem vínculo com o catálogo: descobre pelo título/foto e corrige o
   // anúncio para as próximas vendas.
-  if (!supplierUrl) {
+  if (!catalogProductId && !supplierUrl) {
     const found = await resolveCatalogLink(supabase, item?.item?.title ?? null, item?.item?.thumbnail_url ?? null, item?.item?.seller_sku ?? null);
-    if (found?.product_url) {
+    if (found?.id) {
       supplierUrl = found.product_url;
       catalogProductId = found.id;
       catalogRow = catalogRow ?? found;

@@ -18,20 +18,32 @@ import type { ExampleProduct } from "@/types/onboarding";
 import { isAdminEmail } from "@/lib/adminAccess";
 import MascoteVelo from "@/components/MascoteVelo";
 import {
-  Apple01Icon,
   BabyBottleIcon,
-  Book02Icon,
+  Camera01Icon,
   Car01Icon,
-  Diamond01Icon,
+  Dumbbell01Icon,
   FirstAidKitIcon,
+  GameController01Icon,
   GridViewIcon,
+  HeadphonesIcon,
   Home01Icon,
+  Idea01Icon,
+  KitchenUtensilsIcon,
   LaptopIcon,
+  PartyIcon,
+  Bone01Icon,
+  PencilIcon,
   PerfumeIcon,
+  Plug01Icon,
+  PuzzleIcon,
+  Shield01Icon,
   SmartPhone01Icon,
+  SmartWatch01Icon,
+  Tv01Icon,
   TShirtIcon,
   Wrench01Icon,
 } from "hugeicons-react";
+import { CATEGORIAS_VELO, type CategoriaVelo } from "../../../supabase/functions/_shared/categoriasVelo";
 
 type Period = "today" | "week" | "month";
 type SortBy = "score" | "demand" | "margin" | "rating" | "recent" | "price_asc" | "price_desc";
@@ -93,36 +105,31 @@ const sortOptions: Array<{ label: string; value: SortBy }> = [
   { label: "Maior preço", value: "price_desc" },
 ];
 
-const filterCategories = [
-  { label: "Eletrônicos", value: "Eletrônicos" },
-  { label: "Automotivo e Motos", value: "Automotivo" },
-  { label: "Bebê e Maternidade", value: "Bebê" },
-  { label: "Beleza e Cuidados", value: "Beleza" },
-  { label: "Livros, Revistas e Áudio", value: "Livros" },
-  { label: "Colecionáveis", value: "Colecionáveis" },
-  { label: "Computadores e Escritório", value: "Informática" },
-  { label: "Acessórios de Moda", value: "Moda" },
-  { label: "Alimentos e Bebidas", value: "Alimentos" },
-  { label: "Casa e Decoração", value: "Casa" },
-  { label: "Saúde e Bem-estar", value: "Saúde" },
-  { label: "Ferramentas", value: "Ferramentas" },
-];
-
-// Ícone de cada aba de categoria (Hugeicons, o mesmo pacote da sidebar). "Todos" usa a chave vazia.
-const ICONE_DA_CATEGORIA: Record<string, typeof GridViewIcon> = {
-  "": GridViewIcon,
-  Eletrônicos: SmartPhone01Icon,
-  Automotivo: Car01Icon,
-  Bebê: BabyBottleIcon,
-  Beleza: PerfumeIcon,
-  Livros: Book02Icon,
-  Colecionáveis: Diamond01Icon,
-  Informática: LaptopIcon,
-  Moda: TShirtIcon,
-  Alimentos: Apple01Icon,
-  Casa: Home01Icon,
-  Saúde: FirstAidKitIcon,
-  Ferramentas: Wrench01Icon,
+// Ícone de cada aba de categoria (Hugeicons, o mesmo pacote da sidebar). "Todos" usa a grade.
+const ICONE_DA_CATEGORIA: Record<CategoriaVelo, typeof GridViewIcon> = {
+  "Casa e Organização": Home01Icon,
+  "Cozinha": KitchenUtensilsIcon,
+  "Iluminação": Idea01Icon,
+  "Elétrica": Plug01Icon,
+  "Ferramentas": Wrench01Icon,
+  "Áudio": HeadphonesIcon,
+  "Celulares e Tablets": SmartPhone01Icon,
+  "Informática": LaptopIcon,
+  "Games": GameController01Icon,
+  "TV e Vídeo": Tv01Icon,
+  "Foto e Criação de Conteúdo": Camera01Icon,
+  "Segurança": Shield01Icon,
+  "Relógios e Smartwatches": SmartWatch01Icon,
+  "Beleza e Cuidados Pessoais": PerfumeIcon,
+  "Saúde e Bem-estar": FirstAidKitIcon,
+  "Bebês": BabyBottleIcon,
+  "Brinquedos e Jogos": PuzzleIcon,
+  "Automotivo e Motos": Car01Icon,
+  "Esporte e Lazer": Dumbbell01Icon,
+  "Papelaria e Escritório": PencilIcon,
+  "Festas e Decoração": PartyIcon,
+  "Moda e Acessórios": TShirtIcon,
+  "Pet": Bone01Icon,
 };
 
 /*
@@ -443,10 +450,10 @@ const TrendingProductsPage = () => {
             aria-label="Categorias"
             className="-mb-px flex min-w-0 flex-1 gap-6 overflow-x-auto pr-10 [mask-image:linear-gradient(to_right,#000_calc(100%-48px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            {[{ label: "Todos", value: null as string | null }, ...filterCategories.map((category) => ({ label: category.value, value: category.value as string | null }))].map(
+            {[{ label: "Todos", value: null as string | null }, ...CATEGORIAS_VELO.map((nome) => ({ label: nome as string, value: nome as string | null }))].map(
               (aba) => {
                 const ativa = niche === aba.value;
-                const Icone = ICONE_DA_CATEGORIA[aba.value ?? ""] ?? GridViewIcon;
+                const Icone = ICONE_DA_CATEGORIA[aba.value as CategoriaVelo] ?? GridViewIcon;
                 return (
                   <button
                     key={aba.label}

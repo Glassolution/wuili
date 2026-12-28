@@ -38,12 +38,12 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import {
   decodeHtmlEntities,
   detectBrand,
-  inferCategory,
   isBlocked,
   isFakeAdProduct,
   isCellphoneProduct,
   hasEnoughImages,
 } from "../_shared/catalog-filters.ts";
+import { colunasDeCategoria } from "../_shared/categoriasVelo.ts";
 import { autoFixProduct, complianceColumns, precheckProduct } from "../_shared/ml-compliance-precheck.ts";
 import { gtinValido, preservarIdsDeVariacao, type VarianteVelo } from "../_shared/c7Link.ts";
 import { precosDoScraperNasVariantes } from "../_shared/c7Sync.ts";
@@ -274,8 +274,6 @@ function buildRowFromDetail(detail: ProductDetail, listItem?: ListItem): Record<
     : null;
 
   const brandName = detail.brand?.name?.trim() || detectBrand(title);
-  const categoryFromApi = pickCategoryName(detail);
-  const category = categoryFromApi ?? inferCategory(title);
 
   const weight = toNumber(detail.weight);
   const rating = toNumber(detail.avgRating);
@@ -306,7 +304,8 @@ function buildRowFromDetail(detail: ProductDetail, listItem?: ListItem): Record<
     cost_price: price,
     suggested_price: suggested,
     margin_percent: 100,
-    category,
+    // Nome cru da C7. A categoria da Velo (category) é escolhida antes do upsert.
+    c7_category: pickCategoryName(detail),
     supplier_name: "C7 Drop",
     stock_quantity: stock > 0 ? stock : 0,
     variants: normalizeVariants(detail),
@@ -534,10 +533,10 @@ Deno.serve(async (req) => {
 
     // Detecta insert vs update + preserva o bloqueio da auditoria visual.
     // Explicitly paginate: default REST row caps otherwise omit existing blocks.
-    const existing: Array<{ external_id: string; is_blocked: boolean; images: unknown; ml_vision_clean_count: number | null; variants: unknown; c7_link_status?: string | null; c7_retirado_em?: string | null }> = [];
+    const existing: Array<{ external_id: string; is_blocked: boolean; images: unknown; ml_vision_clean_count: number | null; variants: unknown; ml_category_id: string | null; c7_link_status?: string | null; c7_retirado_em?: string | null }> = [];
     for (let offset = 0; ; offset += 500) {
       const { data, error } = await supabase.from('catalog_products')
-        .select(`external_id,is_blocked,images,ml_vision_clean_count,variants${estadoErr ? '' : ',c7_link_status,c7_retirado_em'}`)
+        .select(`external_id,is_blocked,images,ml_vision_clean_count,variants,ml_category_id${estadoErr ? '' : ',c7_link_status,c7_retirado_em'}`)
         .eq('source', SOURCE).order('id').range(offset, offset + 499);
       if (error) throw new Error(`Falha ao ler bloqueios existentes: ${error.message}`);
       existing.push(...(data ?? []));
@@ -554,6 +553,12 @@ Deno.serve(async (req) => {
     // Só reabrimos quando as fotos realmente mudaram — e aí pedimos nova auditoria.
     for (const row of rows) {
       const anterior = anteriores.get(row.external_id as string);
+      // Mesma regra da c7-sync-catalogo, com os mesmos dados: a categoria não fica mudando entre as duas.
+      Object.assign(row, colunasDeCategoria({
+        titulo: row.title as string,
+        mlCategoryId: anterior?.ml_category_id ?? null,
+        c7Categoria: row.c7_category as string | null,
+      }));
       if (!anterior) continue;
       // O JSON `variants` é reescrito inteiro: o id da variação na API da C7
       // (gravado pela ligação) precisa sobreviver à rodada do scraper.

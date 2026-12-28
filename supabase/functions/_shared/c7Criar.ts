@@ -6,7 +6,8 @@
 // Fica de fora nesta etapa: produto com variações reais (precisa de revisão).
 import { gtinValido, type C7Produto } from "./c7Link.ts";
 import { imagensDaApi } from "./c7Foto.ts";
-import { decodeHtmlEntities, detectBrand, hasEnoughImages, inferCategory, isBlocked, isCellphoneProduct, isFakeAdProduct } from "./catalog-filters.ts";
+import { decodeHtmlEntities, detectBrand, hasEnoughImages, isBlocked, isCellphoneProduct, isFakeAdProduct } from "./catalog-filters.ts";
+import { colunasDeCategoria } from "./categoriasVelo.ts";
 
 export const PREFIXO_API = "c7-";
 export const externalIdDaApi = (id: string) => `${PREFIXO_API}${id}`;
@@ -71,7 +72,7 @@ export const precoDaApi = (p: C7Produto) => {
 export type LinhaCriada = {
   source: "c7drop"; external_id: string; c7_product_id: string; c7_product_ids: string[]; c7_link_status: "ligado"; c7_link_method: "api";
   c7_linked_at: string; c7_sku: string | null; gtin: string | null; ncm: string | null; title: string; description: string | null;
-  images: string[]; cost_price: number; suggested_price: number; margin_percent: number; category: string; brand: string | null;
+  images: string[]; cost_price: number; suggested_price: number; margin_percent: number; category: string; c7_category: string | null; etiqueta: string | null; category_regra: number; brand: string | null;
   supplier_name: string; stock_quantity: number; variants: unknown[]; is_active: boolean; is_blocked: boolean; weight: number | null;
   product_url: null; scraped_at: string; updated_at: string;
 };
@@ -104,7 +105,8 @@ export function linhaDoProdutoApi(p: C7Produto, agora: string): LinhaCriada {
     cost_price: custo,
     suggested_price: Math.round(custo * 2 * 100) / 100,
     margin_percent: 100,
-    category: categoriaApi ?? inferCategory(title),
+    // category = categoria fixa da Velo; o nome da C7 fica em c7_category.
+    ...colunasDeCategoria({ titulo: title, mlCategoryId: null, c7Categoria: categoriaApi }),
     brand: primeiroNome(solto.marcas) ?? primeiroNome(solto.marca) ?? detectBrand(title),
     supplier_name: "C7 Drop",
     stock_quantity: qtd,

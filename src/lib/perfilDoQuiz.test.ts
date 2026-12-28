@@ -15,8 +15,8 @@ import {
  * sentido.
  */
 
-const barato = { categoria: "Casa e Utensílios Domésticos", preco: 45, rating: 4.2, ordersCount: 200 };
-const caro = { categoria: "Casa e Utensílios Domésticos", preco: 320, rating: 4.2, ordersCount: 200 };
+const barato = { categoria: "Casa e Organização", preco: 45, rating: 4.2, ordersCount: 200 };
+const caro = { categoria: "Casa e Organização", preco: 320, rating: 4.2, ordersCount: 200 };
 const comTracao = { categoria: "Informática", preco: 90, rating: 4.6, ordersCount: 2500 };
 const semTracao = { categoria: "Informática", preco: 90, rating: 4.6, ordersCount: 5 };
 

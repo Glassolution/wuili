@@ -19,7 +19,9 @@ describe("c7Criar", () => {
     expect(l.cost_price).toBe(40);
     expect(l.suggested_price).toBe(80);
     expect(l.ncm).toBe("85183000");
-    expect(l.category).toBe("Eletrônicos");
+    expect(l.category).toBe("Áudio");
+    expect(l.c7_category).toBe("Eletrônicos");
+    expect(l.category_regra).toBe(1);
     expect(l.brand).toBe("Inova");
     expect(l.weight).toBe(0.3);
     expect(l.stock_quantity).toBe(12);

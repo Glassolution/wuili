@@ -1,4 +1,5 @@
 import type { User } from "@supabase/supabase-js";
+import type { CategoriaVelo } from "../../supabase/functions/_shared/categoriasVelo";
 
 /**
  * Leitura do quiz de cadastro para recomendar produtos.
@@ -50,38 +51,30 @@ export const lerRespostasDoQuiz = (user: User | null): RespostasDoQuiz => {
 /**
  * Nicho do quiz -> categorias reais do catálogo.
  *
- * Os rótulos são os que existem em `catalog_products.category`. "moda" e
- * "saude" não têm categoria equivalente no catálogo hoje: em vez de forçar uma
- * correspondência ruim, ficam com o que mais se aproxima e o resto do peso vem
- * da avaliação e do volume de vendas.
+ * Os rótulos são as categorias fixas da Velo (`_shared/categoriasVelo.ts`), gravadas em
+ * `catalog_products.category`.
  */
-export const CATEGORIAS_POR_NICHO: Record<string, string[]> = {
-  beleza: ["Beleza e Cuidado Pessoal", "Maquiagem", "Salão & Barbearia"],
-  moda: ["Relogios e Smartwatchs", "Garrafas, Copos e Canecas", "Beleza e Cuidado Pessoal"],
+export const CATEGORIAS_POR_NICHO: Record<string, CategoriaVelo[]> = {
+  beleza: ["Beleza e Cuidados Pessoais", "Saúde e Bem-estar"],
+  moda: ["Moda e Acessórios", "Relógios e Smartwatches", "Beleza e Cuidados Pessoais"],
   tech: [
     "Informática",
-    "Celulares e Smartphones",
-    "Fones de Ouvido",
-    "Carregadores & Power Banks",
-    "Caixas de Som",
-    "Câmeras",
-    "Media Streaming",
+    "Celulares e Tablets",
+    "Áudio",
+    "TV e Vídeo",
+    "Foto e Criação de Conteúdo",
     "Games",
-    "Relogios e Smartwatchs",
+    "Relógios e Smartwatches",
+    "Segurança",
   ],
-  casa: [
-    "Casa e Utensílios Domésticos",
-    "Iluminação",
-    "Umidificadores & Ventiladores",
-    "Garrafas, Copos e Canecas",
-  ],
-  saude: ["Beleza e Cuidado Pessoal", "Salão & Barbearia", "Umidificadores & Ventiladores"],
+  casa: ["Casa e Organização", "Cozinha", "Iluminação", "Festas e Decoração"],
+  saude: ["Saúde e Bem-estar", "Beleza e Cuidados Pessoais", "Esporte e Lazer"],
 };
 
 /** Categorias que nunca entram na vitrine, independentemente do perfil. */
 export const CATEGORIAS_EXCLUIDAS = ["Fora de Estoque", "Anúncios em Massa", "Embalagens e Etiquetas"];
 
-export const categoriasDoPerfil = (respostas: RespostasDoQuiz): string[] =>
+export const categoriasDoPerfil = (respostas: RespostasDoQuiz): CategoriaVelo[] =>
   CATEGORIAS_POR_NICHO[respostas.nicho ?? ""] ?? [];
 
 type ProdutoPontuavel = {
