@@ -75,6 +75,7 @@
 //
 // Dinheiro só se move pelas funções do banco (c7_lancar e c7_reembolso_*: trava,
 // chave única, livro). Um PIX com erro de rede fica "enviando" (não reenvia sozinho).
+import { vendedoresComPlano } from "../_shared/planoDoVendedor.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { C7SemChave, cotarPedidoC7, lerCarteiraC7 } from "../_shared/c7Api.ts";
@@ -1281,14 +1282,16 @@ async function retirarNaoLigados(supa: Supa, simular: boolean) {
       .in("catalog_product_id", chaves.slice(i, i + 200)).in("status", ["active", "published", "paused"]);
     pubs.push(...((data ?? []) as PubRetirada[]));
   }
-  const aPausar = pubs.filter((p) => p.status !== "paused" && p.ml_item_id);
+  // Pausa só anúncio de vendedor com plano.
+  const comPlano = await vendedoresComPlano(supa);
+  const aPausar = pubs.filter((p) => p.status !== "paused" && p.ml_item_id && comPlano.has(p.user_id));
   const trocarMotivo = pubs.filter((p) => p.status === "paused" && PAUSAS_DA_VELO.includes(p.paused_reason ?? ""));
   const vendedores = new Set(pubs.map((p) => p.user_id));
   const resumoRetirada = {
     produtos: produtos.length,
     anuncios: pubs.length,
     a_pausar: aPausar.length,
-    ja_pausados: pubs.length - aPausar.length,
+    ja_pausados: pubs.filter((p) => p.status === "paused").length,
     vendedores: vendedores.size,
     exemplos: produtos.slice(0, 8).map((p) => p.title),
   };

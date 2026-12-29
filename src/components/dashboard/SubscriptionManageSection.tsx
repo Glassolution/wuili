@@ -155,7 +155,7 @@ const SubscriptionManageSection = () => {
           <ul className="mt-2 space-y-1.5 text-[13px] leading-5 text-[#525252] dark:text-zinc-300">
             <li>• Não haverá novas cobranças.</li>
             <li>• Você continua usando a Velo até {acessoAte ?? "o fim do período já pago"}.</li>
-            <li>• Os anúncios que você já publicou continuam no Mercado Livre.</li>
+            <li>• Quando o plano acabar, seus anúncios serão pausados no Mercado Livre. Nenhum é apagado: se você voltar, os que têm estoque são reativados.</li>
             <li>• Vale na hora, sem análise. Não há devolução do valor já pago.</li>
           </ul>
           <label className="mt-4 block text-[13px] font-medium text-[#0A0A0A] dark:text-white" htmlFor="motivo-cancelamento">

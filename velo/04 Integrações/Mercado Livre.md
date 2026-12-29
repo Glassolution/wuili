@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-03
+atualizado: 2026-12-28
 fontes: [CLAUDE.md §7, AGENTS.md, supabase/functions/ml-*]
 ---
 # Mercado Livre
@@ -20,7 +20,7 @@ Canal principal de venda. App ML: Client ID `5831446135077053`; redirect `https:
 Webhook `ml-orders-webhook-v2` só valida e enfileira; `ml-webhook-processor` (cron 1 min) processa → [[Webhook ML com fila]] → cria `dropship_orders` → [[Pedidos e dropshipping]].
 
 ## Sincronização
-`ml-sync-stock` (estoque e aumento de custo da C7, preservando margem; pausa em falhas), `ml-sync-listings-status`, `ml-sync-orders`, `ml-retry-shipping-labels`.
+`ml-sync-stock` (estoque e aumento de custo da C7, preservando margem; preço recusado vira aviso, não pausa; só vendedor com plano → [[Fim da assinatura pausa os anúncios]]), `ml-sync-listings-status`, `ml-sync-orders`, `ml-retry-shipping-labels`.
 
 Cron `ml-sync-stock-6h` (id 23, a cada hora no minuto 40). Cada rodada pega até 600 anúncios,
 ordenados pela fila de prioridade de `supabase/functions/ml-sync-stock/priority.ts`:

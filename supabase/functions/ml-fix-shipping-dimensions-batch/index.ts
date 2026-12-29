@@ -18,6 +18,7 @@
 //   ?limit=20  (default 20, max 50) — quantos itens processar nesta execução
 //   ?dry_run=1 — só reporta o que faria, não faz PUT
 
+import { vendedoresComPlano } from "../_shared/planoDoVendedor.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -286,7 +287,7 @@ Deno.serve(async (req) => {
       .in("status", ["active", "published"])
       .not("ml_item_id", "is", null)
       .order("created_at", { ascending: true })
-      .limit(limit);
+      .limit(1000);
 
     if (fetchErr) {
       return new Response(JSON.stringify({ error: fetchErr.message }), {
@@ -295,7 +296,9 @@ Deno.serve(async (req) => {
       });
     }
 
-    const targets = (rows ?? []) as Row[];
+    // Só mexe em anúncio de vendedor com plano.
+    const comPlano = await vendedoresComPlano(supabase);
+    const targets = ((rows ?? []) as Row[]).filter((r) => comPlano.has(r.user_id)).slice(0, limit);
 
     // Pré-carrega catálogo (external_id -> {weight, category}) num único query.
     const externalIds = Array.from(

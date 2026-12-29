@@ -99,7 +99,21 @@ const TermsPage = () => (
         9.1. O Usuário pode cancelar sua assinatura a qualquer momento pelo painel da Plataforma.
         O acesso permanece ativo até o fim do período já pago.
       </p>
-      <p>9.2. A Velo pode encerrar a conta do Usuário por violação destes Termos, sem reembolso do período remanescente.</p>
+      <p>
+        9.2. Encerrada a assinatura (fim do período pago após o cancelamento, expiração, falha de pagamento não
+        regularizada em 3 (três) dias ou reembolso do plano aprovado), a Velo pausará, sem excluir, os anúncios do Usuário
+        publicados pela Plataforma no Mercado Livre. O Usuário será avisado 3 (três) dias antes do término, quando houver
+        data prevista, no aplicativo e por e-mail.
+      </p>
+      <p>
+        9.3. A conta do Mercado Livre será desconectada da Plataforma depois que não houver pedido em aberto. O Saldo Velo
+        permanece visível e disponível para saque, conforme as regras de saque.
+      </p>
+      <p>
+        9.4. Se o Usuário contratar novo plano e reconectar o Mercado Livre, a Velo atualizará preço e estoque e reativará os
+        anúncios pausados por esse motivo que ainda tenham estoque.
+      </p>
+      <p>9.5. A Velo pode encerrar a conta do Usuário por violação destes Termos, sem reembolso do período remanescente.</p>
     </LegalSection>
 
     <LegalSection title="10. Alterações nos Termos">

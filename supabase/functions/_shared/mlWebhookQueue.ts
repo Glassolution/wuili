@@ -11,6 +11,7 @@
  *    user_publications, token refresh, GET /items, GET /orders, insert order.
  */
 
+import { vendedorTemPlano } from "./planoDoVendedor.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { escolherDonoDaVenda, ordenarIntegracoes, type IntegracaoCandidata } from "./mlIntegrationOwner.ts";
 import { mlFetch } from "./mlClient.ts";
@@ -431,7 +432,8 @@ async function handleOrdersTopic(
 
   if (stockIssue && mlItemId) {
     try {
-      await pauseListingOutOfStock(
+      // Automação em anúncio só para quem tem plano; a venda em si segue normal.
+      if (await vendedorTemPlano(supabase, integration.user_id as string)) await pauseListingOutOfStock(
         supabase,
         integration.user_id as string,
         accessToken,

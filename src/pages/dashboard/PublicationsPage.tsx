@@ -22,6 +22,7 @@ import DashboardPageShell from "@/components/dashboard/DashboardPageShell";
 import { veloToast } from "@/components/ui/velo-toast";
 import MascoteVelo from "@/components/MascoteVelo";
 import { produtoPelaApi, useAcessoC7 } from "@/components/dashboard/compraC7/compraC7";
+import { avisoDoAnuncio } from "@/lib/avisoDoAnuncio";
 
 /*
   Publicações (29/11/2026, pedido do dono: "como a imagem 2, mais clean"): modelo
@@ -50,6 +51,9 @@ type Publication = {
   supplier_url: string | null;
   /** catalog_products.c7_link_status do produto: "ligado" = comprado pela API da C7. */
   c7_link_status: string | null;
+  paused_reason?: string | null;
+  preco_recusado_custo?: number | null;
+  preco_sugerido?: number | null;
 };
 
 type TabFilter = "all" | "active" | "draft" | "archived";
@@ -526,6 +530,7 @@ const PublicationsPage = () => {
               const semLinkDoFornecedor = produtoPelaApi(apiLiberada, pub.c7_link_status);
               const deleting = deletingId === pub.id;
               const abrir = () => navigate(`/dashboard/publicacoes/${pub.id}`);
+              const aviso = avisoDoAnuncio(pub);
 
               return (
                 <li
@@ -551,6 +556,11 @@ const PublicationsPage = () => {
                     <p className="mt-1 truncate text-[13.5px] text-[#A1A1AA]">
                       Mercado Livre{pub.ml_item_id ? <span className="text-[#71717A]"> · {pub.ml_item_id}</span> : null}
                     </p>
+                    {aviso && (
+                      <button type="button" onClick={abrir} className="mt-1 block max-w-full text-left text-[13px] font-medium leading-[17px] text-[#B45309] hover:underline">
+                        {aviso.curto}
+                      </button>
+                    )}
                     {/* Em telas menores, preço e status vão embaixo do nome. */}
                     <p className="mt-1 flex items-center gap-2 text-[13px] min-[1180px]:hidden">
                       <span className="font-medium text-[#18181B]">{formatBRL(preco)}</span>

@@ -1,6 +1,7 @@
 // Corrige peso e medidas dos anúncios que já estão no ar.
 // Somente GET + PUT dos campos de embalagem: não toca em preço, título,
 // fotos ou estoque. Roda em lotes (cron) e pode ser disparada por um admin.
+import { vendedoresComPlano } from '../_shared/planoDoVendedor.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { getSellerAccessToken } from '../_shared/mlSellerToken.ts'
@@ -56,16 +57,25 @@ Deno.serve(async (req) => {
 
   const limit = Math.min(Number(body.limit ?? 40) || 40, 100)
 
-  // 1) Enfileira anúncios ativos ainda não verificados.
-  const { data: pendentes } = await supabase
-    .from('user_publications')
-    .select('id, user_id, ml_item_id, catalog_product_id')
-    .eq('status', 'active')
-    .is('dimensions_ok', null)
-    .not('ml_item_id', 'is', null)
-    .limit(500)
+  // Só mexe em anúncio de vendedor com plano.
+  const comPlano = await vendedoresComPlano(supabase)
 
-  if (pendentes && pendentes.length > 0) {
+  // 1) Enfileira anúncios ativos ainda não verificados.
+  const pendentes: Array<{ id: string; user_id: string; ml_item_id: string; catalog_product_id: string | null }> = []
+  const donos = [...comPlano]
+  for (let i = 0; i < donos.length && pendentes.length < 500; i += 150) {
+    const { data } = await supabase
+      .from('user_publications')
+      .select('id, user_id, ml_item_id, catalog_product_id')
+      .eq('status', 'active')
+      .is('dimensions_ok', null)
+      .not('ml_item_id', 'is', null)
+      .in('user_id', donos.slice(i, i + 150))
+      .limit(500)
+    pendentes.push(...(data ?? []))
+  }
+
+  if (pendentes.length > 0) {
     await supabase.from('ml_dimension_fixes').upsert(
       pendentes.map((p) => ({
         user_id: p.user_id,
@@ -78,14 +88,21 @@ Deno.serve(async (req) => {
   }
 
   // 2) Processa um lote.
-  const { data: fila } = await supabase
+  const { data: naFila } = await supabase
     .from('ml_dimension_fixes')
     .select('id, user_id, ml_item_id, publication_id, attempts, paused_by_velo')
     .eq('status', 'pending')
     .lt('attempts', 8)
     .lte('next_attempt_at', new Date().toISOString())
     .order('created_at', { ascending: true })
-    .limit(limit)
+    .limit(1000)
+  // Sem plano: volta a olhar em 7 dias, para não travar a fila.
+  const semPlano = (naFila ?? []).filter((f) => !comPlano.has(f.user_id)).map((f) => f.id)
+  const daquiSeteDias = new Date(Date.now() + 7 * 86_400_000).toISOString()
+  for (let i = 0; i < semPlano.length; i += 200) {
+    await supabase.from('ml_dimension_fixes').update({ next_attempt_at: daquiSeteDias }).in('id', semPlano.slice(i, i + 200))
+  }
+  const fila = (naFila ?? []).filter((f) => comPlano.has(f.user_id)).slice(0, limit)
 
   const tokensPorUsuario = new Map<string, string | null>()
   let corrigidos = 0

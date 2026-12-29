@@ -46,3 +46,6 @@ Tabelas: [[Tabelas - Reembolsos]]. Front: `src/components/help-center/RefundChat
 
 ## Pergunta opcional "O que faltou na Velo pra dar certo pra você?" (28/12/2026)
 A atendente pergunta uma vez; a pessoa pode pular e nada trava. A resposta vai em `o_que_faltou` na proposta, aparece editável no cartão e entra no `reason_details` como "O que faltou na Velo: …" (sem coluna nova). O `RefundReviewDialog` mostra em destaque (`separarOQueFaltou`).
+
+## Anúncios depois do reembolso (28/12/2026)
+Reembolso aprovado **pausa** os anúncios na hora (antes encerrava) → [[Fim da assinatura pausa os anúncios]].

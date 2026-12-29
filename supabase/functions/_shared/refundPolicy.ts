@@ -164,3 +164,7 @@ export function getRefundMode(
   if (subscription.purchase_kind === "lifetime") return "vitalicio";
   return subscription.cancel_at_period_end ? "cancelado" : "cancelamento";
 }
+
+/** O que acontece com os anúncios no fim do plano: fonte única para o suporte e o Atlas (migration 0116). */
+export const FIM_DO_PLANO_ANUNCIOS =
+  `Quando o plano acaba (renovação cancelada e período terminado, Pix não renovado, pagamento que falhou há mais de 3 dias ou reembolso do plano aprovado), a Velo pausa todos os anúncios da pessoa no Mercado Livre. Nunca encerra nem apaga. Ela é avisada 3 dias antes, no app e por e-mail; se o pagamento falhar, tem 3 dias para regularizar; no reembolso aprovado a pausa é na hora. A conta do Mercado Livre só é desconectada da Velo depois que não houver pedido em aberto. O Saldo Velo continua visível em Pedidos e dá para sacar. Se a pessoa assinar de novo e reconectar o Mercado Livre, a Velo atualiza preço e estoque e reativa só os anúncios pausados por esse motivo que ainda têm estoque.`;

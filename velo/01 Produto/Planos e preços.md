@@ -1,8 +1,10 @@
 ---
-atualizado: 2026-12-03
+atualizado: 2026-12-28
 fontes: [src/lib/planPricing.ts, src/lib/planLimits.ts]
 ---
 # Planos e preços
+
+> 28/12/2026: a trava `FREE_PUBLICATION_USED` não existe mais no código; quem não tem plano pago conta como sem plano.
 
 O **plano grátis é utilizável** e inclui 1 publicação no Mercado Livre, uma única vez na vida da conta; pausar, excluir ou encerrar não libera outra. Na segunda tentativa, abre o modal de planos. Planos pagos: `base`, `pro`, `business` (há também `go`, com limites iguais ao base).
 

@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
     }
     const { data: pub } = await supabase
       .from("user_publications")
-      .select("id, user_id, ml_item_id, title, price, cost_price, catalog_product_id")
+      .select("id, user_id, ml_item_id, title, price, cost_price, catalog_product_id, preco_recusado_custo")
       .eq("id", publicationId)
       .maybeSingle();
 
@@ -153,6 +153,10 @@ Deno.serve(async (req) => {
     const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (synced.price !== undefined) updates.price = synced.price;
     if (synced.title !== undefined) updates.title = synced.title;
+    // A pessoa ajustou o preço depois da recusa do ML: vale o preço dela sobre o custo novo.
+    if (synced.price !== undefined && pub.preco_recusado_custo != null) {
+      Object.assign(updates, { cost_price: Number(pub.preco_recusado_custo), preco_recusado_em: null, preco_recusado_custo: null, preco_sugerido: null });
+    }
     // Sincroniza o custo com o preço atual do produto no catálogo (C7Drop).
     if (pub.catalog_product_id) {
       const { data: cat } = await supabase

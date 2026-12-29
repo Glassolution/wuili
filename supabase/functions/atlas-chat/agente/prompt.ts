@@ -7,7 +7,7 @@
  */
 import { ATLAS_NAV_ITEMS } from "../../_shared/atlas-knowledge.ts";
 import { textoDosPlanos } from "../../_shared/atlas-planos.ts";
-import { CANCEL_PAGE_HOW, REFUND_PAGE_HOW, REFUND_WINDOW_DAYS } from "../../_shared/refundPolicy.ts";
+import { CANCEL_PAGE_HOW, FIM_DO_PLANO_ANUNCIOS, REFUND_PAGE_HOW, REFUND_WINDOW_DAYS } from "../../_shared/refundPolicy.ts";
 import { REGRA_MARCA_NO_TITULO } from "../../_shared/tituloMarca.ts";
 import { REGRAS_DA_FALA_DO_TILO } from "../../_shared/atlas-writing.ts";
 import { ORIENTACAO_REATIVACAO } from "./disponibilidade.ts";
@@ -129,7 +129,7 @@ Planos de hoje, gerados do código:
 ${textoDosPlanos()}
 . Para publicar no Mercado Livre é preciso um plano pago; nunca diga que existe publicação incluída nem use a palavra grátis para falar de plano. Quando a pessoa bater num limite, explique o que o próximo plano libera, sem pressão e sem prometer resultado.
 
-Reembolso da assinatura: até ${REFUND_WINDOW_DAYS} dias depois de contratar, pelo formulário da Central de Ajuda. ${REFUND_PAGE_HOW} Diga só onde fica, sem link e sem botão. Cancelar a renovação: ${CANCEL_PAGE_HOW} O acesso segue até o fim do período pago, e os anúncios continuam no Mercado Livre.
+Reembolso da assinatura: até ${REFUND_WINDOW_DAYS} dias depois de contratar, pelo formulário da Central de Ajuda. ${REFUND_PAGE_HOW} Diga só onde fica, sem link e sem botão. Cancelar a renovação: ${CANCEL_PAGE_HOW} O acesso segue até o fim do período pago. ${FIM_DO_PLANO_ANUNCIOS}
 </a_velo>
 
 <honestidade>

@@ -15,7 +15,11 @@
 //    (sinal de scraper/C7 fora do ar), abortamos sem pausar nada.
 //  • Quando o custo C7 aumenta, o preço de venda sobe na mesma proporção para
 //    preservar a margem configurada pelo lojista. Quedas de custo não reduzem
-//    o preço. Se o ML recusar o reajuste, o anúncio é pausado e o lojista avisado.
+//    o preço. Se o ML recusar o reajuste, o anúncio NÃO é pausado: o lojista recebe
+//    o custo novo e um preço sugerido (_shared/precoRecusado.ts).
+//  • Só mexe em anúncio de vendedor com plano (_shared/planoDoVendedor.ts).
+//  • Quem voltou a assinar: anúncio pausado por 'assinatura_encerrada' recebe preço e
+//    estoque primeiro e só então volta ao ar.
 //
 // Modos:
 //  • Cron / service role (sem body): percorre todos os usuários.
@@ -30,6 +34,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { mlFetch } from "../_shared/mlClient.ts";
 import { ordenarPorPrioridade, prioridadeDaPublicacao } from "./priority.ts";
 import { isDeadRefreshError, markRefreshTokenDead } from "../_shared/mlSellerToken.ts";
+import { estoqueDaVariante, norm } from "../_shared/estoqueVariante.ts";
+import { vendedoresComPlano } from "../_shared/planoDoVendedor.ts";
+import { avisoPrecoRecusado, mlRecusouOPreco, precoSugerido, recusaRecente } from "../_shared/precoRecusado.ts";
+import { MOTIVO_ASSINATURA } from "../_shared/assinaturaFim.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -71,6 +79,8 @@ type Pub = {
   variation_group_id?: string | null;
   price: number | null;
   cost_price: number | null;
+  preco_recusado_em?: string | null;
+  preco_recusado_custo?: number | null;
 };
 
 type CatalogRow = {
@@ -88,38 +98,6 @@ type CatalogRow = {
 type Supa = any;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-const norm = (v: unknown) =>
-  String(v ?? "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-/**
- * Estoque do fornecedor para um valor específico de variação (ex.: "Azul").
- *
- * IMPORTANTE: o C7Drop só informa estoque por variante quando o produto tem
- * `manageStock=true` (gravado como `stock_managed: true` pelo scraper). Na
- * maioria dos produtos esse dado não existe e a variante vem com `stock: 0`,
- * o que NÃO significa que aquela cor/tamanho acabou. Nesses casos devolvemos
- * `null` para o chamador cair no estoque do produto pai.
- */
-function estoqueDaVariante(variantsRaw: unknown, value: string): number | null {
-  let parsed: unknown = variantsRaw;
-  if (typeof parsed === "string") {
-    try { parsed = JSON.parse(parsed); } catch { return null; }
-  }
-  if (!Array.isArray(parsed)) return null;
-  const alvo = norm(value);
-  let encontrado: number | null = null;
-  for (const item of parsed) {
-    if (!item || typeof item !== "object") continue;
-    const row = item as { value?: unknown; stock?: unknown; stock_managed?: unknown };
-    if (norm(row.value) !== alvo) continue;
-    // Só confiamos no número quando ele reflete dado real do fornecedor.
-    if (row.stock_managed !== true) continue;
-    const st = Math.max(0, Math.floor(Number(row.stock ?? 0)));
-    encontrado = Math.max(encontrado ?? 0, st);
-  }
-  return encontrado;
-}
 
 /**
  * Custo de uma variação, quando a sync da C7 gravou (variação ligada e com
@@ -212,6 +190,12 @@ async function updateItem(
   return { ok: false, error: `HTTP ${res.status}: ${txt.substring(0, 300)}` };
 }
 
+async function lerPreco(token: string, itemId: string): Promise<number | null> {
+  const res = await mlFetch(`https://api.mercadolibre.com/items/${itemId}?attributes=price`, { headers: { Authorization: `Bearer ${token}` } });
+  const data = (await res.json().catch(() => null)) as { price?: number } | null;
+  return res.ok && Number(data?.price) > 0 ? Number(data!.price) : null;
+}
+
 /**
  * Estoque em anúncio COM variação.
  *
@@ -283,7 +267,8 @@ type UserResult = {
   reactivated: number;
   quantityFixed: number;
   pricesUpdated: number;
-  priceFailuresPaused: number;
+  /** Aumento recusado pelo ML nesta rodada (aviso ao vendedor, sem pausar). */
+  priceRefused: number;
   errors: number;
   deadListings: number;
   timedOut?: boolean;
@@ -307,7 +292,7 @@ async function syncUser(
     reactivated: 0,
     quantityFixed: 0,
     pricesUpdated: 0,
-    priceFailuresPaused: 0,
+    priceRefused: 0,
     errors: 0,
     deadListings: 0,
     details: [],
@@ -352,6 +337,7 @@ async function syncUser(
     const isPaused = pub.status === "paused";
     const pausedByVelo = pub.paused_reason === PAUSED_BY_VELO;
     const pausedByPrice = pub.paused_reason === PAUSED_PRICE_SYNC;
+    const pausedByAssinatura = pub.paused_reason === MOTIVO_ASSINATURA;
 
     // ---- 0. Aumento de custo → preservar a mesma proporção custo/preço.
     // O custo local só avança depois que o ML confirma o novo preço. Assim,
@@ -360,8 +346,9 @@ async function syncUser(
     const custoVariante = pub.variation_value ? custoDaVariante(product.variants, pub.variation_value) : null;
     const newCost = Number(custoVariante ?? product.cost_price ?? 0);
     const oldPrice = Number(pub.price ?? 0);
-    if (oldCost > 0 && newCost > oldCost && oldPrice > 0) {
-      const newPrice = Math.round((oldPrice * newCost / oldCost) * 100) / 100;
+    let precoEmDia = !(oldCost > 0 && newCost > oldCost);
+    if (!precoEmDia && oldPrice > 0 && !recusaRecente(pub, newCost)) {
+      const newPrice = precoSugerido(oldPrice, oldCost, newCost);
       result.details.push({
         ml_item_id: pub.ml_item_id,
         action: "price_increase",
@@ -371,55 +358,47 @@ async function syncUser(
         new_price: newPrice,
       });
       if (!dryRun) {
-        const priceResult = await updateItem(token!, pub.ml_item_id, { price: newPrice });
-        await sleep(REQUEST_DELAY_MS);
-        if (!priceResult.ok) {
-          const pauseResult = await updateItem(token!, pub.ml_item_id, { status: "paused" });
+        // Já foi recusado antes: se a pessoa ajustou o preço no Mercado Livre, vale o dela.
+        const precoNoMl = pub.preco_recusado_custo != null ? await lerPreco(token!, pub.ml_item_id) : null;
+        const ajustadoPelaPessoa = precoNoMl !== null && Math.abs(precoNoMl - oldPrice) >= 0.01;
+        if (!ajustadoPelaPessoa) {
+          const priceResult = await updateItem(token!, pub.ml_item_id, { price: newPrice });
           await sleep(REQUEST_DELAY_MS);
-          if (pauseResult.ok) {
-            await supabase
-              .from("user_publications")
-              .update({
-                status: "paused",
-                paused_reason: PAUSED_PRICE_SYNC,
-                stock_synced_at: new Date().toISOString(),
-              })
-              .eq("id", pub.id);
-            result.priceFailuresPaused++;
-          }
-          result.errors++;
-          if (!pausedByPrice) {
-            await notify(
-              supabase,
-              userId,
-              pauseResult.ok
-                ? "Anúncio pausado para proteger sua margem"
-                : "Atenção: preço não atualizado no Mercado Livre",
-              pauseResult.ok
-                ? `O custo de "${product.title ?? pub.ml_item_id}" aumentou de R$ ${oldCost.toFixed(2)} para R$ ${newCost.toFixed(2)}, mas o Mercado Livre recusou o novo preço. Pausamos o anúncio para evitar venda com prejuízo.`
-                : `O custo de "${product.title ?? pub.ml_item_id}" aumentou e o Mercado Livre recusou o novo preço. Também não foi possível pausar o anúncio; revise-o o quanto antes.`,
-            );
-          }
-          console.warn(`[ml-sync-stock] preço falhou ${pub.ml_item_id}: ${priceResult.error}`);
-          continue;
-        }
+          if (!priceResult.ok) {
+            const dead = deadStatusFrom(priceResult.error);
+            if (dead) {
+              await markLocalStatus(supabase, pub.id, dead);
+              result.deadListings++;
+              continue;
+            }
+            console.warn(`[ml-sync-stock] preço falhou ${pub.ml_item_id}: ${priceResult.error}`);
+            if (mlRecusouOPreco(priceResult.error)) {
+              result.priceRefused++;
+              await supabase.from("user_publications").update({
+                preco_recusado_em: new Date().toISOString(), preco_recusado_custo: newCost, preco_sugerido: newPrice,
+              }).eq("id", pub.id);
+              // Um aviso por custo novo; as próximas tentativas são silenciosas.
+              if (Number(pub.preco_recusado_custo ?? 0) !== newCost) {
+                await supabase.from("notifications").insert(avisoPrecoRecusado({
+                  userId, pubId: pub.id, produto: product.title ?? pub.ml_item_id,
+                  custoAntigo: oldCost, custoNovo: newCost, preco: oldPrice, sugerido: newPrice, pausado: isPaused,
+                }));
+              }
+            } else {
+              result.errors++;
+            }
+          } else precoEmDia = true;
+        } else precoEmDia = true;
 
-        const publicationUpdate: Record<string, unknown> = {
-          price: newPrice,
-          cost_price: newCost,
-          stock_synced_at: new Date().toISOString(),
-        };
-        if (pausedByPrice && available) {
-          const activation = await updateItem(token!, pub.ml_item_id, { status: "active" });
-          await sleep(REQUEST_DELAY_MS);
-          if (activation.ok) {
-            publicationUpdate.status = "active";
-            publicationUpdate.paused_reason = null;
-            result.reactivated++;
-          }
+        if (precoEmDia) {
+          await supabase.from("user_publications").update({
+            price: ajustadoPelaPessoa ? precoNoMl : newPrice,
+            cost_price: newCost,
+            stock_synced_at: new Date().toISOString(),
+            preco_recusado_em: null, preco_recusado_custo: null, preco_sugerido: null,
+          }).eq("id", pub.id);
+          result.pricesUpdated++;
         }
-        await supabase.from("user_publications").update(publicationUpdate).eq("id", pub.id);
-        result.pricesUpdated++;
       }
     }
 
@@ -429,7 +408,7 @@ async function syncUser(
     // ---- 0b. Saiu do catálogo (retirada dos não ligados) e já estava pausado pela Velo:
     // troca o motivo para não reativar quando o estoque voltar.
     const foraDoCatalogo = product.is_active === false && !!product.c7_retirado_em;
-    if (foraDoCatalogo && isPaused && (pausedByVelo || pausedByPrice)) {
+    if (foraDoCatalogo && isPaused && (pausedByVelo || pausedByPrice || pausedByAssinatura)) {
       if (!dryRun) {
         await supabase.from("user_publications").update({ paused_reason: PAUSED_FORA_DO_CATALOGO, stock_synced_at: new Date().toISOString() }).eq("id", pub.id);
       }
@@ -481,8 +460,8 @@ async function syncUser(
     // Pausa por preço recusado no ML também volta quando o custo do catálogo
     // deixou de estar acima do custo do anúncio (ex.: custo voltou ao antigo):
     // a margem que motivou a pausa já não está em risco.
-    const custoNaoSubiu = !(oldCost > 0 && newCost > oldCost);
-    if (available && isPaused && (pausedByVelo || (pausedByPrice && custoNaoSubiu))) {
+    // Quem voltou a assinar segue a mesma regra: só volta ao ar com o preço em dia.
+    if (available && isPaused && (pausedByVelo || ((pausedByPrice || pausedByAssinatura) && precoEmDia))) {
       const qty = qtyParaEnviar(stock);
       result.details.push({ ml_item_id: pub.ml_item_id, action: "reactivate", stock });
       if (dryRun) continue;
@@ -589,7 +568,7 @@ Deno.serve(async (req) => {
       : null;
 
     // ---- Publicações rastreáveis (paginado: o PostgREST corta em 1000 linhas)
-    const pubs: Pub[] = [];
+    let pubs: Pub[] = [];
     const PAGE = 1000;
     // Com externalIds, lê só os anúncios desses produtos (em fatias de 200 ids).
     const fatias: Array<string[] | null> = externalIds
@@ -599,7 +578,7 @@ Deno.serve(async (req) => {
       for (let from = 0; from < 20_000; from += PAGE) {
         let pubQuery = supabase
           .from("user_publications")
-          .select("id,user_id,ml_item_id,status,catalog_product_id,paused_reason,stock_synced_at,variation_value,variation_group_id,price,cost_price")
+          .select("id,user_id,ml_item_id,status,catalog_product_id,paused_reason,stock_synced_at,variation_value,variation_group_id,price,cost_price,preco_recusado_em,preco_recusado_custo")
           .not("catalog_product_id", "is", null)
           .in("status", SYNCABLE_STATUSES)
           .order("stock_synced_at", { ascending: true, nullsFirst: true })
@@ -620,6 +599,11 @@ Deno.serve(async (req) => {
       pubs.sort((a, b) => String(a.stock_synced_at ?? "").localeCompare(String(b.stock_synced_at ?? "")) || a.id.localeCompare(b.id));
     }
 
+
+    // Automação só para quem tem plano. Se a consulta falhar, a rodada para aqui sem mexer em nada.
+    const comPlano = await vendedoresComPlano(supabase);
+    const totalLidas = pubs.length;
+    pubs = pubs.filter((p) => comPlano.has(p.user_id));
 
     if (pubs.length === 0) {
       return new Response(
@@ -694,7 +678,7 @@ Deno.serve(async (req) => {
     }
 
     const perUser: Record<string, unknown> = {};
-    let checked = 0, paused = 0, reactivated = 0, quantityFixed = 0, pricesUpdated = 0, priceFailuresPaused = 0, errors = 0, deadListings = 0;
+    let checked = 0, paused = 0, reactivated = 0, quantityFixed = 0, pricesUpdated = 0, priceRefused = 0, errors = 0, deadListings = 0;
     const deadline = inicio + TIME_BUDGET_MS;
     let timedOut = false;
 
@@ -708,7 +692,7 @@ Deno.serve(async (req) => {
       reactivated += r.reactivated;
       quantityFixed += r.quantityFixed;
       pricesUpdated += r.pricesUpdated;
-      priceFailuresPaused += r.priceFailuresPaused;
+      priceRefused += r.priceRefused;
       errors += r.errors;
       deadListings += r.deadListings;
     }
@@ -727,7 +711,8 @@ Deno.serve(async (req) => {
             reactivated,
             quantityFixed,
             pricesUpdated,
-            priceFailuresPaused,
+            priceRefused,
+            semPlanoIgnoradas: totalLidas - pubs.length,
             errors,
             deadListings,
             timedOut,

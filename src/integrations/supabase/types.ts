@@ -6542,6 +6542,9 @@ export type Database = {
           package_weight_g: number | null
           paused_reason: string | null
           permalink: string | null
+          preco_recusado_custo: number | null
+          preco_recusado_em: string | null
+          preco_sugerido: number | null
           price: number | null
           published_at: string | null
           status: string | null
@@ -6572,6 +6575,9 @@ export type Database = {
           package_weight_g?: number | null
           paused_reason?: string | null
           permalink?: string | null
+          preco_recusado_custo?: number | null
+          preco_recusado_em?: string | null
+          preco_sugerido?: number | null
           price?: number | null
           published_at?: string | null
           status?: string | null
@@ -6601,6 +6607,9 @@ export type Database = {
           package_weight_g?: number | null
           paused_reason?: string | null
           permalink?: string | null
+          preco_recusado_custo?: number | null
+          preco_recusado_em?: string | null
+          preco_sugerido?: number | null
           price?: number | null
           published_at?: string | null
           status?: string | null

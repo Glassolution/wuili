@@ -7,6 +7,7 @@ fontes: [supabase/functions/]
 Pasta `supabase/functions/<nome>/index.ts`. Regras: `supabase/functions/AGENTS.md`. Helpers → [[Módulos compartilhados]].
 
 ## Mercado Livre → [[Mercado Livre]]
+- Fim do plano: `assinatura-encerramento` (cron 10 min: avisa, pausa, desconecta, chama a volta) → [[Fim da assinatura pausa os anúncios]]
 - Conta: `ml-connect`, `ml-callback` (salva token), `ml-account-info`, `ml-seller-status`, `ml-seller-readiness-refresh`, `ml-setup-webhook`
 - Anúncios: `ml-publish`, `ml-update-listing`, `ml-delete-listing`, `ml-item-details`, `ml-search`, `ml-sync-listings-status`, `ml-sync-stock` (estoque e custo C7; pausa por preço recusado volta ao ar quando o custo deixa de estar acima do custo do anúncio; fila por prioridade em `priority.ts` → [[Mercado Livre]]), `auto-publish-pending`
 - Pedidos: `ml-orders-webhook-v2` (ack rápido → fila), `ml-webhook-processor` (cron 1 min), `ml-orders-webhook` (antigo), `ml-sync-orders`, `ml-sync-shipments` (cron 15 min, situação do envio), `ml-retry-shipping-labels`, `ml-backfill-*`

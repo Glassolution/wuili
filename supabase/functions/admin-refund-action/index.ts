@@ -258,32 +258,18 @@ Deno.serve(async (req) => {
         try { await recordRefundedIdentity(admin, refund.user_id); } catch (e) { console.error("recordRefundedIdentity", e); }
       }
 
-      // Derrubar publicações ativas no ML
-      if (!isSandboxRefund) try {
-        const { data: integ } = await admin.from("user_integrations")
-          .select("access_token").eq("user_id", refund.user_id).eq("platform", "mercadolivre").maybeSingle();
-        const { data: pubs } = await admin.from("user_publications")
-          .select("id, ml_item_id").eq("user_id", refund.user_id).eq("status", "active");
-        if (integ?.access_token && pubs?.length) {
-          for (const p of pubs) {
-            try {
-              await fetch(`https://api.mercadolibre.com/items/${p.ml_item_id}`, {
-                method: "PUT",
-                headers: { Authorization: `Bearer ${integ.access_token}`, "Content-Type": "application/json" },
-                body: JSON.stringify({ status: "paused" }),
-              });
-              await fetch(`https://api.mercadolibre.com/items/${p.ml_item_id}`, {
-                method: "PUT",
-                headers: { Authorization: `Bearer ${integ.access_token}`, "Content-Type": "application/json" },
-                body: JSON.stringify({ status: "closed" }),
-              });
-            } catch (e) { console.error("ml close", e); }
-          }
-        }
-        await admin.from("user_publications")
-          .update({ status: "closed", updated_at: new Date().toISOString() })
-          .eq("user_id", refund.user_id).eq("status", "active");
-      } catch (e) { console.error("derrubar pubs", e); }
+      // Plano acabou agora: pausa os anúncios (nunca encerra) e segue o fluxo do fim da assinatura.
+      // Se esta chamada falhar, o cron da função faz o mesmo em até 10 minutos.
+      if (!isSandboxRefund) {
+        const pausa = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/assinatura-encerramento`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` },
+          body: JSON.stringify({ acao: "usuario", user_id: refund.user_id }),
+        }).then((r) => r.text()).catch((e) => console.error("pausar anúncios do reembolso", e));
+        // deno-lint-ignore no-explicit-any -- EdgeRuntime não tem tipagem no Deno
+        const rt = (globalThis as any).EdgeRuntime;
+        if (rt?.waitUntil) rt.waitUntil(pausa); else await pausa;
+      }
     }
 
     if (message) await logResponse(admin, refund_id, callerId, message);

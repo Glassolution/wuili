@@ -620,7 +620,7 @@ function CartaoConfirmacao({
         />
         <span>
           <strong className="font-semibold text-[#0F172A]">Entendo que, se o reembolso for aprovado, meu acesso será encerrado:</strong> o
-          plano acaba na hora, os anúncios publicados pela Velo no Mercado Livre são encerrados e novas publicações ficam bloqueadas por 30
+          plano acaba na hora, os anúncios publicados pela Velo no Mercado Livre são pausados e novas publicações ficam bloqueadas por 30
           dias. Também entendo que a renovação é cancelada assim que eu enviar o pedido.
         </span>
       </label>

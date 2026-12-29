@@ -273,7 +273,7 @@ export const guideSections: GuideSection[] = [
           "Peça o cancelamento no chat de suporte: você recebe o link da página Gerenciar assinatura.",
           "Abra o link logado na sua conta e toque em Cancelar renovação.",
           "O acesso continua até o fim do ciclo já pago.",
-          "Anúncios já publicados no seu Mercado Livre continuam lá — cancelar a Velo não apaga anúncios.",
+          "Quando o plano acaba, seus anúncios são pausados no Mercado Livre, nunca apagados. Se você voltar, os que têm estoque são reativados.",
           "Para excluir os dados da conta em definitivo, abra chamado no Suporte pedindo exclusão (LGPD).",
         ],
       },

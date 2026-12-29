@@ -23,7 +23,7 @@ export function prioridadeDaPublicacao(pub: PubPrioridade, produto: ProdutoPrior
   if (!disponivel && !pausado) return PRIORIDADES.PAUSAR_SEM_ESTOQUE;
   const custoAntigo = Number(pub.cost_price ?? 0), custoNovo = Number(produto.cost_price ?? 0);
   if (custoAntigo > 0 && custoNovo > custoAntigo && Number(pub.price ?? 0) > 0) return PRIORIDADES.CUSTO_SUBIU;
-  if (disponivel && pausado && pub.paused_reason === "velo_out_of_stock") return PRIORIDADES.REATIVAR;
+  if (disponivel && pausado && ["velo_out_of_stock", "assinatura_encerrada"].includes(pub.paused_reason ?? "")) return PRIORIDADES.REATIVAR;
   if (!pub.stock_synced_at) return PRIORIDADES.NUNCA_CONFERIDO;
   return PRIORIDADES.ROTINA;
 }

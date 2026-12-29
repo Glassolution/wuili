@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-03
+atualizado: 2026-12-28
 fontes: [AGENTS.md, roadmap.md]
 ---
 # Assinatura e checkout
@@ -26,3 +26,5 @@ Ver também: [[ValidaPay]], [[Planos e preços]], [[Tabelas - Assinaturas e paga
 - Base R$39,90 e Pro R$79,90; Business R$189,90. As regras históricas de desconto descritas acima não estão mais em vigor. Listas COUPONS vazias no cliente/servidor, OFERTA_BOAS_VINDAS.ativa=false (inclusive Sandbox), PLAN_DISCOUNTS_ENABLED=false impede desconto de indicação.
 - Cards/modais de convite promocional ocultos; links antigos de convite levam ao cadastro sem promoção. Links com cupom não reduzem o pagamento. Modal, checkout, landing, termos e suporte alinhados; aviso mensal de renovação preservado.
 - Configuração de preço do provedor compartilhada entre checkout e upgrade em `_shared/planPriceConfig.ts`; preços novos sem mexer em contratos existentes. Validado modal/checkout autenticados, 27 testes Vitest e 3 Deno, e duas páginas ValidaPay sem pagamento.
+
+- **Fim do plano (28/12/2026):** anúncios pausados e ML desconectado sem pedido em aberto → [[Fim da assinatura pausa os anúncios]].

@@ -5,6 +5,7 @@ import { ArrowLeft, Save, Image as ImageIcon, Package } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { veloToast } from "@/components/ui/velo-toast";
+import { avisoDoAnuncio } from "@/lib/avisoDoAnuncio";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Publication = {
@@ -23,6 +24,9 @@ type Publication = {
   updated_at: string | null;
   package_dimensions: string | null;
   package_weight_g: number | null;
+  paused_reason?: string | null;
+  preco_recusado_custo?: number | null;
+  preco_sugerido?: number | null;
 };
 
 // Retorno da edge function ml-item-details (fotos e status vivos no ML).
@@ -169,7 +173,7 @@ const ProductDetailPage = () => {
       return (data?.cost_price as number | undefined) ?? null;
     },
   });
-  const supplierCost = catalogCost ?? product?.cost_price ?? null;
+  const supplierCost = catalogCost ?? product?.preco_recusado_custo ?? product?.cost_price ?? null;
 
   // ── Local State ────────────────────────────────────────────────────────────
   // Apenas campos que realmente são salvos: título e preço vão para o Mercado
@@ -257,6 +261,7 @@ const ProductDetailPage = () => {
   // O ML é a fonte da verdade do status; o banco é o fallback offline.
   const liveStatus = mlItem?.ok ? mlItem.status ?? product.status : product.status;
   const currentStatus = statusMeta(liveStatus);
+  const aviso = avisoDoAnuncio(product);
   const galleryImages = (mlItem?.pictures?.length ? mlItem.pictures : [product.thumbnail]).filter(
     (image): image is string => typeof image === "string" && image.length > 0,
   );
@@ -322,6 +327,30 @@ const ProductDetailPage = () => {
           </button>
         </div>
       </div>
+
+      {aviso && (
+        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-[#F1E3C8] bg-[#FFFBF2] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[13.5px] leading-[1.5] text-[#5B4312]">{aviso.completo}</p>
+          {aviso.sugerido !== null ? (
+            <button
+              type="button"
+              onClick={() => setRetailPrice(aviso.sugerido!)}
+              disabled={retailPrice === aviso.sugerido}
+              className="h-10 shrink-0 rounded-xl bg-[#111111] px-4 text-[13px] font-medium text-white transition-colors hover:bg-black/90 disabled:opacity-50"
+            >
+              {retailPrice === aviso.sugerido ? "Agora salve as alterações" : "Usar preço sugerido"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate("/dashboard/planos")}
+              className="h-10 shrink-0 rounded-xl bg-[#111111] px-4 text-[13px] font-medium text-white transition-colors hover:bg-black/90"
+            >
+              Ver planos
+            </button>
+          )}
+        </div>
+      )}
 
       {/* ── Meta Info ──────────────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-4 text-[12px] text-muted-foreground" style={{ letterSpacing: "-0.01em" }}>

@@ -34,6 +34,7 @@ export const motivoDaPausa = (status: string | null, motivo: string | null): str
   if (motivo === "velo_out_of_stock") return "O fornecedor ficou sem estoque. A Velo pausou para não vender o que não tem e reativa sozinha quando o estoque voltar.";
   if (motivo === "velo_fora_do_catalogo") return "O produto saiu do catálogo da Velo (a fornecedora não vende mais pela integração). A Velo pausou e esse anúncio não volta sozinho: dá para escolher outro produto no Catálogo.";
   if (motivo === "velo_price_sync_failed") return "O custo do fornecedor mudou e a Velo não conseguiu ajustar o preço, então pausou para proteger o que sobra por venda.";
+  if (motivo === "assinatura_encerrada") return "O plano da Velo acabou e os anúncios foram pausados (nenhum foi apagado). Assinando de novo e com o Mercado Livre conectado, os que têm estoque voltam sozinhos.";
   return motivo === "user_paused" ? "Pausado por você. A Velo não reativa esse sozinha." : "O motivo não está registrado. Precisa conferir no Mercado Livre antes de afirmar a causa.";
 };
 
