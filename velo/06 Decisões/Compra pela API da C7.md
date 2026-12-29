@@ -11,7 +11,7 @@ atualizado: 2026-12-29
 **Regras:**
 - **Uma compra por envio do ML** (carrinho/pack = um envio, uma etiqueta, todos os itens). Chave `ml-envio-<shipment_id>` (sem envio: `ml-pack-<pack_id>`, senão `ml-pedido-<order_id>`); `Idempotency-Key` = `velo-<chave>`; `pedido_externo` = pack (ou a venda). A C7 recusa 2º pedido com o mesmo número (409 `pedido_ja_pago`): o carrinho conta como uma venda só para ela. Se o vendedor já comprou parte no site, a C7 pode não perceber: por isso a tela avisa "não compre no site da C7" e a compra confere o `dropship_orders` antes. 409 desconhecido = tratado como "já paga" (não cobra, não reembolsa sozinho; admin confere).
 - Envio com item ligado e item não ligado: **não** mostra "Pagar" e não divide o pedido.
-- Ligação suspeita (preço em revisão com aumento acima de 60%) **não** compra pela API → [[Ligação suspeita não compra pela API]].
+- Ligação em conferência (aumento acima de 60%, ou variações diferentes no mesmo item da C7) **não** compra pela API → [[Ligação suspeita não compra pela API]].
 - A carteira da C7 é uma só: livro-caixa por vendedor (`c7_movimentos`), débito atômico (`c7_lancar`, trava a linha do saldo), pedidos um de cada vez (`c7_pegar_fila`), e antes de cada pedido o `GET /carteira` tem que cobrir a soma dos saldos. Dinheiro de um vendedor nunca paga o pedido de outro.
 - FLEX pelo envio do ML (`self_service`), + R$ 15; depois do corte (14h seg–sex, 12h sáb) só avisa.
 - **Compra pelo clique** ou, por vendedor, **Pagar automaticamente** (rodada 5, padrão desligado).

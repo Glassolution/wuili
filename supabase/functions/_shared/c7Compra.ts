@@ -1,7 +1,7 @@
 // Regras puras da compra pela API da C7 (Etapa 2). Sem rede e sem banco:
 // testadas em c7Compra.test.ts (vitest).
 import { normTexto, type VarianteVelo } from "./c7Link.ts";
-import { ligacaoSuspeita } from "./c7Suspeita.ts";
+import { ligacaoEmConferencia } from "./c7EmConferencia.ts";
 import { variacoesReais } from "./c7Variacao.ts";
 
 /**
@@ -139,6 +139,8 @@ export type ProdutoParaCompra = {
   variants: unknown;
   /** Obrigatório de propósito: quem monta uma compra tem que ler esta coluna. */
   c7_preco_revisao: unknown;
+  /** Idem (0118): sem ela, produto com variações no mesmo item da C7 segue barrado. */
+  c7_variacoes_ok: unknown;
 };
 
 const lerVariantes = (raw: unknown): VarianteVelo[] => {
@@ -154,11 +156,11 @@ const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : nu
  * Produto/opção da API para o item vendido. Nada no chute: produto com 2+
  * variações reais e variação vendida que não casa = sem ligação (o envio fica
  * com o "Comprar no fornecedor"). Ligado por variação: a variação manda; variação
- * sem par na C7 = sem ligação (a C7 não vende). Ligação suspeita (preço em revisão
- * com aumento acima de 60%) = sem ligação: nenhum caminho compra pela API.
+ * sem par na C7 = sem ligação (a C7 não vende). Ligação em conferência (aumento
+ * acima de 60% ou variações no mesmo item da C7) = sem ligação: a API não compra.
  */
 export function ligacaoDoItem(produto: ProdutoParaCompra | null, variacaoVendida: string | null): { c7_product_id: string; c7_variation_id: string | null } | null {
-  if (!produto || produto.c7_link_status !== "ligado" || ligacaoSuspeita(produto.c7_preco_revisao)) return null;
+  if (!produto || produto.c7_link_status !== "ligado" || ligacaoEmConferencia(produto)) return null;
   const vs = lerVariantes(produto.variants);
   const reais = variacoesReais(vs);
   const doProduto = texto(produto.c7_product_id);

@@ -6,7 +6,7 @@
 import { prazoDoEnvio } from "./c7Lote.ts";
 import { situacaoDaVenda, type SituacaoMl } from "./c7Reembolso.ts";
 import { chaveDaCompra, ehFlex, type ItemDaVenda, itensParaC7, ligacaoDoItem, type ProdutoParaCompra, vendaAindaAtiva } from "./c7Compra.ts";
-import { ligacaoSuspeita } from "./c7Suspeita.ts";
+import { ligacaoEmConferencia } from "./c7EmConferencia.ts";
 
 // deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
@@ -99,7 +99,7 @@ export async function carregarEnvios(supa: Supa, userId: string, mlOrderIds: str
   const produtos = new Map<string, ProdutoParaCompra & { id: string; external_id: string }>();
   const uuids = idsCat.filter((x) => UUID.test(x));
   const externos = idsCat.filter((x) => !UUID.test(x));
-  const colunasCat = "id,external_id,c7_link_status,c7_product_id,variants,c7_preco_revisao";
+  const colunasCat = "id,external_id,c7_link_status,c7_product_id,variants,c7_preco_revisao,c7_variacoes_ok";
   if (uuids.length > 0) {
     const { data } = await supa.from("catalog_products").select(colunasCat).in("id", uuids);
     for (const p of data ?? []) produtos.set(p.id, p);
@@ -150,7 +150,7 @@ export async function carregarEnvios(supa: Supa, userId: string, mlOrderIds: str
           quantidade: Number(oi?.quantity ?? 1),
           c7_product_id: lig?.c7_product_id ?? null,
           c7_variation_id: lig?.c7_variation_id ?? null,
-          ...(prod?.c7_link_status === "ligado" && ligacaoSuspeita(prod.c7_preco_revisao) ? { em_conferencia: true } : {}),
+          ...(ligacaoEmConferencia(prod) ? { em_conferencia: true } : {}),
         });
       }
     }

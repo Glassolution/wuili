@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { produtoPelaApi } from "@/components/dashboard/compraC7/compraC7";
+import { fichaPelaApi, produtoPelaApi } from "@/components/dashboard/compraC7/compraC7";
 import { itensParaC7, ligacaoDoItem } from "./c7Compra";
 import { compararLigacao, leituraDaComparacao } from "./c7Conferencia";
 import { carregarEnvios, corpoDoPedido } from "./c7Envio";
+import { variacoesNoMesmoItem } from "./c7EmConferencia";
 import { ligacaoSuspeita } from "./c7Suspeita";
 import { calcularAtualizacao, calcularAtualizacaoPorVariacao, podeLigarSozinho } from "./c7Sync";
 
@@ -44,7 +45,7 @@ function banco(produtos: Array<Record<string, unknown>>, itens: Array<{ venda: s
     }),
   };
 }
-const produto = (external_id: string, extra: object = {}) => ({ id: `id-${external_id}`, external_id, c7_link_status: "ligado", c7_product_id: `API-${external_id}`, variants: [], c7_preco_revisao: null, ...extra });
+const produto = (external_id: string, extra: object = {}) => ({ id: `id-${external_id}`, external_id, c7_link_status: "ligado", c7_product_id: `API-${external_id}`, variants: [], c7_preco_revisao: null, c7_variacoes_ok: null, ...extra });
 
 describe("produto com ligação suspeita nunca é comprado pela API", () => {
   const sd = produto("sandisk", {
@@ -77,6 +78,42 @@ describe("produto com ligação suspeita nunca é comprado pela API", () => {
   it("mesmo com ids no item, a marca de conferência barra", () => {
     expect(itensParaC7([{ ml_order_id: "1", titulo: "SD", quantidade: 1, c7_product_id: "A64", c7_variation_id: null, em_conferencia: true }]))
       .toEqual({ ok: false, motivo: "ligacao_em_conferencia", titulos: ["SD"] });
+  });
+  describe("variações da Velo no mesmo item da C7", () => {
+    const v = (value: string, extra: object = {}) => ({ name: "Cor", value, ...extra });
+    const mouse = produto("mouse", { variants: [v("Preto"), v("Branco")] });
+    const comprar = async (p: Record<string, unknown>, variacao?: string) => (await carregarEnvios(banco([p], [{ venda: "1", anuncio: "MLB-mouse", variacao }]), "u", ["1"])).get("1")!;
+    it("não compra nenhuma delas até o admin confirmar", async () => {
+      for (const cor of ["Preto", "Branco", undefined]) {
+        const e = await comprar(mouse, cor);
+        expect(e.motivo).toBe("ligacao_em_conferencia");
+        expect(corpoDoPedido(e).itens).toEqual([]);
+      }
+    });
+    it("confirmado: volta a comprar; mudou a ligação ou entrou variação: barra de novo", async () => {
+      const ok = variacoesNoMesmoItem(mouse);
+      expect((await comprar({ ...mouse, c7_variacoes_ok: ok }, "Preto")).itensC7).toEqual([{ produto_id: "API-mouse", quantidade: 1 }]);
+      expect((await comprar({ ...mouse, c7_variacoes_ok: ok, c7_product_id: "OUTRO" }, "Preto")).motivo).toBe("ligacao_em_conferencia");
+      expect((await comprar({ ...mouse, c7_variacoes_ok: ok, variants: [v("Preto"), v("Branco"), v("Rosa")] }, "Preto")).motivo).toBe("ligacao_em_conferencia");
+    });
+    it("confirmar as variações não libera preço suspeito", async () => {
+      expect((await comprar({ ...mouse, c7_variacoes_ok: variacoesNoMesmoItem(mouse), c7_preco_revisao: revisao(80) }, "Preto")).motivo).toBe("ligacao_em_conferencia");
+    });
+    it("só pega repetição de verdade", () => {
+      const r = (variants: unknown, c7_product_id = "P") => variacoesNoMesmoItem({ c7_product_id, variants });
+      expect(r([])).toBeNull();
+      expect(r([v("Preto")])).toBeNull();
+      expect(r([v("Preto"), v("Preto")])).toBeNull();
+      expect(r([v("Preto", { c7_variation_id: "1" }), v("Branco", { c7_variation_id: "2" })])).toBeNull();
+      expect(r([v("Preto", { c7_product_id: "A" }), v("Branco", { c7_product_id: "B" }), v("Rosa"), v("Azul")])).toBeNull();
+      expect(r([v("Preto", { c7_product_id: "A" }), v("Branco", { c7_product_id: "A" }), v("Rosa", { c7_product_id: "B" })])).not.toBeNull();
+      expect(r(JSON.stringify([v("Preto"), v("Branco")]))).toBe(r([v("Branco"), v("Preto")]));
+    });
+    it("a ficha do produto mostra o fornecedor", () => {
+      expect(fichaPelaApi(true, mouse)).toBe(false);
+      expect(fichaPelaApi(true, { ...mouse, c7_variacoes_ok: variacoesNoMesmoItem(mouse) })).toBe(true);
+      expect(fichaPelaApi(true, null)).toBe(false);
+    });
   });
   it("a tela volta a mostrar o link do fornecedor", () => {
     expect(produtoPelaApi(true, "ligado", null)).toBe(true);

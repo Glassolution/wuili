@@ -75,7 +75,10 @@ type Comparacao = {
   diferenca_pct: number | null;
 };
 type ProdutoParaConferir = ProdutoRevisao & {
-  revisao: { custo_atual: number | null; custo_api: number | null; diferenca_pct: number | null; detectado_em: string | null };
+  /** Aumento acima de 60%; null = está aqui só pelas variações no mesmo item. */
+  revisao: { custo_atual: number | null; custo_api: number | null; diferenca_pct: number | null; detectado_em: string | null } | null;
+  /** Retrato da ligação que o admin está vendo; volta igual ao confirmar. */
+  variacoes_vistas: string | null;
   comparacao: Comparacao[];
   leitura: "variacoes_batem" | "um_para_varias" | "preco_longe" | null;
   anuncios: { total: number; sem_variacao: number };
@@ -101,7 +104,7 @@ const MOTIVOS: Record<string, string> = {
 
 const LEITURAS: Record<string, string> = {
   variacoes_batem: "Cada variação está perto do preço do seu par na C7. O alerta vem de comparar a mais cara da C7 com a mais barata da Velo.",
-  um_para_varias: "Mais de uma variação da Velo está ligada ao mesmo produto da C7. Confira se é isso mesmo.",
+  um_para_varias: "Mais de uma variação da Velo está no mesmo item da C7: qualquer uma vendida compra a mesma coisa.",
   preco_longe: "O preço da C7 está bem acima do custo da Velo. Confira foto e nome.",
 };
 
@@ -635,14 +638,19 @@ function CartaoLigado({
   );
 }
 
-/** "Ligação certa": mostra o que vai mudar antes de aplicar o preço da C7. */
+/** "Ligação certa": mostra o que vai mudar antes de confirmar (e, com revisão, aplicar o preço da C7). */
 function BotaoAprovar({ produto, onFeito }: { produto: ProdutoParaConferir; onFeito: () => void }) {
   const [confirmando, setConfirmando] = useState(false);
-  const { custo_atual, custo_api } = produto.revisao;
+  const { revisao, variacoes_vistas } = produto;
+  const custo_atual = revisao?.custo_atual ?? null, custo_api = revisao?.custo_api ?? null;
   const aprovar = useMutation({
-    mutationFn: () => chamar<{ ok?: boolean; custo?: number }>({ acao: "aprovar_preco", external_id: produto.external_id, custo_api }),
+    mutationFn: () => chamar<{ ok?: boolean; custo?: number }>(
+      revisao
+        ? { acao: "aprovar_preco", external_id: produto.external_id, custo_api, variacoes_vistas }
+        : { acao: "confirmar_variacoes", external_id: produto.external_id, variacoes_vistas },
+    ),
     onSuccess: (r) => {
-      veloToast.success(`Preço aprovado: custo ${brl(r.custo ?? custo_api)}. A compra pela API voltou.`);
+      veloToast.success(revisao ? `Preço aprovado: custo ${brl(r.custo ?? custo_api)}. A compra pela API voltou.` : "Ligação confirmada. A compra pela API voltou.");
       onFeito();
     },
     onError: (e: Error) => {
@@ -653,18 +661,25 @@ function BotaoAprovar({ produto, onFeito }: { produto: ProdutoParaConferir; onFe
   if (!confirmando) {
     return (
       <button type="button" onClick={() => setConfirmando(true)} className="admin-btn-primary inline-flex items-center justify-center gap-1.5">
-        <CheckCircle2 size={14} /> Ligação certa (aprovar preço)
+        <CheckCircle2 size={14} /> {revisao ? "Ligação certa (aprovar preço)" : "Ligação certa"}
       </button>
     );
   }
   const porVariacao = produto.comparacao.length > 1;
   return (
     <div className="w-full rounded-[10px] bg-[#f3eee8] p-3">
-      <p className="text-[13px] text-[#1c1918]">
-        O custo do produto vai de <b>{brl(custo_atual)}</b> para <b>{brl(custo_api)}</b>
-        {porVariacao ? " (o maior entre as variações), e cada variação fica com o preço do seu par na C7." : "."}
-      </p>
-      {produto.anuncios.total > 0 && (
+      {variacoes_vistas && (
+        <p className="text-[13px] text-[#1c1918]">
+          Confirme só se for o mesmo item: as variações que apontam para o mesmo produto da C7 vão comprar <b>a mesma coisa</b>, sem cor, tamanho ou quantidade diferente.
+        </p>
+      )}
+      {revisao && (
+        <p className={`text-[13px] text-[#1c1918] ${variacoes_vistas ? "mt-2" : ""}`}>
+          O custo do produto vai de <b>{brl(custo_atual)}</b> para <b>{brl(custo_api)}</b>
+          {porVariacao ? " (o maior entre as variações), e cada variação fica com o preço do seu par na C7." : "."}
+        </p>
+      )}
+      {revisao && produto.anuncios.total > 0 && (
         <p className="mt-1 text-[12px] text-[#827a75]">
           {produto.anuncios.total} {produto.anuncios.total === 1 ? "anúncio pode" : "anúncios podem"} mudar de preço no Mercado Livre
           {porVariacao && produto.anuncios.sem_variacao > 0
@@ -675,7 +690,7 @@ function BotaoAprovar({ produto, onFeito }: { produto: ProdutoParaConferir; onFe
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={() => aprovar.mutate()} disabled={aprovar.isPending} className="admin-btn-primary inline-flex items-center justify-center disabled:opacity-60">
           {aprovar.isPending ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-          {aprovar.isPending ? "Aprovando..." : "Confirmar"}
+          {aprovar.isPending ? "Salvando..." : "Confirmar"}
         </button>
         <button type="button" onClick={() => setConfirmando(false)} disabled={aprovar.isPending} className="admin-pill px-3">Cancelar</button>
       </div>
@@ -730,6 +745,8 @@ function CartaoConferir({ produto, apiPorId, apiLivres, onMudou }: {
   onMudou: () => void;
 }) {
   const [trocando, setTrocando] = useState(false);
+  const [todas, setTodas] = useState(false);
+  const linhas = todas ? produto.comparacao : produto.comparacao.slice(0, 5);
   return (
     <article className="admin-card p-4">
       <div className="flex gap-3">
@@ -737,8 +754,12 @@ function CartaoConferir({ produto, apiPorId, apiLivres, onMudou }: {
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 text-[14px] font-semibold text-[#1c1918]">{produto.titulo ?? produto.external_id}</p>
           <p className="mt-1 text-[12px] text-[#827a75]">
-            Custo {brl(produto.revisao.custo_atual)} → C7 {brl(produto.revisao.custo_api)}{" "}
-            <span className="font-semibold text-[#c85c6d]">{pct(produto.revisao.diferenca_pct)}</span>
+            {produto.revisao ? (
+              <>
+                Custo {brl(produto.revisao.custo_atual)} → C7 {brl(produto.revisao.custo_api)}{" "}
+                <span className="font-semibold text-[#c85c6d]">{pct(produto.revisao.diferenca_pct)}</span>
+              </>
+            ) : <span className="font-semibold text-[#c85c6d]">Variações no mesmo item da C7</span>}
           </p>
           <p className="mt-0.5 text-[12px] text-[#827a75]">
             Estoque {produto.estoque ?? "—"} · {produto.anuncios.total} {produto.anuncios.total === 1 ? "anúncio" : "anúncios"}
@@ -748,7 +769,7 @@ function CartaoConferir({ produto, apiPorId, apiLivres, onMudou }: {
       </div>
 
       <div className="mt-3 divide-y rounded-[10px] border">
-        {produto.comparacao.map((c, i) => {
+        {linhas.map((c, i) => {
           const api = c.c7_product_id ? apiPorId.get(c.c7_product_id) : undefined;
           const longe = c.diferenca_pct !== null && c.diferenca_pct > 60;
           return (
@@ -774,6 +795,11 @@ function CartaoConferir({ produto, apiPorId, apiLivres, onMudou }: {
           );
         })}
       </div>
+      {produto.comparacao.length > 5 && (
+        <button type="button" onClick={() => setTodas((x) => !x)} className="admin-pill mt-2 px-3 text-[12px]">
+          {todas ? "Mostrar menos" : `Mostrar mais ${produto.comparacao.length - 5}`}
+        </button>
+      )}
       {produto.leitura && <p className="mt-2 text-[12px] text-[#827a75]">{LEITURAS[produto.leitura]}</p>}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -794,7 +820,7 @@ function CartaoConferir({ produto, apiPorId, apiLivres, onMudou }: {
   );
 }
 
-/** "Ligações para conferir": aumento acima de 60%. Enquanto está aqui, a API não compra. */
+/** "Ligações para conferir": aumento acima de 60% ou variações no mesmo item. Enquanto está aqui, a API não compra. */
 function AbaConferir() {
   const queryClient = useQueryClient();
   const { data, isLoading, error } = useQuery({
@@ -823,7 +849,7 @@ function AbaConferir() {
   return (
     <div className="space-y-3">
       <p className="text-[13px] text-[#827a75]">
-        {data.produtos.length} {data.produtos.length === 1 ? "produto" : "produtos"} com o preço da C7 mais de 60% acima do custo. Enquanto estão aqui, a Velo não compra pela API: o pedido mostra "Comprar no fornecedor". O estoque segue sincronizando.
+        {data.produtos.length} {data.produtos.length === 1 ? "produto" : "produtos"} para conferir: preço da C7 mais de 60% acima do custo ou variações diferentes no mesmo item da C7. Enquanto estão aqui, a Velo não compra pela API: o pedido mostra "Comprar no fornecedor". O estoque segue sincronizando.
       </p>
       {!data.api_completa && (
         <p className="rounded-[10px] bg-[#fcecee] px-3 py-2 text-[12px] text-[#c85c6d]">A API da C7 não devolveu a lista inteira agora; alguns pares podem faltar.</p>

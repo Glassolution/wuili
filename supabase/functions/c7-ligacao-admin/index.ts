@@ -21,10 +21,14 @@
 //  • { acao: "desligar", external_id } → tira a ligação e volta para revisão.
 //  • { acao: "buscar_ligados", texto } → ligados pelo nome, com a ligação de
 //    cada variação (para conferir, desligar ou refazer por variação).
-//  • { acao: "listar_suspeitas" } → "Ligações para conferir": ligados com preço em
-//    revisão e aumento acima de 60% (não são comprados pela API), variação a variação.
-//  • { acao: "aprovar_preco", external_id, custo_api } → "ligação certa": aplica o preço
-//    da C7 com as regras da sync. Recusa se o preço mudou desde a tela.
+//  • { acao: "listar_suspeitas" } → "Ligações para conferir": ligados que não são
+//    comprados pela API: preço em revisão com aumento acima de 60%, ou duas ou mais
+//    variações no mesmo item da C7.
+//  • { acao: "aprovar_preco", external_id, custo_api, variacoes_vistas } → "ligação
+//    certa": aplica o preço da C7 com as regras da sync (e confirma as variações).
+//    Recusa se o preço ou a ligação mudou desde a tela.
+//  • { acao: "confirmar_variacoes", external_id, variacoes_vistas } → "ligação certa" do
+//    produto que só tinha variações no mesmo item. Não mexe em preço nem estoque.
 //  • { acao: "ligar", ..., trocar: true } → troca o produto da C7 de um já ligado.
 //
 // Desligar marca c7_desligado_em: a sync não liga de novo sozinha. Ligar à mão limpa.
@@ -35,6 +39,7 @@ import { C7SemChave, c7Fetch, listarProdutosC7 } from "../_shared/c7Api.ts";
 import { type C7Produto, ehVariacaoDeFaixa, ligarVariacoes, opcoesReais, type VarianteVelo } from "../_shared/c7Link.ts";
 import { compararLigacao, leituraDaComparacao } from "../_shared/c7Conferencia.ts";
 import { aumentoDaRevisao, ligacaoSuspeita } from "../_shared/c7Suspeita.ts";
+import { variacoesParaConferir } from "../_shared/c7EmConferencia.ts";
 import { type ApiParaFoto, candidatosPara, imagensDaApi, indexarFotos } from "../_shared/c7Foto.ts";
 import {
   afetouUmaLinha,
@@ -78,7 +83,7 @@ type LinhaTela = {
   c7_product_id: string | null;
 };
 const COLUNAS_TELA = "external_id,title,images,cost_price,stock_quantity,is_active,variants,c7_sku,gtin,c7_link_status,c7_link_method,c7_product_id";
-const COLUNAS_ATUALIZAR = "external_id,title,cost_price,stock_quantity,is_active,variants,c7_link_status,c7_product_id,c7_preco_revisao,c7_ausente_desde";
+const COLUNAS_ATUALIZAR = "external_id,title,cost_price,stock_quantity,is_active,variants,c7_link_status,c7_product_id,c7_preco_revisao,c7_ausente_desde,c7_variacoes_ok";
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -286,14 +291,21 @@ async function buscarLigados(supa: Supa, termo: string) {
   };
 }
 
-/** "Ligações para conferir": aumento acima de 60%, o maior primeiro. */
+type LinhaConferir = LinhaTela & {
+  c7_preco_revisao: { custo_atual?: number; custo_api?: number; detectado_em?: string } | null;
+  c7_variacoes_ok: string | null;
+};
+
+/** "Ligações para conferir": com estoque primeiro; depois o maior aumento, e por fim só variações. */
 async function listarSuspeitas(supa: Supa) {
-  const { data, error } = await supa.from("catalog_products").select(`${COLUNAS_TELA},c7_preco_revisao`)
-    .eq("source", "c7drop").eq("c7_link_status", "ligado").not("c7_preco_revisao", "is", null).order("external_id").limit(1000);
-  if (error) throw new Error(error.message);
-  const linhas = ((data ?? []) as Array<LinhaTela & { c7_preco_revisao: { custo_atual?: number; custo_api?: number; detectado_em?: string } }>)
-    .filter((l) => ligacaoSuspeita(l.c7_preco_revisao))
-    .sort((a, b) => (aumentoDaRevisao(b.c7_preco_revisao) ?? 0) - (aumentoDaRevisao(a.c7_preco_revisao) ?? 0));
+  const ligados = await lerTudo<LinhaConferir>((from, to) =>
+    supa.from("catalog_products").select(`${COLUNAS_TELA},c7_preco_revisao,c7_variacoes_ok`)
+      .eq("source", "c7drop").eq("c7_link_status", "ligado").order("external_id").range(from, to));
+  const aumento = (l: LinhaConferir) => (ligacaoSuspeita(l.c7_preco_revisao) ? aumentoDaRevisao(l.c7_preco_revisao) ?? 0 : 0);
+  const comEstoque = (l: LinhaConferir) => (l.is_active && (num(l.stock_quantity) ?? 0) > 0 ? 1 : 0);
+  const linhas = ligados
+    .filter((l) => aumento(l) > 0 || (l.is_active === true && variacoesParaConferir(l) !== null))
+    .sort((a, b) => comEstoque(b) - comEstoque(a) || aumento(b) - aumento(a) || String(a.title ?? "").localeCompare(String(b.title ?? "")));
   if (linhas.length === 0) return { ok: true, api_completa: true, produtos: [], api: [] };
   const [{ dono }, lista, pubs] = await Promise.all([
     donos(supa),
@@ -315,10 +327,13 @@ async function listarSuspeitas(supa: Supa) {
     return cartao(l, {
       ligado_a: meus,
       variacoes: variacoesDaTela(l, [...livresVar, ...proprios]),
-      revisao: {
-        custo_atual: num(l.c7_preco_revisao.custo_atual), custo_api: num(l.c7_preco_revisao.custo_api),
-        diferenca_pct: aumentoDaRevisao(l.c7_preco_revisao), detectado_em: l.c7_preco_revisao.detectado_em ?? null,
-      },
+      revisao: l.c7_preco_revisao && ligacaoSuspeita(l.c7_preco_revisao)
+        ? {
+          custo_atual: num(l.c7_preco_revisao.custo_atual), custo_api: num(l.c7_preco_revisao.custo_api),
+          diferenca_pct: aumentoDaRevisao(l.c7_preco_revisao), detectado_em: l.c7_preco_revisao.detectado_em ?? null,
+        }
+        : null,
+      variacoes_vistas: variacoesParaConferir(l),
       comparacao,
       leitura: leituraDaComparacao(comparacao),
       anuncios: { total: anuncios.length, sem_variacao: anuncios.filter((a) => !a.variation_value).length },
@@ -335,13 +350,35 @@ async function listarSuspeitas(supa: Supa) {
   };
 }
 
+const LIGACAO_MUDOU = "A ligação das variações mudou. Atualize a lista e confira de novo.";
+
+/** "Ligação certa" sem preço em revisão: as variações são mesmo o mesmo item da C7. */
+async function confirmarVariacoes(supa: Supa, adminId: string, externalId: string, vistas: unknown) {
+  const { data: linha, error: lErr } = await supa.from("catalog_products").select(COLUNAS_ATUALIZAR)
+    .eq("source", "c7drop").eq("external_id", externalId).maybeSingle();
+  if (lErr) return json({ error: lErr.message }, 500);
+  if (!linha) return json({ error: "Produto não encontrado no catálogo." }, 404);
+  const pendente = linha.c7_link_status === "ligado" ? variacoesParaConferir(linha) : null;
+  if (pendente === null) return json({ error: "Este produto não está mais em conferência. Atualize a lista." }, 409);
+  if (pendente !== vistas) return json({ error: LIGACAO_MUDOU }, 409);
+  // Se a ligação mudar entre a leitura e a gravação, o retrato deixa de bater e o produto segue barrado.
+  const { data: gravou, error } = await supa.from("catalog_products").update({ c7_variacoes_ok: pendente })
+    .eq("source", "c7drop").eq("external_id", externalId).eq("c7_link_status", "ligado").select("external_id");
+  if (error) return json({ error: error.message }, 500);
+  if (!afetouUmaLinha(gravou)) return json({ error: "Nada foi gravado: o produto mudou de situação. Atualize a lista." }, 409);
+  console.log(`[c7-ligacao-admin] ${externalId} variações no mesmo item confirmadas (admin ${adminId})`);
+  return json({ ok: true, preco_em_revisao: ligacaoSuspeita(linha.c7_preco_revisao) });
+}
+
 /** "Ligação certa": o admin aceita o preço da C7. Custo e variações passam a valer pelas regras da sync. */
-async function aprovarPreco(supa: Supa, adminId: string, externalId: string, custoVisto: unknown) {
+async function aprovarPreco(supa: Supa, adminId: string, externalId: string, custoVisto: unknown, vistas: unknown) {
   const { data: linha, error: lErr } = await supa.from("catalog_products").select(COLUNAS_ATUALIZAR)
     .eq("source", "c7drop").eq("external_id", externalId).maybeSingle();
   if (lErr) return json({ error: lErr.message }, 500);
   if (!linha) return json({ error: "Produto não encontrado no catálogo." }, 404);
   if (linha.c7_link_status !== "ligado" || !linha.c7_preco_revisao) return json({ error: "Este produto não está mais em conferência. Atualize a lista." }, 409);
+  const pendente = variacoesParaConferir(linha);
+  if (pendente !== null && pendente !== vistas) return json({ error: LIGACAO_MUDOU }, 409);
   if (!(await usarPrecoVip(supa))) return json({ error: "O preço da API está desligado (usar_preco_vip). Ligue antes de aprovar." }, 409);
 
   const lista = await listarProdutosC7();
@@ -361,7 +398,7 @@ async function aprovarPreco(supa: Supa, adminId: string, externalId: string, cus
     return json({ error: "O preço na C7 mudou. Atualize a lista e confira de novo." }, 409);
   }
   const a = calcular({ ...linha, c7_preco_revisao: { ...linha.c7_preco_revisao, aprovar: true } });
-  const { data: gravou, error } = await supa.from("catalog_products").update({ ...a.patch, c7_preco_revisao: null, c7_sincronizado_em: agora, updated_at: agora })
+  const { data: gravou, error } = await supa.from("catalog_products").update({ ...a.patch, ...(pendente !== null ? { c7_variacoes_ok: pendente } : {}), c7_preco_revisao: null, c7_sincronizado_em: agora, updated_at: agora })
     .eq("source", "c7drop").eq("external_id", externalId).eq("c7_link_status", "ligado").eq("c7_product_id", linha.c7_product_id).select("external_id");
   if (error) return json({ error: error.message }, 500);
   if (!afetouUmaLinha(gravou)) return json({ error: "Nada foi gravado: o produto mudou de situação. Atualize a lista." }, 409);
@@ -557,13 +594,15 @@ Deno.serve(async (req) => {
     texto?: string;
     trocar?: boolean;
     custo_api?: number;
+    variacoes_vistas?: string | null;
   };
   try {
     if (body.acao === "listar") return json(await listar(supa));
     if (body.acao === "buscar_ligados") return json(await buscarLigados(supa, String(body.texto ?? "")));
     if (body.acao === "listar_suspeitas") return json(await listarSuspeitas(supa));
     if (!body.external_id) return json({ error: "Informe o produto da Velo." }, 400);
-    if (body.acao === "aprovar_preco") return await aprovarPreco(supa, adminId, body.external_id, body.custo_api);
+    if (body.acao === "aprovar_preco") return await aprovarPreco(supa, adminId, body.external_id, body.custo_api, body.variacoes_vistas);
+    if (body.acao === "confirmar_variacoes") return await confirmarVariacoes(supa, adminId, body.external_id, body.variacoes_vistas);
     if (body.acao === "ligar") {
       if (!body.c7_product_id) return json({ error: "Informe o produto da C7." }, 400);
       return await ligar(supa, adminId, body.external_id, body.c7_product_id, body.trocar === true);

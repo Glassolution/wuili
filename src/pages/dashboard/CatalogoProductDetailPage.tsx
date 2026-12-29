@@ -32,7 +32,7 @@ import AvaliacaoMl from "@/components/dashboard/AvaliacaoMl";
 import { useAuth } from "@/contexts/AuthContext";
 import { trackMobileHomeEvent } from "@/lib/mobileHomeTracking";
 import { getProductPricingEstimate } from "@/lib/productPricing";
-import { produtoPelaApi, useAcessoC7 } from "@/components/dashboard/compraC7/compraC7";
+import { fichaPelaApi, useAcessoC7 } from "@/components/dashboard/compraC7/compraC7";
 import { listarOpcoesDaFornecedora, opcaoTemEstoque } from "../../../supabase/functions/_shared/supplierOptions";
 
 const FAQItem = ({ question, answer }: { question: string; answer: string }) => {
@@ -78,9 +78,6 @@ type DetailedProduct = {
   model: string | null;
   source: string | null;
   /** Ligado à API da C7 (catalog_products.c7_link_status). */
-  c7LinkStatus: string | null;
-  /** Ligação em conferência: não compra pela API, então o link do fornecedor volta. */
-  c7PrecoRevisao: unknown;
 };
 
 type CatalogProductRow = Database["public"]["Tables"]["catalog_products"]["Row"];
@@ -142,8 +139,6 @@ function mapProduct(p: CatalogProductRow): DetailedProduct {
     brand: p.brand ?? null,
     model: p.model ?? null,
     source: p.source ?? null,
-    c7LinkStatus: p.c7_link_status ?? null,
-    c7PrecoRevisao: p.c7_preco_revisao ?? null,
   };
 }
 
@@ -172,7 +167,6 @@ const CatalogoProductDetailPage = () => {
   // Compra pela API liberada e produto ligado: a Velo compra na C7, então o link do
   // fornecedor (resto do fluxo antigo) some.
   const acessoC7 = useAcessoC7(user?.id);
-  const semLinkDoFornecedor = produtoPelaApi(acessoC7.data?.liberado === true, product?.c7LinkStatus, product?.c7PrecoRevisao);
   const avaliacoesMl = useAvaliacoesMl();
 
   // Abrir a ficha de um produto conclui o passo "Escolher um produto" do Início no celular.
@@ -188,6 +182,7 @@ const CatalogoProductDetailPage = () => {
   // Busca da faixa azul do topo da ficha no celular: leva ao catálogo com `?busca=`.
   const [buscaDoTopo, setBuscaDoTopo] = useState("");
   const [rawProduct, setRawProduct] = useState<CatalogProductRow | null>(null);
+  const semLinkDoFornecedor = fichaPelaApi(acessoC7.data?.liberado === true, rawProduct);
   const opcoesDoProduto = useMemo(
     () => listarOpcoesDaFornecedora(rawProduct?.variants, rawProduct?.cost_price ?? 0),
     [rawProduct?.variants, rawProduct?.cost_price],

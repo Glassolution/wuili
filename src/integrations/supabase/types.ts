@@ -2071,6 +2071,7 @@ export type Database = {
           c7_ausente_desde: string | null
           c7_category: string | null
           c7_desligado_em: string | null
+          c7_variacoes_ok: string | null
           c7_link_method: string | null
           c7_link_status: string | null
           c7_linked_at: string | null
@@ -2133,6 +2134,7 @@ export type Database = {
           c7_ausente_desde?: string | null
           c7_category?: string | null
           c7_desligado_em?: string | null
+          c7_variacoes_ok?: string | null
           c7_link_method?: string | null
           c7_link_status?: string | null
           c7_linked_at?: string | null
@@ -2194,6 +2196,7 @@ export type Database = {
           c7_ausente_desde?: string | null
           c7_category?: string | null
           c7_desligado_em?: string | null
+          c7_variacoes_ok?: string | null
           c7_link_method?: string | null
           c7_link_status?: string | null
           c7_linked_at?: string | null

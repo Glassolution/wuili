@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ligacaoSuspeita } from "../../../../supabase/functions/_shared/c7Suspeita";
+import { type ProdutoConferivel, variacoesParaConferir } from "../../../../supabase/functions/_shared/c7EmConferencia";
 
 export type RecargaPix = { valor: number; copia_e_cola: string | null; qr_code_url: string | null; expira_em: string | null };
 
@@ -256,6 +257,10 @@ export function useAcessoC7(userId: string | null | undefined) {
  */
 export const produtoPelaApi = (liberado: boolean, c7LinkStatus: string | null | undefined, c7PrecoRevisao: unknown) =>
   liberado && c7LinkStatus === "ligado" && !ligacaoSuspeita(c7PrecoRevisao);
+
+/** Ficha do produto (linha inteira): também barra variações no mesmo item da C7 sem o ok do admin. */
+export const fichaPelaApi = (liberado: boolean, p: ProdutoConferivel | null | undefined) =>
+  Boolean(p) && produtoPelaApi(liberado, p!.c7_link_status, p!.c7_preco_revisao) && variacoesParaConferir(p!) === null;
 
 /** Aviso curto no pedido cujo produto está em conferência (o botão é o do fornecedor). */
 export const AVISO_EM_CONFERENCIA = "Estamos conferindo este produto com a fornecedora. Por enquanto, compre direto no site dela.";

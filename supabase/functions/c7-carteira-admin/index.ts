@@ -1165,11 +1165,11 @@ async function registrarGuardado(supa: Supa, compraId: string, observacao: strin
 
 // ── modo de teste (só admin; nunca POST /pedidos) ───────────────────────────
 async function testeCotacao(supa: Supa, catalogId: string | null) {
-  let q = supa.from("catalog_products").select("id,title,c7_link_status,c7_product_id,variants,stock_quantity,c7_preco_revisao")
+  let q = supa.from("catalog_products").select("id,title,c7_link_status,c7_product_id,variants,stock_quantity,c7_preco_revisao,c7_variacoes_ok")
     .eq("c7_link_status", "ligado").eq("is_active", true).gt("stock_quantity", 0).not("c7_product_id", "is", null);
   if (catalogId) q = q.eq("id", catalogId);
   const { data } = await q.order("updated_at", { ascending: false }).limit(25);
-  for (const p of (data ?? []) as Array<{ id: string; title: string; c7_link_status: string; c7_product_id: string; variants: unknown; c7_preco_revisao: unknown }>) {
+  for (const p of (data ?? []) as Array<{ id: string; title: string; c7_link_status: string; c7_product_id: string; variants: unknown; c7_preco_revisao: unknown; c7_variacoes_ok: unknown }>) {
     const lig = ligacaoDoItem(p, null);
     if (!lig) continue;
     const corpo = {
