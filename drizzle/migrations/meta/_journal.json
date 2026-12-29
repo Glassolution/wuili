@@ -799,6 +799,20 @@
       "when": 1798479816221,
       "tag": "0113_c7_faq_fluxo_api",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1798554612148,
+      "tag": "0114_0114_catalogo_categorias_ranking",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1798554629744,
+      "tag": "0115_0115_vendas_reais_do_catalogo",
+      "breakpoints": true
     }
   ]
 }

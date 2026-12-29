@@ -1961,6 +1961,7 @@ export type Database = {
           block_reasons: Json | null
           brand: string | null
           c7_ausente_desde: string | null
+          c7_category: string | null
           c7_link_method: string | null
           c7_link_status: string | null
           c7_linked_at: string | null
@@ -1972,9 +1973,11 @@ export type Database = {
           c7_sku: string | null
           c7drop_id: string | null
           category: string | null
+          category_regra: number | null
           cost_price: number
           created_at: string | null
           description: string | null
+          etiqueta: string | null
           external_id: string
           gallery_urls_hash: string | null
           gtin: string | null
@@ -1999,6 +2002,7 @@ export type Database = {
           orders_count: number | null
           original_price: number | null
           product_url: string | null
+          ranking_score: number
           rating: number | null
           reviews_count: number | null
           scraped_at: string | null
@@ -2018,6 +2022,7 @@ export type Database = {
           block_reasons?: Json | null
           brand?: string | null
           c7_ausente_desde?: string | null
+          c7_category?: string | null
           c7_link_method?: string | null
           c7_link_status?: string | null
           c7_linked_at?: string | null
@@ -2029,9 +2034,11 @@ export type Database = {
           c7_sku?: string | null
           c7drop_id?: string | null
           category?: string | null
+          category_regra?: number | null
           cost_price: number
           created_at?: string | null
           description?: string | null
+          etiqueta?: string | null
           external_id: string
           gallery_urls_hash?: string | null
           gtin?: string | null
@@ -2056,6 +2063,7 @@ export type Database = {
           orders_count?: number | null
           original_price?: number | null
           product_url?: string | null
+          ranking_score?: number
           rating?: number | null
           reviews_count?: number | null
           scraped_at?: string | null
@@ -2074,6 +2082,7 @@ export type Database = {
           block_reasons?: Json | null
           brand?: string | null
           c7_ausente_desde?: string | null
+          c7_category?: string | null
           c7_link_method?: string | null
           c7_link_status?: string | null
           c7_linked_at?: string | null
@@ -2085,9 +2094,11 @@ export type Database = {
           c7_sku?: string | null
           c7drop_id?: string | null
           category?: string | null
+          category_regra?: number | null
           cost_price?: number
           created_at?: string | null
           description?: string | null
+          etiqueta?: string | null
           external_id?: string
           gallery_urls_hash?: string | null
           gtin?: string | null
@@ -2112,6 +2123,7 @@ export type Database = {
           orders_count?: number | null
           original_price?: number | null
           product_url?: string | null
+          ranking_score?: number
           rating?: number | null
           reviews_count?: number | null
           scraped_at?: string | null
@@ -2334,6 +2346,63 @@ export type Database = {
             foreignKeyName: "catalog_vision_review_queue_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "catalog_products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      catalogo_ranking: {
+        Row: {
+          anuncios_ativos: number
+          calculado_em: string
+          canceladas_90d: number
+          com_estoque: boolean
+          em_alta_ml: number
+          novo: boolean
+          posicao: number
+          product_id: string
+          publicaram_30d: number
+          score: number
+          vendas_30d: number
+          vendas_90d: number
+          vendedores_90d: number
+        }
+        ComputedFields: never
+        Insert: {
+          anuncios_ativos: number
+          calculado_em?: string
+          canceladas_90d: number
+          com_estoque: boolean
+          em_alta_ml: number
+          novo: boolean
+          posicao: number
+          product_id: string
+          publicaram_30d: number
+          score: number
+          vendas_30d: number
+          vendas_90d: number
+          vendedores_90d: number
+        }
+        Update: {
+          anuncios_ativos?: number
+          calculado_em?: string
+          canceladas_90d?: number
+          com_estoque?: boolean
+          em_alta_ml?: number
+          novo?: boolean
+          posicao?: number
+          product_id?: string
+          publicaram_30d?: number
+          score?: number
+          vendas_30d?: number
+          vendas_90d?: number
+          vendedores_90d?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalogo_ranking_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: true
             referencedRelation: "catalog_products"
             referencedColumns: ["id"]
           },
@@ -7194,6 +7263,23 @@ export type Database = {
       c7_soma_reservada: { Args: Record<PropertyKey, never>; Returns: number }
       c7_soma_saldos: { Args: Record<PropertyKey, never>; Returns: number }
       c7_totais_carteira: { Args: Record<PropertyKey, never>; Returns: Json }
+      calcular_ranking_catalogo: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          anuncios_ativos: number
+          canceladas_90d: number
+          com_estoque: boolean
+          em_alta_ml: number
+          novo: boolean
+          posicao: number
+          product_id: string
+          publicaram_30d: number
+          score: number
+          vendas_30d: number
+          vendas_90d: number
+          vendedores_90d: number
+        }[]
+      }
       catalog_gallery_urls_hash: { Args: { p_images: Json }; Returns: string }
       catalog_payload_access_allowed: {
         Args: {
@@ -7562,6 +7648,10 @@ export type Database = {
         Returns: boolean
       }
       landing_tipo_trafego: { Args: { p_trafego: string }; Returns: string }
+      ligar_vendas_ao_catalogo: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       ml_variation_backfill_candidates: {
         Args: { p_limit?: number; p_offset?: number }
         Returns: {
@@ -7613,6 +7703,10 @@ export type Database = {
       publication_recovery_revert: {
         Args: { p_admin: string; p_manifest: string }
         Returns: number
+      }
+      recalcular_ranking_catalogo: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       record_publication_image_usage: {
         Args: { p_credit_cost: number; p_direct: boolean }
@@ -7977,6 +8071,13 @@ export type Database = {
         Returns: boolean
       }
       user_has_base_plan: { Args: { check_user_id: string }; Returns: boolean }
+      vendas_reais_do_catalogo: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          product_id: string
+          unidades: number
+        }[]
+      }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user" | "influencer"
