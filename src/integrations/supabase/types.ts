@@ -2070,8 +2070,6 @@ export type Database = {
           brand: string | null
           c7_ausente_desde: string | null
           c7_category: string | null
-          c7_desligado_em: string | null
-          c7_variacoes_ok: string | null
           c7_link_method: string | null
           c7_link_status: string | null
           c7_linked_at: string | null
@@ -2133,8 +2131,6 @@ export type Database = {
           brand?: string | null
           c7_ausente_desde?: string | null
           c7_category?: string | null
-          c7_desligado_em?: string | null
-          c7_variacoes_ok?: string | null
           c7_link_method?: string | null
           c7_link_status?: string | null
           c7_linked_at?: string | null
@@ -2195,8 +2191,6 @@ export type Database = {
           brand?: string | null
           c7_ausente_desde?: string | null
           c7_category?: string | null
-          c7_desligado_em?: string | null
-          c7_variacoes_ok?: string | null
           c7_link_method?: string | null
           c7_link_status?: string | null
           c7_linked_at?: string | null
@@ -8220,14 +8214,6 @@ export type Database = {
       usuarios_com_plano: {
         Args: Record<PropertyKey, never>
         Returns: string[]
-      }
-      avaliacoes_do_catalogo: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          media: number
-          product_id: string
-          total: number
-        }[]
       }
       vendas_reais_do_catalogo: {
         Args: Record<PropertyKey, never>
