@@ -6542,9 +6542,6 @@ export type Database = {
           package_weight_g: number | null
           paused_reason: string | null
           permalink: string | null
-          preco_recusado_custo: number | null
-          preco_recusado_em: string | null
-          preco_sugerido: number | null
           price: number | null
           published_at: string | null
           status: string | null
@@ -6575,9 +6572,6 @@ export type Database = {
           package_weight_g?: number | null
           paused_reason?: string | null
           permalink?: string | null
-          preco_recusado_custo?: number | null
-          preco_recusado_em?: string | null
-          preco_sugerido?: number | null
           price?: number | null
           published_at?: string | null
           status?: string | null
@@ -6607,9 +6601,6 @@ export type Database = {
           package_weight_g?: number | null
           paused_reason?: string | null
           permalink?: string | null
-          preco_recusado_custo?: number | null
-          preco_recusado_em?: string | null
-          preco_sugerido?: number | null
           price?: number | null
           published_at?: string | null
           status?: string | null
@@ -7581,13 +7572,6 @@ export type Database = {
           title: string
           user_id: string
           variants: Json
-        }[]
-      }
-      vendas_reais_do_catalogo: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          product_id: string
-          unidades: number
         }[]
       }
       mobile_catalog_popularity: {
