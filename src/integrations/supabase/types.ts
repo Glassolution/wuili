@@ -768,6 +768,114 @@ export type Database = {
         }
         Relationships: []
       }
+      assinatura_avisos: {
+        Row: {
+          created_at: string
+          email_em: string | null
+          email_tentativas: number
+          referencia: string
+          tipo: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email_em?: string | null
+          email_tentativas?: number
+          referencia: string
+          tipo: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          email_em?: string | null
+          email_tentativas?: number
+          referencia?: string
+          tipo?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      assinatura_encerramentos: {
+        Row: {
+          anuncios_pausados: number
+          created_at: string
+          desconectada_em: string | null
+          estado: string
+          motivo: string | null
+          origem: string
+          pausada_em: string | null
+          proxima_em: string
+          reativacao_em: string | null
+          sem_acesso_ml: boolean
+          tentativas: number
+          terminou_em: string | null
+          ultimo_erro: string | null
+          updated_at: string
+          user_id: string
+          voltou_em: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          anuncios_pausados?: number
+          created_at?: string
+          desconectada_em?: string | null
+          estado: string
+          motivo?: string | null
+          origem: string
+          pausada_em?: string | null
+          proxima_em?: string
+          reativacao_em?: string | null
+          sem_acesso_ml?: boolean
+          tentativas?: number
+          terminou_em?: string | null
+          ultimo_erro?: string | null
+          updated_at?: string
+          user_id: string
+          voltou_em?: string | null
+        }
+        Update: {
+          anuncios_pausados?: number
+          created_at?: string
+          desconectada_em?: string | null
+          estado?: string
+          motivo?: string | null
+          origem?: string
+          pausada_em?: string | null
+          proxima_em?: string
+          reativacao_em?: string | null
+          sem_acesso_ml?: boolean
+          tentativas?: number
+          terminou_em?: string | null
+          ultimo_erro?: string | null
+          updated_at?: string
+          user_id?: string
+          voltou_em?: string | null
+        }
+        Relationships: []
+      }
+      assinatura_fim_config: {
+        Row: {
+          antigas_liberadas_em: string | null
+          antigas_liberadas_por: string | null
+          id: number
+          ligado: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          antigas_liberadas_em?: string | null
+          antigas_liberadas_por?: string | null
+          id?: number
+          ligado?: boolean
+        }
+        Update: {
+          antigas_liberadas_em?: string | null
+          antigas_liberadas_por?: string | null
+          id?: number
+          ligado?: boolean
+        }
+        Relationships: []
+      }
       atlas_messages: {
         Row: {
           content: string
@@ -5533,6 +5641,7 @@ export type Database = {
           origin_payment_id: string | null
           origin_provider: string | null
           original_amount: number | null
+          past_due_em: string | null
           payment_method: string | null
           plan: string
           post_trial_plan: string | null
@@ -5582,6 +5691,7 @@ export type Database = {
           origin_payment_id?: string | null
           origin_provider?: string | null
           original_amount?: number | null
+          past_due_em?: string | null
           payment_method?: string | null
           plan?: string
           post_trial_plan?: string | null
@@ -5630,6 +5740,7 @@ export type Database = {
           origin_payment_id?: string | null
           origin_provider?: string | null
           original_amount?: number | null
+          past_due_em?: string | null
           payment_method?: string | null
           plan?: string
           post_trial_plan?: string | null
@@ -6611,6 +6722,9 @@ export type Database = {
           package_weight_g: number | null
           paused_reason: string | null
           permalink: string | null
+          preco_recusado_custo: number | null
+          preco_recusado_em: string | null
+          preco_sugerido: number | null
           price: number | null
           published_at: string | null
           status: string | null
@@ -6641,6 +6755,9 @@ export type Database = {
           package_weight_g?: number | null
           paused_reason?: string | null
           permalink?: string | null
+          preco_recusado_custo?: number | null
+          preco_recusado_em?: string | null
+          preco_sugerido?: number | null
           price?: number | null
           published_at?: string | null
           status?: string | null
@@ -6670,6 +6787,9 @@ export type Database = {
           package_weight_g?: number | null
           paused_reason?: string | null
           permalink?: string | null
+          preco_recusado_custo?: number | null
+          preco_recusado_em?: string | null
+          preco_sugerido?: number | null
           price?: number | null
           published_at?: string | null
           status?: string | null
@@ -7077,6 +7197,23 @@ export type Database = {
         Returns: number
       }
       apply_visitor_origin: { Args: { p_visitor_id: string }; Returns: boolean }
+      assinatura_encerramentos_atualizar: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      assinatura_simular_antigas: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      assinatura_situacao: {
+        Args: { p_user?: string }
+        Returns: {
+          motivo: string
+          situacao: string
+          termina_em: string
+          user_id: string
+        }[]
+      }
       auth_email_exists: { Args: { p_email: string }; Returns: boolean }
       c7_adiantamento_perder: {
         Args: { p_admin: string; p_id: string; p_motivo: string }
@@ -7403,6 +7540,7 @@ export type Database = {
         Returns: undefined
       }
       cvr_resume: { Args: { p_admin: string }; Returns: undefined }
+      desconectar_ml_sem_plano: { Args: { p_user: string }; Returns: string }
       dual_approved_photos: {
         Args: { p_product: string; p_role: string }
         Returns: number
@@ -7679,6 +7817,7 @@ export type Database = {
         Args: { p_product_key: string; p_title: string }
         Returns: boolean
       }
+      pedidos_em_aberto_ml: { Args: { p_user: string }; Returns: number }
       publication_image_gate: {
         Args: { p_background?: boolean }
         Returns: boolean
@@ -8071,6 +8210,11 @@ export type Database = {
         Returns: boolean
       }
       user_has_base_plan: { Args: { check_user_id: string }; Returns: boolean }
+      usuario_tem_plano: { Args: { p_user: string }; Returns: boolean }
+      usuarios_com_plano: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       vendas_reais_do_catalogo: {
         Args: Record<PropertyKey, never>
         Returns: {

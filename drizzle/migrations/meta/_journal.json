@@ -813,6 +813,13 @@
       "when": 1798554629744,
       "tag": "0115_0115_vendas_reais_do_catalogo",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1798555721663,
+      "tag": "0116_0116_fim_da_assinatura",
+      "breakpoints": true
     }
   ]
 }
