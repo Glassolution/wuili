@@ -233,8 +233,9 @@ export function opcoesReais(p: C7Produto): Array<C7OpcaoVariacao & { dimensao: s
 }
 
 /**
- * Liga cada variação Velo a uma opção da API: SKU igual (único) primeiro,
- * depois dimensão + valor iguais (únicos). Variações de faixa são ignoradas.
+ * Liga cada variação Velo a uma opção da API: SKU igual (único dos dois lados;
+ * cores que dividem o SKU do produto não ligam por ele) primeiro, depois
+ * dimensão + valor iguais (únicos). Variações de faixa são ignoradas.
  */
 export function ligarVariacoes(variantes: VarianteVelo[], p: C7Produto): LigacaoVariacao[] {
   const opcoes = opcoesReais(p);
@@ -247,10 +248,15 @@ export function ligarVariacoes(variantes: VarianteVelo[], p: C7Produto): Ligacao
     empilhar(porNome, `${normTexto(o.dimensao)}|${normTexto(o.nome)}`, o);
     empilhar(porValor, normTexto(o.nome), o);
   }
+  const vezesNaVelo = new Map<string, number>();
+  for (const v of variantes) {
+    const sku = ehVariacaoDeFaixa(v.name, v.value) ? "" : normTexto(v.sku);
+    if (sku) vezesNaVelo.set(sku, (vezesNaVelo.get(sku) ?? 0) + 1);
+  }
   return variantes.map((v, indice) => {
     if (ehVariacaoDeFaixa(v.name, v.value)) return { indice, falsa: true, c7_variation_id: null, metodo: null };
     const sku = normTexto(v.sku);
-    const s = sku ? porSku.get(sku) ?? [] : [];
+    const s = sku && vezesNaVelo.get(sku) === 1 ? porSku.get(sku) ?? [] : [];
     if (s.length === 1) return { indice, falsa: false, c7_variation_id: s[0].id, metodo: "sku" };
     const porDim = porNome.get(`${normTexto(v.name)}|${normTexto(v.value)}`) ?? [];
     if (porDim.length === 1) return { indice, falsa: false, c7_variation_id: porDim[0].id, metodo: "nome" };
@@ -260,6 +266,29 @@ export function ligarVariacoes(variantes: VarianteVelo[], p: C7Produto): Ligacao
       if (soValor.length === 1) return { indice, falsa: false, c7_variation_id: soValor[0].id, metodo: "nome" };
     }
     return { indice, falsa: false, c7_variation_id: null, metodo: null };
+  });
+}
+
+/**
+ * A C7 recria as opções, com ids novos, quando o produto é editado (29/12/2026).
+ * Id guardado que ainda existe na API fica; sem id, ou com id que sumiu, liga de
+ * novo por SKU/nome. Opção que já é de outra variação, ou pedida por duas, não liga
+ * ninguém: o id antigo fica e a compra pela API recusa, em vez de comprar errado.
+ */
+export function religarVariacoes(variantes: VarianteVelo[], p: C7Produto): VarianteVelo[] {
+  const existentes = new Set(opcoesReais(p).map((o) => o.id));
+  if (existentes.size === 0) return variantes;
+  const vale = (v: VarianteVelo) => typeof v.c7_variation_id === "string" && existentes.has(v.c7_variation_id);
+  if (variantes.every((v) => vale(v) || ehVariacaoDeFaixa(v.name, v.value))) return variantes;
+  const novos = ligarVariacoes(variantes, p).map((l, i) => (vale(variantes[i]) ? null : l.c7_variation_id));
+  const donos = new Map<string, number>();
+  variantes.forEach((v, i) => {
+    const id = vale(v) ? (v.c7_variation_id as string) : novos[i];
+    if (id) donos.set(id, (donos.get(id) ?? 0) + 1);
+  });
+  return variantes.map((v, i) => {
+    const id = novos[i];
+    return id && donos.get(id) === 1 ? { ...v, c7_variation_id: id } : v;
   });
 }
 

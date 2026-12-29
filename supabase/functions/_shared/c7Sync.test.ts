@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { afetouUmaLinha, ativoNaApi, calcularAtualizacao, calcularAtualizacaoPorVariacao, precosDoScraperNasVariantes, FILTRO_NAO_LIGADO, precosPorVariacao, estoqueDaApi, listagemConfiavel, travaEmMassa, travaEstoqueEmMassa } from "./c7Sync";
 import { ligacaoSuspeita } from "./c7Suspeita";
-import { custoDaVariante } from "./estoqueVariante";
-import type { C7Produto } from "./c7Link";
+import { custoDaVariante, estoqueDaVariante } from "./estoqueVariante";
+import { type C7Produto, religarVariacoes } from "./c7Link";
 
 const agora = "2026-12-18T12:00:00.000Z";
 const prod = (o: Partial<C7Produto> = {}): C7Produto => ({ id: "cm-1", nome: "X", preco: 20, status: "ATIVO", estoque: { disponivel: true, quantidade: 10 }, ...o });
@@ -323,5 +323,73 @@ describe("custo e revisão por variação (29/12/2026)", () => {
   it("o anúncio da variação usa o custo dela, ligada por opção ou por produto", () => {
     const vs = [t("64GB", 99, "a"), { ...t("32GB", 36.99, null), c7_variation_id: "o" }, t("16GB", 30, null)];
     expect([custoDaVariante(vs, "64gb"), custoDaVariante(vs, "32GB"), custoDaVariante(vs, "16GB")]).toEqual([99, 36.99, null]);
+  });
+});
+
+describe("estoque por variação quando a C7 troca os ids das opções (29/12/2026)", () => {
+  const on = { travaPrecos: false, agora };
+  type V = Record<string, unknown>;
+  const v = (value: string, id: string | null, stock: number, o: V = {}): V => ({ name: "Cor", value, stock, stock_managed: true, ...(id ? { c7_variation_id: id } : {}), ...o });
+  const api = (quantidade: number, opcoes: Array<[string, string, number, string?]>) => prod({
+    preco: 21, estoque: { disponivel: quantidade > 0, quantidade },
+    variacoes: opcoes.length ? [{ nome: "Cor", opcoes: opcoes.map(([id, nome, estoque, sku]) => ({ id, nome, estoque, sku: sku ?? null })) }] : [],
+  });
+  const vs = (r: { patch: V }) => r.patch.variants as V[];
+  const resumo = (r: { patch: V }) => vs(r).map((x) => [x.c7_variation_id ?? null, x.stock, x.stock_managed]);
+
+  it("fone FT-1101: produto zerado zera as cores com id velho, religadas pelo nome", () => {
+    const r = calcularAtualizacao(linha({ stock_quantity: 0, variants: [v("Branco", "velho-b", 48), v("Bege", "velho-g", 49)] }), api(0, [["novo-b", "Branco", 0], ["novo-g", "Bege", 0]]), on);
+    expect(resumo(r)).toEqual([["novo-b", 0, true], ["novo-g", 0, true]]);
+    expect(r).toMatchObject({ religadas: 2, semOpcao: [], mudouParaMl: true });
+    expect(estoqueDaVariante(vs(r), "Bege")).toBe(0);
+  });
+  it("estrela ponteira: cor que nunca foi ligada também zera, e volta junto com o produto", () => {
+    const r = calcularAtualizacao(linha({ stock_quantity: 0, variants: [v("Vermelho", null, 1), v("Dourado", "d", 0)] }), api(0, [["d", "Dourado", 0]]), on);
+    expect(resumo(r)).toEqual([[null, 0, false], ["d", 0, true]]);
+    expect(r.semOpcao).toEqual(["Vermelho"]);
+    expect(estoqueDaVariante(vs(r), "Vermelho") ?? 0).toBe(0);
+    const volta = calcularAtualizacao(linha({ stock_quantity: 0, variants: vs(r) }), api(30, [["d", "Dourado", 30]]), on);
+    expect(resumo(volta)).toEqual([[null, 30, false], ["d", 30, true]]);
+  });
+  it("produto em estoque: cada cor religada fica com o número da sua opção", () => {
+    const r = calcularAtualizacao(linha({ stock_quantity: 47, variants: [v("Dourado", "x1", 0), v("Vermelho", "x2", 0)] }), api(47, [["n1", "Dourado", 47], ["n2", "Vermelho", 0]]), on);
+    expect(resumo(r)).toEqual([["n1", 47, true], ["n2", 0, true]]);
+  });
+  it("todas as opções em zero com o produto em estoque: não pausa, segue o produto; negativo é zero de verdade", () => {
+    const variants = [v("Preto", "x1", 100), v("Rosa", "n2", 0)];
+    expect(resumo(calcularAtualizacao(linha({ stock_quantity: 28, variants }), api(28, [["n1", "Preto", 0], ["n2", "Rosa", 0]]), on))).toEqual([["n1", 28, false], ["n2", 28, false]]);
+    expect(resumo(calcularAtualizacao(linha({ stock_quantity: 28, variants }), api(28, [["n1", "Preto", -4], ["n2", "Rosa", 0]]), on))).toEqual([["n1", 0, true], ["n2", 0, true]]);
+  });
+  it("opção que não existe mais na C7: zerada continua zerada; com número velho segue o produto", () => {
+    const r = calcularAtualizacao(linha({ stock_quantity: 5, variants: [v("Azul", "x", 100), v("Cinza", "y", 0), v("Preto", "p", 5)] }), api(5, [["p", "Preto", 5]]), on);
+    expect(resumo(r)).toEqual([["x", 5, false], ["y", 0, true], ["p", 5, true]]);
+    expect(r.semOpcao).toEqual(["Azul", "Cinza"]);
+  });
+  it("SKU dividido entre as cores não liga: sobrar uma opção só não puxa todas para ela", () => {
+    const variants = [v("Azul", "x", 9, { sku: "CAPA" }), v("Preto", "y", 9, { sku: "CAPA" })];
+    const r = calcularAtualizacao(linha({ variants }), api(10, [["n", "Preto", 10, "CAPA"]]), on);
+    expect(vs(r).map((x) => x.c7_variation_id)).toEqual(["x", "n"]);
+  });
+  it("não rouba a opção que já é de outra variação, nem escolhe entre duas iguais", () => {
+    const r = religarVariacoes([v("Preto", "p", 1), v("preto", "velho", 1), v("Azul", null, 1)], api(5, [["p", "Preto", 5], ["a1", "Azul", 1], ["a2", "Azul", 1]]));
+    expect(r.map((x) => x.c7_variation_id ?? null)).toEqual(["p", "velho", null]);
+  });
+  it("trava de estoque em massa segura o número também na variação sem opção", () => {
+    const r = calcularAtualizacao(linha({ variants: [v("Azul", "x", 9), v("Preto", "y", 9)] }), api(0, [["n", "Preto", 0]]), { ...on, travaEstoque: true });
+    expect(resumo(r)).toEqual([["x", 9, true], ["n", 9, true]]);
+    expect(r.mudouParaMl).toBe(false);
+  });
+  it("segunda rodada igual não grava nada", () => {
+    const a = api(28, [["n1", "Preto", 0]]);
+    const r = calcularAtualizacao(linha({ stock_quantity: 28, cost_price: 21, variants: [v("Preto", "x1", 100), v("Rosa", null, 100)] }), a, on);
+    expect(calcularAtualizacao(linha({ stock_quantity: 28, cost_price: 21, variants: vs(r) }), a, on).patch).toEqual({});
+  });
+  it("ligado por variação: religa a opção dentro do produto da API de cada uma", () => {
+    const variants = [v("Azul", "velho", 9, { c7_product_id: "p1" }), v("Rosa", null, 2, { c7_product_id: "p2" })];
+    const r = calcularAtualizacaoPorVariacao(linha({ stock_quantity: 5, variants }), new Map([
+      ["p1", { ...api(3, [["novo", "Azul", 3]]), id: "p1" }], ["p2", { ...api(2, []), id: "p2" }],
+    ]), on);
+    expect(resumo(r)).toEqual([["novo", 3, true], [null, 2, true]]);
+    expect(r.religadas).toBe(1);
   });
 });

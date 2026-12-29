@@ -622,7 +622,6 @@ Deno.serve(async (req) => {
     // ---- 3. Ligação dos produtos novos (só no completo)
     let novosLigados = 0, novosRevisao = 0, ligacoesNaoGravadas = 0;
     const recemLigados = new Set<string>();
-    const variacoesNovas = new Set<string>();
     if (completo) {
       const entrada = (l: Linha): ProdutoVeloParaLigar => ({
         external_id: l.external_id,
@@ -676,18 +675,6 @@ Deno.serve(async (req) => {
           .eq("source", "c7drop").eq("external_id", l.external_id).is("c7_product_id", null).select("external_id");
         if (!error && afetouUmaLinha(data)) novosRevisao++;
       }, prazo);
-      // Ligados antigos com variação ainda sem id: tenta ligar a variação.
-      for (const l of linhas) {
-        if (l.c7_link_status !== "ligado" || !l.c7_product_id || ligadoPorVariacao(l.variants)) continue;
-        const antes = JSON.stringify(l.variants ?? null);
-        const api = idx.porId.get(l.c7_product_id);
-        if (!api) continue;
-        const vs = lerVariantes(l.variants);
-        if (!vs.some((v) => !v.c7_variation_id && !ehVariacaoDeFaixa(v.name, v.value))) continue;
-        const lig = ligarVariacoes(vs, api);
-        l.variants = vs.map((v, i) => (!v.c7_variation_id && lig[i]?.c7_variation_id ? { ...v, c7_variation_id: lig[i].c7_variation_id } : v));
-        if (JSON.stringify(l.variants) !== antes) variacoesNovas.add(l.external_id);
-      }
     }
     resumo.novos_ligados = novosLigados;
     resumo.novos_em_revisao = novosRevisao;
@@ -730,7 +717,8 @@ Deno.serve(async (req) => {
 
     const mudaram = new Set<string>();
     const revisoesNovas: Array<{ produto: string; titulo: string | null; variacao: string | null; custo_atual: number; custo_api: number }> = [];
-    let gravados = 0, custosSegurados = 0, emRevisao = 0, comPrecoPorVariacao = 0, estoquesSegurados = 0;
+    let gravados = 0, custosSegurados = 0, emRevisao = 0, comPrecoPorVariacao = 0, estoquesSegurados = 0, variacoesReligadas = 0, variacoesSemOpcao = 0;
+    const semOpcaoNaApi: string[] = [];
     const atualizacoes = ligados.map((l) => {
       const a = atualizarLinha(l, mapaApi, {
         travaPrecos: travaPrecos && jaSincronizado(l),
@@ -738,14 +726,15 @@ Deno.serve(async (req) => {
         travaEstoque: travaEstoque && jaSincronizado(l),
         agora,
       });
-      // Id de variação recém-ligado precisa ser gravado mesmo sem outra mudança.
-      if (variacoesNovas.has(l.external_id) && !("variants" in a.patch)) a.patch.variants = l.variants;
       return { l, a };
     });
     for (const { l, a } of atualizacoes) {
       if (a.custoSegurado) custosSegurados++;
       if (a.estoqueSegurado) estoquesSegurados++;
       if (a.precoPorVariacao) comPrecoPorVariacao++;
+      variacoesReligadas += a.religadas;
+      variacoesSemOpcao += a.semOpcao.length;
+      if (a.semOpcao.length > 0 && semOpcaoNaApi.length < 20) semOpcaoNaApi.push(`${l.external_id}: ${a.semOpcao.join(", ")}`);
       if (a.revisao) {
         emRevisao++;
         if (a.revisao.detectado_em === agora) revisoesNovas.push({ produto: l.external_id, titulo: l.title, variacao: a.revisao.variacao ?? null, custo_atual: a.revisao.custo_atual, custo_api: a.revisao.custo_api });
@@ -803,6 +792,8 @@ Deno.serve(async (req) => {
       custos_segurados: custosSegurados,
       estoques_segurados: estoquesSegurados,
       com_preco_por_variacao: comPrecoPorVariacao,
+      variacoes_religadas: variacoesReligadas,
+      variacoes_sem_opcao_na_api: { total: variacoesSemOpcao, exemplos: semOpcaoNaApi },
       tirados_do_ar: tiradosDoAr,
       listagem_confiavel: confiavel,
       terminou,

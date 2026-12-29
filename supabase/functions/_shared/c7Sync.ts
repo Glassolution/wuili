@@ -13,12 +13,15 @@
 //    que passou do limite fica segurada; as outras seguem atualizando;
 //  • muitos preços mudando de uma vez (ex.: fim do plano VIP) → segura todos
 //    os custos da rodada e avisa, em vez de atualizar tudo;
+//  • estoque da variação (29/12/2026) = o da sua opção na API, religada por SKU/nome
+//    quando a C7 troca os ids. Produto zerado zera todas. Sem opção que diga o
+//    estoque dela, a variação segue o produto e nunca fica com número velho;
 //  • PAUSADO ou ESGOTADO na API contam como estoque zero; INATIVO/RASCUNHO
 //    tiram o produto do ar (is_active = false);
 //  • muitos produtos zerando de uma vez (erro da C7) → segura esses estoques,
 //    não repassa ao ML e avisa, igual à trava de preço.
 import { ligacaoSuspeita } from "./c7Suspeita.ts";
-import { type C7Produto, ehVariacaoDeFaixa, opcoesReais, type VarianteVelo } from "./c7Link.ts";
+import { type C7Produto, ehVariacaoDeFaixa, opcoesReais, religarVariacoes, type VarianteVelo } from "./c7Link.ts";
 
 export const LIMITE_REVISAO_CUSTO = 0.30;
 /** Trava em massa: pelo menos N produtos e X% da rodada com custo mudando mais que Y. */
@@ -80,6 +83,10 @@ export type Atualizacao = {
   zerou: boolean;
   /** zerada segurada pela trava de estoque em massa */
   estoqueSegurado: boolean;
+  /** variações que ganharam um id novo da API nesta rodada */
+  religadas: number;
+  /** valores das variações sem opção na API, num produto que tem opções lá */
+  semOpcao: string[];
 };
 
 function lerVariantes(raw: unknown): VarianteVelo[] {
@@ -124,7 +131,8 @@ export function calcularAtualizacao(
   opts: { travaPrecos: boolean; travaEstoque?: boolean; agora: string; usarPrecoApi?: boolean },
 ): Atualizacao {
   const usarPreco = opts.usarPrecoApi !== false;
-  const variantes = lerVariantes(linha.variants);
+  const gravadas = lerVariantes(linha.variants);
+  const variantes = religarVariacoes(gravadas, api);
   // Interruptor desligado: para o resto da função é como se a API não tivesse preço.
   const pares = usarPreco ? precosPorVariacao(api, variantes) : new Map<number, number>();
   const aprovado = linha.c7_preco_revisao?.aprovar === true;
@@ -180,14 +188,25 @@ export function calcularAtualizacao(
   const tinhaEstoque = Number(linha.stock_quantity ?? 0) > 0 && linha.is_active !== false;
   const zerou = tinhaEstoque && (estoqueProduto === 0 || !ativo);
   const estoqueSegurado = zerou && opts.travaEstoque === true;
+  // Todas as opções em zero exato com o produto em estoque: a C7 não controla por opção
+  // (mesma regra do scraper). Negativo é controle de verdade (vendeu além do estoque).
+  const semControlePorOpcao = estoqueProduto > 0 && [...opcoes.values()].every((o) => (num(o.estoque) ?? 0) === 0);
+  const seguirProduto = { stock: estoqueProduto, stock_managed: false };
+  const semOpcao: string[] = [];
   const novasVariantes = variantes.map((v, i) => {
     if (ehVariacaoDeFaixa(v.name, v.value)) return v;
     const id = typeof v.c7_variation_id === "string" ? v.c7_variation_id : null;
     const o = id ? opcoes.get(id) : undefined;
-    if (!o) return v;
+    if (!o) {
+      if (opcoes.size > 0) semOpcao.push(String(v.value ?? ""));
+      if (estoqueSegurado) return v;
+      // A API tem opções e esta não está lá: se já estava zerada, continua zerada.
+      if (opcoes.size > 0 && v.stock_managed === true && Number(v.stock ?? 0) <= 0) return v;
+      return { ...v, ...seguirProduto };
+    }
     const estoque = estoqueProduto === 0 ? 0 : Math.max(0, Math.floor(num(o.estoque) ?? 0));
     // Na trava de estoque a variação mantém o estoque que já tinha.
-    const novo: VarianteVelo = estoqueSegurado ? { ...v } : { ...v, stock: estoque, stock_managed: true };
+    const novo: VarianteVelo = estoqueSegurado ? { ...v } : { ...v, ...(semControlePorOpcao ? seguirProduto : { stock: estoque, stock_managed: true }) };
     const preco = aplicados.get(i);
     if (aplicarCusto && preco !== undefined) novo.cost_price = preco;
     return novo;
@@ -199,7 +218,7 @@ export function calcularAtualizacao(
     if ((linha.is_active !== false) !== ativo) patch.is_active = ativo;
   }
   if (linha.c7_ausente_desde) patch.c7_ausente_desde = null;
-  if (JSON.stringify(novasVariantes) !== JSON.stringify(variantes)) patch.variants = novasVariantes;
+  if (JSON.stringify(novasVariantes) !== JSON.stringify(gravadas)) patch.variants = novasVariantes;
   if (aplicarCusto && custoNovo !== null && Math.abs(custoNovo - custoAtual) > 0.0001) {
     patch.cost_price = custoNovo;
     patch.suggested_price = r2(custoNovo * 2);
@@ -212,10 +231,11 @@ export function calcularAtualizacao(
     patch.c7_preco_revisao = null;
   }
 
+  const religadas = variantes.filter((v, i) => v.c7_variation_id !== gravadas[i].c7_variation_id).length;
   // Segurado pela trava de estoque não vai ao ml-sync-stock nesta rodada.
   const mudouParaMl = !estoqueSegurado &&
     ("stock_quantity" in patch || "is_active" in patch || "cost_price" in patch || "variants" in patch);
-  return { patch, mudouParaMl, revisao, custoSegurado, variacaoCusto, precoPorVariacao: new Set(pares.values()).size > 1, zerou, estoqueSegurado };
+  return { patch, mudouParaMl, revisao, custoSegurado, variacaoCusto, precoPorVariacao: new Set(pares.values()).size > 1, zerou, estoqueSegurado, religadas, semOpcao };
 }
 
 /** Trava em massa: muitos custos mudando de uma vez na mesma rodada. */
@@ -250,7 +270,13 @@ export function calcularAtualizacaoPorVariacao(
   apis: Map<string, C7Produto>,
   opts: { travaPrecos: boolean; travaEstoque?: boolean; agora: string; usarPrecoApi?: boolean },
 ): Atualizacao {
-  const originais = lerVariantes(linha.variants);
+  const gravadas = lerVariantes(linha.variants);
+  // Variação que é uma opção dentro do seu produto da API: religa se a C7 trocou o id.
+  const originais = gravadas.map((v) => {
+    const p = typeof v.c7_product_id === "string" && v.c7_variation_id ? apis.get(v.c7_product_id) : undefined;
+    return p ? religarVariacoes(gravadas.filter((x) => x.c7_product_id === v.c7_product_id), p)
+      .find((x) => x.name === v.name && x.value === v.value) ?? v : v;
+  });
   const opcoes: Array<{ id: string; nome: string; estoque: number; preco: number | null }> = [];
   let soma = 0;
   let algumAtivo = false;
@@ -291,9 +317,11 @@ export function calcularAtualizacaoPorVariacao(
       const real = originais[i]?.c7_variation_id;
       return real === undefined ? resto : { ...resto, c7_variation_id: real };
     });
-    if (JSON.stringify(novas) === JSON.stringify(originais)) delete a.patch.variants;
+    if (JSON.stringify(novas) === JSON.stringify(gravadas)) delete a.patch.variants;
     else a.patch.variants = novas;
   }
+  a.religadas = originais.filter((v, i) => v.c7_variation_id !== gravadas[i].c7_variation_id).length;
+  a.semOpcao = [];
   a.mudouParaMl = !a.estoqueSegurado &&
     ("stock_quantity" in a.patch || "is_active" in a.patch || "cost_price" in a.patch || "variants" in a.patch);
   return a;
