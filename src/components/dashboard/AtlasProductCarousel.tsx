@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft, ChevronRight, PackageSearch, RefreshCw, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, PackageSearch, RefreshCw } from "lucide-react";
 
 import { useAtlasChat, type NichoDaVitrine } from "@/contexts/AtlasChatContext";
 import { useProdutosRecomendados, type ProdutoRecomendado } from "@/hooks/useProdutosRecomendados";
@@ -188,12 +188,6 @@ const AtlasProductCarousel = ({ nicho = null, compacto = false, animarBusca = fa
                       {" • "}
                       {produto.motivo}.
                     </p>
-                    {typeof produto.rating === "number" && produto.rating > 0 && (
-                      <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-[#4B4B46]">
-                        <Star className="h-3 w-3 fill-[#111111] text-[#111111]" strokeWidth={0} aria-hidden />
-                        {produto.rating.toFixed(1).replace(".", ",")}
-                      </p>
-                    )}
                   </button>
                 </article>
               ))}

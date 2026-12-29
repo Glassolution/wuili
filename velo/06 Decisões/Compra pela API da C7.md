@@ -1,6 +1,6 @@
 ---
 fontes: [drizzle/migrations/0099_0100_c7_carteira.sql, drizzle/migrations/0101_c7_compra_fila.sql, supabase/functions/c7-webhook, supabase/functions/c7-compra, supabase/functions/c7-compras-cron, supabase/functions/c7-carteira-admin, drizzle/migrations/0102_c7_carteira_admin.sql, src/pages/admin/AdminC7WalletPage.tsx, src/components/dashboard/compraC7, supabase/functions/_shared/c7Envio.ts, supabase/functions/_shared/c7CompraBanco.ts, supabase/functions/_shared/c7Compra.ts, supabase/functions/_shared/c7Webhook.ts, supabase/functions/_shared/c7Api.ts, supabase/functions/_shared/c7FluxoApi.ts, drizzle/rodada4/c7_faq_fluxo_api.sql, supabase/functions/_shared/c7Chaves.ts, supabase/functions/_shared/c7Lote.ts, drizzle/migrations/0105_c7_chaves_saque.sql, drizzle/migrations/0106_c7_saque_em_saque.sql, supabase/functions/_shared/chavePix.ts, drizzle/migrations/0107_c7_saque_manual.sql, supabase/functions/_shared/c7CreditoAuto.ts, drizzle/rodada4/consultas_lancamento.sql, drizzle/migrations/0108_c7_publico_reembolso.sql, supabase/functions/_shared/c7Publico.ts, supabase/functions/_shared/c7ReembolsoVenda.ts]
-atualizado: 2026-12-28
+atualizado: 2026-12-29
 ---
 # Compra pela API da C7 (Etapa 2)
 
@@ -11,6 +11,7 @@ atualizado: 2026-12-28
 **Regras:**
 - **Uma compra por envio do ML** (carrinho/pack = um envio, uma etiqueta, todos os itens). Chave `ml-envio-<shipment_id>` (sem envio: `ml-pack-<pack_id>`, senão `ml-pedido-<order_id>`); `Idempotency-Key` = `velo-<chave>`; `pedido_externo` = pack (ou a venda). A C7 recusa 2º pedido com o mesmo número (409 `pedido_ja_pago`): o carrinho conta como uma venda só para ela. Se o vendedor já comprou parte no site, a C7 pode não perceber: por isso a tela avisa "não compre no site da C7" e a compra confere o `dropship_orders` antes. 409 desconhecido = tratado como "já paga" (não cobra, não reembolsa sozinho; admin confere).
 - Envio com item ligado e item não ligado: **não** mostra "Pagar" e não divide o pedido.
+- Ligação suspeita (preço em revisão com aumento acima de 60%) **não** compra pela API → [[Ligação suspeita não compra pela API]].
 - A carteira da C7 é uma só: livro-caixa por vendedor (`c7_movimentos`), débito atômico (`c7_lancar`, trava a linha do saldo), pedidos um de cada vez (`c7_pegar_fila`), e antes de cada pedido o `GET /carteira` tem que cobrir a soma dos saldos. Dinheiro de um vendedor nunca paga o pedido de outro.
 - FLEX pelo envio do ML (`self_service`), + R$ 15; depois do corte (14h seg–sex, 12h sáb) só avisa.
 - **Compra pelo clique** ou, por vendedor, **Pagar automaticamente** (rodada 5, padrão desligado).

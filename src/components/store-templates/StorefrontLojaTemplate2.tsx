@@ -22,7 +22,6 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
-  Star,
   Truck,
   User,
   Youtube,
@@ -376,11 +375,6 @@ const StorefrontLojaTemplate2 = ({
                 </div>
                 <div className="flex flex-1 flex-col p-3">
                   <h3 className="line-clamp-2 min-h-[34px] text-[12px] font-semibold leading-snug text-[#0F172A]">{p.title}</h3>
-                  <div className="mt-1.5 flex items-center gap-1 text-[10px] font-medium text-[#64748B]">
-                    <Star size={10} strokeWidth={2} className="fill-[#F59E0B] text-[#F59E0B]" />
-                    <span>{(4.2 + (idx % 5) * 0.15).toFixed(1)}</span>
-                    <span className="text-[#94A3B8]">({(1200 + idx * 431).toLocaleString("pt-BR")})</span>
-                  </div>
                   <div className="mt-2 flex items-end justify-between gap-1">
                     <div>
                       <strong className="block text-[14px] font-bold text-[#2563EB]">{formatBRL(p.price)}</strong>
@@ -441,11 +435,6 @@ const StorefrontLojaTemplate2 = ({
                 </div>
                 <div className="p-2.5">
                   <h3 className="line-clamp-2 min-h-[32px] text-[11px] font-semibold text-[#0F172A]">{p.title}</h3>
-                  <div className="mt-1 flex items-center gap-1 text-[10px] text-[#64748B]">
-                    <Star size={9} strokeWidth={2} className="fill-[#F59E0B] text-[#F59E0B]" />
-                    <span>{(4.3 + (idx % 4) * 0.1).toFixed(1)}</span>
-                    <span className="text-[#94A3B8]">({(500 + idx * 220).toLocaleString("pt-BR")})</span>
-                  </div>
                   <div className="mt-1.5 flex items-baseline gap-1.5">
                     <strong className="text-[13px] font-bold text-[#2563EB]">{formatBRL(p.price)}</strong>
                     <span className="text-[9px] text-[#94A3B8] line-through">{formatBRL(oldPrice)}</span>
@@ -462,28 +451,7 @@ const StorefrontLojaTemplate2 = ({
         <section className="px-4 pt-8 md:px-8">
           <StoreReviews projectId={projectId} accent="#2563EB" />
         </section>
-      ) : (
-        <section className="px-4 pt-8 md:px-8">
-          <div className="rounded-2xl bg-[#EFF6FF] p-5">
-            <div className="flex items-start gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-[#2563EB]">
-                <User size={18} />
-              </span>
-              <div>
-                <div className="flex items-center gap-1 text-[#F59E0B]">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star key={i} size={11} strokeWidth={0} className="fill-current" />
-                  ))}
-                </div>
-                <p className="mt-2 text-[13px] leading-relaxed text-[#0F172A]">
-                  "Ótimos produtos, entrega rápida e atendimento excelente. {brandName} virou meu destino de compras!"
-                </p>
-                <span className="mt-2 block text-[11px] font-semibold text-[#64748B]">— Emily Johnson · Compradora verificada</span>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
+      ) : null}
 
       {/* NEWSLETTER */}
       <section className="px-4 pt-8 md:px-8">

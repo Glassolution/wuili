@@ -30,7 +30,6 @@ import StoreAdminModal from "@/components/editor/StoreAdminModal";
 import { getSavedStoreFlow, markStoreFlowCompleted } from "@/lib/storeFlowCompletion";
 import { normalizePriceText } from "@/lib/priceFormat";
 import { addProductToCollection, createCollection, ensureExampleCollectionProducts, getCollectionProductIds, listCollections } from "@/lib/collectionsApi";
-import { formatReviewCount, getProductCatalogMetrics } from "@/components/dashboard/ProductCard";
 import StorefrontNavbar from "@/components/storefront/StorefrontNavbar";
 import { AI_DESCRIPTION_PLACEHOLDER, CURRENT_PRODUCT_TEMPLATE_ID, resolveProductTemplate } from "@/components/store-templates/productTemplateRegistry";
 import { salesPageTemplates } from "@/lib/salesPageTemplates";
@@ -3347,10 +3346,6 @@ const GeneratedStoreEditorPage = () => {
                           <img key={`av-${p.id}`} src={p.imageUrl||heroImage} alt="" className="h-9 w-9 rounded-full border-2 border-[#e9e5d8] object-cover"/>
                         ))}
                       </div>
-                      <div className="text-[11px] leading-tight text-[#1a1a1a]/70">
-                        <strong className="block text-[13px] font-semibold text-[#1a1a1a]">10.000+ clientes</strong>
-                        <span className="flex items-center gap-1"><Star size={11} strokeWidth={2} className="fill-[#c8a24a] text-[#c8a24a]"/> 4.9 · avaliação média</span>
-                      </div>
                     </div>
                   </div>
 
@@ -3440,10 +3435,6 @@ const GeneratedStoreEditorPage = () => {
                 {displayedProducts.slice(0,5).map((product,idx)=>{
                   const originalPrice = Math.max(product.price*1.3, product.price+30);
                   const discountPct = Math.round((1 - product.price/originalPrice)*100);
-                  const explicitRating = product.rating ?? product.averageRating;
-                  const mockMetrics = getProductCatalogMetrics({ id: product.id, rating: explicitRating ?? null, ordersCount: null, reviewsCount: null });
-                  const rating = typeof explicitRating === "number" ? explicitRating : mockMetrics.rating;
-                  const orders = product.ratingCount ?? product.reviewCount ?? mockMetrics.ordersCount;
                   return (
                     <article key={product.id} className="group flex flex-col overflow-hidden rounded-[20px] bg-white p-3 transition hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(26,26,26,0.08)]">
                       <div className="relative aspect-square overflow-hidden rounded-[14px] bg-[#e9e5d8]">
@@ -3453,20 +3444,6 @@ const GeneratedStoreEditorPage = () => {
                       </div>
                       <div className="mt-3 flex flex-1 flex-col px-1 pb-1">
                         <h3 data-editor-type="text" className="line-clamp-2 min-h-[36px] text-[13px] font-semibold leading-snug text-[#1a1a1a]">{product.title}</h3>
-                        {(rating !== null || orders) && (
-                          <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[#1a1a1a]/60">
-                            {rating !== null && (
-                              <>
-                                <Star size={11} strokeWidth={2} className="fill-[#c8a24a] text-[#c8a24a]"/>
-                                <span data-editor-type="text">{rating.toFixed(1)}</span>
-                              </>
-                            )}
-                            {rating !== null && orders ? <span className="text-[#1a1a1a]/35">·</span> : null}
-                            {orders ? (
-                              <span className="text-[#1a1a1a]/35">{formatReviewCount(Number(orders) || 0)} vendas</span>
-                            ) : null}
-                          </div>
-                        )}
                         <div className="mt-3 flex items-end justify-between gap-2">
                           <div>
                             <strong className="block text-[15px] font-semibold text-[#1a1a1a]">{formatBRL(product.price)}</strong>

@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-28
+atualizado: 2026-12-29
 fontes: [supabase/functions/]
 ---
 # Edge Functions (mapa por domínio)
@@ -8,6 +8,7 @@ Pasta `supabase/functions/<nome>/index.ts`. Regras: `supabase/functions/AGENTS.m
 
 ## Mercado Livre → [[Mercado Livre]]
 - Fim do plano: `assinatura-encerramento` (cron 10 min: avisa, pausa, desconecta, chama a volta) → [[Fim da assinatura pausa os anúncios]]
+- Avaliações: `avaliacoes-ml` (cron 10 min, lê as avaliações dos anúncios em lotes; nunca renova token) → [[Vendas e avaliações reais no cartão]]
 - Conta: `ml-connect`, `ml-callback` (salva token), `ml-account-info`, `ml-seller-status`, `ml-seller-readiness-refresh`, `ml-setup-webhook`
 - Anúncios: `ml-publish`, `ml-update-listing`, `ml-delete-listing`, `ml-item-details`, `ml-search`, `ml-sync-listings-status`, `ml-sync-stock` (estoque e custo C7; pausa por preço recusado volta ao ar quando o custo deixa de estar acima do custo do anúncio; fila por prioridade em `priority.ts` → [[Mercado Livre]]), `auto-publish-pending`
 - Pedidos: `ml-orders-webhook-v2` (ack rápido → fila), `ml-webhook-processor` (cron 1 min), `ml-orders-webhook` (antigo), `ml-sync-orders`, `ml-sync-shipments` (cron 15 min, situação do envio), `ml-retry-shipping-labels`, `ml-backfill-*`

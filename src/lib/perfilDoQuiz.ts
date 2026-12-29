@@ -223,8 +223,8 @@ export const motivoDaRecomendacao = (produto: ProdutoPontuavel, respostas: Respo
   if (respostas.perfil === "marca" && produto.preco >= 60) {
     return "Ticket que aguenta margem para a sua marca";
   }
-  if ((produto.ordersCount ?? 0) > 800) return "Já vende bastante e tem avaliação alta";
-  return "Boa avaliação e estoque disponível no catálogo";
+  if ((produto.ordersCount ?? 0) > 800) return "Já vende bastante";
+  return "Tem estoque disponível no catálogo";
 };
 
 /** Frase que explica, na vitrine, em que a seleção se baseou. */

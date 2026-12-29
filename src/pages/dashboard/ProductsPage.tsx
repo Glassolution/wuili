@@ -12,8 +12,6 @@ type Product = {
   image: string;
   source: string;
   sourceColor: string;
-  rating: number;
-  reviews: string;
   price: string;
   minOrder: string;
   tags: string[];
@@ -62,8 +60,6 @@ const ProductsPage = () => {
     image: p.image_url || p.image || "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=400&h=300&fit=crop",
     source: p.source || "Velo",
     sourceColor: p.source_color || "bg-[#111111]",
-    rating: p.rating || 0,
-    reviews: p.reviews_count?.toString() || "0",
     price: p.price ? `R$ ${p.price}` : "Consultar",
     minOrder: p.min_order ? `${p.min_order} unid.` : "1 unid.",
     tags: p.tags || [],
@@ -230,11 +226,6 @@ const ProductsPage = () => {
                 <div className="flex items-center gap-1.5">
                   <PlatformLogo platform={p.source} color={p.sourceColor.replace("bg-[", "").replace("]", "")} size={22} />
                   <span className="text-[13px] font-normal text-foreground">{p.source}</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <span className="text-[12px] text-amber-500">★</span>
-                  <span className="text-[13px] font-normal text-foreground">{p.rating}</span>
-                  <span className="text-[12px] text-muted-foreground">({p.reviews})</span>
                 </div>
               </div>
 

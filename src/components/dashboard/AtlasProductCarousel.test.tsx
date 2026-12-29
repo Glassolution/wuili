@@ -13,8 +13,6 @@ const PRODUTOS: ProdutoRecomendado[] = [
     categoria: "Relogios e Smartwatchs",
     preco: 28,
     imagem: "https://exemplo.test/1.jpg",
-    rating: 4.7,
-    ordersCount: 900,
     motivo: "Combina com o nicho que você escolheu no cadastro",
   },
   {
@@ -23,8 +21,6 @@ const PRODUTOS: ProdutoRecomendado[] = [
     categoria: "Celulares e Smartphones",
     preco: 35,
     imagem: "https://exemplo.test/2.jpg",
-    rating: null,
-    ordersCount: 120,
     motivo: "Preço baixo, bom para a sua primeira venda",
   },
 ];
@@ -74,13 +70,11 @@ describe("AtlasProductCarousel", () => {
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it("mostra o motivo da escolha e a avaliação só de quem tem nota", () => {
+  it("mostra o motivo da escolha e nenhuma nota", () => {
     render(<AtlasProductCarousel nicho={null} />);
 
     expect(screen.getByText(/Combina com o nicho que você escolheu no cadastro/)).toBeInTheDocument();
-    expect(screen.getByText("4,7")).toBeInTheDocument();
-    // O segundo produto não tem nota: nenhuma outra linha de estrela aparece.
-    expect(screen.getAllByText(/^\d,\d$/)).toHaveLength(1);
+    expect(screen.queryByText(/^\d,\d$/)).toBeNull();
   });
 
   it("usa o rótulo do nicho confirmado no cabeçalho da seleção", () => {

@@ -3,7 +3,7 @@ import { useNavigate, useParams, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { readAccessPlan } from "../../supabase/functions/_shared/subscriptionAccess";
-import { ShieldCheck, Truck, Star, Package, Rocket, Lock, X, CheckCircle2, Loader2 } from "lucide-react";
+import { ShieldCheck, Truck, Package, Rocket, Lock, X, CheckCircle2, Loader2 } from "lucide-react";
 
 type Page = {
   id: string;
@@ -101,10 +101,7 @@ export default function PreviewPage() {
         <div>
           <section className="grid md:grid-cols-2 gap-10 items-center">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-700">
-                <Star size={12} className="fill-emerald-500 text-emerald-500" /> Mais vendido
-              </span>
-              <h1 className="mt-4 text-4xl md:text-5xl font-bold tracking-tight leading-tight">{page.headline}</h1>
+              <h1 className="text-4xl md:text-5xl font-bold tracking-tight leading-tight">{page.headline}</h1>
               <p className="mt-4 text-lg text-slate-600">{page.subheadline}</p>
               <div className="mt-6 flex items-baseline gap-3">
                 <span className="text-3xl font-bold text-slate-900">R$ {page.price_brl?.toFixed(2) ?? "—"}</span>
@@ -137,21 +134,6 @@ export default function PreviewPage() {
                 <p className="mt-2 text-sm text-slate-500">{b.description}</p>
               </div>
             ))}
-          </section>
-
-          <section className="mt-20">
-            <h2 className="text-2xl font-bold text-center">O que dizem os clientes</h2>
-            <div className="mt-8 grid md:grid-cols-3 gap-6">
-              {page.testimonials.map((t, i) => (
-                <div key={i} className="rounded-2xl bg-slate-50 p-6">
-                  <div className="flex gap-0.5 text-amber-400">
-                    {Array.from({ length: t.rating || 5 }).map((_, j) => <Star key={j} size={14} className="fill-current" />)}
-                  </div>
-                  <p className="mt-3 text-sm text-slate-700">"{t.text}"</p>
-                  <p className="mt-3 text-xs font-semibold text-slate-500">— {t.name}</p>
-                </div>
-              ))}
-            </div>
           </section>
 
           <section className="mt-20 rounded-3xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-10 md:p-14 text-center">

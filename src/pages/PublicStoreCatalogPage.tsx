@@ -12,7 +12,6 @@ import {
   Search,
   ShoppingBag,
   SlidersHorizontal,
-  Star,
   UserRound,
 } from "lucide-react";
 import {
@@ -296,7 +295,6 @@ const PublicStoreCatalogPage = () => {
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {filteredProducts.map((product, idx) => {
               const originalPrice = Math.max(product.price * 1.3, product.price + 30);
-              const rating = 4.7 + ((idx % 3) * 0.1);
               return (
                 <Link
                   key={product.id}
@@ -337,10 +335,6 @@ const PublicStoreCatalogPage = () => {
                     <h3 className="mt-1 line-clamp-2 min-h-[36px] text-[13px] font-semibold leading-snug text-[#1a1a1a]">
                       {product.title}
                     </h3>
-                    <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[#1a1a1a]/60">
-                      <Star size={11} strokeWidth={2} className="fill-[#c8a24a] text-[#c8a24a]" />
-                      <span>{rating.toFixed(1)}</span>
-                    </div>
                     <div className="mt-3 flex items-end justify-between gap-2">
                       <div>
                         <strong className="block text-[15px] font-semibold text-[#1a1a1a]">

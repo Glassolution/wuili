@@ -82,6 +82,7 @@ import {
   FILTRO_NAO_LIGADO,
   type LinhaCatalogo,
   listagemConfiavel,
+  podeLigarSozinho,
   travaEmMassa,
   travaEstoqueEmMassa,
 } from "../_shared/c7Sync.ts";
@@ -126,6 +127,7 @@ type Linha = LinhaCatalogo & {
   c7_sku: string | null;
   c7_product_id: string | null;
   c7_link_status: string | null;
+  c7_desligado_em: string | null;
   c7_sincronizado_em: string | null;
 };
 type Estado = {
@@ -142,7 +144,7 @@ type Estado = {
 };
 
 const COLUNAS_LINHA =
-  "external_id,title,cost_price,stock_quantity,is_active,variants,gtin,c7_sku,c7_product_id,c7_link_status,c7_preco_revisao,c7_ausente_desde,c7_sincronizado_em";
+  "external_id,title,cost_price,stock_quantity,is_active,variants,gtin,c7_sku,c7_product_id,c7_link_status,c7_preco_revisao,c7_ausente_desde,c7_sincronizado_em,c7_desligado_em";
 
 function lerVariantes(raw: unknown): VarianteVelo[] {
   let v: unknown = raw;
@@ -368,7 +370,7 @@ async function ligarPorFotos(supa: Supa, agora: string, prazo: number, usarPreco
   // Dono de cada produto da API (o principal e os das variações).
   const dono = new Map<string, string>();
   for (const l of todos) for (const id of idsApiDoProduto(l.c7_product_id, l.variants)) dono.set(id, l.external_id);
-  const revisao = todos.filter((l) => l.c7_link_status === "revisao" && l.is_active === true && !l.c7_product_id);
+  const revisao = todos.filter((l) => l.c7_link_status === "revisao" && l.is_active === true && !l.c7_product_id && podeLigarSozinho(l));
   const ligadosSemVar = todos.filter((l) => l.c7_link_status === "ligado" && semLigacaoDeVariacao(l.variants));
 
   const velos: VeloParaFoto[] = revisao.map((l) => ({ external_id: l.external_id, title: l.title, images: imagensVelo(l.images), cost_price: l.cost_price }));
@@ -411,7 +413,7 @@ async function ligarPorFotos(supa: Supa, agora: string, prazo: number, usarPreco
       ...a.patch,
       c7_product_id: api.id, c7_product_ids: [api.id], c7_link_status: "ligado", c7_link_method: "foto", c7_linked_at: agora,
       c7_sincronizado_em: agora, updated_at: agora,
-    }).eq("source", "c7drop").eq("external_id", l.external_id).or(FILTRO_NAO_LIGADO).select("external_id");
+    }).eq("source", "c7drop").eq("external_id", l.external_id).is("c7_desligado_em", null).or(FILTRO_NAO_LIGADO).select("external_id");
     if (error || !afetouUmaLinha(data)) {
       naoGravados++;
       console.error(`[c7-sync fotos] ${l.external_id} não gravado: ${error?.message ?? "0 linhas"}`);
@@ -467,7 +469,7 @@ async function ligarPorFotos(supa: Supa, agora: string, prazo: number, usarPreco
       c7_sincronizado_em: agora, updated_at: agora,
     }).eq("source", "c7drop").eq("external_id", l.external_id);
     // Só grava se o produto ainda está como foi lido.
-    q = l.c7_link_status === "ligado" ? q.eq("c7_link_status", "ligado").eq("c7_product_id", l.c7_product_id) : q.or(FILTRO_NAO_LIGADO);
+    q = l.c7_link_status === "ligado" ? q.eq("c7_link_status", "ligado").eq("c7_product_id", l.c7_product_id) : q.is("c7_desligado_em", null).or(FILTRO_NAO_LIGADO);
     const { data, error } = await q.select("external_id");
     if (error || !afetouUmaLinha(data)) {
       naoGravados++;
@@ -634,7 +636,7 @@ Deno.serve(async (req) => {
       const candidatos = new Map<string, Array<{ l: Linha; metodo: string }>>();
       const paraRevisao: Linha[] = [];
       for (const l of linhas) {
-        if (l.c7_link_status === "ligado") continue;
+        if (!podeLigarSozinho(l)) continue; // já ligado, ou desligado pelo admin
         const r = ligarProduto(entrada(l), idx, repetidos);
         if (r.status === "ligado" && METODOS_GRAVAVEIS.has(r.metodo) && !usados.has(r.c7_product_id)) {
           const lista2 = candidatos.get(r.c7_product_id) ?? [];
@@ -657,7 +659,7 @@ Deno.serve(async (req) => {
         // Casa NULL e 'revisao' (ver FILTRO_NAO_LIGADO) e só conta se gravou de verdade.
         const { data, error } = await supa.from("catalog_products").update({
           c7_product_id: apiId, c7_product_ids: [apiId], c7_link_status: "ligado", c7_link_method: metodo, c7_linked_at: agora, variants,
-        }).eq("source", "c7drop").eq("external_id", l.external_id).or(FILTRO_NAO_LIGADO).select("external_id");
+        }).eq("source", "c7drop").eq("external_id", l.external_id).is("c7_desligado_em", null).or(FILTRO_NAO_LIGADO).select("external_id");
         if (error || !afetouUmaLinha(data)) {
           ligacoesNaoGravadas++;
           console.error(`[c7-sync] ligação ${l.external_id} não gravada: ${error?.message ?? "0 linhas"}`);
@@ -775,7 +777,7 @@ Deno.serve(async (req) => {
     if (revisoesNovas.length > 0) {
       const lista3 = revisoesNovas.slice(0, 10).map((r) => `• ${r.titulo ?? r.produto}: custo atual R$ ${r.custo_atual.toFixed(2)} × API R$ ${r.custo_api.toFixed(2)}`).join("\n");
       await avisarAdmins(supa, estado, "revisao_preco", 0, `C7: ${revisoesNovas.length} custo(s) com diferença acima de 30%`,
-        `Estes custos NÃO foram atualizados e estão em revisão:\n${lista3}${revisoesNovas.length > 10 ? `\n… e mais ${revisoesNovas.length - 10}.` : ""}\nPara aprovar um produto, peça à Lovable: marcar c7_preco_revisao com "aprovar": true.`);
+        `Estes custos NÃO foram atualizados e estão em revisão:\n${lista3}${revisoesNovas.length > 10 ? `\n… e mais ${revisoesNovas.length - 10}.` : ""}\nAumento acima de 60% não é comprado pela API até você conferir em Admin › Ligação C7 › Para conferir.`);
     }
     if (travaPrecos) {
       await avisarAdmins(supa, estado, "trava_precos", 6, "C7: muitos preços mudaram de uma vez",

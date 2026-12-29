@@ -55,6 +55,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { trackPrimeiroProdutoVisto } from "@/lib/signupFunnel";
 import { useAtlasChat } from "@/contexts/AtlasChatContext";
 import { useVendasReais } from "@/hooks/useVendasReais";
+import { useAvaliacoesMl } from "@/hooks/useAvaliacoesMl";
 import { useCatalogFavorites } from "@/hooks/useCatalogFavorites";
 import MascoteVelo from "@/components/MascoteVelo";
 
@@ -962,10 +963,12 @@ const CatalogoPage = () => {
   const [recomendadosCarregados, setRecommendations] = useState<Product[]>([]);
   // Só vendas reais entram no cartão; quem não vendeu fica sem número.
   const vendasReais = useVendasReais();
+  const avaliacoesMl = useAvaliacoesMl();
   const [products, recommendations] = useMemo(() => {
-    const comVendas = (lista: Product[]) => lista.map((p) => ({ ...p, ordersCount: vendasReais.get(p.id) ?? null }));
-    return [comVendas(produtosCarregados), comVendas(recomendadosCarregados)];
-  }, [produtosCarregados, recomendadosCarregados, vendasReais]);
+    const comNumeros = (lista: Product[]) =>
+      lista.map((p) => ({ ...p, ordersCount: vendasReais.get(p.id) ?? null, avaliacao: avaliacoesMl.get(p.id) ?? null }));
+    return [comNumeros(produtosCarregados), comNumeros(recomendadosCarregados)];
+  }, [produtosCarregados, recomendadosCarregados, vendasReais, avaliacoesMl]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [totalCount, setTotalCount] = useState(0);

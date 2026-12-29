@@ -1,6 +1,7 @@
 // Acesso da tela de pedidos à função c7-compra (pagar o pedido da C7 dentro da Velo).
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { ligacaoSuspeita } from "../../../../supabase/functions/_shared/c7Suspeita";
 
 export type RecargaPix = { valor: number; copia_e_cola: string | null; qr_code_url: string | null; expira_em: string | null };
 
@@ -249,9 +250,17 @@ export function useAcessoC7(userId: string | null | undefined) {
   });
 }
 
-/** Produto do catálogo comprado pela API: ligado à C7 e compra pela API liberada. */
-export const produtoPelaApi = (liberado: boolean, c7LinkStatus: string | null | undefined) =>
-  liberado && c7LinkStatus === "ligado";
+/**
+ * Produto do catálogo comprado pela API: ligado à C7, compra pela API liberada e ligação
+ * sem suspeita (aumento acima de 60% em revisão volta para o "Comprar no fornecedor").
+ */
+export const produtoPelaApi = (liberado: boolean, c7LinkStatus: string | null | undefined, c7PrecoRevisao: unknown) =>
+  liberado && c7LinkStatus === "ligado" && !ligacaoSuspeita(c7PrecoRevisao);
+
+/** Aviso curto no pedido cujo produto está em conferência (o botão é o do fornecedor). */
+export const AVISO_EM_CONFERENCIA = "Estamos conferindo este produto com a fornecedora. Por enquanto, compre direto no site dela.";
+export const emConferenciaC7 = (lista: Pick<ListaC7, "ativo"> | null | undefined, venda: VendaC7 | undefined) =>
+  lista?.ativo === true && venda?.pela_api !== true && venda?.motivo === "ligacao_em_conferencia";
 
 export type MovimentoSaldo = { id: number; tipo: string; valor: number; saldo_depois: number; created_at: string };
 export type CreditoAEntrar = { id: string; valor: number; origem: string; status: "a_entrar" | "cancelado" | string; created_at: string; cancelado_motivo: string | null };

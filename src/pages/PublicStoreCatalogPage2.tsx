@@ -1,7 +1,7 @@
 // Catálogo público — Template 2 (estilo MARKETLY, azul/branco, mobile-first).
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Filter, Heart, Loader2, Search, ShoppingCart, SlidersHorizontal, Star, User } from "lucide-react";
+import { ChevronLeft, ChevronRight, Filter, Heart, Loader2, Search, ShoppingCart, SlidersHorizontal, User } from "lucide-react";
 import {
   fetchPublicProject,
   fetchPublicStoreProducts,
@@ -178,10 +178,9 @@ const PublicStoreCatalogPage2 = () => {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {filtered.map((p, idx) => {
+            {filtered.map((p) => {
               const oldPrice = p.originalPrice && p.originalPrice > p.price ? p.originalPrice : Math.max(p.price * 1.3, p.price + 30);
               const disc = Math.round((1 - p.price / oldPrice) * 100);
-              const rating = 4.3 + ((idx % 4) * 0.15);
               return (
                 <Link key={p.id} to={slug ? `/loja/${slug}/produto/${p.id}` : "#"} className="group overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white transition hover:border-[#2563EB]/30 hover:shadow-lg">
                   <div className="relative aspect-square bg-[#F8FAFC]">
@@ -194,10 +193,6 @@ const PublicStoreCatalogPage2 = () => {
                   <div className="p-3">
                     {p.category ? <span className="block text-[9px] font-semibold uppercase tracking-wider text-[#94A3B8]">{p.category}</span> : null}
                     <h3 className="mt-0.5 line-clamp-2 min-h-[34px] text-[12px] font-semibold leading-snug text-[#0F172A]">{p.title}</h3>
-                    <div className="mt-1 flex items-center gap-1 text-[10px] text-[#64748B]">
-                      <Star size={10} strokeWidth={2} className="fill-[#F59E0B] text-[#F59E0B]" />
-                      <span>{rating.toFixed(1)}</span>
-                    </div>
                     <div className="mt-2 flex items-end justify-between gap-1">
                       <div>
                         <strong className="block text-[14px] font-bold text-[#2563EB]">{formatBRL(p.price)}</strong>

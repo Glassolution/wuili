@@ -595,11 +595,9 @@ const ProductTemplateBlack = ({
       </section>
 
       <section className="px-5 py-14 text-center">
-          <div className="flex justify-center gap-2 text-[#FFC400]">
-            {[1, 2, 3, 4, 5].map((star) => (
-              <Star key={star} size={29} fill="currentColor" strokeWidth={0} />
-            ))}
-          </div>
+          {effectiveReviewCount > 0 ? (
+            <div className="flex justify-center"><Stars value={effectiveAverage} size={29} color={GOLD} /></div>
+          ) : null}
           <h2 data-editor-type="text" className="mt-5 text-[36px] font-black tracking-[-0.055em] md:text-[44px]">
             O que os clientes dizem
           </h2>
@@ -694,9 +692,7 @@ const ProductTemplateBlack = ({
                       {review?.authorName ?? "Cliente verificado"}
                     </span>
                   </div>
-                  <div className="mt-3">
-                    <Stars value={review?.rating ?? 5} size={19} color={GOLD} />
-                  </div>
+                  {review ? <div className="mt-3"><Stars value={review.rating} size={19} color={GOLD} /></div> : null}
                   <p data-editor-type="text" className="mt-4 text-[17px] font-medium leading-tight text-[#3F3F3F]">
                     "{review?.comment ?? "Produto bem apresentado, compra simples e entrega dentro do esperado. Recomendo para quem busca praticidade."}"
                   </p>

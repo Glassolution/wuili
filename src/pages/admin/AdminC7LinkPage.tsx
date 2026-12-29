@@ -65,6 +65,22 @@ type Lista = {
   api: ApiItem[];
 };
 type ListaLigados = { ok: boolean; produtos: ProdutoRevisao[]; api: ApiItem[] };
+type Comparacao = {
+  variacao: string | null;
+  custo_velo: number | null;
+  c7_product_id: string | null;
+  opcao: string | null;
+  preco_c7: number | null;
+  estoque_c7: number | null;
+  diferenca_pct: number | null;
+};
+type ProdutoParaConferir = ProdutoRevisao & {
+  revisao: { custo_atual: number | null; custo_api: number | null; diferenca_pct: number | null; detectado_em: string | null };
+  comparacao: Comparacao[];
+  leitura: "variacoes_batem" | "um_para_varias" | "preco_longe" | null;
+  anuncios: { total: number; sem_variacao: number };
+};
+type ListaConferir = { ok: boolean; api_completa: boolean; produtos: ProdutoParaConferir[]; api: ApiItem[] };
 type RespostaLigar = {
   ok?: boolean;
   error?: string;
@@ -83,7 +99,15 @@ const MOTIVOS: Record<string, string> = {
   sem_familia: "Nenhum produto parecido na C7",
 };
 
+const LEITURAS: Record<string, string> = {
+  variacoes_batem: "Cada variação está perto do preço do seu par na C7. O alerta vem de comparar a mais cara da C7 com a mais barata da Velo.",
+  um_para_varias: "Mais de uma variação da Velo está ligada ao mesmo produto da C7. Confira se é isso mesmo.",
+  preco_longe: "O preço da C7 está bem acima do custo da Velo. Confira foto e nome.",
+};
+
 const CHAVE = ["admin-c7-ligacao"];
+const CHAVE_CONFERIR = ["admin-c7-conferir"];
+const pct = (v: number | null) => (v === null ? "" : `${v > 0 ? "+" : ""}${Math.round(v)}%`);
 const brl = (v: number | null | undefined) =>
   v === null || v === undefined ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -511,7 +535,7 @@ function BotaoDesligar({ externalId, onFeito }: { externalId: string; onFeito: (
   const desligar = useMutation({
     mutationFn: () => chamar<{ ok?: boolean }>({ acao: "desligar", external_id: externalId }),
     onSuccess: () => {
-      veloToast.success("Produto desligado. Ele voltou para a revisão.");
+      veloToast.success("Produto desligado. A sincronização não liga de novo sozinha.");
       onFeito();
     },
     onError: (e: Error) => {
@@ -569,7 +593,7 @@ function CartaoLigado({
           <p className="line-clamp-2 text-[14px] font-semibold text-[#1c1918]">{produto.titulo ?? produto.external_id}</p>
           <p className="mt-1 text-[12px] text-[#827a75]">
             Custo {brl(produto.custo)} · estoque {produto.estoque ?? "—"}
-            {produto.metodo ? ` · ligado por ${METODOS[produto.metodo] ?? produto.metodo}` : ""}
+            {produto.metodo ? ` · método: ${METODOS[produto.metodo] ?? produto.metodo}` : ""}
           </p>
           {!porVar && (produto.ligado_a ?? []).map((id) => (
             <p key={id} className="mt-0.5 truncate text-[12px] text-[#1c1918]">C7: {apiPorId.get(id)?.nome ?? id}</p>
@@ -608,6 +632,204 @@ function CartaoLigado({
         </div>
       )}
     </article>
+  );
+}
+
+/** "Ligação certa": mostra o que vai mudar antes de aplicar o preço da C7. */
+function BotaoAprovar({ produto, onFeito }: { produto: ProdutoParaConferir; onFeito: () => void }) {
+  const [confirmando, setConfirmando] = useState(false);
+  const { custo_atual, custo_api } = produto.revisao;
+  const aprovar = useMutation({
+    mutationFn: () => chamar<{ ok?: boolean; custo?: number }>({ acao: "aprovar_preco", external_id: produto.external_id, custo_api }),
+    onSuccess: (r) => {
+      veloToast.success(`Preço aprovado: custo ${brl(r.custo ?? custo_api)}. A compra pela API voltou.`);
+      onFeito();
+    },
+    onError: (e: Error) => {
+      veloToast.error(e.message);
+      setConfirmando(false);
+    },
+  });
+  if (!confirmando) {
+    return (
+      <button type="button" onClick={() => setConfirmando(true)} className="admin-btn-primary inline-flex items-center justify-center gap-1.5">
+        <CheckCircle2 size={14} /> Ligação certa (aprovar preço)
+      </button>
+    );
+  }
+  const porVariacao = produto.comparacao.length > 1;
+  return (
+    <div className="w-full rounded-[10px] bg-[#f3eee8] p-3">
+      <p className="text-[13px] text-[#1c1918]">
+        O custo do produto vai de <b>{brl(custo_atual)}</b> para <b>{brl(custo_api)}</b>
+        {porVariacao ? " (o maior entre as variações), e cada variação fica com o preço do seu par na C7." : "."}
+      </p>
+      {produto.anuncios.total > 0 && (
+        <p className="mt-1 text-[12px] text-[#827a75]">
+          {produto.anuncios.total} {produto.anuncios.total === 1 ? "anúncio pode" : "anúncios podem"} mudar de preço no Mercado Livre
+          {porVariacao && produto.anuncios.sem_variacao > 0
+            ? `; ${produto.anuncios.sem_variacao} sem variação ${produto.anuncios.sem_variacao === 1 ? "passa" : "passam"} a usar ${brl(custo_api)} de custo.`
+            : "."}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={() => aprovar.mutate()} disabled={aprovar.isPending} className="admin-btn-primary inline-flex items-center justify-center disabled:opacity-60">
+          {aprovar.isPending ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+          {aprovar.isPending ? "Aprovando..." : "Confirmar"}
+        </button>
+        <button type="button" onClick={() => setConfirmando(false)} disabled={aprovar.isPending} className="admin-pill px-3">Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
+/** Produto sem variações: troca o produto inteiro da C7. */
+function TrocarProduto({ produto, apiLivres, onFeito }: { produto: ProdutoRevisao; apiLivres: ApiItem[]; onFeito: () => void }) {
+  const [busca, setBusca] = useState("");
+  const [confirmar, setConfirmar] = useState<string | null>(null);
+  const trocar = useMutation({
+    mutationFn: (apiId: string) => chamar<RespostaLigar>({ acao: "ligar", trocar: true, external_id: produto.external_id, c7_product_id: apiId }),
+    onSuccess: () => {
+      veloToast.success("Ligação trocada.");
+      onFeito();
+    },
+    onError: (e: Error) => {
+      veloToast.error(e.message);
+      setConfirmar(null);
+    },
+  });
+  const termo = normalizar(busca.trim());
+  const achados = termo.length < 2 ? [] : apiLivres
+    .filter((a) => normalizar(a.nome).includes(termo) || normalizar(a.sku).includes(termo) || (a.gtin ?? "").includes(termo)).slice(0, 6);
+  return (
+    <div>
+      <CampoBusca autoFocus valor={busca} onChange={setBusca} placeholder="Nome, SKU ou GTIN do produto certo na C7" />
+      {termo.length >= 2 && achados.length === 0 && (
+        <p className="mt-2 text-[12px] text-[#827a75]">Nada encontrado entre os produtos da C7 sem ligação.</p>
+      )}
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        {achados.map((api) => (
+          <CartaoCandidato
+            key={api.id}
+            api={api}
+            ligando={trocar.isPending && trocar.variables === api.id}
+            confirmando={confirmar === api.id}
+            onLigar={() => (confirmar === api.id ? trocar.mutate(api.id) : setConfirmar(api.id))}
+            onCancelar={() => setConfirmar(null)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CartaoConferir({ produto, apiPorId, apiLivres, onMudou }: {
+  produto: ProdutoParaConferir;
+  apiPorId: Map<string, ApiItem>;
+  apiLivres: ApiItem[];
+  onMudou: () => void;
+}) {
+  const [trocando, setTrocando] = useState(false);
+  return (
+    <article className="admin-card p-4">
+      <div className="flex gap-3">
+        <Foto src={produto.imagens[0]} alt={produto.titulo ?? produto.external_id} tamanho="h-16 w-16" />
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 text-[14px] font-semibold text-[#1c1918]">{produto.titulo ?? produto.external_id}</p>
+          <p className="mt-1 text-[12px] text-[#827a75]">
+            Custo {brl(produto.revisao.custo_atual)} → C7 {brl(produto.revisao.custo_api)}{" "}
+            <span className="font-semibold text-[#c85c6d]">{pct(produto.revisao.diferenca_pct)}</span>
+          </p>
+          <p className="mt-0.5 text-[12px] text-[#827a75]">
+            Estoque {produto.estoque ?? "—"} · {produto.anuncios.total} {produto.anuncios.total === 1 ? "anúncio" : "anúncios"}
+            {produto.metodo ? ` · método: ${METODOS[produto.metodo] ?? produto.metodo}` : ""}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-3 divide-y rounded-[10px] border">
+        {produto.comparacao.map((c, i) => {
+          const api = c.c7_product_id ? apiPorId.get(c.c7_product_id) : undefined;
+          const longe = c.diferenca_pct !== null && c.diferenca_pct > 60;
+          return (
+            <div key={i} className="grid gap-2 p-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:items-center">
+              <p className="text-[13px] text-[#1c1918]">
+                <span className="text-[#aaa19b]">Velo </span>
+                <span className="font-medium">{c.variacao ?? "Produto inteiro"}</span> · {brl(c.custo_velo)}
+              </p>
+              {api ? (
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Foto src={api.imagem} alt={api.nome} tamanho="h-11 w-11" />
+                  <div className="min-w-0">
+                    <p className="line-clamp-2 text-[13px] text-[#1c1918]"><span className="text-[#aaa19b]">C7 </span>{api.nome}{c.opcao ? ` → ${c.opcao}` : ""}</p>
+                    <p className="text-[12px] text-[#827a75]">
+                      {brl(c.preco_c7)} <span className={longe ? "font-semibold text-[#c85c6d]" : ""}>{pct(c.diferenca_pct)}</span> · estoque {c.estoque_c7 ?? "—"}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[12px] text-[#827a75]">{c.c7_product_id ? "O produto ligado não veio na lista da C7." : "Sem par na C7 (estoque 0)."}</p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {produto.leitura && <p className="mt-2 text-[12px] text-[#827a75]">{LEITURAS[produto.leitura]}</p>}
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <BotaoAprovar produto={produto} onFeito={onMudou} />
+        <button type="button" onClick={() => setTrocando((x) => !x)} className="admin-pill inline-flex items-center gap-1.5 px-3 text-[12px]">
+          <Layers size={13} /> {trocando ? "Fechar troca" : "Trocar variação"}
+        </button>
+        <BotaoDesligar externalId={produto.external_id} onFeito={onMudou} />
+      </div>
+      {trocando && (
+        <div className="mt-4 border-t pt-4">
+          {produto.variacoes
+            ? <PainelVariacoes produto={produto} variacoes={produto.variacoes} apiPorId={apiPorId} apiLivres={apiLivres} onFeito={onMudou} />
+            : <TrocarProduto produto={produto} apiLivres={apiLivres} onFeito={onMudou} />}
+        </div>
+      )}
+    </article>
+  );
+}
+
+/** "Ligações para conferir": aumento acima de 60%. Enquanto está aqui, a API não compra. */
+function AbaConferir() {
+  const queryClient = useQueryClient();
+  const { data, isLoading, error } = useQuery({
+    queryKey: CHAVE_CONFERIR,
+    queryFn: () => chamar<ListaConferir>({ acao: "listar_suspeitas" }),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+  const apiPorId = useMemo(() => new Map((data?.api ?? []).map((a) => [a.id, a])), [data?.api]);
+  const apiLivres = useMemo(() => (data?.api ?? []).filter((a) => a.livre), [data?.api]);
+  const mudou = () => {
+    void queryClient.invalidateQueries({ queryKey: CHAVE_CONFERIR });
+    void queryClient.invalidateQueries({ queryKey: CHAVE });
+  };
+  if (isLoading) {
+    return (
+      <div className="admin-card flex items-center justify-center gap-2 p-10 text-[13px] text-[#827a75]">
+        <Loader2 size={16} className="animate-spin" /> Lendo o catálogo da C7 (pode levar uns segundos)...
+      </div>
+    );
+  }
+  if (error) return <div className="admin-card p-6 text-[13px] text-[#c85c6d]">Não deu para carregar: {error instanceof Error ? error.message : String(error)}</div>;
+  if (!data || data.produtos.length === 0) {
+    return <div className="admin-card p-10 text-center text-[13px] text-[#827a75]">Nenhuma ligação para conferir.</div>;
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-[13px] text-[#827a75]">
+        {data.produtos.length} {data.produtos.length === 1 ? "produto" : "produtos"} com o preço da C7 mais de 60% acima do custo. Enquanto estão aqui, a Velo não compra pela API: o pedido mostra "Comprar no fornecedor". O estoque segue sincronizando.
+      </p>
+      {!data.api_completa && (
+        <p className="rounded-[10px] bg-[#fcecee] px-3 py-2 text-[12px] text-[#c85c6d]">A API da C7 não devolveu a lista inteira agora; alguns pares podem faltar.</p>
+      )}
+      {data.produtos.map((p) => <CartaoConferir key={p.external_id} produto={p} apiPorId={apiPorId} apiLivres={apiLivres} onMudou={mudou} />)}
+    </div>
   );
 }
 
@@ -656,18 +878,19 @@ function AbaLigados() {
   );
 }
 
-type Aba = "revisao" | "variacao" | "ligados";
+type Aba = "conferir" | "revisao" | "variacao" | "ligados";
 type Filtro = "todos" | "foto" | "sem";
 
 export default function AdminC7LinkPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [aba, setAba] = useState<Aba>("revisao");
+  const [aba, setAba] = useState<Aba>("conferir");
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [texto, setTexto] = useState("");
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: CHAVE,
+    enabled: aba === "revisao" || aba === "variacao",
     queryFn: () => chamar<Lista>({ acao: "listar" }),
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
@@ -733,7 +956,10 @@ export default function AdminC7LinkPage() {
       actions={
         <button
           type="button"
-          onClick={() => refetch()}
+          onClick={() => {
+            if (aba === "conferir") void queryClient.invalidateQueries({ queryKey: CHAVE_CONFERIR });
+            else void refetch();
+          }}
           disabled={isFetching}
           className="admin-control inline-flex h-8 items-center gap-1.5 px-3 text-[12px] font-semibold disabled:opacity-60"
         >
@@ -745,6 +971,7 @@ export default function AdminC7LinkPage() {
       <div className="space-y-4">
         <div className="flex gap-1.5 overflow-x-auto">
           {([
+            { id: "conferir", label: "Ligações para conferir", n: undefined },
             { id: "revisao", label: "Em revisão", n: resumo?.em_revisao },
             { id: "variacao", label: "Escolher por variação", n: resumo?.por_variacao_para_escolher },
             { id: "ligados", label: "Ligados", n: undefined },
@@ -762,7 +989,7 @@ export default function AdminC7LinkPage() {
           ))}
         </div>
 
-        {aba === "ligados" ? <AbaLigados /> : aba === "variacao" ? (
+        {aba === "conferir" ? <AbaConferir /> : aba === "ligados" ? <AbaLigados /> : aba === "variacao" ? (
           isLoading ? (
             <div className="admin-card flex items-center justify-center gap-2 p-10 text-[13px] text-[#827a75]">
               <Loader2 size={16} className="animate-spin" /> Lendo o catálogo da C7 (pode levar uns segundos)...

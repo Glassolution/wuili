@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, LayoutGrid, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice, type Product } from "@/components/dashboard/ProductCard";
+import { useAvaliacoesMl } from "@/hooks/useAvaliacoesMl";
 import { MobileCatalogProductCard } from "@/components/dashboard/MobileCatalogView";
 import { useCatalogFavorites } from "@/hooks/useCatalogFavorites";
 
@@ -164,6 +165,7 @@ function useEscalaDaVitrine() {
 const MobileInicioVitrine = () => {
   const navigate = useNavigate();
   const { favoritedIds, toggleFavorite } = useCatalogFavorites();
+  const avaliacoesMl = useAvaliacoesMl();
   const [melhores, setMelhores] = useState<Product[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(false);
@@ -410,7 +412,7 @@ const MobileInicioVitrine = () => {
             {melhores.map((product) => (
               <MobileCatalogProductCard
                 key={product.id}
-                product={product}
+                product={{ ...product, avaliacao: avaliacoesMl.get(product.id) ?? null }}
                 isFavorited={favoritedIds.includes(product.id)}
                 onToggleFavorite={() => toggleFavorite(product.id)}
               />

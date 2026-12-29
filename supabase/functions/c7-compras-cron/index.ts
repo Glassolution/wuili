@@ -291,6 +291,14 @@ async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: 
   if (c.estado === "na_fila") {
     // A venda ainda vale? (cancelada ou despachada no ML → não compra)
     const envio = (await carregarEnvios(supa, c.user_id, c.ml_order_ids)).get(c.ml_order_ids[0]);
+    if (envio?.motivo === "ligacao_em_conferencia") {
+      // Paga antes de a ligação ficar suspeita: não compra o produto errado; o valor volta ao disponível.
+      const msg = "A Velo está conferindo este produto com a fornecedora. O valor voltou para o seu Saldo Velo; compre no fornecedor.";
+      await soltarReserva(supa, c, "cotada", msg);
+      await avisarVendedor(supa, c.user_id, "Pedido não foi para a C7", `Venda ${c.ml_order_ids.join(", ")}: ${msg}`, { compra_id: c.id });
+      resumo.em_conferencia = (resumo.em_conferencia ?? 0) + 1;
+      return "seguir";
+    }
     if (!envio || envio.chave !== c.chave_envio || envio.motivo === "item_nao_ligado") {
       await soltarReserva(supa, c, "cotada", "O envio mudou. O valor voltou para o seu Saldo Velo; abra o pedido e pague de novo.");
       return "seguir";

@@ -83,7 +83,7 @@ import { ligacaoDoItem, vendaAindaAtiva } from "./c7Compra";
 
 describe("ligação do item vendido", () => {
   const prod = (variants: unknown[], extra: Record<string, unknown> = {}) =>
-    ({ c7_link_status: "ligado", c7_product_id: "P", variants, ...extra });
+    ({ c7_link_status: "ligado", c7_product_id: "P", c7_preco_revisao: null, variants, ...extra });
   it("produto sem variação usa o produto da API", () => {
     expect(ligacaoDoItem(prod([]), null)).toEqual({ c7_product_id: "P", c7_variation_id: null });
     expect(ligacaoDoItem(prod([{ name: "Compra", value: "Atacado" }]), null)).toEqual({ c7_product_id: "P", c7_variation_id: null });

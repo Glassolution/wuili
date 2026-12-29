@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
 import { AlertCircle, Heart } from "lucide-react";
+import AvaliacaoMl from "@/components/dashboard/AvaliacaoMl";
+import { textoDeVendas, type Avaliacao } from "@/lib/numerosDoCatalogo";
 
 export interface Product {
   id: string;
@@ -11,10 +13,10 @@ export interface Product {
   image_url: string;
   images: string[];
   product_url?: string | null;
-  rating?: number | null;
   /** Unidades vendidas de verdade na Velo (useVendasReais). Nunca preencher com estimativa. */
   ordersCount?: number | null;
-  reviewsCount?: number | null;
+  /** Avaliações reais no Mercado Livre (useAvaliacoesMl). Nunca preencher com estimativa. */
+  avaliacao?: Avaliacao | null;
   supplierLabel?: string | null;
   stockQuantity?: number | null;
 }
@@ -24,32 +26,6 @@ export const formatPrice = (price: number) =>
     style: "currency",
     currency: "BRL",
   });
-
-export const formatReviewCount = (count: number) => {
-  if (count >= 1000) {
-    return `${(count / 1000).toFixed(1)}k`;
-  }
-  return String(count);
-};
-
-/** Vendas reais da Velo, ou `null` quando ainda não houve nenhuma. */
-export const textoDeVendas = (unidades: number | null | undefined): string | null =>
-  typeof unidades === "number" && unidades > 0
-    ? `${unidades.toLocaleString("pt-BR")} ${unidades === 1 ? "venda" : "vendas"} na Velo`
-    : null;
-
-export const getProductCatalogMetrics = (product: Pick<Product, "id" | "rating" | "ordersCount" | "reviewsCount">) => {
-  const rating = typeof product.rating === "number" && product.rating > 0 ? product.rating : null;
-  const ordersCount = typeof product.ordersCount === "number" && product.ordersCount > 0 ? product.ordersCount : null;
-  const reviewsCount = typeof product.reviewsCount === "number" && product.reviewsCount > 0 ? product.reviewsCount : null;
-
-  return {
-    rating,
-    ordersCount,
-    reviewsCount,
-    hasMetrics: rating !== null || ordersCount !== null || reviewsCount !== null,
-  };
-};
 
 export const ProductFavoriteButton = ({
   isFavorited,
@@ -196,6 +172,8 @@ export const ProductCard = ({
             {formatPrice(product.preco)}
           </span>
         </div>
+
+        <AvaliacaoMl avaliacao={product.avaliacao} estrela={10} className={`mt-1 ${denseMobile ? "text-[9.5px] leading-[13px] md:text-[10.5px] md:leading-[14px]" : "text-[10.5px] leading-[14px]"}`} />
 
         <div className={`flex items-center ${denseMobile ? "mt-2.5" : "mt-2.5"}`}>
           <Link

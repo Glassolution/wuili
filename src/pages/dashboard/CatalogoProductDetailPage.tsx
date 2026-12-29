@@ -27,6 +27,8 @@ import { veloToast } from "@/components/ui/velo-toast";
 import { marcarProdutoEscolhido } from "@/lib/primeiroProduto";
 import { proxyImageList } from "@/lib/imageProxy";
 import { useCatalogFavorites } from "@/hooks/useCatalogFavorites";
+import { useAvaliacoesMl } from "@/hooks/useAvaliacoesMl";
+import AvaliacaoMl from "@/components/dashboard/AvaliacaoMl";
 import { useAuth } from "@/contexts/AuthContext";
 import { trackMobileHomeEvent } from "@/lib/mobileHomeTracking";
 import { getProductPricingEstimate } from "@/lib/productPricing";
@@ -77,6 +79,8 @@ type DetailedProduct = {
   source: string | null;
   /** Ligado à API da C7 (catalog_products.c7_link_status). */
   c7LinkStatus: string | null;
+  /** Ligação em conferência: não compra pela API, então o link do fornecedor volta. */
+  c7PrecoRevisao: unknown;
 };
 
 type CatalogProductRow = Database["public"]["Tables"]["catalog_products"]["Row"];
@@ -139,6 +143,7 @@ function mapProduct(p: CatalogProductRow): DetailedProduct {
     model: p.model ?? null,
     source: p.source ?? null,
     c7LinkStatus: p.c7_link_status ?? null,
+    c7PrecoRevisao: p.c7_preco_revisao ?? null,
   };
 }
 
@@ -167,7 +172,8 @@ const CatalogoProductDetailPage = () => {
   // Compra pela API liberada e produto ligado: a Velo compra na C7, então o link do
   // fornecedor (resto do fluxo antigo) some.
   const acessoC7 = useAcessoC7(user?.id);
-  const semLinkDoFornecedor = produtoPelaApi(acessoC7.data?.liberado === true, product?.c7LinkStatus);
+  const semLinkDoFornecedor = produtoPelaApi(acessoC7.data?.liberado === true, product?.c7LinkStatus, product?.c7PrecoRevisao);
+  const avaliacoesMl = useAvaliacoesMl();
 
   // Abrir a ficha de um produto conclui o passo "Escolher um produto" do Início no celular.
   useEffect(() => {
@@ -554,6 +560,7 @@ const CatalogoProductDetailPage = () => {
           <h1 className="mt-2.5 px-3.5 text-[14.5px] font-normal leading-[17.5px] tracking-[-0.01em] text-[#565959]">
             {product.title}
           </h1>
+          <AvaliacaoMl avaliacao={avaliacoesMl.get(product.id)} estrela={13} className="mt-1.5 px-3.5 text-[13px] leading-[17px]" />
 
           <section className="mt-1.5 bg-white">
             <div className="relative aspect-square w-full overflow-hidden bg-white">
@@ -729,6 +736,7 @@ const CatalogoProductDetailPage = () => {
                   <h1 className="mt-2 text-[20px] font-semibold leading-[1.18] tracking-[-0.02em] text-[#111]">
                     {product.title}
                   </h1>
+                  <AvaliacaoMl avaliacao={avaliacoesMl.get(product.id)} estrela={13} className="mt-2 text-[13px] leading-[18px]" />
                 </div>
                 <button
                   type="button"

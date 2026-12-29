@@ -16,6 +16,7 @@
 //    tiram o produto do ar (is_active = false);
 //  • muitos produtos zerando de uma vez (erro da C7) → segura esses estoques,
 //    não repassa ao ML e avisa, igual à trava de preço.
+import { ligacaoSuspeita } from "./c7Suspeita.ts";
 import { type C7Produto, ehVariacaoDeFaixa, opcoesReais, type VarianteVelo } from "./c7Link.ts";
 
 export const LIMITE_REVISAO_CUSTO = 0.30;
@@ -179,8 +180,9 @@ export function calcularAtualizacao(
   }
   if (revisao) {
     if (JSON.stringify(linha.c7_preco_revisao ?? null) !== JSON.stringify(revisao)) patch.c7_preco_revisao = revisao;
-  } else if (linha.c7_preco_revisao && (aplicarCusto || !usarPreco)) {
-    // Com o interruptor desligado, revisão de preço da API não vale.
+  } else if (linha.c7_preco_revisao && (aplicarCusto || (!usarPreco && !ligacaoSuspeita(linha.c7_preco_revisao)))) {
+    // Com o interruptor desligado, revisão de preço da API não vale. A suspeita de ligação
+    // errada continua valendo: é ela que impede a compra pela API.
     patch.c7_preco_revisao = null;
   }
 
@@ -305,6 +307,14 @@ export function precosDoScraperNasVariantes(existentesRaw: unknown, doScraper: V
  * foi o bug da 1ª sync completa (18/12/2026), que não gravou nenhuma ligação.
  */
 export const FILTRO_NAO_LIGADO = "c7_link_status.is.null,c7_link_status.neq.ligado";
+
+/**
+ * Produto que o admin desligou (c7_desligado_em, 0117): a sync não liga de novo sozinha.
+ * Só a ligação à mão limpa a marca.
+ */
+export function podeLigarSozinho(l: { c7_link_status?: string | null; c7_desligado_em?: string | null }): boolean {
+  return l.c7_link_status !== "ligado" && !l.c7_desligado_em;
+}
 
 /** O update afetou exatamente uma linha? (use com .select() no update; update sem linha não dá erro) */
 export function afetouUmaLinha(data: unknown): boolean {

@@ -76,6 +76,7 @@ type CatalogProductRecord = {
   stock_quantity: number | null;
   product_url: string | null;
   c7_link_status: string | null;
+  c7_preco_revisao: unknown;
 };
 
 type PromptOption = {
@@ -536,7 +537,7 @@ const ProductScoutAI = ({
           .slice(0, 6);
         const { data: productsData, error: dbError } = await supabase
           .from("catalog_products")
-          .select("id, title, images, cost_price, suggested_price, category, stock_quantity, product_url, c7_link_status")
+          .select("id, title, images, cost_price, suggested_price, category, stock_quantity, product_url, c7_link_status, c7_preco_revisao")
           .in("id", orderedIds)
           .neq("source", "aliexpress")
           .eq("is_active", true)
@@ -571,7 +572,7 @@ const ProductScoutAI = ({
                 suggestedPrice: prodData.suggested_price ?? null,
                 stockQuantity: prodData.stock_quantity ?? null,
                 catalogoUrl: `/dashboard/catalogo/${prodData.id}`,
-                fornecedorUrl: produtoPelaApi(apiLiberadaRef.current, prodData.c7_link_status) ? null : prodData.product_url ?? null,
+                fornecedorUrl: produtoPelaApi(apiLiberadaRef.current, prodData.c7_link_status, prodData.c7_preco_revisao) ? null : prodData.product_url ?? null,
                 publishAction: productActions.get(prodData.id) ?? null,
               } as SuggestedProduct;
             })

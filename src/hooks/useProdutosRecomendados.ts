@@ -28,8 +28,6 @@ export type ProdutoRecomendado = {
   categoria: string;
   preco: number;
   imagem: string;
-  rating: number | null;
-  ordersCount: number | null;
   motivo: string;
 };
 
@@ -39,8 +37,6 @@ type LinhaDoCatalogo = {
   category: string | null;
   cost_price: number | null;
   images: unknown;
-  rating: number | null;
-  orders_count: number | null;
   scraped_at: string | null;
   updated_at: string | null;
 };
@@ -172,7 +168,7 @@ export const useProdutosRecomendados = (
         const base = () =>
           supabase
             .from("catalog_products")
-            .select("id,title,category,cost_price,images,rating,orders_count,scraped_at,updated_at")
+            .select("id,title,category,cost_price,images,scraped_at,updated_at")
             .eq("is_active", true)
             .eq("is_blocked", false)
             .gt("stock_quantity", 0)
@@ -249,8 +245,6 @@ export const useProdutosRecomendados = (
               categoria: linha.category || "Produto",
               preco: linha.cost_price || 0,
               imagem,
-              rating: linha.rating,
-              ordersCount: linha.orders_count,
             };
             // O bônus mantém o nicho confirmado no topo sem descartar o perfil:
             // a ordem final é nicho primeiro, e dentro dele o que combina com

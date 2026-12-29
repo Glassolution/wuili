@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-28
+atualizado: 2026-12-29
 fontes: [supabase/functions/scrape-c7drop, supabase/functions/c7-api-diagnostico, _shared/c7Api.ts, _shared/c7Link.ts, _shared/c7dropBotDispatch.ts]
 ---
 # C7Drop
@@ -25,6 +25,7 @@ Fornecedor brasileiro único do catálogo atual.
   - **preço só com `c7_sync_state.usar_preco_vip` ligado** (migration 0096; desligado até a Etapa 2, ver [[Custo DROPSHIPPING até a Etapa 2]]). Desligado: a sync não grava custo, preço sugerido nem preço de variação e não cria revisão; o scraper grava o DROPSHIPPING também nos ligados. As regras abaixo valem com ele ligado.
   - custo = preço da API (faixa GRUPO_VIP do plano do dono, que vence em 14/01/2027). Com variações: `variants[].cost_price` de cada uma e custo do produto = o **maior**; o `ml-sync-stock` usa o custo da variação nos anúncios-irmãos.
   - custo >30% diferente: não atualiza, grava `c7_preco_revisao` e avisa os admins (notificação no app). Aprovar: `c7_preco_revisao || '{"aprovar": true}'`.
+  - aumento >60% em revisão: além disso, não compra pela API até o admin conferir; produto desligado pelo admin (`c7_desligado_em`) não é religado sozinho → [[Ligação suspeita não compra pela API]].
   - trava em massa: ≥30 produtos e ≥15% da rodada mudando 8–30% → segura todos os custos e avisa; vale só para produtos cujo custo já veio da API (a 1ª sincronização, DROPSHIPPING → VIP, não trava). Liberar: `precos_liberados_ate = now() + interval '1 day'`.
   - trava de estoque em massa: mais de 100 ligados, ou mais de 15% deles, indo de "com estoque" para zero (ou saindo do ar / sumindo da API) na mesma rodada → esses estoques ficam como estavam, não vão ao `ml-sync-stock`, o cursor do incremental fica parado e os admins são avisados. Não conta produto ainda não sincronizado (a 1ª sincronização zera ~344 de propósito). Liberar: `estoque_liberado_ate = now() + interval '1 hour'`.
   - PAUSADO/ESGOTADO = estoque 0; INATIVO/RASCUNHO = `is_active=false`; ligado que sumiu da listagem completa (≥80% do total anterior) → `is_active=false` + `c7_ausente_desde`.

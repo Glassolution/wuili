@@ -1,6 +1,7 @@
 // Regras puras da compra pela API da C7 (Etapa 2). Sem rede e sem banco:
 // testadas em c7Compra.test.ts (vitest).
 import { normTexto, type VarianteVelo } from "./c7Link.ts";
+import { ligacaoSuspeita } from "./c7Suspeita.ts";
 import { variacoesReais } from "./c7Variacao.ts";
 
 /**
@@ -39,11 +40,13 @@ export type ItemDaVenda = {
   c7_product_id: string | null;
   /** Opção da API, quando o produto da API tem variações. */
   c7_variation_id: string | null;
+  /** Ligação suspeita (c7Suspeita.ts): não compra pela API até o admin conferir. */
+  em_conferencia?: boolean;
 };
 
 export type ItensParaC7 =
   | { ok: true; itens: Array<{ produto_id: string; variacao_id?: string; quantidade: number }> }
-  | { ok: false; motivo: "sem_itens" | "item_nao_ligado" | "quantidade_invalida" | "itens_demais"; titulos: string[] };
+  | { ok: false; motivo: "sem_itens" | "ligacao_em_conferencia" | "item_nao_ligado" | "quantidade_invalida" | "itens_demais"; titulos: string[] };
 
 /**
  * Monta os itens do pedido na C7. Se QUALQUER item do envio não estiver ligado
@@ -52,6 +55,10 @@ export type ItensParaC7 =
  */
 export function itensParaC7(itens: ItemDaVenda[]): ItensParaC7 {
   if (itens.length === 0) return { ok: false, motivo: "sem_itens", titulos: [] };
+  const suspeitos = itens.filter((i) => i.em_conferencia);
+  if (suspeitos.length > 0) {
+    return { ok: false, motivo: "ligacao_em_conferencia", titulos: suspeitos.map((i) => i.titulo ?? i.ml_order_id) };
+  }
   const naoLigados = itens.filter((i) => !i.c7_product_id);
   if (naoLigados.length > 0) {
     return { ok: false, motivo: "item_nao_ligado", titulos: naoLigados.map((i) => i.titulo ?? i.ml_order_id) };
@@ -130,6 +137,8 @@ export type ProdutoParaCompra = {
   c7_link_status: string | null;
   c7_product_id: string | null;
   variants: unknown;
+  /** Obrigatório de propósito: quem monta uma compra tem que ler esta coluna. */
+  c7_preco_revisao: unknown;
 };
 
 const lerVariantes = (raw: unknown): VarianteVelo[] => {
@@ -145,10 +154,11 @@ const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : nu
  * Produto/opção da API para o item vendido. Nada no chute: produto com 2+
  * variações reais e variação vendida que não casa = sem ligação (o envio fica
  * com o "Comprar no fornecedor"). Ligado por variação: a variação manda; variação
- * sem par na C7 = sem ligação (a C7 não vende).
+ * sem par na C7 = sem ligação (a C7 não vende). Ligação suspeita (preço em revisão
+ * com aumento acima de 60%) = sem ligação: nenhum caminho compra pela API.
  */
 export function ligacaoDoItem(produto: ProdutoParaCompra | null, variacaoVendida: string | null): { c7_product_id: string; c7_variation_id: string | null } | null {
-  if (!produto || produto.c7_link_status !== "ligado") return null;
+  if (!produto || produto.c7_link_status !== "ligado" || ligacaoSuspeita(produto.c7_preco_revisao)) return null;
   const vs = lerVariantes(produto.variants);
   const reais = variacoesReais(vs);
   const doProduto = texto(produto.c7_product_id);

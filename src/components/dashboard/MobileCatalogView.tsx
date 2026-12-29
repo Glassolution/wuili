@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowUpDown, Check, CheckCircle2, ChevronLeft, Heart, PlayCircle, Plus, Search, SlidersHorizontal } from "lucide-react";
-import { formatPrice, textoDeVendas, type Product } from "@/components/dashboard/ProductCard";
+import AvaliacaoMl from "@/components/dashboard/AvaliacaoMl";
+import { formatPrice, type Product } from "@/components/dashboard/ProductCard";
+import { textoDeVendas } from "@/lib/numerosDoCatalogo";
 
 type CategoriaOpcao = { valor: string; rotulo: string };
 
@@ -99,6 +101,8 @@ export const MobileCatalogProductCard = ({
             {product.nome}
           </Link>
         </p>
+
+        <AvaliacaoMl avaliacao={product.avaliacao} estrela={10} className="mt-0.5 text-[10px] leading-[13px]" />
 
         <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-[#8E8E93]">
           <CheckCircle2 size={11} className="shrink-0 fill-[#2B7BFF] stroke-white" strokeWidth={1.6} aria-hidden="true" />

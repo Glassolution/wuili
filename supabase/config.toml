@@ -6,5 +6,8 @@ verify_jwt = true
 [functions.c7-webhook]
 verify_jwt = false
 
+[functions.avaliacoes-ml]
+verify_jwt = false
+
 [functions.assinatura-encerramento]
 verify_jwt = false

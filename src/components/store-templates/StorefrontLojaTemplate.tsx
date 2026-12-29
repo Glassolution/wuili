@@ -368,9 +368,6 @@ const StorefrontLojaTemplate = ({
           {displayedProducts.slice(0, 5).map((product, idx) => {
             const originalPrice = Math.max(product.price * 1.3, product.price + 30);
             const discountPct = Math.round((1 - product.price / originalPrice) * 100);
-            const explicitRating = product.rating ?? product.averageRating;
-            const rating = typeof explicitRating === "number" ? explicitRating : 4.8;
-            const orders = product.ratingCount ?? product.reviewCount ?? product.reviewsCount ?? "";
             return (
               <article key={product.id} className="group flex flex-col overflow-hidden rounded-[20px] bg-white p-3 transition hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(26,26,26,0.08)]">
                 <div className="relative aspect-square overflow-hidden rounded-[14px] bg-[#e9e5d8]">
@@ -386,11 +383,6 @@ const StorefrontLojaTemplate = ({
                 </div>
                 <div className="mt-3 flex flex-1 flex-col px-1 pb-1">
                   <h3 className="line-clamp-2 min-h-[36px] text-[13px] font-semibold leading-snug text-[#1a1a1a]">{product.title}</h3>
-                  <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[#1a1a1a]/60">
-                    <Star size={11} strokeWidth={2} className="fill-[#c8a24a] text-[#c8a24a]" />
-                    <span>{rating.toFixed(1)}</span>
-                    {orders ? <span className="text-[#1a1a1a]/35">· {orders} vendas</span> : null}
-                  </div>
                   <div className="mt-3 flex items-end justify-between gap-2">
                     <div>
                       <strong className="block text-[15px] font-semibold text-[#1a1a1a]">{formatBRL(product.price)}</strong>

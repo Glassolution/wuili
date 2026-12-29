@@ -99,7 +99,6 @@ const sortOptions: Array<{ label: string; value: SortBy }> = [
   { label: "Mais vendidos", value: "demand" },
   { label: "Ranking Velo", value: "score" },
   { label: "Maior margem", value: "margin" },
-  { label: "Melhor avaliação", value: "rating" },
   { label: "Mais recente", value: "recent" },
   { label: "Menor preço", value: "price_asc" },
   { label: "Maior preço", value: "price_desc" },

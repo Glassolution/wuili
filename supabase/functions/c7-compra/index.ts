@@ -114,6 +114,7 @@ type Recarga = {
 const ESTADOS_ATIVOS = new Set(["aguardando_pix", "na_fila", "enviando", "feita", "ja_paga_fora"]);
 const MOTIVOS: Record<string, string> = {
   item_nao_ligado: "Um item deste envio não está ligado à C7. Compre no fornecedor.",
+  ligacao_em_conferencia: "A Velo está conferindo este produto com a fornecedora. Por enquanto, compre no fornecedor.",
   sem_itens: "Este pedido não tem itens.",
   quantidade_invalida: "Quantidade fora do que a C7 aceita (1 a 100 por item).",
   itens_demais: "Mais de 20 produtos diferentes no mesmo envio.",
@@ -213,7 +214,8 @@ async function lista(supa: Supa, userId: string, ids: unknown) {
     const c = compras.get(e.chave) ?? null;
     vendas[id] = {
       // Envio todo ligado à API: aparece "Pagar" (ou o estado da compra), não o "Comprar no fornecedor".
-      pela_api: e.motivo === null || (c !== null && c.estado !== "cotada"),
+      // Ligação em conferência: só uma compra já paga (ou com PIX aberto) continua aparecendo.
+      pela_api: e.motivo === null || (c !== null && (e.motivo === "ligacao_em_conferencia" ? ESTADOS_ATIVOS.has(c.estado) : c.estado !== "cotada")),
       pode_pagar: e.motivo === null && !!e.etiquetaUrl && (!c || !ESTADOS_ATIVOS.has(c.estado)),
       motivo: e.motivo ?? (!e.etiquetaUrl ? "etiqueta_pendente" : null),
       envio_com: e.mlOrderIds.length,

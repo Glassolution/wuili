@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import CompraC7Bloco, { useVendaC7 } from "@/components/dashboard/compraC7/CompraC7Bloco";
+import { AVISO_EM_CONFERENCIA } from "@/components/dashboard/compraC7/compraC7";
 import { veloToast } from "@/components/ui/velo-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -158,7 +159,7 @@ const OrderDetailPage = () => {
 
   const queryClient = useQueryClient();
   // Envio todo ligado à C7 e pagamento pela Velo liberado: "Pagar" no lugar do "Comprar no fornecedor".
-  const { pelaApi } = useVendaC7(order?.ml_order_id);
+  const { pelaApi, emConferencia } = useVendaC7(order?.ml_order_id);
 
   useEffect(() => {
     if (error) veloToast.error("Não foi possível carregar os detalhes do pedido.");
@@ -339,6 +340,7 @@ const OrderDetailPage = () => {
                 Fornecedor indisponível
               </button>
             )}
+            {emConferencia ? <p className="mt-2 text-center text-[12px] leading-snug text-[#737373]">{AVISO_EM_CONFERENCIA}</p> : null}
           </div>
 
           {/* customer info */}
@@ -424,7 +426,10 @@ const OrderDetailPage = () => {
         {/* Order Details card */}
         <section className="mt-8 rounded-2xl border border-black/[0.08] bg-white p-6 sm:p-7">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="text-[16px] font-semibold text-[#0A0A0A]">Detalhes do pedido</h2>
+            <div className="min-w-0">
+              <h2 className="text-[16px] font-semibold text-[#0A0A0A]">Detalhes do pedido</h2>
+              {emConferencia ? <p className="mt-1 text-[13px] leading-snug text-[#737373]">{AVISO_EM_CONFERENCIA}</p> : null}
+            </div>
             {pelaApi ? null : supplier ? (
               <a
                 href={supplier}

@@ -1,11 +1,13 @@
 ---
-atualizado: 2026-12-28
+atualizado: 2026-12-29
 ---
 
 > **01/12/2026: Velo v2 publicada na `main`** (merge `e48529605`, pedido do dono). A v2 ficou como base, então a volta da main para `d3129bb` (Lucas, 29/11) **não** vale mais; por cima entraram tudo o que a main ganhou depois (Utmify, `visitor_origins`/origem entre navegadores, conferência de anúncios, prévia de variações, 1ª compra no webhook) e as escolhas da volta (contato nos reembolsos, opções da fornecedora, guia pós-venda, Ver tutorial). Falta no Supabase: publicar as functions da v2 (`validapay-checkout`, `funil-numeros --no-verify-jwt`, `atlas-search`, `atlas-chat`, `support-chat`, `support-assistant`, `generate-product-image`, `generate-store-banner`, `ml-publish`, `admin-sandbox-subscription`), conferir os preços da ValidaPay (`VALIDAPAY_PRICE_BASE` = R$ 49,90, `VALIDAPAY_PRICE_PRO` = R$ 89,90; o voucher de 44,4939% só dá R$ 49,90 em cima de R$ 89,90) e as URLs de retorno do Auth.
 # Próximos passos
 
 ## Catálogo pela API da C7 (18/12) → [[C7Drop]]
+- [ ] (29/12) Conferir as 12 ligações com aumento >60% em Admin › Ligação C7 e decidir se os produtos com 2+ variações num só produto da C7 também saem da compra pela API → [[Ligação suspeita não compra pela API]].
+- [ ] (29/12) Depois de 1 dia da `avaliacoes-ml`: conferir `ml_avaliacoes_itens.erro` → [[Vendas e avaliações reais no cartão]].
 - [x] (18/12) Rodada A, 1ª volta: migration aplicada (`0093_c7_api_catalogo`), scraper gravou `c7drop_id` em 1.398 e `gtin` em 1.289 produtos. Ligação por id = 0: os ids da C7 Drop e da API são diferentes.
 - [x] (18/12) Rodada A, 2ª volta: 1.163 ligados (gtin 763, gtin_sku 380, sku 20), 235 em revisão, 0 duplicados; ids diferentes, SKU/GTIN iguais, preço da API = faixa GRUPO_VIP; 66 produtos com custo >30% diferente.
 - [ ] Rodada B (código pronto em 18/12): Lovable aplicar `0095_c7_sync`, publicar `c7-sync-catalogo`, `ml-sync-stock` e `scrape-c7drop`, criar os crons (10 min e completo diário). Conferir o `ultimo_resumo` da 1ª rodada completa (liga os 1.163 e manda ~66 custos para revisão).

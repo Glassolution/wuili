@@ -1,7 +1,7 @@
 // Página pública de produto — Template 2 (MARKETLY, azul/branco).
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, CreditCard, Heart, Loader2, Package, ShieldCheck, ShoppingCart, Star, Truck, User } from "lucide-react";
+import { ChevronLeft, ChevronRight, CreditCard, Heart, Loader2, Package, ShieldCheck, ShoppingCart, Truck, User } from "lucide-react";
 import {
   fetchPublicProject,
   fetchPublicStoreProducts,
@@ -151,14 +151,6 @@ const PublicProductPage2 = () => {
         <div>
           {product.category ? <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#2563EB]">{product.category}</span> : null}
           <h1 className="mt-1 text-[22px] font-bold leading-[1.15] tracking-tight text-[#0F172A] md:text-[28px]">{product.title}</h1>
-
-          <div className="mt-3 flex items-center gap-2">
-            <div className="flex items-center gap-0.5 text-[#F59E0B]">
-              {Array.from({ length: 5 }).map((_, i) => <Star key={i} size={13} strokeWidth={0} className="fill-current" />)}
-            </div>
-            <span className="text-[12px] font-semibold text-[#0F172A]">4.8</span>
-            <span className="text-[12px] text-[#64748B]">(1.234 avaliações)</span>
-          </div>
 
           <div className="mt-4 flex items-baseline gap-2">
             <strong className="text-[26px] font-bold text-[#2563EB]">{formatBRL(product.price)}</strong>

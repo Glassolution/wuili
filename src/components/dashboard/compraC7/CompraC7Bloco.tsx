@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import PixKeyModal from "@/components/dashboard/PixKeyModal";
 import { veloToast } from "@/components/ui/velo-toast";
 import PagarC7Janela from "./PagarC7Janela";
-import { chamarC7, diaMes, esperandoLote, formatBRL, linkDevolucaoC7, MOTIVOS_C7, rotuloDaCompra, textoDoLote, useListaC7 } from "./compraC7";
+import { chamarC7, diaMes, esperandoLote, emConferenciaC7, formatBRL, linkDevolucaoC7, MOTIVOS_C7, rotuloDaCompra, textoDoLote, useListaC7 } from "./compraC7";
 
 /** Situação da venda para a C7 (a mesma consulta da lista; o React Query junta as duas). */
 export function useVendaC7(mlOrderId: string | null | undefined) {
@@ -18,6 +18,7 @@ export function useVendaC7(mlOrderId: string | null | undefined) {
     carregando: q.isLoading,
     ativo: q.data?.ativo === true,
     pelaApi: q.data?.ativo === true && venda?.pela_api === true,
+    emConferencia: emConferenciaC7(q.data, venda),
     venda,
     saldo: Number(q.data?.saldo ?? 0),
     devolucao: q.data?.devolucao ?? null,

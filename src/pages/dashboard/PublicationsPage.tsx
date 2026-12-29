@@ -51,6 +51,7 @@ type Publication = {
   supplier_url: string | null;
   /** catalog_products.c7_link_status do produto: "ligado" = comprado pela API da C7. */
   c7_link_status: string | null;
+  c7_preco_revisao: unknown;
   paused_reason?: string | null;
   preco_recusado_custo?: number | null;
   preco_sugerido?: number | null;
@@ -216,42 +217,43 @@ const PublicationsPage = () => {
         .order("published_at", { ascending: false });
       if (error) throw error;
 
-      const rows = (data ?? []) as Omit<Publication, "supplier_url" | "c7_link_status">[];
+      const rows = (data ?? []) as Omit<Publication, "supplier_url" | "c7_link_status" | "c7_preco_revisao">[];
       const catalogIds = Array.from(new Set(rows.map((row) => row.catalog_product_id).filter((value): value is string => Boolean(value))));
       const supplierMap = new Map<string, string | null>();
-      const ligacaoMap = new Map<string, string | null>();
+      const ligacaoMap = new Map<string, { c7_link_status: string | null; c7_preco_revisao: unknown }>();
 
       const uuidIds = catalogIds.filter(isUuid);
       if (uuidIds.length > 0) {
         const { data: products } = await supabase
           .from("catalog_products")
-          .select("id,external_id,product_url,c7_link_status")
+          .select("id,external_id,product_url,c7_link_status,c7_preco_revisao")
           .in("id", uuidIds);
         (products ?? []).forEach((product) => {
           supplierMap.set(product.id, product.product_url ?? null);
           supplierMap.set(product.external_id, product.product_url ?? null);
-          ligacaoMap.set(product.id, product.c7_link_status ?? null);
-          ligacaoMap.set(product.external_id, product.c7_link_status ?? null);
+          ligacaoMap.set(product.id, { c7_link_status: product.c7_link_status ?? null, c7_preco_revisao: product.c7_preco_revisao });
+          ligacaoMap.set(product.external_id, { c7_link_status: product.c7_link_status ?? null, c7_preco_revisao: product.c7_preco_revisao });
         });
       }
 
       if (catalogIds.length > 0) {
         const { data: productsByExternalId } = await supabase
           .from("catalog_products")
-          .select("id,external_id,product_url,c7_link_status")
+          .select("id,external_id,product_url,c7_link_status,c7_preco_revisao")
           .in("external_id", catalogIds);
         (productsByExternalId ?? []).forEach((product) => {
           supplierMap.set(product.id, product.product_url ?? null);
           supplierMap.set(product.external_id, product.product_url ?? null);
-          ligacaoMap.set(product.id, product.c7_link_status ?? null);
-          ligacaoMap.set(product.external_id, product.c7_link_status ?? null);
+          ligacaoMap.set(product.id, { c7_link_status: product.c7_link_status ?? null, c7_preco_revisao: product.c7_preco_revisao });
+          ligacaoMap.set(product.external_id, { c7_link_status: product.c7_link_status ?? null, c7_preco_revisao: product.c7_preco_revisao });
         });
       }
 
       return rows.map((row) => ({
         ...row,
         supplier_url: row.catalog_product_id ? supplierMap.get(row.catalog_product_id) ?? row.cj_product_url ?? null : row.cj_product_url ?? null,
-        c7_link_status: row.catalog_product_id ? ligacaoMap.get(row.catalog_product_id) ?? null : null,
+        c7_link_status: (row.catalog_product_id && ligacaoMap.get(row.catalog_product_id)?.c7_link_status) || null,
+        c7_preco_revisao: (row.catalog_product_id && ligacaoMap.get(row.catalog_product_id)?.c7_preco_revisao) || null,
       })) as Publication[];
     },
   });
@@ -527,7 +529,7 @@ const PublicationsPage = () => {
               const custo = Number(pub.cost_price ?? 0);
               const mlHref = normalizeExternalUrl(pub.permalink);
               const supplierUrl = normalizeExternalUrl(pub.supplier_url ?? pub.cj_product_url);
-              const semLinkDoFornecedor = produtoPelaApi(apiLiberada, pub.c7_link_status);
+              const semLinkDoFornecedor = produtoPelaApi(apiLiberada, pub.c7_link_status, pub.c7_preco_revisao);
               const deleting = deletingId === pub.id;
               const abrir = () => navigate(`/dashboard/publicacoes/${pub.id}`);
               const aviso = avisoDoAnuncio(pub);
