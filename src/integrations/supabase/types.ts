@@ -2070,6 +2070,7 @@ export type Database = {
           brand: string | null
           c7_ausente_desde: string | null
           c7_category: string | null
+          c7_desligado_em: string | null
           c7_link_method: string | null
           c7_link_status: string | null
           c7_linked_at: string | null
@@ -2079,6 +2080,7 @@ export type Database = {
           c7_retirado_em: string | null
           c7_sincronizado_em: string | null
           c7_sku: string | null
+          c7_variacoes_ok: string | null
           c7drop_id: string | null
           category: string | null
           category_regra: number | null
@@ -2131,6 +2133,7 @@ export type Database = {
           brand?: string | null
           c7_ausente_desde?: string | null
           c7_category?: string | null
+          c7_desligado_em?: string | null
           c7_link_method?: string | null
           c7_link_status?: string | null
           c7_linked_at?: string | null
@@ -2140,6 +2143,7 @@ export type Database = {
           c7_retirado_em?: string | null
           c7_sincronizado_em?: string | null
           c7_sku?: string | null
+          c7_variacoes_ok?: string | null
           c7drop_id?: string | null
           category?: string | null
           category_regra?: number | null
@@ -2191,6 +2195,7 @@ export type Database = {
           brand?: string | null
           c7_ausente_desde?: string | null
           c7_category?: string | null
+          c7_desligado_em?: string | null
           c7_link_method?: string | null
           c7_link_status?: string | null
           c7_linked_at?: string | null
@@ -2200,6 +2205,7 @@ export type Database = {
           c7_retirado_em?: string | null
           c7_sincronizado_em?: string | null
           c7_sku?: string | null
+          c7_variacoes_ok?: string | null
           c7drop_id?: string | null
           category?: string | null
           category_regra?: number | null
@@ -2454,6 +2460,39 @@ export type Database = {
             foreignKeyName: "catalog_vision_review_queue_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "catalog_products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      catalogo_avaliacoes: {
+        Row: {
+          anuncios: number
+          atualizado_em: string
+          media: number
+          product_id: string
+          total: number
+        }
+        ComputedFields: never
+        Insert: {
+          anuncios: number
+          atualizado_em?: string
+          media: number
+          product_id: string
+          total: number
+        }
+        Update: {
+          anuncios?: number
+          atualizado_em?: string
+          media?: number
+          product_id?: string
+          total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalogo_avaliacoes_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: true
             referencedRelation: "catalog_products"
             referencedColumns: ["id"]
           },
@@ -3628,6 +3667,37 @@ export type Database = {
           open_until?: string | null
           updated_at?: string
           window_started_at?: string | null
+        }
+        Relationships: []
+      }
+      ml_avaliacoes_itens: {
+        Row: {
+          digital: string | null
+          erro: string | null
+          lido_em: string | null
+          media: number | null
+          ml_item_id: string
+          total: number
+          verificado_em: string
+        }
+        ComputedFields: never
+        Insert: {
+          digital?: string | null
+          erro?: string | null
+          lido_em?: string | null
+          media?: number | null
+          ml_item_id: string
+          total?: number
+          verificado_em?: string
+        }
+        Update: {
+          digital?: string | null
+          erro?: string | null
+          lido_em?: string | null
+          media?: number | null
+          ml_item_id?: string
+          total?: number
+          verificado_em?: string
         }
         Relationships: []
       }
@@ -7215,6 +7285,21 @@ export type Database = {
         }[]
       }
       auth_email_exists: { Args: { p_email: string }; Returns: boolean }
+      avaliacoes_do_catalogo: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          media: number
+          product_id: string
+          total: number
+        }[]
+      }
+      avaliacoes_ml_fila: {
+        Args: { p_limite?: number }
+        Returns: {
+          ml_item_id: string
+          user_id: string
+        }[]
+      }
       c7_adiantamento_perder: {
         Args: { p_admin: string; p_id: string; p_motivo: string }
         Returns: Json
@@ -7428,6 +7513,10 @@ export type Database = {
         Returns: boolean
       }
       catalog_source_admin: { Args: { p_user?: string }; Returns: boolean }
+      catalogo_avaliacoes_recalcular: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       claim_project_invites: {
         Args: Record<PropertyKey, never>
         Returns: number

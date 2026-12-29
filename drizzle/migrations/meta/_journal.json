@@ -820,6 +820,20 @@
       "when": 1798555721663,
       "tag": "0116_0116_fim_da_assinatura",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1798583352805,
+      "tag": "0117_0117_avaliacoes_ml_e_ligacao_c7",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1798583369561,
+      "tag": "0118_0118_c7_variacoes_conferidas",
+      "breakpoints": true
     }
   ]
 }
