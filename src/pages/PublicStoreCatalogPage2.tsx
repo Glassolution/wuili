@@ -179,8 +179,8 @@ const PublicStoreCatalogPage2 = () => {
         ) : (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {filtered.map((p) => {
-              const oldPrice = p.originalPrice && p.originalPrice > p.price ? p.originalPrice : Math.max(p.price * 1.3, p.price + 30);
-              const disc = Math.round((1 - p.price / oldPrice) * 100);
+              const oldPrice = p.originalPrice && p.originalPrice > p.price ? p.originalPrice : null;
+              const disc = oldPrice ? Math.round((1 - p.price / oldPrice) * 100) : 0;
               return (
                 <Link key={p.id} to={slug ? `/loja/${slug}/produto/${p.id}` : "#"} className="group overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white transition hover:border-[#2563EB]/30 hover:shadow-lg">
                   <div className="relative aspect-square bg-[#F8FAFC]">
@@ -196,7 +196,7 @@ const PublicStoreCatalogPage2 = () => {
                     <div className="mt-2 flex items-end justify-between gap-1">
                       <div>
                         <strong className="block text-[14px] font-bold text-[#2563EB]">{formatBRL(p.price)}</strong>
-                        <span className="text-[10px] text-[#94A3B8] line-through">{formatBRL(oldPrice)}</span>
+                        {oldPrice ? <span className="text-[10px] text-[#94A3B8] line-through">{formatBRL(oldPrice)}</span> : null}
                       </div>
                       <button aria-label="Adicionar" onClick={(e) => { e.preventDefault(); navigate(cartHref); }} className="grid h-8 w-8 place-items-center rounded-lg bg-[#2563EB] text-white shadow-sm hover:bg-[#1D4ED8]">
                         <ShoppingCart size={13} strokeWidth={2.4} />

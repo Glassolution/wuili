@@ -49,8 +49,8 @@ export function compararLigacao(
 
 /**
  * O que a comparação mostra, sem decidir nada:
- *  - "variacoes_batem": cada variação está perto do preço do seu par; o alerta nasceu de
- *    comparar a opção mais cara da C7 com a mais barata da Velo;
+ *  - "variacoes_batem": cada variação está perto do preço do seu par; a revisão é da regra
+ *    antiga (mais cara da C7 × mais barata da Velo) e sai sozinha na próxima sincronização;
  *  - "um_para_varias": variações da Velo com o mesmo produto da C7 (sem opção);
  *  - "preco_longe": alguma linha está mesmo acima do limite.
  */

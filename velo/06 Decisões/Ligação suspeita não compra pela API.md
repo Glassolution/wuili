@@ -11,8 +11,12 @@ atualizado: 2026-12-29
 - **Admin › Ligação C7 › Ligações para conferir:** compara cada variação com o seu par. "Ligação certa (aprovar preço)" recusa se o preço mudou (409); "Trocar variação"; "Desligar" grava `c7_desligado_em` e a sync não religa sozinha (ligar à mão limpa).
 - Desligar o interruptor do preço VIP não apaga uma revisão suspeita.
 
-## O alarme engana em produto com variações
-A sync compara o **maior** preço da C7 com o custo **base** (o menor) da Velo. SanDisk, SSD Kingston e HD Seagate caíram aqui assim, com as ligações por variação coerentes. A tela avisa quando cada variação bate com o seu par.
+## Custo e alerta são por variação
+**Decisão (dono, 29/12/2026):** cada variação é comparada com o preço do **seu** par (`calcularAtualizacao` em `_shared/c7Sync.ts`). Antes a sync comparava a mais cara da C7 com a mais barata da Velo, e SanDisk, SSD Kingston e HD Seagate caíram aqui sem motivo; saem sozinhos na sync completa.
+
+- Só a variação que mudou mais de 30% fica segurada (`c7_preco_revisao.variacao` diz qual; aumento vem antes de queda). As outras atualizam.
+- Custo do **produto** (anúncio sem variação) = a variação ligada **mais barata**, nunca a mais cara. A que está em revisão conta com o custo de hoje.
+- Variação sem par não herda mais o preço de outra. O `ml-sync-stock` usa o custo da variação ligada por opção **ou** por produto próprio.
 
 ## Variações diferentes no mesmo item da C7
 **Decisão (dono, 29/12/2026, "tirar da API"):** produto com 2+ variações da Velo no mesmo produto/opção da C7 também sai da compra pela API, até o admin confirmar um por um. Qualquer variação vendida compraria a mesma coisa. Em 29/12: 57 ativos, 29 com estoque.

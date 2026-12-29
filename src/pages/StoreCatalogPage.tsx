@@ -525,7 +525,8 @@ const StoreCatalogPage = () => {
             model: product.model,
             imageUrl: getFirstImage(product.images),
             price,
-            originalPrice: product.original_price,
+            // O original_price do catálogo é calculado pelo scraper, não definido por quem vende.
+            originalPrice: null,
             stockQuantity: Number(product.stock_quantity ?? 0),
             createdAt: product.created_at,
             addedAt: row.added_at,

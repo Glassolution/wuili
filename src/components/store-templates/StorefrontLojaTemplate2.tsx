@@ -130,7 +130,7 @@ const StorefrontLojaTemplate2 = ({
 
       {/* ANNOUNCEMENT BAR */}
       <div className="flex items-center justify-center gap-2 bg-[#2563EB] px-4 py-2 text-center text-[12px] font-semibold text-white">
-        <span>🎉 Mega Promoção no ar! Até 60% OFF</span>
+        <span>Novidades na loja: confira os produtos</span>
         <ChevronRight size={13} strokeWidth={2.5} />
       </div>
 
@@ -217,11 +217,11 @@ const StorefrontLojaTemplate2 = ({
         slides={[
           {
             image: bannerLoja2_1,
-            eyebrow: "MEGA LIQUIDAÇÃO · APENAS HOJE",
+            eyebrow: "NOVIDADES DA LOJA",
             title: "Estilo novo,",
             highlight: "preço de sonho",
-            subtitle: "Mais de 10.000 produtos com até 60% OFF. Frete grátis para todo o Brasil em compras acima de R$ 199.",
-            badge: "ATÉ\n60%\nOFF",
+            subtitle: "Produtos escolhidos para o seu dia a dia, com compra simples e segura.",
+            badge: "NOVO\nNA\nLOJA",
             badgeColor: "#FDE047",
             badgeText: "#7C2D12",
             bg: "linear-gradient(135deg, #F43F5E 0%, #EC4899 55%, #F97316 100%)",
@@ -301,7 +301,6 @@ const StorefrontLojaTemplate2 = ({
               <p className="mt-1 text-[13px] font-medium text-white/80">Preço especial</p>
               <div className="mt-1 flex items-baseline gap-2">
                 <strong className="text-[22px] font-bold text-white">{formatBRL(hero.price)}</strong>
-                <span className="text-[13px] text-white/50 line-through">{formatBRL(hero.price * 1.6)}</span>
               </div>
               <a href={ctaHref} className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#F97316] px-4 py-1.5 text-[11px] font-semibold text-white">
                 Comprar oferta
@@ -359,9 +358,10 @@ const StorefrontLojaTemplate2 = ({
           </a>
         </div>
         <div className={`grid gap-3 ${mobile ? "grid-cols-2" : "grid-cols-2 md:grid-cols-4"}`}>
-          {featured.map((p, idx) => {
-            const oldPrice = p.originalPrice ?? Math.max(p.price * 1.3, p.price + 30);
-            const disc = Math.round((1 - p.price / oldPrice) * 100);
+          {featured.map((p) => {
+            // Preço "de" só quando é um preço real; nunca calculado a partir do preço atual.
+            const oldPrice = p.originalPrice && p.originalPrice > p.price ? p.originalPrice : null;
+            const disc = oldPrice ? Math.round((1 - p.price / oldPrice) * 100) : 0;
             return (
               <article key={p.id} className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white transition hover:border-[#2563EB]/30 hover:shadow-lg">
                 <div className="relative aspect-square overflow-hidden bg-[#F8FAFC]">
@@ -378,7 +378,7 @@ const StorefrontLojaTemplate2 = ({
                   <div className="mt-2 flex items-end justify-between gap-1">
                     <div>
                       <strong className="block text-[14px] font-bold text-[#2563EB]">{formatBRL(p.price)}</strong>
-                      <span className="text-[10px] text-[#94A3B8] line-through">{formatBRL(oldPrice)}</span>
+                      {oldPrice ? <span className="text-[10px] text-[#94A3B8] line-through">{formatBRL(oldPrice)}</span> : null}
                     </div>
                     <button aria-label="Adicionar" className="grid h-8 w-8 place-items-center rounded-lg bg-[#2563EB] text-white shadow-sm transition hover:bg-[#1D4ED8]">
                       <ShoppingCart size={13} strokeWidth={2.4} />
@@ -396,7 +396,7 @@ const StorefrontLojaTemplate2 = ({
         <a href="/catalogo" className="relative flex items-center gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-[#FDBA74] to-[#F97316] p-5 text-white">
           <div className="min-w-0 flex-1">
             <strong className="block text-[18px] font-bold">Coleção Verão</strong>
-            <p className="mt-1 text-[11px] text-white/85">Até 50% off · Moda e acessórios</p>
+            <p className="mt-1 text-[11px] text-white/85">Moda e acessórios</p>
             <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-white/25 px-3 py-1 text-[11px] font-semibold backdrop-blur-sm">
               Comprar agora <ArrowRight size={11} strokeWidth={2.5} />
             </span>
@@ -406,7 +406,7 @@ const StorefrontLojaTemplate2 = ({
         <a href="/catalogo" className="relative flex items-center gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-[#93C5FD] to-[#2563EB] p-5 text-white">
           <div className="min-w-0 flex-1">
             <strong className="block text-[18px] font-bold">Essenciais para Casa</strong>
-            <p className="mt-1 text-[11px] text-white/85">Até 40% off · Casa e cozinha</p>
+            <p className="mt-1 text-[11px] text-white/85">Casa e cozinha</p>
             <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-white/25 px-3 py-1 text-[11px] font-semibold backdrop-blur-sm">
               Comprar agora <ArrowRight size={11} strokeWidth={2.5} />
             </span>
@@ -424,20 +424,16 @@ const StorefrontLojaTemplate2 = ({
           </a>
         </div>
         <div className="scrollbar-hide flex gap-3 overflow-x-auto pb-2">
-          {bestSellers.map((p, idx) => {
-            const oldPrice = Math.max(p.price * 1.25, p.price + 20);
-            const disc = Math.round((1 - p.price / oldPrice) * 100);
+          {bestSellers.map((p) => {
             return (
               <article key={p.id} className="w-[160px] shrink-0 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
                 <div className="relative aspect-square bg-[#F8FAFC]">
-                  <span className="absolute left-2 top-2 z-10 rounded bg-[#EF4444] px-1.5 py-0.5 text-[9px] font-bold text-white">-{disc}%</span>
                   {p.imageUrl ? <img src={p.imageUrl} alt={p.title} className="h-full w-full object-cover" /> : null}
                 </div>
                 <div className="p-2.5">
                   <h3 className="line-clamp-2 min-h-[32px] text-[11px] font-semibold text-[#0F172A]">{p.title}</h3>
                   <div className="mt-1.5 flex items-baseline gap-1.5">
                     <strong className="text-[13px] font-bold text-[#2563EB]">{formatBRL(p.price)}</strong>
-                    <span className="text-[9px] text-[#94A3B8] line-through">{formatBRL(oldPrice)}</span>
                   </div>
                 </div>
               </article>

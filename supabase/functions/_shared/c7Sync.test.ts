@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { afetouUmaLinha, ativoNaApi, calcularAtualizacao, calcularAtualizacaoPorVariacao, precosDoScraperNasVariantes, FILTRO_NAO_LIGADO, custoDaApi, estoqueDaApi, listagemConfiavel, travaEmMassa, travaEstoqueEmMassa } from "./c7Sync";
+import { afetouUmaLinha, ativoNaApi, calcularAtualizacao, calcularAtualizacaoPorVariacao, precosDoScraperNasVariantes, FILTRO_NAO_LIGADO, precosPorVariacao, estoqueDaApi, listagemConfiavel, travaEmMassa, travaEstoqueEmMassa } from "./c7Sync";
+import { ligacaoSuspeita } from "./c7Suspeita";
+import { custoDaVariante } from "./estoqueVariante";
 import type { C7Produto } from "./c7Link";
 
 const agora = "2026-12-18T12:00:00.000Z";
@@ -31,15 +33,18 @@ describe("custo por variação", () => {
     { name: "Capacidade", value: "32GB", c7_variation_id: "o32", cost_price: 30 },
     { name: "Capacidade", value: "128GB", c7_variation_id: "o128", cost_price: 30 },
   ];
-  it("custo do produto é o maior preço entre as variações ligadas", () => {
-    expect(custoDaApi(api, variantes)).toEqual({ custo: 129, porVariacao: true });
+  it("cada variação ligada tem o preço da sua opção; faixa e opção que sumiu ficam de fora", () => {
+    expect([...precosPorVariacao(api, variantes)]).toEqual([[0, 36.99], [1, 129]]);
+    expect(precosPorVariacao(api, [{ name: "Compra", value: "Atacado", c7_variation_id: "f1" }, { name: "Capacidade", value: "8GB", c7_variation_id: "sumiu" }]).size).toBe(0);
   });
   it("sem variação ligada usa o preço do produto", () => {
-    expect(custoDaApi(api, [])).toEqual({ custo: 30, porVariacao: false });
+    expect(calcularAtualizacao(linha({ cost_price: 28 }), api, { travaPrecos: false, agora }).patch.cost_price).toBe(30);
   });
   it("grava preço e estoque de cada variação", () => {
-    const r = calcularAtualizacao(linha({ cost_price: 120, variants: variantes }), api, { travaPrecos: false, agora });
-    expect(r.patch.cost_price).toBe(129);
+    const vs = [{ ...variantes[0], cost_price: 35 }, { ...variantes[1], cost_price: 120 }];
+    const r = calcularAtualizacao(linha({ cost_price: 35, variants: vs }), api, { travaPrecos: false, agora });
+    expect(r.patch.cost_price).toBe(36.99);
+    expect(r.revisao).toBeNull();
     expect(r.patch.variants).toEqual([
       { name: "Capacidade", value: "32GB", c7_variation_id: "o32", cost_price: 36.99, stock: 4, stock_managed: true },
       { name: "Capacidade", value: "128GB", c7_variation_id: "o128", cost_price: 129, stock: 0, stock_managed: true },
@@ -266,5 +271,57 @@ describe("produto ligado por variação (um produto da API por variação)", () 
     const r = calcularAtualizacaoPorVariacao(linha({ stock_quantity: 4, variants: vs }), apis, off);
     expect(r.patch).toEqual({});
     expect(r.mudouParaMl).toBe(false);
+  });
+});
+
+describe("custo e revisão por variação (29/12/2026)", () => {
+  const on = { travaPrecos: false, agora };
+  const t = (value: string, cost_price: number, id: string | null, stock = 5) =>
+    ({ name: "Tamanho", value, cost_price, stock, stock_managed: true, ...(id ? { c7_product_id: id } : {}) });
+  const mapa = (precos: Record<string, number>) => new Map(Object.entries(precos).map(([id, preco]) => [id, prod({ id, preco, estoque: { disponivel: true, quantidade: 5 } })]));
+  const antiga = (custo_atual: number, custo_api: number) => ({ custo_atual, custo_api, diferenca_pct: Math.round((custo_api / custo_atual - 1) * 100), detectado_em: "2026-12-28T00:00:00Z" });
+  const custos = (p: Record<string, unknown>) => (p.variants as Array<{ cost_price: number }>).map((v) => v.cost_price);
+
+  // Custos do catálogo em 29/12; preços da C7 informados pelo dono (o resto mantém o de hoje).
+  it("SanDisk, SSD e HD saem da revisão sozinhos, sem o custo da variação mais cara", () => {
+    const sandisk = calcularAtualizacaoPorVariacao(linha({ cost_price: 30, c7_preco_revisao: antiga(30, 123), variants: [t("16GB", 30, null, 0), t("64GB", 99, "a"), t("128GB", 129, "b"), t("32GB", 36.99, "c"), t("8GB", 35, "d")] }), mapa({ a: 87, b: 123, c: 36.99, d: 35 }), on);
+    expect(sandisk.revisao).toBeNull();
+    expect(sandisk.patch).toMatchObject({ c7_preco_revisao: null, cost_price: 35 });
+    expect(custos(sandisk.patch)).toEqual([30, 87, 123, 36.99, 35]);
+    const ssd = calcularAtualizacaoPorVariacao(linha({ cost_price: 380, c7_preco_revisao: antiga(380, 760), variants: [t("240GB", 380, "a"), t("480GB", 570, "b"), t("960GB", 880, "c")] }), mapa({ a: 365, b: 570, c: 760 }), on);
+    expect(ssd.patch).toMatchObject({ c7_preco_revisao: null, cost_price: 365 });
+    const hd = calcularAtualizacaoPorVariacao(linha({ cost_price: 645, c7_preco_revisao: antiga(645, 1150), variants: [t("1TB", 645, "a"), t("4TB", 950, "b"), t("2TB", 730, "c")] }), mapa({ a: 680, b: 1150, c: 730 }), on);
+    expect(hd.patch).toMatchObject({ c7_preco_revisao: null, cost_price: 680 });
+  });
+  it("só a variação que passou de 30% fica segurada; as outras atualizam", () => {
+    const vs = [t("P", 100, "a"), t("G", 200, "b")];
+    const r = calcularAtualizacaoPorVariacao(linha({ cost_price: 100, variants: vs }), mapa({ a: 110, b: 340 }), on);
+    expect(r.revisao).toEqual({ custo_atual: 200, custo_api: 340, diferenca_pct: 70, detectado_em: agora, variacao: "G" });
+    expect(ligacaoSuspeita(r.patch.c7_preco_revisao)).toBe(true);
+    expect(custos(r.patch)).toEqual([110, 200]);
+    expect(r.patch.cost_price).toBe(110);
+    expect(r.variacaoCusto).toBeCloseTo(0.1);
+    const ok = calcularAtualizacaoPorVariacao(linha({ cost_price: 100, variants: vs, c7_preco_revisao: { ...r.revisao, aprovar: true } }), mapa({ a: 110, b: 340 }), on);
+    expect(custos(ok.patch)).toEqual([110, 340]);
+    expect(ok.patch).toMatchObject({ cost_price: 110, c7_preco_revisao: null });
+  });
+  it("com a mais barata em revisão, o custo do produto não pula para a outra", () => {
+    const r = calcularAtualizacaoPorVariacao(linha({ cost_price: 30, variants: [t("P", 30, "a"), t("G", 100, "b")] }), mapa({ a: 90, b: 105 }), on);
+    expect(r.revisao?.variacao).toBe("P");
+    expect(r.patch.cost_price).toBeUndefined();
+    expect(custos(r.patch)).toEqual([30, 105]);
+  });
+  it("aumento vale mais que queda na hora de decidir a suspeita", () => {
+    const r = calcularAtualizacaoPorVariacao(linha({ cost_price: 100, variants: [t("P", 100, "a"), t("G", 100, "b")] }), mapa({ a: 10, b: 165 }), on);
+    expect(r.revisao).toMatchObject({ variacao: "G", diferenca_pct: 65 });
+  });
+  it("trava em massa segura todas as variações e não limpa a revisão", () => {
+    const r = calcularAtualizacaoPorVariacao(linha({ cost_price: 100, c7_preco_revisao: antiga(100, 200), variants: [t("P", 100, "a"), t("G", 200, "b")] }), mapa({ a: 110, b: 210 }), { ...on, travaPrecos: true });
+    expect(r.custoSegurado).toBe(true);
+    expect(r.patch).toEqual({});
+  });
+  it("o anúncio da variação usa o custo dela, ligada por opção ou por produto", () => {
+    const vs = [t("64GB", 99, "a"), { ...t("32GB", 36.99, null), c7_variation_id: "o" }, t("16GB", 30, null)];
+    expect([custoDaVariante(vs, "64gb"), custoDaVariante(vs, "32GB"), custoDaVariante(vs, "16GB")]).toEqual([99, 36.99, null]);
   });
 });

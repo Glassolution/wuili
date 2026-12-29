@@ -29,3 +29,24 @@ export function estoqueDaVariante(variantsRaw: unknown, value: string): number |
   }
   return encontrado;
 }
+
+/**
+ * Custo de uma variação ligada à C7: por opção (c7_variation_id) ou por produto próprio
+ * (c7_product_id). Sem ligação ou sem custo gravado devolve null e vale o custo do produto.
+ */
+export function custoDaVariante(variantsRaw: unknown, value: string): number | null {
+  let parsed: unknown = variantsRaw;
+  if (typeof parsed === "string") {
+    try { parsed = JSON.parse(parsed); } catch { return null; }
+  }
+  if (!Array.isArray(parsed)) return null;
+  const alvo = norm(value);
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as { value?: unknown; cost_price?: unknown; c7_variation_id?: unknown; c7_product_id?: unknown };
+    if (norm(row.value) !== alvo || !(row.c7_variation_id || row.c7_product_id)) continue;
+    const c = Number(row.cost_price);
+    if (Number.isFinite(c) && c > 0) return c;
+  }
+  return null;
+}

@@ -76,7 +76,7 @@ type Comparacao = {
 };
 type ProdutoParaConferir = ProdutoRevisao & {
   /** Aumento acima de 60%; null = está aqui só pelas variações no mesmo item. */
-  revisao: { custo_atual: number | null; custo_api: number | null; diferenca_pct: number | null; detectado_em: string | null } | null;
+  revisao: { custo_atual: number | null; custo_api: number | null; diferenca_pct: number | null; variacao?: string | null; detectado_em: string | null } | null;
   /** Retrato da ligação que o admin está vendo; volta igual ao confirmar. */
   variacoes_vistas: string | null;
   comparacao: Comparacao[];
@@ -103,7 +103,7 @@ const MOTIVOS: Record<string, string> = {
 };
 
 const LEITURAS: Record<string, string> = {
-  variacoes_batem: "Cada variação está perto do preço do seu par na C7. O alerta vem de comparar a mais cara da C7 com a mais barata da Velo.",
+  variacoes_batem: "Cada variação está perto do preço do seu par na C7. Este aviso sai sozinho na próxima sincronização completa.",
   um_para_varias: "Mais de uma variação da Velo está no mesmo item da C7: qualquer uma vendida compra a mesma coisa.",
   preco_longe: "O preço da C7 está bem acima do custo da Velo. Confira foto e nome.",
 };
@@ -675,15 +675,15 @@ function BotaoAprovar({ produto, onFeito }: { produto: ProdutoParaConferir; onFe
       )}
       {revisao && (
         <p className={`text-[13px] text-[#1c1918] ${variacoes_vistas ? "mt-2" : ""}`}>
-          O custo do produto vai de <b>{brl(custo_atual)}</b> para <b>{brl(custo_api)}</b>
-          {porVariacao ? " (o maior entre as variações), e cada variação fica com o preço do seu par na C7." : "."}
+          O custo {revisao.variacao ? `da variação ${revisao.variacao}` : "do produto"} vai de <b>{brl(custo_atual)}</b> para <b>{brl(custo_api)}</b>
+          {porVariacao ? ". Cada variação ligada fica com o preço do seu par na C7." : "."}
         </p>
       )}
       {revisao && produto.anuncios.total > 0 && (
         <p className="mt-1 text-[12px] text-[#827a75]">
           {produto.anuncios.total} {produto.anuncios.total === 1 ? "anúncio pode" : "anúncios podem"} mudar de preço no Mercado Livre
           {porVariacao && produto.anuncios.sem_variacao > 0
-            ? `; ${produto.anuncios.sem_variacao} sem variação ${produto.anuncios.sem_variacao === 1 ? "passa" : "passam"} a usar ${brl(custo_api)} de custo.`
+            ? `; ${produto.anuncios.sem_variacao} sem variação ${produto.anuncios.sem_variacao === 1 ? "usa" : "usam"} o custo da variação ligada mais barata.`
             : "."}
         </p>
       )}
@@ -756,7 +756,7 @@ function CartaoConferir({ produto, apiPorId, apiLivres, onMudou }: {
           <p className="mt-1 text-[12px] text-[#827a75]">
             {produto.revisao ? (
               <>
-                Custo {brl(produto.revisao.custo_atual)} → C7 {brl(produto.revisao.custo_api)}{" "}
+                Custo{produto.revisao.variacao ? ` (${produto.revisao.variacao})` : ""} {brl(produto.revisao.custo_atual)} → C7 {brl(produto.revisao.custo_api)}{" "}
                 <span className="font-semibold text-[#c85c6d]">{pct(produto.revisao.diferenca_pct)}</span>
               </>
             ) : <span className="font-semibold text-[#c85c6d]">Variações no mesmo item da C7</span>}

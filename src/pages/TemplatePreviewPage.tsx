@@ -26,7 +26,7 @@ const amostra = {
   description:
     "Som equilibrado e cancelamento ativo para __focar em qualquer lugar__. São **30 horas de bateria** e conforto do primeiro ao último minuto do dia.",
   price: 299,
-  originalPrice: 448.5,
+  originalPrice: null,
   image: inspiration1,
   images: [inspiration1, inspiration2, inspiration3, inspiration4],
 };
@@ -51,9 +51,9 @@ const TemplatePreviewPage = () => {
         { name: "Tamanho", options: ["P", "M", "G", "GG"] },
       ]}
       relatedProducts={[
-        { id: "a", title: "Caixa de som portátil", price: 189, originalPrice: 249, imageUrl: inspiration2 },
+        { id: "a", title: "Caixa de som portátil", price: 189, originalPrice: null, imageUrl: inspiration2 },
         { id: "b", title: "Suporte de mesa para fone", price: 79.9, originalPrice: null, imageUrl: inspiration3 },
-        { id: "c", title: "Case rígido de viagem", price: 59, originalPrice: 89, imageUrl: inspiration4 },
+        { id: "c", title: "Case rígido de viagem", price: 59, originalPrice: null, imageUrl: inspiration4 },
         { id: "d", title: "Cabo trançado USB-C", price: 39.9, originalPrice: null, imageUrl: inspiration1 },
       ]}
     />

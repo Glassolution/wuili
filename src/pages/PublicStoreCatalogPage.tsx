@@ -294,7 +294,6 @@ const PublicStoreCatalogPage = () => {
         ) : (
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {filteredProducts.map((product, idx) => {
-              const originalPrice = Math.max(product.price * 1.3, product.price + 30);
               return (
                 <Link
                   key={product.id}
@@ -340,7 +339,6 @@ const PublicStoreCatalogPage = () => {
                         <strong className="block text-[15px] font-semibold text-[#1a1a1a]">
                           {formatBRL(product.price)}
                         </strong>
-                        <span className="text-[10px] text-[#1a1a1a]/40 line-through">{formatBRL(originalPrice)}</span>
                       </div>
                       <button
                         type="button"

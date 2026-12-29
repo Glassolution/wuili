@@ -7,6 +7,7 @@ atualizado: 2026-12-29
 
 ## Catálogo pela API da C7 (18/12) → [[C7Drop]]
 - [ ] (29/12) Conferir em Admin › Ligação C7 as 12 ligações com aumento >60% e os produtos com variações no mesmo item da C7 (29 com estoque): até lá não compram pela API → [[Ligação suspeita não compra pela API]].
+- [ ] (29/12) Religar as variações cujo id sumiu da C7 (43 anúncios ativos de produto sem estoque) → [[Bugs conhecidos]].
 - [ ] (29/12) Depois de 1 dia da `avaliacoes-ml`: conferir `ml_avaliacoes_itens.erro` → [[Vendas e avaliações reais no cartão]].
 - [x] (18/12) Rodada A, 1ª volta: migration aplicada (`0093_c7_api_catalogo`), scraper gravou `c7drop_id` em 1.398 e `gtin` em 1.289 produtos. Ligação por id = 0: os ids da C7 Drop e da API são diferentes.
 - [x] (18/12) Rodada A, 2ª volta: 1.163 ligados (gtin 763, gtin_sku 380, sku 20), 235 em revisão, 0 duplicados; ids diferentes, SKU/GTIN iguais, preço da API = faixa GRUPO_VIP; 66 produtos com custo >30% diferente.

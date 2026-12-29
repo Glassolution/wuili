@@ -41,7 +41,7 @@ export type ProductTemplateProps = {
   title: string;
   description: string;
   price: number;
-  /** Preço "de" riscado. Só quando o fornecedor pratica desconto real. */
+  /** Preço "de" riscado. Só um preço real, definido por quem vende; nunca calculado. */
   originalPrice: number | null;
   image: string;
   /** Galeria completa do produto (a primeira é `image`). */

@@ -105,7 +105,6 @@ export default function PreviewPage() {
               <p className="mt-4 text-lg text-slate-600">{page.subheadline}</p>
               <div className="mt-6 flex items-baseline gap-3">
                 <span className="text-3xl font-bold text-slate-900">R$ {page.price_brl?.toFixed(2) ?? "—"}</span>
-                {page.price_brl && <span className="text-slate-400 line-through">R$ {(page.price_brl * 1.4).toFixed(2)}</span>}
               </div>
               <button
                 onClick={() => navigate(`/loja/${page.slug}/carrinho`)}

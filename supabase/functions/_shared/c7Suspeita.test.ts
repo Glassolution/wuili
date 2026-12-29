@@ -159,7 +159,7 @@ describe("sincronização", () => {
   it("por variação, aprovar põe em cada uma o preço do seu par", () => {
     const l = linha({ cost_price: 30, c7_preco_revisao: revisao(310, { aprovar: true }), variants: [{ name: "Tamanho", value: "64GB", cost_price: 99, c7_product_id: "A" }, { name: "Tamanho", value: "128GB", cost_price: 129, c7_product_id: "B" }] });
     const a = calcularAtualizacaoPorVariacao(l, new Map([["A", { ...api(87), id: "A" }], ["B", { ...api(123), id: "B" }]]), { travaPrecos: false, agora });
-    expect(a.patch.cost_price).toBe(123);
+    expect(a.patch.cost_price).toBe(87);
     expect((a.patch.variants as Array<{ cost_price: number }>).map((v) => v.cost_price)).toEqual([87, 123]);
   });
   it("desligado pelo admin não é religado sozinho", () => {

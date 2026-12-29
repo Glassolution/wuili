@@ -366,15 +366,11 @@ const StorefrontLojaTemplate = ({
         </div>
         <div className={`grid gap-4 ${mobile ? "grid-cols-2" : "grid-cols-2 md:grid-cols-3 lg:grid-cols-5"}`}>
           {displayedProducts.slice(0, 5).map((product, idx) => {
-            const originalPrice = Math.max(product.price * 1.3, product.price + 30);
-            const discountPct = Math.round((1 - product.price / originalPrice) * 100);
             return (
               <article key={product.id} className="group flex flex-col overflow-hidden rounded-[20px] bg-white p-3 transition hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(26,26,26,0.08)]">
                 <div className="relative aspect-square overflow-hidden rounded-[14px] bg-[#e9e5d8]">
                   {idx === 0 ? (
                     <span className="absolute left-3 top-3 z-10 rounded-full bg-[#c8a24a] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#3d4a2a]">Novidade</span>
-                  ) : idx === 3 ? (
-                    <span className="absolute left-3 top-3 z-10 rounded-full bg-[#3d4a2a] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#f5f2ea]">-{discountPct}%</span>
                   ) : null}
                   <button type="button" aria-label="Favoritar" className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#1a1a1a]/70 shadow-sm transition hover:text-[#3d4a2a]">
                     <Heart size={14} strokeWidth={1.9} />
@@ -386,7 +382,6 @@ const StorefrontLojaTemplate = ({
                   <div className="mt-3 flex items-end justify-between gap-2">
                     <div>
                       <strong className="block text-[15px] font-semibold text-[#1a1a1a]">{formatBRL(product.price)}</strong>
-                      {idx === 3 ? <span className="text-[10px] text-[#1a1a1a]/40 line-through">{formatBRL(originalPrice)}</span> : null}
                     </div>
                     <button type="button" aria-label="Adicionar ao carrinho" className="flex h-9 w-9 items-center justify-center rounded-full bg-[#3d4a2a] text-[#f5f2ea] shadow-sm transition hover:bg-[#2c3620]">
                       <Plus size={14} strokeWidth={2.4} />

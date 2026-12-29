@@ -292,7 +292,7 @@ async function buscarLigados(supa: Supa, termo: string) {
 }
 
 type LinhaConferir = LinhaTela & {
-  c7_preco_revisao: { custo_atual?: number; custo_api?: number; detectado_em?: string } | null;
+  c7_preco_revisao: { custo_atual?: number; custo_api?: number; detectado_em?: string; variacao?: string } | null;
   c7_variacoes_ok: string | null;
 };
 
@@ -330,7 +330,7 @@ async function listarSuspeitas(supa: Supa) {
       revisao: l.c7_preco_revisao && ligacaoSuspeita(l.c7_preco_revisao)
         ? {
           custo_atual: num(l.c7_preco_revisao.custo_atual), custo_api: num(l.c7_preco_revisao.custo_api),
-          diferenca_pct: aumentoDaRevisao(l.c7_preco_revisao), detectado_em: l.c7_preco_revisao.detectado_em ?? null,
+          diferenca_pct: aumentoDaRevisao(l.c7_preco_revisao), variacao: l.c7_preco_revisao.variacao ?? null, detectado_em: l.c7_preco_revisao.detectado_em ?? null,
         }
         : null,
       variacoes_vistas: variacoesParaConferir(l),
@@ -402,9 +402,9 @@ async function aprovarPreco(supa: Supa, adminId: string, externalId: string, cus
     .eq("source", "c7drop").eq("external_id", externalId).eq("c7_link_status", "ligado").eq("c7_product_id", linha.c7_product_id).select("external_id");
   if (error) return json({ error: error.message }, 500);
   if (!afetouUmaLinha(gravou)) return json({ error: "Nada foi gravado: o produto mudou de situação. Atualize a lista." }, 409);
-  console.log(`[c7-ligacao-admin] ${externalId} preço aprovado: ${linha.cost_price} → ${agoraNaApi} (admin ${adminId})`);
+  console.log(`[c7-ligacao-admin] ${externalId} preço aprovado: ${linha.cost_price} → ${a.patch.cost_price ?? linha.cost_price} (admin ${adminId})`);
   if (a.mudouParaMl) repassarAoMl(externalId);
-  return json({ ok: true, custo: agoraNaApi });
+  return json({ ok: true, custo: a.patch.cost_price ?? num(linha.cost_price) });
 }
 
 async function buscarProdutoApi(id: string): Promise<C7Produto | null> {

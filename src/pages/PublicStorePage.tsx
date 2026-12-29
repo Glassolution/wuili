@@ -161,7 +161,7 @@ const PublishedProductPage = ({ project }: { project: UserProject }) => {
         // técnica raspada — nenhum dos dois é texto de venda.
         description={getProjectAiDescription(project) || AI_DESCRIPTION_PLACEHOLDER}
         price={price}
-        // Só o desconto real do fornecedor. Antes, na ausência dele, a página
+        // Só um preço "de" definido por quem vende. Antes, na ausência dele, a página
         // fabricava um preço riscado (price * originalMultiplier) — preço de
         // referência falso é publicidade enganosa (CDC art. 37).
         originalPrice={product?.originalPrice && product.originalPrice > price ? product.originalPrice : null}

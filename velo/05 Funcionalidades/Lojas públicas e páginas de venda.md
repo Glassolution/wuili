@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-28
+atualizado: 2026-12-29
 ---
 # Lojas públicas e páginas de venda
 
@@ -9,6 +9,7 @@ atualizado: 2026-11-28
 - Loja criada pelo chat do Atlas (25/11/2026): mesmo `createUserProject` (`src/lib/userProjects.ts`), com `accent`, `font`, `heroImage` e o briefing da conversa no metadata → [[Atlas]].
 - Loja de moda do Atlas: páginas próprias (catálogo, busca, produto, conta, sacola…) em `PaginasDaLojaModa.tsx`, por enquanto só na prévia em Projetos; ainda não entra em `/loja/:slug` → [[Atlas]], [[Próximos passos]].
 - Páginas de venda com IA: `/dashboard/paginas-com-ia` (`ai-page-create`, `generate-sales-page`, PagePilot).
+- **Preço "de" riscado (29/12/2026, dono):** só aparece se for um preço real definido por quem vende. Ainda não existe campo para isso, então nenhuma loja risca preço. O `original_price` do catálogo é calculado pelo scraper (preço da C7 × 2) e não serve. Saíram também os selos "-X%" e as frases "até 60% OFF" do modelo 2.
 - Pixel Meta do seller: `src/lib/metaPixel.ts`.
 - Tabelas: `user_projects`, `project_members`, `store_orders`, `store_reviews` → [[Tabelas - Afiliados, lojas e outros]].
 - Pendências de segurança antigas (ago/2026) envolvem lojas públicas → [[Bugs conhecidos]].

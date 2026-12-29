@@ -34,7 +34,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { mlFetch } from "../_shared/mlClient.ts";
 import { ordenarPorPrioridade, prioridadeDaPublicacao } from "./priority.ts";
 import { isDeadRefreshError, markRefreshTokenDead } from "../_shared/mlSellerToken.ts";
-import { estoqueDaVariante, norm } from "../_shared/estoqueVariante.ts";
+import { custoDaVariante, estoqueDaVariante } from "../_shared/estoqueVariante.ts";
 import { vendedoresComPlano } from "../_shared/planoDoVendedor.ts";
 import { avisoPrecoRecusado, mlRecusouOPreco, precoSugerido, recusaRecente } from "../_shared/precoRecusado.ts";
 import { MOTIVO_ASSINATURA } from "../_shared/assinaturaFim.ts";
@@ -98,27 +98,6 @@ type CatalogRow = {
 type Supa = any;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/**
- * Custo de uma variação, quando a sync da C7 gravou (variação ligada e com
- * estoque real). Sem isso devolve null e vale o custo do produto.
- */
-function custoDaVariante(variantsRaw: unknown, value: string): number | null {
-  let parsed: unknown = variantsRaw;
-  if (typeof parsed === "string") {
-    try { parsed = JSON.parse(parsed); } catch { return null; }
-  }
-  if (!Array.isArray(parsed)) return null;
-  const alvo = norm(value);
-  for (const item of parsed) {
-    if (!item || typeof item !== "object") continue;
-    const row = item as { value?: unknown; cost_price?: unknown; c7_variation_id?: unknown };
-    if (norm(row.value) !== alvo || !row.c7_variation_id) continue;
-    const c = Number(row.cost_price);
-    if (Number.isFinite(c) && c > 0) return c;
-  }
-  return null;
-}
 
 async function getFreshToken(supabase: Supa, userId: string): Promise<string | null> {
   // Há usuários com mais de uma linha de integração ML (reconexões antigas):
@@ -666,7 +645,8 @@ Deno.serve(async (req) => {
     const fila = ordenarPorPrioridade(targets, (p) => {
       const prod = p.catalog_product_id ? catalog.get(p.catalog_product_id) : undefined;
       const est = prod && p.variation_value ? estoqueDaVariante(prod.variants, p.variation_value) : null;
-      return prioridadeDaPublicacao(p, prod, est ?? Number(prod?.stock_quantity ?? 0));
+      const custo = prod && p.variation_value ? custoDaVariante(prod.variants, p.variation_value) : null;
+      return prioridadeDaPublicacao(p, prod && custo !== null ? { ...prod, cost_price: custo } : prod, est ?? Number(prod?.stock_quantity ?? 0));
     });
     const lote = targetUserId ? fila : fila.slice(0, batchLimit);
     const restantes = Math.max(0, targets.length - lote.length);

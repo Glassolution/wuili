@@ -729,7 +729,7 @@ Deno.serve(async (req) => {
     resumo.trava_estoque = { ligada: travaEstoque, zerando, total_ligados: totalLigados, liberado: estoqueLiberado };
 
     const mudaram = new Set<string>();
-    const revisoesNovas: Array<{ produto: string; titulo: string | null; custo_atual: number; custo_api: number }> = [];
+    const revisoesNovas: Array<{ produto: string; titulo: string | null; variacao: string | null; custo_atual: number; custo_api: number }> = [];
     let gravados = 0, custosSegurados = 0, emRevisao = 0, comPrecoPorVariacao = 0, estoquesSegurados = 0;
     const atualizacoes = ligados.map((l) => {
       const a = atualizarLinha(l, mapaApi, {
@@ -748,7 +748,7 @@ Deno.serve(async (req) => {
       if (a.precoPorVariacao) comPrecoPorVariacao++;
       if (a.revisao) {
         emRevisao++;
-        if (a.revisao.detectado_em === agora) revisoesNovas.push({ produto: l.external_id, titulo: l.title, custo_atual: a.revisao.custo_atual, custo_api: a.revisao.custo_api });
+        if (a.revisao.detectado_em === agora) revisoesNovas.push({ produto: l.external_id, titulo: l.title, variacao: a.revisao.variacao ?? null, custo_atual: a.revisao.custo_atual, custo_api: a.revisao.custo_api });
       }
     }
     // Grava também quem nunca foi carimbado, para as travas passarem a contar o produto.
@@ -775,7 +775,7 @@ Deno.serve(async (req) => {
 
     // ---- 6. Avisos ao admin
     if (revisoesNovas.length > 0) {
-      const lista3 = revisoesNovas.slice(0, 10).map((r) => `• ${r.titulo ?? r.produto}: custo atual R$ ${r.custo_atual.toFixed(2)} × API R$ ${r.custo_api.toFixed(2)}`).join("\n");
+      const lista3 = revisoesNovas.slice(0, 10).map((r) => `• ${r.titulo ?? r.produto}${r.variacao ? ` (${r.variacao})` : ""}: custo atual R$ ${r.custo_atual.toFixed(2)} × API R$ ${r.custo_api.toFixed(2)}`).join("\n");
       await avisarAdmins(supa, estado, "revisao_preco", 0, `C7: ${revisoesNovas.length} custo(s) com diferença acima de 30%`,
         `Estes custos NÃO foram atualizados e estão em revisão:\n${lista3}${revisoesNovas.length > 10 ? `\n… e mais ${revisoesNovas.length - 10}.` : ""}\nAumento acima de 60% não é comprado pela API até você conferir em Admin › Ligação C7 › Para conferir.`);
     }

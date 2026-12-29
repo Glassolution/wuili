@@ -1,11 +1,12 @@
 ---
-atualizado: 2026-12-22
+atualizado: 2026-12-29
 ---
 # Bugs conhecidos
 
 Formato: **problema** — onde — origem/data. Ao corrigir, mova para "Resolvidos" com a data.
 
 ## Abertos (confirmados)
+- **Estoque da variação congelado (achado em 29/12/2026):** em 49 de 90 produtos ligados por opção (`c7_variation_id`), a soma do estoque das variações não bate com o do produto. A sync não acha mais a opção pelo id guardado e não mexe na variação (provável: a C7 trocou os ids; falta conferir na API). Em 5 produtos com estoque **zero** há 43 anúncios de variação ativos. Onde: `calcularAtualizacao` (`if (!o) return v`) e a religação em `c7-sync-catalogo`, que só olha variação **sem** id.
 - Envio nunca atualizava em Pedidos: nada gravava "enviado"/"entregue" (zero pedidos nesses status em 30 dias; 3.468 pagos com mais de 10 dias) e a `ml_orders_view` não tinha as datas que a tela lê. Corrigido com colunas de envio em `orders`, aviso `shipments`, e conferência `ml-sync-shipments` a cada 15 min; `orders.status` não muda. Falta o dono ativar o tópico de envios no app do ML — 2026-12-20. Ver [[Pedidos e dropshipping]].
 - **Vendas perdidas de contas ML ligadas a duas contas Velo (até 20/12/2026):** 171 contas ML aparecem em mais de uma linha de `user_integrations`; o `handleOrdersTopic` usava `maybeSingle()` e descartava o aviso como concluído, sem pedido. Desde 06/12, 16 de 20 vendas avisadas dessas contas (7 contas) não viraram pedido; a venda só entrava se o lojista abrisse Pedidos em até 1 dia (`ml-sync-orders`). Corrigido o caminho novo em 20/12 (ver Resolvidos); **as vendas antigas não foram recuperadas** — caso do suporte: Ryan (ML 3577509337), venda de 02/12 do interruptor, número do app `2000016409780513` é o do pacote e dá 404 em `/orders`. `ml-sync-orders` em modo admin só volta 14 dias. O `ml-orders-webhook` antigo (app 5831446135077053, ainda recebe avisos) tinha a mesma falha e recebeu a mesma correção.
 - **Anúncios no ar com título cortado (10–19/12/2026):** 158 anúncios de 41 lojistas saíram com título truncado pela sugestão da IA ("Power Bank", "No hallucinations", ", detalhe"). Causa corrigida em 19/12 (ver Resolvidos); os títulos já publicados **não** foram alterados no ML, aguardam decisão do dono. Consulta: `user_publications` com `created_at >= 2026-12-10` e `length(title) < 20`.

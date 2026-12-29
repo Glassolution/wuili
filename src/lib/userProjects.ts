@@ -404,7 +404,9 @@ function mapPublicProduct(row: PublicProductRow): PublicStoreProduct {
     id: row.id,
     title: row.title?.trim() || "Produto",
     price: Number(row.suggested_price ?? 0),
-    originalPrice: row.original_price,
+    // row.original_price vem do scraper (preço da C7 × 2), não de quem vende: não é preço "de"
+    // de verdade (CDC art. 37). A loja só risca um preço quando a pessoa puder definir o dela.
+    originalPrice: null,
     imageUrl: firstImage(row.images),
     imageUrls: allImages(row.images),
     category: row.category,
