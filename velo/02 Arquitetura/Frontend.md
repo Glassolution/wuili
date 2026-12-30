@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-24
+atualizado: 2026-12-30
 fontes: [src/App.tsx]
 ---
 # Frontend
@@ -8,13 +8,13 @@ Rotas em `src/App.tsx`; páginas em `src/pages/`.
 
 ## Público
 - `/` landing (`Index.tsx`) e `/vender` página de vendas em etapas (`VenderPage.tsx`) → [[Landing e cadastro]]; `/login`, `/cadastro`, `/auth`, `/reset-password`, `/bem-vindo`, `/comecar`, `/onboarding/*`
-- `/checkout`, `/assinatura/confirmada` → [[Assinatura e checkout]]
+- `/checkout`, `/planos` (logado sem plano), `/assinatura/confirmada` → [[Assinatura e checkout]]
 - `/ajuda`, `/ajuda/:categoria/:artigo` → [[Central de Ajuda]] (noindex; `/dashboard/ajuda` redireciona)
 - `/loja/:slug/*`, `/store/:slug/*`, `/preview/:slug/*` → [[Lojas públicas e páginas de venda]]
 - `/ref/:code`, `/convite/:token` → [[Afiliados]]
 - `/termos`, `/privacidade`, `/docs`, callbacks OAuth (`/mercadopago/callback`, `/aliexpress/callback`)
 
-## Painel `/dashboard/*` (logado)
+## Painel `/dashboard/*` (logado e com plano pago → [[Painel só com plano pago]])
 `catalogo`, `catalogo/:id`, `produtos-em-alta` → [[Catálogo]] · `publicacoes`, `produtos-ml` → [[Publicação no Mercado Livre]] · `pedidos`, `orders/:id` → [[Pedidos e dropshipping]] · `planos`, `configuracoes`, `configuracoes/central-da-assinatura` → [[Assinatura e checkout]] · `conexoes` (Integrações) · `atlas` → [[Atlas]] · `integracoes` · `saldos`, `transacoes`, `pagamentos`, `comissoes` · ferramentas de IA (`imagens-ia`, `criar-video`, `avatares`, `personagem-video`, `paginas-com-ia`) · `minha-loja` (editor de loja).
 
 ### Início (`/dashboard`)

@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, Clock, Loader2 } from "lucide-react";
 import { metaVeloCompraConcluida } from "@/lib/veloMetaPixel";
 import { assinaturaEstaPaga } from "@/lib/assinaturaPaga";
+import { esperarLiberacao } from "@/lib/acessoPago";
 import { escolheuPlanoNoFunil, limparEscolhaNoFunil } from "@/lib/compraPeloFunil";
-import PostPurchaseTutorial from "@/components/dashboard/PostPurchaseTutorial";
+import { linkDoWhatsApp } from "@/lib/contatoSuporte";
 import { markOnboardingSeen } from "@/components/onboarding/OnboardingModal";
 import { VeloLogo } from "@/components/VeloLogo";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import SubscriptionConfirmedPage from "./SubscriptionConfirmedPage";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 const esperar = (ms: number) => new Promise<void>((pronto) => window.setTimeout(pronto, ms));
 
@@ -29,108 +29,112 @@ function pularQuizDoCadastro(userId: string): void {
 }
 
 /**
- * Página de sucesso pós-pagamento (/assinatura/confirmada).
+ * Volta do pagamento (/assinatura/confirmada), destino do redirect da ValidaPay.
  *
- * Destino do redirect da ValidaPay depois do pagamento aprovado. É estática de
- * propósito: não consulta status de assinatura. Quem confirma o pagamento é o
- * webhook; esta tela só agradece e leva o usuário para o painel.
- *
- * Não existe página de erro par: a ValidaPay trata falha na própria tela de
- * checkout, sem redirecionar de volta.
+ * Desde 30/12/2026 o painel só abre com plano ativo, então esta tela espera a
+ * permissão existir no banco (webhook, ou a conferência do `subscription-sync-self`
+ * se ele atrasar) e só então abre o painel, sozinha. Vale para mensal, vitalício e
+ * compra pelo funil. Enquanto o Pix não compensa, diz isso em vez de "ativada".
  */
-
 const AssinaturaConfirmadaPage = () => {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { user, loading } = useAuth();
-  const [veioDoFunil] = useState(() => escolheuPlanoNoFunil());
+  const [estado, setEstado] = useState<"esperando" | "liberado" | "demorando">("esperando");
+  const [rodada, setRodada] = useState(0);
   const compraMedida = useRef<Promise<void> | null>(null);
+  const userId = user?.id;
+  const sid = params.get("sid")?.trim() ?? "";
+  const plano = (params.get("plan") ?? "").toLowerCase();
+  const vitalicio = params.get("cycle") === "lifetime";
 
   // Pixel da Meta da Velo: Purchase (+ Subscribe), uma vez por checkout iniciado,
   // só depois de conferir que a assinatura do ?sid= está paga ("active").
-  // Fica antes do retorno do vitalício para valer nas duas telas.
   useEffect(() => {
     compraMedida.current = metaVeloCompraConcluida(assinaturaEstaPaga);
   }, []);
 
-  /*
-    Compra pelo funil: direto para o painel. Espera a confirmação do pagamento que
-    o Pixel já faz (até 8 s), para o painel abrir com o plano ativo e o Purchase
-    sair antes de trocar de tela (o `sid` é lido na hora, então ele também sai
-    depois). Sem conta logada, fica a tela normal abaixo.
-  */
-  const userId = user?.id;
   useEffect(() => {
-    if (!veioDoFunil || loading || !userId) return;
-    pularQuizDoCadastro(userId);
+    if (loading || !userId) return;
     let cancelado = false;
-    const pagamentoConferido = Promise.race([compraMedida.current ?? Promise.resolve(), esperar(8000)]);
-    void Promise.all([esperar(1200), pagamentoConferido]).then(() => {
+    setEstado("esperando");
+
+    void (async () => {
+      const liberado = await esperarLiberacao(userId, {
+        sidPago: sid ? () => assinaturaEstaPaga(sid, { limiteMs: 0 }) : undefined,
+        corpo: { ...(plano ? { plan: plano } : {}), purchase_kind: vitalicio ? "lifetime" : "recurring" },
+        cancelado: () => cancelado,
+      });
       if (cancelado) return;
-      limparEscolhaNoFunil();
-      navigate("/dashboard", { replace: true });
-    });
+      if (!liberado) {
+        setEstado("demorando");
+        return;
+      }
+      setEstado("liberado");
+      if (escolheuPlanoNoFunil()) {
+        pularQuizDoCadastro(userId);
+        limparEscolhaNoFunil();
+      }
+      // O Purchase lê o ?sid= do endereço: sai antes de trocar de tela (até 4 s).
+      await Promise.all([esperar(1200), Promise.race([compraMedida.current ?? Promise.resolve(), esperar(4000)])]);
+      if (!cancelado) navigate("/dashboard", { replace: true });
+    })();
+
     return () => {
       cancelado = true;
     };
-  }, [veioDoFunil, loading, userId, navigate]);
+  }, [loading, userId, sid, plano, vitalicio, navigate, rodada]);
 
-  if (veioDoFunil && (loading || userId)) {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-background px-5 text-center">
-        <span className="mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-success/10">
-          <CheckCircle2 size={32} strokeWidth={2} className="text-success" aria-hidden="true" />
-        </span>
-        <h1 className="text-[24px] font-semibold leading-tight text-foreground">Pagamento confirmado!</h1>
-        <p className="mt-2 flex items-center gap-2 text-[14px] text-muted-foreground" role="status">
-          <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-          Abrindo o seu painel…
-        </p>
-      </main>
-    );
-  }
-
-  if (params.get("cycle") === "lifetime") return <SubscriptionConfirmedPage />;
+  const semLogin = !loading && !userId;
+  const textos = semLogin
+    ? { titulo: "Entre para abrir o painel", texto: "Use a mesma conta da compra. Se o pagamento já foi confirmado, o painel abre em seguida." }
+    : estado === "liberado"
+      ? { titulo: "Pagamento confirmado!", texto: "Abrindo o seu painel…" }
+      : estado === "demorando"
+        ? { titulo: "Seu pagamento ainda não foi confirmado", texto: "O Pix pode levar alguns minutos. Não pague de novo: assim que a confirmação chegar, seu acesso é liberado." }
+        : { titulo: "Confirmando seu pagamento", texto: "Costuma levar poucos segundos. O painel abre sozinho." };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-background px-5 py-16">
-      <div className="mb-10">
-        <div className="dark:hidden"><VeloLogo size="md" variant="dark" /></div>
-        <div className="hidden dark:block"><VeloLogo size="md" variant="light" /></div>
+    <main className="flex min-h-[100dvh] flex-col items-center justify-center bg-white px-5 py-16 text-center text-[#0B1B3F]">
+      <div className="mb-10"><VeloLogo size="md" /></div>
+      <div role="status" className="w-full max-w-[440px]">
+        <span className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[#EAF1FE] text-[#2563EB]">
+          {estado === "liberado" || semLogin ? (
+            <CheckCircle2 size={32} aria-hidden="true" />
+          ) : estado === "demorando" ? (
+            <Clock size={32} aria-hidden="true" />
+          ) : (
+            <Loader2 size={32} className="animate-spin" aria-hidden="true" />
+          )}
+        </span>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] sm:text-[30px]">{textos.titulo}</h1>
+        <p className="mt-3 text-[16px] leading-[1.55] text-[#41506A]">{textos.texto}</p>
       </div>
 
-      <div className="w-full max-w-[440px] text-center">
-        <span
-          className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-success/10"
-        >
-          <CheckCircle2 size={32} strokeWidth={2} className="text-success" aria-hidden="true" />
-        </span>
-
-        <h1 className="text-[26px] font-semibold leading-tight text-foreground sm:text-[30px]">
-          Assinatura ativada!
-        </h1>
-        <p className="mt-2 text-[16px] font-medium text-foreground">Bem-vindo à Velo.</p>
-
-        <p className="mx-auto mt-4 max-w-[380px] text-[13.5px] leading-[1.6] text-muted-foreground">
-          Seu pagamento foi confirmado e sua conta já está liberada. É só entrar no painel para começar a montar
-          seu catálogo e publicar suas páginas.
-        </p>
-
-        <PostPurchaseTutorial />
-
-        <p className="mt-6 text-[12.5px] text-muted-foreground">
-          Recebeu o comprovante por e-mail. Precisa de ajuda?{" "}
+      {semLogin && (
+        <Link to="/login" className="mt-8 inline-flex h-12 items-center rounded-xl bg-[#2563EB] px-7 text-[16px] font-semibold text-white hover:bg-[#1D4ED8]">
+          Entrar na Velo
+        </Link>
+      )}
+      {!semLogin && estado === "demorando" && (
+        <div className="mt-8 flex flex-col items-center gap-4">
+          <button
+            type="button"
+            onClick={() => setRodada((n) => n + 1)}
+            className="h-12 rounded-xl bg-[#2563EB] px-7 text-[16px] font-semibold text-white hover:bg-[#1D4ED8]"
+          >
+            Conferir de novo
+          </button>
           <a
-            href="https://wa.me/551152970385?text=Oi%2C%20acabei%20de%20assinar%20a%20Velo%20e%20preciso%20de%20ajuda."
+            href={linkDoWhatsApp("Oi, acabei de assinar a Velo e o pagamento ainda não foi confirmado.")}
             target="_blank"
             rel="noopener noreferrer"
-            className="font-semibold text-foreground underline underline-offset-2"
+            className="text-[15px] font-medium text-[#1D4ED8] underline underline-offset-2"
           >
-            Fale com o suporte
+            Falar com o suporte
           </a>
-          .
-        </p>
-      </div>
+        </div>
+      )}
     </main>
   );
 };

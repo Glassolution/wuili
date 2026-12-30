@@ -90,7 +90,7 @@ const FAQ = [
   },
   {
     pergunta: "Quanto custa?",
-    resposta: "Criar a conta e conhecer o painel não tem custo. Para publicar, você escolhe um plano mensal, sem fidelidade, e vê o valor antes de qualquer pagamento. Se não gostar, tem 7 dias de garantia.",
+    resposta: "Criar a conta não tem custo. Para abrir o painel, você escolhe um plano mensal, sem fidelidade, e vê o valor antes de qualquer pagamento. Se não gostar, tem 7 dias de garantia.",
   },
   {
     pergunta: "Quem cuida do envio?",

@@ -42,6 +42,7 @@ import {
 } from "@/pages/admin/adminPages";
 import ActivityTracker from "@/components/ActivityTracker";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import ExigePlano from "@/components/ExigePlano";
 import { UpgradeModalProvider } from "@/components/PlansUpgradeModal";
 import { ConfiguracoesEmModal, RotasComConfiguracoesEmModal } from "@/components/configuracoes/ConfiguracoesEmModal";
 import { FUNIL_VENDER_ATIVO } from "@/lib/entradaDoFunil";
@@ -61,6 +62,7 @@ const AtlasChatProvider = lazy(() =>
 const Index = lazy(() => import("./pages/Index"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
+const EscolherPlanoPage = lazy(() => import("./pages/EscolherPlanoPage"));
 const VenderPage = lazy(() => import("./pages/VenderPage"));
 const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
 // Fluxo de cadastro/onboarding (StartChoicePage + telas /onboarding/*) removido.
@@ -220,7 +222,9 @@ const MarcarAppCarregado = () => {
 };
 
 
+/* O painel inteiro fica atrás do ExigePlano: sem plano pago, nada daqui monta. */
 const DashboardShell = () => (
+  <ExigePlano>
   <ProfileProvider>
     {/* O chat do Tilo vive acima das páginas: montado aqui, a conversa e o
         progresso do guia sobrevivem à troca de rota. */}
@@ -230,6 +234,7 @@ const DashboardShell = () => (
       <ConfiguracoesEmModal />
     </AtlasChatProvider>
   </ProfileProvider>
+  </ExigePlano>
 );
 
 
@@ -312,8 +317,8 @@ const App = () => (
               <Route path="/comecar" element={<Navigate to="/dashboard" replace />} />
               <Route path="/onboarding/*" element={<Navigate to="/dashboard" replace />} />
               <Route path="/minha-loja" element={<Navigate to="/dashboard/minha-loja" replace />} />
-              <Route path="/minha-loja/editor" element={<ProtectedRoute><ProfileProvider><GeneratedStoreEditorPage /></ProfileProvider></ProtectedRoute>} />
-              <Route path="/minha-loja/editor/:projectId" element={<ProtectedRoute><ProfileProvider><EditorDoProjeto /></ProfileProvider></ProtectedRoute>} />
+              <Route path="/minha-loja/editor" element={<ExigePlano><ProfileProvider><GeneratedStoreEditorPage /></ProfileProvider></ExigePlano>} />
+              <Route path="/minha-loja/editor/:projectId" element={<ExigePlano><ProfileProvider><EditorDoProjeto /></ProfileProvider></ExigePlano>} />
               <Route path="/minha-loja/blocos/:projectId" element={<Navigate to="/dashboard/paginas-com-ia" replace />} />
               <Route path="/produto/editor" element={<Navigate to="/dashboard/paginas-com-ia" replace />} />
               <Route path="/velods/produto/editor" element={<Navigate to="/dashboard/paginas-com-ia" replace />} />
@@ -468,6 +473,8 @@ const App = () => (
                 <Route index element={<DashboardHomePage />} />
               </Route>
               <Route path="/checkout" element={<CheckoutPage />} />
+              {/* Quem entrou sem plano pago cai aqui (ExigePlano). */}
+              <Route path="/planos" element={<EscolherPlanoPage />} />
 
               <Route path="/ref/:code" element={<RefCapturePage />} />
               <Route path="*" element={<NotFound />} />
