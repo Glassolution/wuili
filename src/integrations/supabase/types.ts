@@ -4999,6 +4999,34 @@ export type Database = {
           },
         ]
       }
+      publication_photo_choices: {
+        Row: {
+          created_at: string
+          main_url: string
+          photos: NonNullable<Json>
+          product_key: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          main_url: string
+          photos: NonNullable<Json>
+          product_key: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          main_url?: string
+          photos?: NonNullable<Json>
+          product_key?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       publication_recovery_manifests: {
         Row: {
           approved_at: string | null

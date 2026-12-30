@@ -911,6 +911,13 @@
       "when": 1798658398034,
       "tag": "0129_fluxo_telas_evidencia_e_limite_tolerante",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1798663240587,
+      "tag": "0130_fotos_por_produto",
+      "breakpoints": true
     }
   ]
 }
