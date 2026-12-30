@@ -8,6 +8,12 @@
         document.documentElement.classList.add("velo-admin-surface");
       }
     </script>
+    <script>
+      // Tela aberta dentro da lousa do admin (/admin/trackeamento): ambiente isolado, antes do app.
+      if (window.parent !== window && window.name.indexOf("velo-lousa:") === 0) {
+        document.write('<script src="/lousa-ambiente.js"><\/script>');
+      }
+    </script>
     <style>
       html,
       body,

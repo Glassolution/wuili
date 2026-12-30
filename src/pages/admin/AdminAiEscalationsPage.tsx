@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useAdminAba } from "@/lib/adminAbas";
 import { Loader2, Send } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -17,7 +18,7 @@ const MOTIVO: Record<string, string> = {
 };
 
 export default function AdminAiEscalationsPage() {
-  const [filtro, setFiltro] = useState<"abertos" | "resolvido">("abertos");
+  const [filtro, setFiltro] = useAdminAba<"abertos" | "resolvido">(["abertos", "resolvido"]);
   const [lista, setLista] = useState<Escalation[]>([]);
   const [perfis, setPerfis] = useState<Record<string, Perfil>>({});
   const [sel, setSel] = useState<Escalation | null>(null);
@@ -48,7 +49,7 @@ export default function AdminAiEscalationsPage() {
     setMsgs((data ?? []) as Msg[]);
   };
 
-  useEffect(() => { void carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [filtro]);
+  useEffect(() => { setSel(null); void carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [filtro]);
 
   const agir = async (status?: string) => {
     if (!sel) return;
@@ -74,7 +75,7 @@ export default function AdminAiEscalationsPage() {
         </div>
         <div className="flex gap-1 rounded-lg border bg-white p-1 text-sm">
           {(["abertos", "resolvido"] as const).map((f) => (
-            <button key={f} onClick={() => { setFiltro(f); setSel(null); }}
+            <button key={f} onClick={() => setFiltro(f)}
               className={`rounded-md px-3 py-1.5 ${filtro === f ? "bg-[#1E3A8A] text-white" : "text-[#475569]"}`}>
               {f === "abertos" ? `Pendentes${filtro === "abertos" ? ` (${lista.length})` : ""}` : "Resolvidos"}
             </button>

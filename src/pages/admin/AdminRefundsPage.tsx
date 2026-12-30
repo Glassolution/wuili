@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { AdminSandboxGrant } from "@/components/admin/AdminSandboxGrant";
 import { useAdminPolling } from "@/components/admin/adminLayoutContext";
+import { useAdminAba } from "@/lib/adminAbas";
 import { AdminPageLoading } from "@/components/admin/AdminPageLoading";
 import { AdminLayoutContext } from "@/components/admin/adminLayoutContext";
 import { RefundReviewDialog, type RefundReviewAction } from "@/components/admin/RefundReviewDialog";
@@ -188,7 +189,7 @@ const AdminRefundsPage = () => {
   const polling30s = useAdminPolling(30_000);
   const { user, loading } = useAuth();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<TabKey>("pending");
+  const [tab, setTab] = useAdminAba<TabKey>(["pending", "processing", "eligible", "approved", "rejected"]);
   const [postCancelPreview, setPostCancelPreview] = useState<Array<Record<string, unknown>>>([]);
 
   const { data: profile, isLoading: loadingProfile } = useQuery({

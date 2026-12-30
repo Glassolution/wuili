@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/20/solid";
 
@@ -33,7 +33,7 @@ const shortDay = (key: string, withYear: boolean) => {
 };
 
 /** Texto do intervalo: "03 out 2026", "03 out – 09 out", "28 dez 2025 – 05 jan 2026". */
-const formatDateRange = (range: DateRange, todayKey: string) => {
+export const formatDateRange = (range: DateRange, todayKey: string) => {
   const sameYear = range.startKey.slice(0, 4) === range.endKey.slice(0, 4);
   const currentYear = range.endKey.slice(0, 4) === todayKey.slice(0, 4);
   if (range.startKey === range.endKey) return shortDay(range.startKey, true);
@@ -49,7 +49,10 @@ export const AdminDateRangePicker = ({
   onPreset,
   onCustom,
   align = "end",
+  icon,
 }: {
+  /** Troca o ícone do botão (padrão: calendário sólido). */
+  icon?: ReactNode;
   /** Lado em que a caixa abre: "end" cresce para a esquerda, "start" para a direita. */
   align?: "start" | "end";
   presets: Array<{ value: string; label: string }>;
@@ -166,7 +169,7 @@ export const AdminDateRangePicker = ({
         onClick={() => setOpen((v) => !v)}
         className="ov-chip-filled"
       >
-        <CalendarIcon aria-hidden="true" />
+        {icon ?? <CalendarIcon aria-hidden="true" />}
         {buttonLabel}
         <ChevronDownIcon aria-hidden="true" className={open ? "rotate-180" : ""} />
       </button>

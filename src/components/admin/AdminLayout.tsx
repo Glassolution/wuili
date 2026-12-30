@@ -4,6 +4,7 @@ import { MotionConfig } from "framer-motion";
 import { AdminFrame } from "@/components/admin/AdminShell";
 import { AdminPageLoading } from "@/components/admin/AdminPageLoading";
 import { ADMIN_PAGE_SCROLL_CLASS, AdminLayoutContext, AdminTabActiveContext } from "@/components/admin/adminLayoutContext";
+import { chaveDaBusca } from "@/lib/adminAbas";
 import { getAdminPanelStyle } from "@/lib/adminPanelStyle";
 import { preloadAdminPages } from "@/pages/admin/adminPages";
 
@@ -42,9 +43,10 @@ export const AdminLayout = () => {
 
   const activePath = location.pathname;
   const current = tabs.current.get(activePath);
-  // `?aba=` muda o que a página mostra ao abrir: com outra busca, a aba reabre.
-  if (!current || current.search !== location.search) {
-    tabs.current.set(activePath, { element: outlet, search: location.search });
+  // com outra busca na URL a página reabre; nas telas que leem a `?aba=` ao vivo, só a aba troca
+  const search = chaveDaBusca(activePath, location.search);
+  if (!current || current.search !== search) {
+    tabs.current.set(activePath, { element: outlet, search });
   }
   recent.current = [activePath, ...recent.current.filter((path) => path !== activePath)].slice(0, MAX_LIVE_TABS);
   for (const path of [...tabs.current.keys()]) {

@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-18
+atualizado: 2026-12-25
 ---
 # Índice do cofre Velo
 
@@ -19,6 +19,7 @@ Ponto de entrada. Leia isto, abra **só** a nota do assunto e, se ainda precisar
 | O que nunca prometer / textos | [[Regras de comunicação]] |
 | Stack, pastas, onde fica cada coisa | [[Arquitetura geral]] |
 | Rotas e telas do app | [[Frontend]] |
+| Aplicativo de iPhone e Android (Flutter) | [[Aplicativo de celular]] |
 | Qual Edge Function faz o quê | [[Edge Functions]] |
 | Helpers do servidor (`_shared`) | [[Módulos compartilhados]] |
 | Deploy, comandos, testes | [[Deploy e comandos]] |
@@ -39,11 +40,11 @@ Ponto de entrada. Leia isto, abra **só** a nota do assunto e, se ainda precisar
 [[Tabelas - Usuários e acesso]] · [[Tabelas - Catálogo]] · [[Tabelas - Publicações ML]] · [[Tabelas - Pedidos e dropshipping]] · [[Tabelas - Assinaturas e pagamentos]] · [[Tabelas - Reembolsos]] · [[Tabelas - Suporte e Central de Ajuda]] · [[Tabelas - Afiliados, lojas e outros]]
 
 ## Funcionalidades
-[[Catálogo]] · [[Publicação no Mercado Livre]] · [[Pedidos e dropshipping]] · [[Assinatura e checkout]] · [[Cancelamento e reembolso]] · [[Central de Ajuda]] · [[Suporte com IA]] · [[Atlas]] · [[Tilo prompt mestre]] · [[Notificações]] · [[Painel admin]] · [[Landing e cadastro]] · [[Lojas públicas e páginas de venda]] · [[Afiliados]]
+[[Catálogo]] · [[Publicação no Mercado Livre]] · [[Pedidos e dropshipping]] · [[Assinatura e checkout]] · [[Cancelamento e reembolso]] · [[Central de Ajuda]] · [[Suporte com IA]] · [[Atlas]] · [[Tilo prompt mestre]] · [[Notificações]] · [[Painel admin]] · [[Landing e cadastro]] · [[Lojas públicas e páginas de venda]] · [[Afiliados]] · [[Aplicativo de celular]]
 
 ## Decisões (por quê)
 [[Founder Mode isolado]] — proposta revisável de acesso, execução e agregados; não implantada.
-[[Reembolso só pela Central de Ajuda]] · [[Atendimento de reembolso com IA]] · [[Cancelamento confirmado no provedor]] · [[Vitalício com pagamento único]] · [[Cooldown de reembolso]] · [[ME2 não bloqueia publicação]] · [[Token ML morto não é renovado]] · [[Webhook ML com fila]] · [[Vínculo anúncio-catálogo]] · [[Pagamento antes da conta de vendedor]] · [[Não lido do suporte calculado no banco]] · [[Admin paginado no servidor]] · [[MCP somente leitura]] · [[CJ Dropshipping descontinuada]] · [[Reembolso de cortesia]] · [[Validação de imagens do catálogo]] · [[Cofre Obsidian como memória]] · [[Imagem do tema gerada por IA]] · [[Criar loja só para admins]] · [[Pagamento no Publicar do anúncio]] · [[Serifa nos títulos]] · [[Inter no site inteiro]] · [[Custo DROPSHIPPING até a Etapa 2]] · [[Compra pela API da C7]]
+[[Reembolso só pela Central de Ajuda]] · [[Atendimento de reembolso com IA]] · [[Cancelamento confirmado no provedor]] · [[Vitalício com pagamento único]] · [[Cooldown de reembolso]] · [[ME2 não bloqueia publicação]] · [[Token ML morto não é renovado]] · [[Webhook ML com fila]] · [[Vínculo anúncio-catálogo]] · [[Pagamento antes da conta de vendedor]] · [[Não lido do suporte calculado no banco]] · [[Admin paginado no servidor]] · [[MCP somente leitura]] · [[CJ Dropshipping descontinuada]] · [[Reembolso de cortesia]] · [[Validação de imagens do catálogo]] · [[Cofre Obsidian como memória]] · [[Imagem do tema gerada por IA]] · [[Criar loja só para admins]] · [[Pagamento no Publicar do anúncio]] · [[Serifa nos títulos]] · [[Inter no site inteiro]] · [[Visual do app no molde do Walmart]] · [[Custo DROPSHIPPING até a Etapa 2]] · [[Compra pela API da C7]]
 
 ## Fontes de verdade (quando a nota não basta)
 - Regras recentes: `AGENTS.md` e `supabase/functions/AGENTS.md`.

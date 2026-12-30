@@ -1,9 +1,17 @@
 ---
-atualizado: 2026-12-21
+atualizado: 2026-12-25
 ---
 
 > **01/12/2026: Velo v2 publicada na `main`** (merge `e48529605`, pedido do dono). A v2 ficou como base, então a volta da main para `d3129bb` (Lucas, 29/11) **não** vale mais; por cima entraram tudo o que a main ganhou depois (Utmify, `visitor_origins`/origem entre navegadores, conferência de anúncios, prévia de variações, 1ª compra no webhook) e as escolhas da volta (contato nos reembolsos, opções da fornecedora, guia pós-venda, Ver tutorial). Falta no Supabase: publicar as functions da v2 (`validapay-checkout`, `funil-numeros --no-verify-jwt`, `atlas-search`, `atlas-chat`, `support-chat`, `support-assistant`, `generate-product-image`, `generate-store-banner`, `ml-publish`, `admin-sandbox-subscription`), conferir os preços da ValidaPay (`VALIDAPAY_PRICE_BASE` = R$ 49,90, `VALIDAPAY_PRICE_PRO` = R$ 89,90; o voucher de 44,4939% só dá R$ 49,90 em cima de R$ 89,90) e as URLs de retorno do Auth.
 # Próximos passos
+
+## Aplicativo de celular (25/12) → [[Aplicativo de celular]]
+- [x] (25/12) Visual novo (molde do Walmart) aberto no simulador do iPhone com conta real: Início, Catálogo, Pedidos, detalhe e Notificações.
+- [ ] Conferir com conta real: aplicar filtros e aba Minha loja.
+- [ ] Decidir se o chat do Tilo entra no app.
+- [ ] Compilar e abrir no Android (só o iPhone foi testado).
+- [ ] Criar um repositório Git para `velo_app/` (hoje só existe neste Mac).
+- [ ] Dono: pagar as licenças da Apple e do Google antes de enviar às lojas.
 
 ## Catálogo pela API da C7 (18/12) → [[C7Drop]]
 - [x] (18/12) Rodada A, 1ª volta: migration aplicada (`0093_c7_api_catalogo`), scraper gravou `c7drop_id` em 1.398 e `gtin` em 1.289 produtos. Ligação por id = 0: os ids da C7 Drop e da API são diferentes.

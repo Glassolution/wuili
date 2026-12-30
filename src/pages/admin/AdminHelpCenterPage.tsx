@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { useAdminAba } from "@/lib/adminAbas";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -70,7 +71,7 @@ const Field = ({ label, hint, children }: { label: string; hint?: ReactNode; chi
 const AdminHelpCenterPage = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("articles");
+  const [tab, setTab] = useAdminAba<Tab>(["articles", "categories"]);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: helpCenterKeys.admin,

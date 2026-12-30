@@ -1,30 +1,28 @@
-import { useEffect, useMemo, useState } from "react";
-import { Navigate } from "react-router-dom";
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, Navigate } from "react-router-dom";
+import { keepPreviousData, useQuery, type QueryClient } from "@tanstack/react-query";
 import {
-  Bell,
-  RefreshCw,
-  ChevronDown,
-  ChevronLeft,
+  ArrowDown,
+  BadgeCheck,
   ChevronRight,
-  Download,
-  Filter,
-  Grid3x3,
-  List,
-  Loader2,
-  Plus,
+  CircleCheck,
+  Copy,
+  EllipsisVertical,
+  ListFilter,
+  RefreshCw,
   Search,
-  Store,
+  UserRound,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdminPolling } from "@/components/admin/adminLayoutContext";
-import { AdminKPIStat } from "@/components/admin/AdminPrimitives";
+import { useAdminAba } from "@/lib/adminAbas";
 import { AdminUserDetailModal } from "@/components/admin/AdminUserDetailModal";
 import { supabase } from "@/integrations/supabase/client";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { AdminPageLoading } from "@/components/admin/AdminPageLoading";
+import { montarCsvDeUsuarios, paginasVisiveis } from "@/lib/adminUsuarios";
+import "@/styles/admin-usuarios.css";
 
 type AdminUserRow = {
   user_id: string;
@@ -49,12 +47,12 @@ const isOnline = (lastSeenAt?: string | null) => {
 };
 
 type UserStatusFilter = "ativos" | "risco" | "vencida" | "sem_plano" | "todos";
-const statusFilters: Array<{ key: UserStatusFilter; label: string }> = [
-  { key: "ativos", label: "Ativos" },
-  { key: "risco", label: "Em risco" },
-  { key: "vencida", label: "Assinatura vencida" },
-  { key: "sem_plano", label: "Sem plano" },
-  { key: "todos", label: "Todos" },
+const statusFilters: Array<{ key: UserStatusFilter; label: string; titulo: string; dica: string }> = [
+  { key: "ativos", label: "Ativos", titulo: "Usuários ativos", dica: "Assinatura ativa (inclui os em risco)" },
+  { key: "risco", label: "Em risco", titulo: "Usuários em risco", dica: "Pagam, mas a conexão com o Mercado Livre caiu" },
+  { key: "vencida", label: "Assinatura vencida", titulo: "Assinatura vencida", dica: "A assinatura passou do prazo" },
+  { key: "sem_plano", label: "Sem plano", titulo: "Usuários sem plano", dica: "Sem plano ativo" },
+  { key: "todos", label: "Todos", titulo: "Todos os usuários", dica: "Todas as contas criadas" },
 ];
 type UserPage = { users: AdminUserRow[]; total: number; page: number; size: number };
 type UserCounts = Record<UserStatusFilter | "online", number>;
@@ -69,12 +67,12 @@ const fetchCounts = async (): Promise<UserCounts> => {
   return data as UserCounts;
 };
 
-const formatDateShort = (value: string | null) => {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+const formatDate = (value?: string | null) => {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short", year: "numeric" })
     .format(date)
+    .replace(/ de /g, " ")
     .replace(".", "");
 };
 
@@ -94,14 +92,19 @@ const relativeTime = (value: string | null) => {
   return years === 1 ? "1 ano atrás" : `${years} anos atrás`;
 };
 
+const NOMES_DOS_PLANOS: Record<string, string> = {
+  base: "Base",
+  business: "Business",
+  pro: "Pro",
+  plus: "Plus",
+  trial: "Trial",
+};
+
+/** Nome do plano, ou nada para quem não tem um. */
 const formatPlan = (plan?: string | null) => {
-  const n = (plan ?? "gratis").toLowerCase();
-  if (n === "base") return "Base";
-  if (n === "business") return "Business";
-  if (n === "pro") return "Pro";
-  if (n === "plus") return "Plus";
-  if (n === "trial") return "Trial";
-  return "Gratuito";
+  const n = (plan ?? "").toLowerCase();
+  if (!n || ["free", "gratis", "gratuito", "none"].includes(n)) return null;
+  return NOMES_DOS_PLANOS[n] ?? n.charAt(0).toUpperCase() + n.slice(1);
 };
 
 const getInitials = (name?: string | null, email?: string | null) => {
@@ -115,18 +118,21 @@ const getInitials = (name?: string | null, email?: string | null) => {
     .toUpperCase();
 };
 
-type LeadTemp = "cold" | "warm" | "hot";
-const leadTemperature = (u: AdminUserRow): LeadTemp => {
-  if (u.segment === "ativos" || u.segment === "risco") return "hot";
-  if (u.ml_connected || u.orders_count > 0) return "warm";
-  return "cold";
-};
+type Etiqueta = { label: string; cor: "verde" | "azul" | "roxo" | "ambar" | "vermelho" | "cinza"; dica: string };
 
-const tempLabel: Record<LeadTemp, string> = { hot: "Ativo", warm: "Engajado", cold: "Frio" };
-const tempStyle: Record<LeadTemp, string> = {
-  hot: "bg-[#ECFDF3] text-[#087443] border border-[#BBF7D0]",
-  warm: "bg-[#FFF7E6] text-[#B7791F] border border-[#FDE7B2]",
-  cold: "bg-[#EEF6FF] text-[#2563EB] border border-[#CFE0FF]",
+/** O que a conta tem: situação da assinatura, plano e Mercado Livre. */
+const etiquetasDe = (u: AdminUserRow): Etiqueta[] => {
+  const lista: Etiqueta[] = [];
+  if (u.segment === "ativos") lista.push({ label: "Ativo", cor: "verde", dica: "Assinatura ativa." });
+  else if (u.segment === "risco") {
+    lista.push({ label: "Em risco", cor: "ambar", dica: "Paga, mas a conexão com o Mercado Livre caiu: não consegue publicar nem sincronizar até reconectar." });
+  } else if (u.segment === "vencida") {
+    lista.push({ label: "Assinatura vencida", cor: "vermelho", dica: "A assinatura passou do prazo e não foi renovada." });
+  } else lista.push({ label: "Sem plano", cor: "cinza", dica: "Não tem plano ativo." });
+  const plano = u.segment === "sem_plano" ? null : formatPlan(u.plan);
+  if (plano) lista.push({ label: plano, cor: "azul", dica: `Plano ${plano}.` });
+  if (u.ml_connected) lista.push({ label: "Mercado Livre", cor: "roxo", dica: "Conta do Mercado Livre ligada à Velo." });
+  return lista;
 };
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50];
@@ -135,379 +141,452 @@ export const prefetchAdminData = (queryClient: QueryClient) =>
   queryClient.prefetchQuery({ queryKey: ["admin-users-page", 1, 25, "", "ativos"], queryFn: () => fetchAdminUsers(), staleTime: 30_000 });
 
 const AdminUsersPage = () => {
-  const polling15s = useAdminPolling(60_000);
+  const polling = useAdminPolling(60_000);
   const { user, loading } = useAuth();
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<UserStatusFilter>("ativos");
+  const [filter, trocarFiltro] = useAdminAba<UserStatusFilter>(["ativos", "risco", "vencida", "sem_plano", "todos"]);
   const [view, setView] = useState<"list" | "grid">("list");
   const [pageSize, setPageSize] = useState(25);
   const [page, setPage] = useState(1);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  // marcados com a caixinha; continuam marcados ao trocar de página
+  const [marcados, setMarcados] = useState<Map<string, AdminUserRow>>(new Map());
+  const [recado, setRecado] = useState<string | null>(null);
+  // o filtro também troca pela sidebar: volta à página 1 e desmarca todos
+  const [filtroAnterior, setFiltroAnterior] = useState(filter);
+  if (filter !== filtroAnterior) {
+    setFiltroAnterior(filter);
+    setPage(1);
+    setMarcados(new Map());
+  }
+  const folha = useRef<HTMLDivElement>(null);
 
   const [debouncedSearch, setDebouncedSearch] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1); }, 350);
     return () => clearTimeout(timer);
   }, [search]);
-  const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
+  useEffect(() => {
+    if (!recado) return;
+    const timer = setTimeout(() => setRecado(null), 4_000);
+    return () => clearTimeout(timer);
+  }, [recado]);
+
+  const { data, isLoading, isError, error, isFetching, isPlaceholderData, refetch } = useQuery({
     queryKey: ["admin-users-page", page, pageSize, debouncedSearch, filter],
     queryFn: () => fetchAdminUsers(page, pageSize, debouncedSearch, filter),
     enabled: !!user?.id,
     staleTime: 30_000,
-    refetchInterval: polling15s,
+    refetchInterval: polling,
+    placeholderData: keepPreviousData,
   });
   const counts = useQuery({
     queryKey: ["admin-users-counts"], queryFn: fetchCounts, enabled: !!user?.id,
-    staleTime: 120_000, refetchInterval: polling15s ? 120_000 : false,
+    staleTime: 120_000, refetchInterval: polling ? 120_000 : false,
   });
-  const pagedUsers = data?.users ?? [];
-  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const stats = [
-    { label: "Total", value: counts.data?.todos },
-    { label: "Online", value: counts.data?.online },
-    { label: "Ativos", value: counts.data?.ativos },
-    { label: "Sem plano", value: counts.data?.sem_plano },
-  ];
 
-  if (loading) {
-    return <AdminPageLoading message="Carregando usuários..." />;
-  }
-
+  if (loading) return <AdminPageLoading message="Carregando usuários..." />;
   if (!user) return <Navigate to="/login" replace />;
 
+  const rows = data?.users ?? [];
+  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const total = isPlaceholderData || isError ? undefined : data?.total;
+  const online = counts.data?.online;
+  const adminName =
+    (user.user_metadata?.full_name as string | undefined) ||
+    (user.user_metadata?.name as string | undefined) ||
+    user.email?.split("@")[0] ||
+    "Administrador";
+  const adminPhoto = user.user_metadata?.avatar_url as string | undefined;
+
+  const marcadosNaPagina = rows.filter((row) => marcados.has(row.user_id)).length;
+  const marcar = (lista: AdminUserRow[], valor: boolean) =>
+    setMarcados((atual) => {
+      const novo = new Map(atual);
+      lista.forEach((row) => (valor ? novo.set(row.user_id, row) : novo.delete(row.user_id)));
+      return novo;
+    });
+
+  const copiar = async (texto: string, aviso: string) => {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setRecado(aviso);
+    } catch {
+      setRecado("O navegador não deixou copiar");
+    }
+  };
+  const copiarEmails = () => {
+    const emails = [...marcados.values()].map((row) => row.email).filter(Boolean);
+    void copiar(emails.join(", "), emails.length === 1 ? "E-mail copiado" : `${emails.length} e-mails copiados`);
+  };
+  const baixarPlanilha = () => {
+    const csv = montarCsvDeUsuarios(
+      [...marcados.values()].map((row) => ({
+        nome: row.name ?? "",
+        email: row.email ?? "",
+        acesso: etiquetasDe(row).map((item) => item.label).join(", "),
+        ultimoAcesso: row.last_seen_at ? formatDate(row.last_seen_at) : "",
+        cadastro: formatDate(row.created_at),
+      })),
+    );
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "usuarios-velo.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+    setRecado("Planilha baixada");
+  };
+
+  const unico = marcados.size === 1 ? [...marcados.values()][0] : null;
+
   return (
-    <AdminShell
-      active="users"
-      userId={user.id}
-      title="Usuários"
-      actions={
-        <>
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A8F9B]" />
-            <input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Buscar"
-              className="h-9 w-64 rounded-full border border-[#DDE3EE] bg-white pl-9 pr-4 text-[13px] text-[#171715] shadow-[0_8px_20px_rgba(15,23,42,0.04)] outline-none placeholder:text-[#A0A7B4] focus:border-[#2563EB] focus:ring-2 focus:ring-[#DCE7FF]"
-            />
-          </div>
-          <button className="relative rounded-full border border-[#DDE3EE] bg-white p-2 text-[#64748B] shadow-[0_8px_20px_rgba(15,23,42,0.04)] transition hover:text-[#2563EB]" aria-label="Notificações">
-            <Bell size={16} />
-            <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#EF4444]" />
-          </button>
-        </>
-      }
-    >
-      <div className="space-y-5 text-[#171715]">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {stats.map((item) => (
-            <AdminKPIStat key={item.label} label={item.label} value={<span className="admin-kpi-value">{item.value ?? "—"}</span>} />
-          ))}
-        </div>
-
-        <section className="overflow-hidden rounded-[18px] border border-[#E6EAF2] bg-white shadow-[0_18px_45px_rgba(15,23,42,0.05)]">
-          <div className="border-b border-[#EEF1F6] bg-[#F8FAFC] px-5 py-4">
-            {/* Toolbar */}
-            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <div className="admin-segmented">
-                {(["list", "grid"] as const).map((v) => (
-                  <button
-                    key={v}
-                    onClick={() => setView(v)}
-                    aria-pressed={view === v}
-                    data-active={view === v}
-                  >
-                    {v === "list" ? <List size={13} strokeWidth={1.5} /> : <Grid3x3 size={13} strokeWidth={1.5} />}
-                    {v === "list" ? "Lista" : "Grade"}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="admin-segmented">
-                  {statusFilters.map((s) => (
-                    <Button variant="ghost" size="sm"
-                      key={s.key}
-                      onClick={() => {
-                        setFilter(s.key);
-                        setPage(1);
-                      }}
-                      aria-pressed={filter === s.key}
-                      data-active={filter === s.key}
-                    >
-                      {s.label} {counts.data?.[s.key] ?? "—"}
-                    </Button>
-                  ))}
-                </div>
-                <Button variant="outline" size="sm" disabled={isFetching} onClick={() => { void refetch(); void counts.refetch(); }} aria-label="Atualizar usuários">
-                  <RefreshCw size={14} className={isFetching ? "animate-spin" : ""} /> Atualizar
-                </Button>
-              </div>
+    <AdminShell active="users" userId={user.id} title="Usuários" fullBleed>
+      <div className="us" ref={folha} data-admin-native>
+        <div className="us-corpo">
+          <div className="us-topo">
+            <nav className="us-caminho" aria-label="Você está em">
+              <Link to="/admin/painel" aria-label="Visão geral">
+                <img src="/logo.png" alt="" />
+              </Link>
+              <ChevronRight size={14} aria-hidden="true" />
+              <Link to="/admin/painel">Velo</Link>
+              <ChevronRight size={14} aria-hidden="true" />
+              <span aria-current="page">Usuários</span>
+            </nav>
+            <div className="us-conta" title={adminName}>
+              <span className="us-foto">
+                {adminPhoto ? <img src={adminPhoto} alt="" /> : getInitials(adminName)}
+                <BadgeCheck className="us-selo" size={15} aria-hidden="true" />
+              </span>
+              <span>{adminName}</span>
             </div>
           </div>
 
-            {/* Content */}
-            {isLoading ? (
-              <div className="flex min-h-[420px] items-center justify-center">
-                <Loader2 className="h-6 w-6 animate-spin text-[#2563EB]" />
-              </div>
-            ) : isError ? (
-              <div className="flex min-h-[420px] items-center justify-center p-8 text-center">
-                <div>
-                  <p className="text-[15px] font-semibold text-[#171715]">Não foi possível carregar usuários.</p>
-                  <p className="mt-2 max-w-md text-[12px] leading-6 text-[#777772]">
-                    {error instanceof Error ? error.message : "Confira a Edge Function admin-users."}
-                  </p>
-                </div>
-              </div>
-            ) : view === "list" ? (
-              <div className="overflow-x-auto px-5 pt-2">
-                <table className="w-full min-w-[880px] text-left text-[13px]">
-                  <thead>
-                    <tr className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#8A8F9B]">
-                      <Th first>Usuário</Th>
-                      <Th>Email</Th>
-                      <Th>Atividade</Th>
-                      <Th>Status</Th>
-                      <Th>Cadastro</Th>
-                      <Th>Origem</Th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#EEF1F6]">
-                    {pagedUsers.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="py-16 text-center text-[13px] text-[#8A8F9B]">
-                          Nenhum usuário encontrado.
-                        </td>
-                      </tr>
-                    ) : (
-                      pagedUsers.map((u) => (
-                        <UserRow key={u.user_id} user={u} onClick={() => setSelectedUserId(u.user_id)} />
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {pagedUsers.map((u) => (
-                  <UserCard key={u.user_id} user={u} onClick={() => setSelectedUserId(u.user_id)} />
-                ))}
-              </div>
-            )}
+          <h1>Usuários</h1>
+          <p className="us-sub">
+            Veja quem usa a Velo, o plano e o acesso de cada conta.
+            {typeof online === "number" ? ` ${online.toLocaleString("pt-BR")} online agora.` : ""}
+          </p>
 
-            {/* Pagination */}
-            <div className="mt-5 flex flex-col gap-3 border-t border-[#EEF1F6] px-5 py-4 md:flex-row md:items-center md:justify-between">
-              <div className="flex items-center gap-2 text-[12px] text-[#64748B]">
-                <span>Mostrar</span>
-                <div className="relative">
-                  <select
-                    value={pageSize}
-                    onChange={(e) => {
-                      setPageSize(Number(e.target.value));
-                      setPage(1);
-                    }}
-                    className="appearance-none rounded-full border border-[#DDE3EE] bg-white py-1.5 pl-3 pr-7 text-[12px] text-[#171715] outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#DCE7FF]"
-                  >
-                    {PAGE_SIZE_OPTIONS.map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
+          <div className="us-barra">
+            <h2>
+              {statusFilters.find((item) => item.key === filter)?.titulo}{" "}
+              <span>{total?.toLocaleString("pt-BR") ?? "—"}</span>
+            </h2>
+            <div className="us-ferramentas">
+              <div className="us-busca">
+                <Search size={16} strokeWidth={1.8} aria-hidden="true" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Buscar"
+                  aria-label="Buscar usuário por nome ou e-mail"
+                />
+              </div>
+              <Menu
+                classe="us-botao"
+                rotulo="Filtros"
+                gatilho={<><ListFilter size={15} strokeWidth={1.8} aria-hidden="true" /> Filtros</>}
+              >
+                {(fechar) => (
+                  <>
+                    <p>Situação</p>
+                    {statusFilters.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className="us-menu-item"
+                        aria-pressed={filter === item.key}
+                        title={item.dica}
+                        onClick={() => { trocarFiltro(item.key); fechar(); }}
+                      >
+                        <span>{item.label}</span>
+                        <span>{counts.data?.[item.key]?.toLocaleString("pt-BR") ?? "—"}</span>
+                      </button>
                     ))}
-                  </select>
-                  <ChevronDown size={12} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#8A8F9B]" />
-                </div>
-                <span>por página</span>
-              </div>
-
-              <Pagination page={currentPage} totalPages={totalPages} onChange={setPage} />
+                    <p>Exibir como</p>
+                    <div className="us-opcoes">
+                      <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>Lista</button>
+                      <button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>Grade</button>
+                    </div>
+                    <p>Usuários por página</p>
+                    <div className="us-opcoes">
+                      {PAGE_SIZE_OPTIONS.map((n) => (
+                        <button key={n} type="button" aria-pressed={pageSize === n} onClick={() => { setPageSize(n); setPage(1); }}>
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </Menu>
+              <button
+                type="button"
+                className="us-botao"
+                data-cheio
+                disabled={isFetching}
+                aria-label="Atualizar usuários"
+                onClick={() => { void refetch(); void counts.refetch(); }}
+              >
+                <RefreshCw size={15} aria-hidden="true" className={isFetching ? "animate-spin" : undefined} />
+                <span>Atualizar</span>
+              </button>
             </div>
-        </section>
+          </div>
+
+          {isError ? (
+            <div className="us-vazio" role="alert">
+              <strong>Não foi possível carregar os usuários.</strong>
+              <span title={error instanceof Error ? error.message : undefined}>Tente de novo. Se continuar, saia e entre outra vez na sua conta.</span>
+              <button type="button" className="us-botao" onClick={() => void refetch()}>Tentar de novo</button>
+            </div>
+          ) : !isLoading && rows.length === 0 ? (
+            <div className="us-vazio">
+              <strong>Nenhum usuário encontrado.</strong>
+              <span>{debouncedSearch ? "Confira a busca ou troque o filtro." : "Troque o filtro para ver outras contas."}</span>
+            </div>
+          ) : view === "grid" && !isLoading ? (
+            <div className="us-grade" data-velha={isPlaceholderData || undefined}>
+              {rows.map((row) => (
+                <button key={row.user_id} type="button" className="us-cartao" onClick={() => setSelectedUserId(row.user_id)}>
+                  <Pessoa user={row} />
+                  <Etiquetas user={row} />
+                  <span className="us-email">Cadastro em {formatDate(row.created_at)}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <table className="us-tabela" data-velha={isPlaceholderData || undefined} aria-busy={isLoading || isPlaceholderData}>
+              <thead>
+                <tr>
+                  <th className="us-col-caixa">
+                    <input
+                      type="checkbox"
+                      className="us-caixa"
+                      aria-label="Marcar todos desta página"
+                      disabled={rows.length === 0}
+                      checked={rows.length > 0 && marcadosNaPagina === rows.length}
+                      ref={(el) => { if (el) el.indeterminate = marcadosNaPagina > 0 && marcadosNaPagina < rows.length; }}
+                      onChange={(event) => marcar(rows, event.target.checked)}
+                    />
+                  </th>
+                  <th>Usuário</th>
+                  <th className="us-col-acesso">Acesso</th>
+                  <th className="us-col-data us-col-ultimo">Último acesso</th>
+                  <th className="us-col-data" aria-sort="descending">
+                    Cadastro
+                    <ArrowDown size={13} aria-hidden="true" />
+                  </th>
+                  <th className="us-col-menu"><span className="sr-only">Ações</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {isLoading
+                  ? Array.from({ length: 8 }, (_, i) => (
+                      <tr key={i}>
+                        <td className="us-col-caixa" />
+                        <td><span className="us-osso" style={{ width: "60%" }} /></td>
+                        <td className="us-col-acesso"><span className="us-osso" style={{ width: "70%" }} /></td>
+                        <td className="us-col-data us-col-ultimo"><span className="us-osso" /></td>
+                        <td className="us-col-data"><span className="us-osso" /></td>
+                        <td className="us-col-menu" />
+                      </tr>
+                    ))
+                  : rows.map((row) => (
+                      <UserRow
+                        key={row.user_id}
+                        user={row}
+                        marcada={marcados.has(row.user_id)}
+                        onMarcar={(valor) => marcar([row], valor)}
+                        onAbrir={() => setSelectedUserId(row.user_id)}
+                        onCopiar={(texto, aviso) => void copiar(texto, aviso)}
+                      />
+                    ))}
+              </tbody>
+            </table>
+          )}
+
+          {!isError && totalPages > 1 ? (
+            <nav className="us-paginas" aria-label="Páginas">
+              {paginasVisiveis(currentPage, totalPages).map((item, i) =>
+                item === "…" ? (
+                  <span key={`pulo-${i}`} aria-hidden="true">…</span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-label={`Página ${item}`}
+                    aria-current={item === currentPage ? "page" : undefined}
+                    onClick={() => { setPage(item); folha.current?.scrollIntoView(); }}
+                  >
+                    {item.toLocaleString("pt-BR")}
+                  </button>
+                ),
+              )}
+            </nav>
+          ) : null}
+        </div>
       </div>
+
+      {recado || marcados.size > 0 ? (
+        <div className="us-aviso" role="status" data-admin-native>
+          <span className="us-aviso-selo"><CircleCheck size={16} aria-hidden="true" /></span>
+          <div className="min-w-0">
+            <strong>
+              {recado ?? (unico ? `“${unico.name || unico.email || "Sem nome"}” selecionado` : `${marcados.size} usuários selecionados`)}
+            </strong>
+            {marcados.size > 0 ? (
+              <div className="us-aviso-acoes">
+                {unico ? <button type="button" onClick={() => setSelectedUserId(unico.user_id)}>Ver perfil</button> : null}
+                <button type="button" onClick={copiarEmails}>{unico ? "Copiar e-mail" : "Copiar e-mails"}</button>
+                <button type="button" onClick={baixarPlanilha}>Baixar planilha</button>
+              </div>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className="us-aviso-fechar"
+            aria-label={marcados.size > 0 ? "Desmarcar todos" : "Fechar aviso"}
+            onClick={() => { setRecado(null); setMarcados(new Map()); }}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
       <AdminUserDetailModal userId={selectedUserId} onClose={() => setSelectedUserId(null)} />
     </AdminShell>
   );
 };
 
-const Th = ({ children, first }: { children: React.ReactNode; first?: boolean }) => (
-  <th className={cn("py-3 font-medium", first ? "pl-2 pr-4" : "px-4")}>
-    <span className="inline-flex items-center gap-1">
-      {children}
-      <ChevronDown size={11} className="text-[#A0A7B4]" />
-    </span>
-  </th>
-);
-
-const UserRow = ({ user, onClick }: { user: AdminUserRow; onClick?: () => void }) => {
-  const temp = leadTemperature(user);
-  const online = isOnline(user.last_seen_at);
+/** Botão com menu: fecha ao clicar fora ou apertar Esc. */
+const Menu = ({
+  classe,
+  rotulo,
+  gatilho,
+  curto,
+  children,
+}: {
+  classe: string;
+  rotulo: string;
+  gatilho: ReactNode;
+  curto?: boolean;
+  children: (fechar: () => void) => ReactNode;
+}) => {
+  const [aberto, setAberto] = useState(false);
+  const raiz = useRef<HTMLDivElement>(null);
+  const botao = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (event: MouseEvent) => {
+      if (!raiz.current?.contains(event.target as Node)) setAberto(false);
+    };
+    const tecla = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setAberto(false);
+      botao.current?.focus();
+    };
+    document.addEventListener("mousedown", fora);
+    document.addEventListener("keydown", tecla);
+    return () => {
+      document.removeEventListener("mousedown", fora);
+      document.removeEventListener("keydown", tecla);
+    };
+  }, [aberto]);
   return (
-    <tr onClick={onClick} className="group cursor-pointer border-t border-[#EEF1F6] transition hover:bg-[#F8FAFC]">
-      <td className="py-3.5 pl-2 pr-4">
-        <div className="flex items-center gap-3">
-          <Avatar user={user} online={online} />
-          <span className="truncate font-semibold text-[#171715]">{user.name || "Sem nome"}</span>
-        </div>
-      </td>
-      <td className="px-4 py-3.5 text-[#64748B]">{user.email || "—"}</td>
-      <td className="px-4 py-3.5 text-[#64748B]">
-        {online ? (
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[#087443]">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#22C55E] opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-[#22C55E]" />
-            </span>
-            Online agora
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5">
-            <Store size={12} className="text-[#A0A7B4]" />
-            {user.last_seen_at ? relativeTime(user.last_seen_at) : "—"}
-          </span>
-        )}
-      </td>
-      <td className="px-4 py-3.5">
-        {online ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1 text-[11px] font-semibold text-[#087443]">
-            Online
-          </span>
-        ) : (
-          <span className={cn("inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium", tempStyle[temp])}>
-            {user.segment === "risco" ? "Em risco" : user.segment === "vencida" ? "Assinatura vencida" : tempLabel[temp]}
-          </span>
-        )}
-      </td>
-      <td className="px-4 py-3.5 text-[#64748B]">{relativeTime(user.created_at)}</td>
-      <td className="px-4 py-3.5">
-        <SourceBadge user={user} />
-      </td>
-    </tr>
-  );
-};
-
-const UserCard = ({ user, onClick }: { user: AdminUserRow; onClick?: () => void }) => {
-  const temp = leadTemperature(user);
-  const online = isOnline(user.last_seen_at);
-  return (
-    <div onClick={onClick} className="cursor-pointer rounded-[14px] border border-[#E6EAF2] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#C7D7FE] hover:shadow-[0_12px_28px_rgba(15,23,42,0.06)]">
-      <div className="flex items-center gap-3">
-        <Avatar user={user} online={online} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-semibold text-[#171715]">{user.name || "Sem nome"}</p>
-          <p className="truncate text-[11px] text-[#8A8F9B]">{user.email || user.user_id.slice(0, 8)}</p>
-        </div>
-      </div>
-      <div className="mt-4 flex items-center justify-between">
-        {online ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1 text-[11px] font-semibold text-[#087443]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" /> Online
-          </span>
-        ) : (
-          <span className={cn("inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium", tempStyle[temp])}>
-            {user.segment === "risco" ? "Em risco" : user.segment === "vencida" ? "Assinatura vencida" : tempLabel[temp]}
-          </span>
-        )}
-        <span className="text-[11px] text-[#8A8F9B]">{relativeTime(user.created_at)}</span>
-      </div>
-      <div className="mt-3 flex items-center justify-between border-t border-[#EEF1F6] pt-3 text-[11px] text-[#64748B]">
-        <span>{formatPlan(user.plan)}</span>
-        <SourceBadge user={user} compact />
-      </div>
+    <div className="us-menu-raiz" ref={raiz}>
+      <button ref={botao} type="button" className={classe} aria-label={rotulo} aria-expanded={aberto} onClick={() => setAberto((v) => !v)}>
+        {gatilho}
+      </button>
+      {aberto ? <div className="us-menu" data-curto={curto || undefined}>{children(() => setAberto(false))}</div> : null}
     </div>
   );
 };
 
-const Avatar = ({ user, online }: { user: AdminUserRow; online?: boolean }) => (
-  <span className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EEF4FF] text-[11px] font-semibold text-[#2563EB] ring-1 ring-[#DDE7FF]">
-    {user.avatar_url ? (
-      <img src={user.avatar_url} alt={user.name ?? "Usuário"} className="h-full w-full object-cover" />
-    ) : (
-      getInitials(user.name, user.email)
-    )}
-    {online ? (
-      <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#22C55E]" />
-    ) : null}
+const Pessoa = ({ user, onAbrir }: { user: AdminUserRow; onAbrir?: () => void }) => (
+  <span className="us-pessoa">
+    <span className="us-foto" aria-hidden="true">
+      {user.avatar_url ? <img src={user.avatar_url} alt="" loading="lazy" /> : getInitials(user.name, user.email)}
+      {isOnline(user.last_seen_at) ? <span className="us-foto-online" /> : null}
+    </span>
+    <span className="min-w-0">
+      {onAbrir ? (
+        <button type="button" className="us-nome" onClick={(event) => { event.stopPropagation(); onAbrir(); }}>
+          {user.name || "Sem nome"}
+        </button>
+      ) : (
+        <span className="us-nome">{user.name || "Sem nome"}</span>
+      )}
+      <span className="us-email" title={user.email ?? undefined}>{user.email || "—"}</span>
+      {onAbrir ? <Etiquetas user={user} estreito /> : null}
+    </span>
   </span>
 );
 
-const SourceBadge = ({ user, compact }: { user: AdminUserRow; compact?: boolean }) => {
-  const source = user.ml_connected ? "Mercado Livre" : "Direto";
-  const dot = user.ml_connected ? "bg-[#F59E0B]" : "bg-[#94A3B8]";
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border border-[#DDE3EE] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-medium text-[#475569]",
-        compact && "border-transparent bg-transparent px-0 py-0 text-[#64748B]"
-      )}
-    >
-      <span className={cn("h-1.5 w-1.5 rounded-full", dot)} />
-      {source}
-    </span>
-  );
-};
+const Etiquetas = ({ user, estreito }: { user: AdminUserRow; estreito?: boolean }) => (
+  <span className={estreito ? "us-etiquetas us-so-estreito" : "us-etiquetas"}>
+    {etiquetasDe(user).map((item) => (
+      <span key={item.label} className="us-etiqueta" data-cor={item.cor} title={item.dica}>{item.label}</span>
+    ))}
+  </span>
+);
 
-const Pagination = ({
-  page,
-  totalPages,
-  onChange,
+const UserRow = ({
+  user,
+  marcada,
+  onMarcar,
+  onAbrir,
+  onCopiar,
 }: {
-  page: number;
-  totalPages: number;
-  onChange: (p: number) => void;
-}) => {
-  const pages = useMemo(() => {
-    const arr: (number | "…")[] = [];
-    const push = (n: number | "…") => arr.push(n);
-    const window = 1;
-    for (let i = 1; i <= totalPages; i++) {
-      if (i === 1 || i === totalPages || (i >= page - window && i <= page + window)) push(i);
-      else if (arr[arr.length - 1] !== "…") push("…");
-    }
-    return arr;
-  }, [page, totalPages]);
-
-  return (
-    <div className="flex items-center gap-1">
-      <button
-        onClick={() => onChange(Math.max(1, page - 1))}
-        disabled={page === 1}
-        className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DDE3EE] bg-white text-[#64748B] transition hover:border-[#C7D7FE] hover:text-[#2563EB] disabled:opacity-30"
+  user: AdminUserRow;
+  marcada: boolean;
+  onMarcar: (valor: boolean) => void;
+  onAbrir: () => void;
+  onCopiar: (texto: string, aviso: string) => void;
+}) => (
+  <tr data-linha data-marcada={marcada || undefined} onClick={onAbrir}>
+    <td className="us-col-caixa" onClick={(event) => event.stopPropagation()}>
+      <input
+        type="checkbox"
+        className="us-caixa"
+        aria-label={`Marcar ${user.name || user.email || "usuário"}`}
+        checked={marcada}
+        onChange={(event) => onMarcar(event.target.checked)}
+      />
+    </td>
+    <td><Pessoa user={user} onAbrir={onAbrir} /></td>
+    <td className="us-col-acesso"><Etiquetas user={user} /></td>
+    <td className="us-col-data us-col-ultimo" title={user.last_seen_at ? relativeTime(user.last_seen_at) : undefined}>
+      {isOnline(user.last_seen_at) ? <span className="us-agora">Online agora</span> : formatDate(user.last_seen_at)}
+    </td>
+    <td className="us-col-data" title={relativeTime(user.created_at)}>{formatDate(user.created_at)}</td>
+    <td className="us-col-menu" onClick={(event) => event.stopPropagation()}>
+      <Menu
+        classe="us-pontos"
+        rotulo={`Ações de ${user.name || user.email || "usuário"}`}
+        curto
+        gatilho={<EllipsisVertical size={16} aria-hidden="true" />}
       >
-        <ChevronLeft size={14} />
-      </button>
-      {pages.map((p, i) =>
-        p === "…" ? (
-          <span key={`e-${i}`} className="px-1.5 text-[12px] text-[#A0A7B4]">
-            …
-          </span>
-        ) : (
-          <button
-            key={p}
-            onClick={() => onChange(p)}
-            className={cn(
-              "h-8 min-w-8 rounded-full px-2 text-[12px] transition",
-              p === page
-                ? "bg-[#2563EB] text-white shadow-[0_8px_16px_rgba(37,99,235,0.18)]"
-                : "border border-[#DDE3EE] bg-white text-[#64748B] hover:border-[#C7D7FE] hover:text-[#2563EB]"
-            )}
-          >
-            {p}
-          </button>
-        )
-      )}
-      <button
-        onClick={() => onChange(Math.min(totalPages, page + 1))}
-        disabled={page === totalPages}
-        className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DDE3EE] bg-white text-[#64748B] transition hover:border-[#C7D7FE] hover:text-[#2563EB] disabled:opacity-30"
-      >
-        <ChevronRight size={14} />
-      </button>
-    </div>
-  );
-};
+        {(fechar) => (
+          <>
+            <button type="button" className="us-menu-item" onClick={() => { fechar(); onAbrir(); }}>
+              <UserRound size={15} aria-hidden="true" /> Ver perfil
+            </button>
+            {user.email ? (
+              <button type="button" className="us-menu-item" onClick={() => { fechar(); onCopiar(user.email ?? "", "E-mail copiado"); }}>
+                <Copy size={15} aria-hidden="true" /> Copiar e-mail
+              </button>
+            ) : null}
+            <button type="button" className="us-menu-item" onClick={() => { fechar(); onCopiar(user.user_id, "Código da conta copiado"); }}>
+              <Copy size={15} aria-hidden="true" /> Copiar código
+            </button>
+          </>
+        )}
+      </Menu>
+    </td>
+  </tr>
+);
 
 export default AdminUsersPage;

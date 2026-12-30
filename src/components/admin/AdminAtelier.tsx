@@ -137,7 +137,7 @@ export const AtDelta = ({ current, previous, invert }: { current: number; previo
 /* Medida da largura (para os gráficos desenharem em pixels reais)          */
 /* ------------------------------------------------------------------------ */
 
-const useWidth = () => {
+export const useWidth = () => {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -151,7 +151,7 @@ const useWidth = () => {
 };
 
 /** Curva suave que não passa do valor real (monotônica, Fritsch–Carlson). */
-const smoothPath = (points: Array<{ x: number; y: number }>) => {
+export const smoothPath = (points: Array<{ x: number; y: number }>) => {
   if (points.length === 0) return "";
   if (points.length === 1) return `M${points[0].x},${points[0].y}`;
   const n = points.length;

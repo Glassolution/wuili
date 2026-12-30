@@ -4,51 +4,47 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
-  ChevronDown,
-  Ellipsis,
-  History,
-  Layers,
-  LayoutGrid,
-  type LucideIcon,
-  type LucideProps,
-  MessageSquare,
-  Package,
-  PanelLeft,
-  Repeat,
-  Sparkles,
-  Wallet,
-} from "lucide-react";
+  CaretDown,
+  ClockCounterClockwise,
+  Lightning,
+  MagnifyingGlass,
+  Moon,
+  Question,
+  SignOut,
+  Sun,
+  UserCircle,
+} from "@phosphor-icons/react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useUnreadSupportTickets } from "@/hooks/useUnreadSupportTickets";
 import { preloadAdminPage } from "@/pages/admin/adminPages";
 import { setAdminPanelStyle } from "@/lib/adminPanelStyle";
+import { AdminNotificationsBell } from "@/components/admin/AdminSaleNotifications";
+import { IconePainel } from "@/components/admin/AdminSidebarIcons";
 import type { AdminTheme } from "@/components/admin/AdminShell";
-import { NavHomeIcon, NavPersonIcon } from "@/components/admin/AdminNavIcons";
-
-type NavIcon = LucideIcon | typeof NavHomeIcon;
-
-type NavCount = { value: number; tone: "accent" | "plain"; label: string };
-
-/** Item de pasta: ou leva a uma página, ou faz uma ação (Aparência, Sair). */
-type NavChild =
-  | { label: string; to: string; count?: NavCount }
-  | { label: string; onSelect: () => void; hint?: string; pressed?: boolean };
-
-type NavLinkItem = { kind: "link"; label: string; icon: NavIcon; to: string; count?: NavCount };
-type NavFolder = { kind: "folder"; id: string; label: string; icon: NavIcon; children: NavChild[] };
+import {
+  ADMIN_AREAS,
+  AREAS_PRINCIPAIS,
+  areaDaRota,
+  diaEmBelem,
+  itemAberto,
+  itensDaSecao,
+  linkDoItem,
+  secoesVisiveis,
+  type AdminArea,
+  type AdminContador,
+  type AdminItem,
+  type AdminSecao,
+} from "@/components/admin/adminAreas";
 
 const RAIL_STORAGE_KEY = "velo:admin-nav-rail";
-const FOLDERS_STORAGE_KEY = "velo:admin-nav-pastas";
-/** Traço de 1,5px em qualquer tamanho, como os ícones da referência. */
-const ICON: LucideProps = { size: 16, strokeWidth: 1.5, absoluteStrokeWidth: true };
+const CLOSED_STORAGE_KEY = "velo:admin-nav-secoes-fechadas";
 
-const matchesPath = (pathname: string, to: string) => {
-  const target = to.replace(/\/$/, "");
-  return pathname === target || pathname.startsWith(`${target}/`);
+const CONTADOR_LABEL: Record<AdminContador, string> = {
+  naoLidos: "não lidos",
+  reembolsos: "esperando análise",
+  contasNovas: "contas novas hoje",
 };
-
-const isLinkChild = (child: NavChild): child is Extract<NavChild, { to: string }> => "to" in child;
 
 const readStorage = (key: string) => {
   try {
@@ -66,31 +62,60 @@ const writeStorage = (key: string, value: string) => {
   }
 };
 
-const readOpenFolders = () => {
-  const raw = readStorage(FOLDERS_STORAGE_KEY);
-  if (!raw) return new Set<string>();
+const readClosedSections = () => {
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(readStorage(CLOSED_STORAGE_KEY) ?? "[]");
     return new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : []);
   } catch {
     return new Set<string>();
   }
 };
 
+const limitar = (value: number) => (value > 99 ? "99+" : value);
+
+/** Cartão do pé: quanto falta para o dia do painel virar, no horário de Belém. */
+const CartaoDoDia = () => {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const { porcento, faltam } = diaEmBelem(now);
+  return (
+    <div className="sb-dia">
+      <div className="sb-dia-topo">
+        <span className="sb-dia-marca" aria-hidden="true">
+          <Lightning weight="fill" />
+        </span>
+        <p>Hoje acaba em {faltam}</p>
+      </div>
+      <div className="sb-dia-barra" aria-hidden="true">
+        <span style={{ width: `${porcento}%` }} />
+      </div>
+      <div className="sb-dia-pe">
+        <span>Horário de Belém</span>
+        <Link to="/admin/vendas">Ver vendas</Link>
+      </div>
+    </div>
+  );
+};
+
 /**
- * Sidebar do admin novo no desenho da referência: conta no topo, os atalhos
- * do dia a dia soltos, sem rótulo, e o resto em pastas que abrem e fecham sob
- * o rótulo "Operação". A pasta da página aberta já vem aberta; as outras
- * lembram como você deixou. Recolhida, vira um trilho de ícones.
+ * Sidebar do admin em duas colunas. Na esquerda, só ícones: as áreas (as
+ * principais acima do tracinho). Na direita, o que existe dentro da área
+ * aberta. O conteúdo das duas vem de `adminAreas.ts`. Recolhida, fica só a
+ * coluna de ícones; áreas com `recolhida` (Suporte) sempre abrem assim.
  */
 export const AdminNewSidebar = ({
   theme,
   onToggleTheme,
+  onOpenSearch,
 }: {
   theme: AdminTheme;
   onToggleTheme: () => void;
+  onOpenSearch: () => void;
 }) => {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const queryClient = useQueryClient();
@@ -125,10 +150,29 @@ export const AdminNewSidebar = ({
     staleTime: 30_000,
     retry: false,
   });
-  const [rail, setRail] = useState(() => readStorage(RAIL_STORAGE_KEY) === "1");
-  const [openFolders, setOpenFolders] = useState(readOpenFolders);
+  const contadores: Record<AdminContador, number> = {
+    naoLidos: unreadTickets,
+    reembolsos: pendingRefunds,
+    contasNovas: newUsersToday,
+  };
+
+  const [railGeral, setRailGeral] = useState(() => readStorage(RAIL_STORAGE_KEY) === "1");
+  // nas áreas que abrem recolhidas, abrir a coluna vale só até sair da área
+  const [abertaNaArea, setAbertaNaArea] = useState(false);
+  const [closed, setClosed] = useState(readClosedSections);
+  // item com seta: abre ao entrar na tela dele; clicar de novo fecha
+  const [dobrado, setDobrado] = useState(false);
+  useEffect(() => setDobrado(false), [pathname]);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
+
+  const area = areaDaRota(pathname);
+  const rail = area.recolhida ? !abertaNaArea : railGeral;
+  useEffect(() => setAbertaNaArea(false), [area.id]);
+  const aba = new URLSearchParams(search).get("aba");
+  const aberto = (item: AdminItem) => itemAberto(item, pathname, aba);
+  const secaoAberta = area.secoes.find((secao) => itensDaSecao(secao).some(aberto));
+  const paginaAberta = area.secoes.flatMap(itensDaSecao).find((item) => !item.aba && aberto(item));
 
   const profileName =
     (user?.user_metadata?.full_name as string | undefined) ||
@@ -166,12 +210,27 @@ export const AdminNewSidebar = ({
     };
   }, [accountOpen]);
 
-  const toggleRail = () => {
-    setRail((current) => {
-      writeStorage(RAIL_STORAGE_KEY, current ? "0" : "1");
-      return !current;
+  const changeClosed = (change: (next: Set<string>) => void) =>
+    setClosed((current) => {
+      const next = new Set(current);
+      change(next);
+      writeStorage(CLOSED_STORAGE_KEY, JSON.stringify([...next]));
+      return next;
     });
-    setAccountOpen(false);
+
+  // ao entrar numa página, a seção dela abre sozinha
+  const secaoAbertaId = secaoAberta?.id;
+  useEffect(() => {
+    if (secaoAbertaId) changeClosed((next) => next.delete(secaoAbertaId));
+  }, [secaoAbertaId, pathname]);
+
+  const toggleRail = () => {
+    if (area.recolhida) {
+      setAbertaNaArea(rail);
+      return;
+    }
+    writeStorage(RAIL_STORAGE_KEY, rail ? "0" : "1");
+    setRailGeral(!rail);
   };
 
   const openClassicPanel = () => {
@@ -184,300 +243,250 @@ export const AdminNewSidebar = ({
     navigate("/login", { replace: true });
   };
 
-  const topItems: NavLinkItem[] = [
-    { kind: "link", label: "Visão geral", icon: NavHomeIcon, to: "/admin/painel" },
-    { kind: "link", label: "Vendas", icon: Repeat, to: "/admin/vendas" },
-    {
-      kind: "link",
-      label: "Usuários",
-      icon: NavPersonIcon,
-      to: "/admin/usuarios",
-      count: { value: newUsersToday, tone: "plain", label: "contas novas hoje" },
-    },
-    {
-      kind: "link",
-      label: "Suporte",
-      icon: MessageSquare,
-      to: "/admin/suporte",
-      count: { value: unreadTickets, tone: "accent", label: "não lidos" },
-    },
-  ];
+  const adiantar = (path: string) => ({
+    onMouseEnter: () => void preloadAdminPage(path, queryClient),
+    onFocus: () => void preloadAdminPage(path, queryClient),
+  });
 
-  const folders: NavFolder[] = [
-    {
-      kind: "folder",
-      id: "financeiro",
-      label: "Financeiro",
-      icon: Wallet,
-      children: [
-        { label: "Afiliados", to: "/admin/comissoes" },
-        {
-          label: "Reembolsos",
-          to: "/admin/reembolsos",
-          count: { value: pendingRefunds, tone: "accent", label: "esperando análise" },
-        },
-        { label: "Carteira C7", to: "/admin/carteira-c7" },
-      ],
-    },
-    {
-      kind: "folder",
-      id: "pedidos",
-      label: "Pedidos",
-      icon: Package,
-      children: [
-        { label: "Rastreio", to: "/admin/rastreio" },
-        { label: "Evidências", to: "/admin/evidencias" },
-        { label: "AliExpress", to: "/admin/aliexpress" },
-      ],
-    },
-    {
-      kind: "folder",
-      id: "catalogo",
-      label: "Catálogo",
-      icon: Layers,
-      children: [{ label: "Ligação C7", to: "/admin/catalogo-c7" }],
-    },
-    {
-      kind: "folder",
-      id: "automacao",
-      label: "Automação",
-      icon: Sparkles,
-      children: [
-        { label: "Assistente IA", to: "/admin/assistente-ia" },
-        { label: "Automação BOT", to: "/admin/automacao-bot" },
-      ],
-    },
-    {
-      kind: "folder",
-      id: "ferramentas",
-      label: "Ferramentas",
-      icon: LayoutGrid,
-      children: [
-        { label: "Consulta", to: "/admin/consulta" },
-        { label: "Central de ajuda", to: "/admin/central-de-ajuda" },
-      ],
-    },
-    {
-      kind: "folder",
-      id: "mais",
-      label: "Mais",
-      icon: Ellipsis,
-      children: [
-        {
-          label: "Aparência",
-          onSelect: onToggleTheme,
-          hint: theme === "dark" ? "Noturna" : "Clara",
-          pressed: theme === "dark",
-        },
-        { label: "Voltar à Velo", to: "/dashboard" },
-        { label: "Sair", onSelect: () => void signOutAndLeave() },
-      ],
-    },
-  ];
-
-  const folderHasActive = (folder: NavFolder) =>
-    folder.children.some((child) => isLinkChild(child) && child.to.startsWith("/admin") && matchesPath(pathname, child.to));
-
-  // ao entrar numa página, a pasta dela abre sozinha
-  const activeFolderId = folders.find(folderHasActive)?.id;
-  useEffect(() => {
-    if (!activeFolderId) return;
-    setOpenFolders((current) => {
-      if (current.has(activeFolderId)) return current;
-      const next = new Set(current).add(activeFolderId);
-      writeStorage(FOLDERS_STORAGE_KEY, JSON.stringify([...next]));
-      return next;
-    });
-  }, [activeFolderId]);
-
-  const toggleFolder = (id: string) => {
-    if (rail) {
-      // recolhida: abre a barra já com a pasta aberta
-      toggleRail();
-      if (openFolders.has(id)) return;
-    }
-    setOpenFolders((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      writeStorage(FOLDERS_STORAGE_KEY, JSON.stringify([...next]));
-      return next;
-    });
-  };
-
-  const renderCount = (count?: NavCount) =>
-    count && count.value > 0 ? (
-      <span className="at-nav-count" data-tone={count.tone} aria-label={`${count.value} ${count.label}`}>
-        {count.value > 99 ? "99+" : count.value}
-      </span>
-    ) : null;
-
-  const renderLink = (item: NavLinkItem) => {
-    const active = matchesPath(pathname, item.to);
+  const renderArea = (item: AdminArea) => {
     const Icon = item.icon;
+    const primeiro = item.secoes[0].itens[0];
+    const pendentes = item.contador ? contadores[item.contador] : 0;
+    const ativa = item.id === area.id;
     return (
-      <li key={item.to}>
+      <li key={item.id}>
         <Link
-          to={item.to}
-          aria-current={active ? "page" : undefined}
-          aria-label={rail ? item.label : undefined}
-          title={rail ? item.label : undefined}
-          data-active={active || undefined}
-          className="at-nav-item"
-          onMouseEnter={() => preloadAdminPage(item.to, queryClient)}
-          onFocus={() => preloadAdminPage(item.to, queryClient)}
+          to={linkDoItem(primeiro)}
+          className="sb-area"
+          data-active={ativa || undefined}
+          data-dica={item.label}
+          aria-current={ativa ? "true" : undefined}
+          aria-label={pendentes > 0 && item.contador ? `${item.label}: ${pendentes} ${CONTADOR_LABEL[item.contador]}` : item.label}
+          onClick={() => setAbertaNaArea(false)}
+          {...adiantar(primeiro.path)}
         >
-          <Icon aria-hidden="true" {...ICON} />
-          <span className="at-label min-w-0 flex-1 truncate">{item.label}</span>
-          {renderCount(item.count)}
+          <Icon aria-hidden="true" />
+          {pendentes > 0 ? (
+            <span className="sb-area-num" aria-hidden="true">
+              {limitar(pendentes)}
+            </span>
+          ) : null}
         </Link>
       </li>
     );
   };
 
-  const renderChild = (child: NavChild) => {
-    if (isLinkChild(child)) {
-      const current = matchesPath(pathname, child.to);
-      return (
-        <li key={child.label}>
-          <Link
-            to={child.to}
-            aria-current={current ? "page" : undefined}
-            className="at-nav-subitem"
-            onMouseEnter={() => preloadAdminPage(child.to, queryClient)}
-            onFocus={() => preloadAdminPage(child.to, queryClient)}
-          >
-            <span className="min-w-0 flex-1 truncate">{child.label}</span>
-            {renderCount(child.count)}
-          </Link>
-        </li>
-      );
-    }
+  const renderItem = (item: AdminItem) => {
+    const Icon = item.icon;
+    const numero = item.contador ? contadores[item.contador] : 0;
+    const filhoAberto = !!item.filhos?.some(aberto);
+    const atual = aberto(item) && !filhoAberto;
+    const mostraFilhos = !item.dobra || filhoAberto || (atual && !dobrado);
+    const filhos = item.filhos ? <ul className="sb-arvore">{item.filhos.map(renderItem)}</ul> : null;
     return (
-      <li key={child.label}>
-        <button
-          type="button"
-          className="at-nav-subitem w-full"
-          onClick={child.onSelect}
-          aria-pressed={child.pressed}
+      <li key={`${item.path}:${item.aba ?? ""}`}>
+        <Link
+          to={linkDoItem(item)}
+          className="sb-item"
+          aria-current={atual ? "page" : undefined}
+          data-pai={filhoAberto || undefined}
+          data-cor={item.cor}
+          aria-expanded={item.dobra ? mostraFilhos : undefined}
+          onClick={(event) => {
+            if (!item.dobra || !atual || event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault(); // já está na tela: o clique só abre ou fecha a seta
+            setDobrado(!dobrado);
+          }}
+          {...adiantar(item.path)}
         >
-          <span className="min-w-0 flex-1 truncate text-left">{child.label}</span>
-          {child.hint ? <span className="at-nav-hint">{child.hint}</span> : null}
-        </button>
+          <Icon aria-hidden="true" />
+          <span className="sb-item-nome">{item.label}</span>
+          {item.contador && numero > 0 ? (
+            <span className="sb-num" aria-label={`${numero} ${CONTADOR_LABEL[item.contador]}`}>
+              {limitar(numero)}
+            </span>
+          ) : null}
+          {item.dobra ? (
+            <span className="sb-seta" data-open={mostraFilhos || undefined} aria-hidden="true">
+              <CaretDown weight="bold" />
+            </span>
+          ) : null}
+        </Link>
+        {item.dobra ? (
+          <AnimatePresence initial={false}>
+            {mostraFilhos ? (
+              <motion.div
+                key="filhos"
+                className="overflow-hidden"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {filhos}
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+        ) : (
+          filhos
+        )}
       </li>
     );
   };
 
-  const renderFolder = (folder: NavFolder) => {
-    const open = openFolders.has(folder.id) && !rail;
-    const hasActive = folderHasActive(folder);
-    const Icon = folder.icon;
-    const listId = `at-pasta-${folder.id}`;
+  const renderSecao = (secao: AdminSecao) => {
+    if (!secao.titulo) {
+      return (
+        <section key={secao.id} className="sb-secao" aria-label={area.label}>
+          <ul>{secao.itens.map(renderItem)}</ul>
+        </section>
+      );
+    }
+    const open = !closed.has(secao.id);
+    const listId = `sb-secao-${secao.id}`;
     return (
-      <li key={folder.id}>
+      <section key={secao.id} className="sb-secao" aria-label={secao.titulo}>
         <button
           type="button"
-          className="at-nav-item at-nav-folder w-full"
+          className="sb-secao-titulo"
           aria-expanded={open}
           aria-controls={listId}
-          aria-label={rail ? folder.label : undefined}
-          title={rail ? folder.label : undefined}
-          data-has-active={(hasActive && !open) || undefined}
-          onClick={() => toggleFolder(folder.id)}
+          onClick={() => changeClosed((next) => void (open ? next.add(secao.id) : next.delete(secao.id)))}
         >
-          <Icon aria-hidden="true" {...ICON} />
-          <span className="at-label min-w-0 flex-1 truncate text-left">{folder.label}</span>
-          {!rail ? (
-            <ChevronDown aria-hidden="true" {...ICON} className="at-nav-caret" data-open={open || undefined} />
-          ) : null}
+          <span>{secao.titulo}</span>
+          <span className="sb-seta" data-open={open || undefined} aria-hidden="true">
+            <CaretDown weight="bold" />
+          </span>
         </button>
         <AnimatePresence initial={false}>
           {open ? (
             <motion.ul
               key="itens"
               id={listId}
-              className="at-nav-sublist overflow-hidden"
+              className="overflow-hidden"
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             >
-              {folder.children.map(renderChild)}
+              {secao.itens.map(renderItem)}
             </motion.ul>
           ) : null}
         </AnimatePresence>
-      </li>
+      </section>
     );
   };
 
   return (
-    <aside className="at-side relative hidden h-full shrink-0 flex-col md:flex" data-rail={rail || undefined} data-admin-native>
-      {/* marca, conta e recolher */}
-      <div className="at-side-head">
-        <div ref={accountRef} className="at-workspace-wrap relative min-w-0 flex-1">
-          <button
-            type="button"
-            className="at-workspace"
-            aria-haspopup="menu"
-            aria-expanded={accountOpen}
-            aria-label={rail ? "Conta do admin" : undefined}
-            onClick={() => setAccountOpen((open) => !open)}
-          >
-            <span className="at-workspace-mark" aria-hidden="true">
-              V
-            </span>
-            <span className="at-label min-w-0 flex-1 text-left">
-              <span className="at-workspace-name block truncate">Velo Admin</span>
-              <span className="at-workspace-sub block truncate">Velo</span>
-            </span>
-            <ChevronDown aria-hidden="true" {...ICON} className="at-label at-workspace-caret" />
-          </button>
-          {accountOpen ? (
-            <div role="menu" className="at-menu at-account-menu">
-              <div className="px-3 pb-2 pt-1.5">
-                <p className="truncate text-[13px] font-medium text-[color:var(--at-text)]">{profileName}</p>
-                <p className="truncate text-[12px] text-[color:var(--at-text-3)]">{user?.email ?? "Administrador"}</p>
-              </div>
-              <button
-                type="button"
-                role="menuitem"
-                className="at-menu-item"
-                onClick={() => {
-                  setAccountOpen(false);
-                  navigate("/dashboard");
-                }}
-              >
-                <ArrowLeft aria-hidden="true" strokeWidth={1.7} />
-                Voltar à Velo
-              </button>
-              <button type="button" role="menuitem" className="at-menu-item" onClick={openClassicPanel}>
-                <History aria-hidden="true" strokeWidth={1.7} />
-                Abrir painel clássico
-              </button>
-            </div>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          className="at-side-toggle"
-          onClick={toggleRail}
-          aria-label={rail ? "Abrir a barra lateral" : "Recolher a barra lateral"}
-          aria-expanded={!rail}
-          title={rail ? "Abrir a barra lateral" : "Recolher a barra lateral"}
-        >
-          <PanelLeft aria-hidden="true" {...ICON} />
-        </button>
-      </div>
+    <aside className="sb hidden h-full shrink-0 md:flex" data-admin-native>
+      {/* coluna da esquerda: áreas */}
+      <nav className="sb-trilho" aria-label="Áreas do admin">
+        <Link to="/admin/painel" className="sb-marca" aria-label="Velo: ir para o início do admin">
+          <img src="/icones/velo-cesta-branca.png" alt="" width={20} height={20} />
+        </Link>
+        <ul className="sb-areas">{ADMIN_AREAS.slice(0, AREAS_PRINCIPAIS).map(renderArea)}</ul>
+        <span className="sb-traco" aria-hidden="true" />
+        <ul className="sb-areas">{ADMIN_AREAS.slice(AREAS_PRINCIPAIS).map(renderArea)}</ul>
 
-      <nav aria-label="Navegação principal do admin" className="at-side-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-        <section aria-label="Atalhos" className="at-nav-group">
-          <ul className="at-nav-list">{topItems.map(renderLink)}</ul>
-        </section>
-        <section aria-label="Operação" className="at-nav-group">
-          <p className="at-nav-section">Operação</p>
-          <ul className="at-nav-list">{folders.map(renderFolder)}</ul>
-        </section>
+        <div className="sb-pe">
+          {rail ? (
+            <button type="button" className="sb-area" onClick={toggleRail} aria-label="Abrir o menu ao lado" data-dica="Abrir o menu">
+              <IconePainel aria-hidden="true" />
+            </button>
+          ) : null}
+          <Link to="/ajuda" target="_blank" rel="noopener noreferrer" className="sb-area" aria-label="Ver a central de ajuda pública" data-dica="Ajuda pública">
+            <Question aria-hidden="true" />
+          </Link>
+          <div className="sb-sino">
+            <AdminNotificationsBell />
+          </div>
+          <div ref={accountRef} className="relative">
+            <button
+              type="button"
+              className="sb-conta"
+              aria-haspopup="menu"
+              aria-expanded={accountOpen}
+              aria-label="Conta do admin"
+              onClick={() => setAccountOpen((open) => !open)}
+            >
+              <UserCircle aria-hidden="true" weight="fill" />
+            </button>
+            {accountOpen ? (
+              <div role="menu" className="at-menu sb-conta-menu">
+                <div className="px-3 pb-2 pt-1.5">
+                  <p className="truncate text-[13px] font-medium text-[color:var(--at-text)]">{profileName}</p>
+                  <p className="truncate text-[12px] text-[color:var(--at-text-3)]">{user?.email ?? "Administrador"}</p>
+                </div>
+                <button type="button" role="menuitem" className="at-menu-item" onClick={onToggleTheme}>
+                  {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+                  {theme === "dark" ? "Aparência clara" : "Aparência noturna"}
+                </button>
+                <button type="button" role="menuitem" className="at-menu-item" onClick={() => void signOutAndLeave()}>
+                  <SignOut aria-hidden="true" />
+                  Sair
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
       </nav>
+
+      {/* coluna da direita: o que há dentro da área */}
+      <AnimatePresence initial={false}>
+        {rail ? null : (
+          <motion.div
+            key="painel"
+            className="sb-abre"
+            initial={{ width: 0, opacity: 0 }}
+            animate={{ width: 254, opacity: 1 }}
+            exit={{ width: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="sb-painel">
+              <div className="sb-caminho">
+                <Link to="/admin/painel">Velo</Link>
+                <span aria-hidden="true">/</span>
+                <span className="sb-caminho-atual">{paginaAberta?.label ?? area.label}</span>
+              </div>
+
+              <div className="sb-titulo">
+                <h2>{area.label}</h2>
+                <button type="button" onClick={toggleRail} aria-label="Recolher o menu" title="Recolher o menu">
+                  <IconePainel aria-hidden="true" />
+                </button>
+              </div>
+
+              <button type="button" className="sb-buscar" onClick={onOpenSearch}>
+                <MagnifyingGlass aria-hidden="true" weight="bold" />
+                Buscar no admin
+              </button>
+
+              <nav className="sb-rolagem" aria-label={`Dentro de ${area.label}`}>
+                {secoesVisiveis(area, contadores).map(renderSecao)}
+                <section className="sb-secao sb-atalhos" aria-label="Atalhos">
+                  <p className="sb-secao-titulo">Atalhos</p>
+                  <ul>
+                    <li>
+                      <Link to="/dashboard" className="sb-item">
+                        <ArrowLeft aria-hidden="true" weight="bold" />
+                        <span className="sb-item-nome">Voltar à Velo</span>
+                      </Link>
+                    </li>
+                    <li>
+                      <button type="button" className="sb-item" onClick={openClassicPanel}>
+                        <ClockCounterClockwise aria-hidden="true" weight="bold" />
+                        <span className="sb-item-nome">Painel clássico</span>
+                      </button>
+                    </li>
+                  </ul>
+                </section>
+              </nav>
+
+              <CartaoDoDia />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </aside>
   );
 };

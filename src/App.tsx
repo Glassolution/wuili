@@ -32,6 +32,7 @@ import {
   AdminRefundsPage,
   AdminSalesPage,
   AdminSupportPage,
+  AdminTrackeamentoPage,
   AdminTrackingPage,
   AdminUsersPage,
   AdminWorkHomePage,
@@ -389,6 +390,7 @@ const App = () => (
                 <Route path="/admin/evidencias" element={<AdminEvidencePage />} />
                 <Route path="/admin/consulta" element={<AdminDiagnosticsPage />} />
                 <Route path="/admin/rastreio" element={<AdminTrackingPage />} />
+                <Route path="/admin/trackeamento" element={<AdminTrackeamentoPage />} />
                 <Route path="/admin/automacao-bot" element={<AdminBotAutomationPage />} />
                 <Route path="/admin/central-de-ajuda" element={<AdminHelpCenterPage />} />
                 <Route path="/admin/aliexpress" element={<AdminAliExpressPage />} />

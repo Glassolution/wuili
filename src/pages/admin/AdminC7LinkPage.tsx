@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useAdminAba } from "@/lib/adminAbas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ImageOff, Layers, Link2, Loader2, RefreshCw, Search, Unlink } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -662,7 +663,7 @@ type Filtro = "todos" | "foto" | "sem";
 export default function AdminC7LinkPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [aba, setAba] = useState<Aba>("revisao");
+  const [aba, setAba] = useAdminAba<Aba>(["revisao", "variacao", "ligados"]);
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [texto, setTexto] = useState("");
 
