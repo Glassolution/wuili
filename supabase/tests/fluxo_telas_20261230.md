@@ -681,3 +681,14 @@ Sem chamada real como admin e sem comparação linha a linha em produção, não
   }
 ]
 ```
+
+## Ajuste 0131 — "Criar conta" e vínculo tolerante
+
+`signup_start` só prova "conta" antes do primeiro `signup_form_view` real; falha em `visitor_accounts` não impede o evento. 37 testes passaram (30 anteriores + 7 novos).
+
+Mesma janela, até 30/12/2026 22:03:15 UTC, todos os aparelhos (SELECT equivalente ao corpo da função, sem sessão de admin). Antes e depois iguais, porque ainda não havia `signup_form_view` gravado.
+
+| Período | Landing | E-mail | Conta | Planos | Pagamento | Pagaram |
+|---|---:|---:|---:|---:|---:|---:|
+| 24 h antes / depois | 58 / 58 | 27 / 27 | 23 / 23 | 9 / 9 | 5 / 5 | 3 / 3 |
+| 7 dias antes / depois | 382 / 382 | 188 / 188 | 152 / 152 | 44 / 44 | 40 / 40 | 14 / 14 |

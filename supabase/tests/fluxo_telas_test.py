@@ -19,6 +19,7 @@ MIGRATION = SQL_PATH.read_text() if SQL_PATH else '\n'.join((ROOT / 'drizzle/mig
  '0127_fluxo_telas_visitantes_sem_cruzamento.sql',
  '0128_fluxo_telas_plano_de_execucao.sql',
  '0129_fluxo_telas_evidencia_e_limite_tolerante.sql',
+ '0131_fluxo_telas_conta_e_vinculo_tolerante.sql',
 ])
 ADMIN='00000000-0000-0000-0000-000000000001'
 USER='00000000-0000-0000-0000-000000000002'
@@ -203,6 +204,52 @@ class FluxoSQL(unittest.TestCase):
         for i,age in enumerate(['1 hour','1 hour 30 seconds','1 hour 90 seconds','2 hours']):self.event(visitor=str(uuid4()),age=age,device='desktop')
         self.event(trafego='interno');self.event(visitor=str(uuid4()),trafego='automatico')
         self.assertTrue(self.value("SELECT admin_rastreio_visitas(now()-interval '1 day',now())=original_rastreio(now()-interval '1 day',now())"))
+    def stage(self,data,name): return next(s for s in data['telas'] if s['id']==name)
+    def test_email_typed_then_left_after_first_form_view(self):
+        self.event('signup_form_view',visitor=str(uuid4()),age='50 minutes')
+        self.event();self.event('signup_view',age='45 minutes');self.event('signup_start',age='40 minutes')
+        d=self.flow()
+        self.assertEqual([s['chegaram'] for s in d['telas']],[1,1,0,0,0])
+        self.assertEqual(self.stage(d,'email')['sairam'],1)
+        self.assertEqual(self.stage(d,'email')['vistas'],1)
+        self.assertEqual(self.stage(d,'conta')['vistas'],0)
+    def test_email_typed_then_left_before_first_form_view(self):
+        self.event();self.event('signup_view',age='45 minutes');self.event('signup_start',age='40 minutes')
+        self.event('signup_form_view',visitor=str(uuid4()),age='30 minutes')
+        d=self.flow()
+        self.assertEqual([s['chegaram'] for s in d['telas']],[1,1,1,0,0])
+        self.assertEqual(self.stage(d,'conta')['sairam'],1);self.assertEqual(self.stage(d,'conta')['vistas'],1)
+    def test_email_typed_without_any_real_form_view(self):
+        self.event();self.event('signup_start',age='40 minutes')
+        self.assertEqual(self.stage(self.flow(),'conta')['chegaram'],1)
+        for trafego in ['interno','automatico']: self.event('signup_form_view',visitor=str(uuid4()),age='50 minutes',trafego=trafego)
+        self.assertEqual(self.stage(self.flow(),'conta')['chegaram'],1)
+        self.event('signup_form_view',visitor=str(uuid4()),age='50 minutes',trafego=None)
+        self.assertEqual(self.stage(self.flow(),'conta')['chegaram'],0)
+    def test_other_account_evidence_always_counts(self):
+        for proof in ['signup_form_view','signup_submit','signup_success','account']:
+            with self.subTest(proof=proof):
+                self.cur.execute('SAVEPOINT scenario')
+                self.event('signup_form_view',visitor=str(uuid4()),age='50 minutes');self.event()
+                self.event('signup_start',age='45 minutes')
+                self.profile() if proof=='account' else self.event(proof,age='40 minutes')
+                self.assertEqual(self.stage(self.flow(),'conta')['chegaram'],1)
+                self.assertEqual(self.stage(self.flow(),'conta')['vistas'],1);self.cur.execute('ROLLBACK TO scenario')
+    def test_account_measurement_start_ignores_signup_start(self):
+        self.event('signup_start',age='3 hours');self.event('signup_submit',age='2 hours')
+        d=self.flow();self.cur.execute("SELECT (%s::timestamptz=now()-interval '2 hours'),(%s::timestamptz=now()-interval '3 hours')",(self.stage(d,'conta')['medicao_desde'],self.stage(d,'email')['medicao_desde']))
+        self.assertEqual(self.cur.fetchone(),(True,True))
+    def test_user_without_profile_event_is_recorded(self):
+        self.auth(USER)
+        for name,event in [('rpc_landing_track','landing_view'),('rpc_signup_track','signup_success')]:
+            with self.subTest(rpc=name):
+                self.assertTrue(self.value('SELECT '+name+'(%s,%s)',(event,VISITOR)))
+                self.assertEqual(self.value('SELECT count(*) FROM landing_events WHERE event=%s AND user_id=%s',(event,USER)),1)
+        self.assertEqual(self.value('SELECT count(*) FROM visitor_accounts'),0)
+    def test_permissions_and_planner_preserved(self):
+        q="SELECT has_function_privilege(%s,oid,'EXECUTE') FROM pg_proc WHERE proname=%s"
+        for role,name,ok in [('anon','rpc_landing_track',True),('anon','rpc_signup_track',True),('authenticated','rpc_signup_track',True),('authenticated','admin_fluxo_telas',True),('anon','admin_fluxo_telas',False)]:
+            self.assertEqual(self.value(q,(role,name)),ok)
     def test_only_one_rpc_signature(self):
         self.assertEqual(self.value("SELECT count(*) FROM pg_proc WHERE proname='rpc_landing_track'"),1)
         self.assertEqual(self.value("SELECT count(*) FROM pg_proc WHERE proname='rpc_signup_track'"),1)
