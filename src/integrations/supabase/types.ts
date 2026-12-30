@@ -4439,6 +4439,7 @@ export type Database = {
           reason: string | null
           reminder_1d_at: string | null
           reminder_3d_at: string | null
+          retomar_em: string | null
           seller_ready_at: string | null
           status: string
           support_notified_at: string | null
@@ -4460,6 +4461,7 @@ export type Database = {
           reason?: string | null
           reminder_1d_at?: string | null
           reminder_3d_at?: string | null
+          retomar_em?: string | null
           seller_ready_at?: string | null
           status?: string
           support_notified_at?: string | null
@@ -4480,6 +4482,7 @@ export type Database = {
           reason?: string | null
           reminder_1d_at?: string | null
           reminder_3d_at?: string | null
+          retomar_em?: string | null
           seller_ready_at?: string | null
           status?: string
           support_notified_at?: string | null
@@ -7318,6 +7321,10 @@ export type Database = {
           ml_item_id: string
           user_id: string
         }[]
+      }
+      avisar_fila_de_fotos_parada: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       c7_adiantamento_perder: {
         Args: { p_admin: string; p_id: string; p_motivo: string }

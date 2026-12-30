@@ -841,6 +841,13 @@
       "when": 1798589096786,
       "tag": "0119_0119_simulacao_rapida_e_painel_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1798595843309,
+      "tag": "0120_0120_fila_de_fotos_e_avisos",
+      "breakpoints": true
     }
   ]
 }
