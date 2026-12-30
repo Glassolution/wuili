@@ -869,6 +869,48 @@
       "when": 1798645732764,
       "tag": "0123_0123_acesso_ao_painel",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1798657561026,
+      "tag": "0124_fluxo_telas_eventos_vinculos_pagamentos",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1798657847936,
+      "tag": "0125_fluxo_telas_consultas_agregadas",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798658067395,
+      "tag": "0126_fluxo_telas_vinculos_em_lote",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1798658122047,
+      "tag": "0127_fluxo_telas_visitantes_sem_cruzamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1798658254626,
+      "tag": "0128_fluxo_telas_plano_de_execucao",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1798658398034,
+      "tag": "0129_fluxo_telas_evidencia_e_limite_tolerante",
+      "breakpoints": true
     }
   ]
 }

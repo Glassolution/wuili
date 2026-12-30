@@ -1,0 +1,1 @@
+ALTER FUNCTION public.admin_fluxo_telas(timestamptz,timestamptz,text,text[]) SET enable_nestloop TO off;

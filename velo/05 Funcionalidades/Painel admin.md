@@ -88,6 +88,13 @@ fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx
 - As demais telas usam a moldura e o cabeçalho novos, mas o miolo ainda está no desenho anterior.
 
 
+## Fluxo preciso no banco — 30/12/2026
+- Migrations 0124–0129: `landing_events.user_id/client_event_id`, eventos idempotentes, limite aproximado de 500 por UUID em 24h, `visitor_accounts` (admin lê, servidor grava; 5.627 vínculos de perfil).
+- `admin_fluxo_telas(p_from,p_to,p_device,p_telas)` agrega landing/email/conta/planos/pagamento, elimina clientes antigos/internos/robôs, une navegadores sem unir contas de aparelho dividido, e preserva primeiros pagamentos históricos confirmados cancelados/reembolsados. `payload.currentCycle.amount` positivo autorizado quando `amount` é nulo.
+- `rpc_landing_track/rpc_signup_track` ganharam `p_event_id uuid DEFAULT NULL` no fim, sem sobrecarga antiga; usuário vem de `auth.uid()`. O site não foi alterado: outra pessoa ligará os novos eventos/consulta.
+- Classificação do Rastreio extraída byte-equivalente para função interna; RPCs de coorte intactas. 30 testes isolados com rollback; acesso real comum/anon 403/401. Corpo SQL por SELECT, nove recortes às 19:18 UTC; EXPLAIN com plano em lote: 30d 688ms, 90d 2752ms. `enable_nestloop=off` apenas dentro da nova RPC, sem configuração global.
+- Pendente: chamar a nova RPC como admin em produção e medir ponta a ponta (sessão do solicitante sem `is_admin`). Relatório em `supabase/tests/fluxo_telas_20261230.md`; testes em `supabase/tests/fluxo_telas_test.py`.
+
 ## Rastreio — consultas otimizadas (03/12/2026)
 - `rpc_admin_cohort_funnel` e `rpc_admin_cohort_entry` mantêm assinaturas, colunas, números, filtros e guarda `is_admin(auth.uid())`. Entrada/onboarding continuam buscando eventos históricos do visitante, sem limitar esses vínculos ao período.
 - Coorte materializada antes dos eventos, projeções estreitas e eventos relevantes agregados por usuário; seis índices parciais cobrem visitante/evento, início do onboarding, data de eventos e visitas ao catálogo. Índices existentes de perfis/usuário/data reutilizados; estas RPCs não leem sessões.

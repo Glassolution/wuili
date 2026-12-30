@@ -1,3 +1,9 @@
+## Precisão do fluxo — 30/12/2026
+- [x] Migrations 0124–0129 aplicadas: eventos idempotentes, limite aproximado autorizado, vínculos e medição agregada; sem mudança de telas ou contagens de coorte antigas.
+- [x] Valor original de pagamentos históricos confirmados incluído, com exclusão de teste, bloqueio, duplicidade e cortesia.
+- [x] 30 testes SQL isolados com rollback; Rastreio equivalente nos fixtures e 401/403 reais no acesso não autorizado. SELECT dos nove recortes às 19:18 UTC; corpo SQL com EXPLAIN 30/90 d = 688/2752 ms.
+- [ ] Chamada real da RPC como admin e cronometração ponta a ponta: aguardam sessão administrativa autorizada; a sessão do solicitante não tem is_admin. Frontend fica para a outra pessoa, conforme escopo.
+
 ## Acesso pago no servidor — 30/12/2026
 - [x] Aplicar a migration de consulta do acesso, sem mudar RLS.
 - [x] Proteger 13 funções, zerar cotas grátis e remover publicação incluída do Tilo, preservando reparos internos e recursos excluídos.

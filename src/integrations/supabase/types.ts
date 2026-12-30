@@ -3527,6 +3527,7 @@ export type Database = {
       landing_events: {
         Row: {
           browser_kind: string | null
+          client_event_id: string | null
           created_at: string
           detail: string | null
           device: string | null
@@ -3535,6 +3536,7 @@ export type Database = {
           origem: string | null
           referrer: string | null
           trafego: string | null
+          user_id: string | null
           utm_campaign: string | null
           utm_medium: string | null
           visitor_id: string | null
@@ -3542,6 +3544,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           browser_kind?: string | null
+          client_event_id?: string | null
           created_at?: string
           detail?: string | null
           device?: string | null
@@ -3550,12 +3553,14 @@ export type Database = {
           origem?: string | null
           referrer?: string | null
           trafego?: string | null
+          user_id?: string | null
           utm_campaign?: string | null
           utm_medium?: string | null
           visitor_id?: string | null
         }
         Update: {
           browser_kind?: string | null
+          client_event_id?: string | null
           created_at?: string
           detail?: string | null
           device?: string | null
@@ -3564,6 +3569,7 @@ export type Database = {
           origem?: string | null
           referrer?: string | null
           trafego?: string | null
+          user_id?: string | null
           utm_campaign?: string | null
           utm_medium?: string | null
           visitor_id?: string | null
@@ -7110,6 +7116,43 @@ export type Database = {
         }
         Relationships: []
       }
+      visitor_accounts: {
+        Row: {
+          first_linked_at: string
+          source: string
+          user_id: string
+          visitor_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          first_linked_at?: string
+          source: string
+          user_id: string
+          visitor_id: string
+        }
+        Update: {
+          first_linked_at?: string
+          source?: string
+          user_id?: string
+          visitor_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "visitor_accounts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "admin_users_latest"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "visitor_accounts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       visitor_origins: {
         Row: {
           fbc: string | null
@@ -7248,6 +7291,15 @@ export type Database = {
       }
     }
     Functions: {
+      admin_fluxo_telas: {
+        Args: {
+          p_device?: string
+          p_from: string
+          p_telas?: string[]
+          p_to: string
+        }
+        Returns: Json
+      }
       admin_mark_support_ticket_seen: {
         Args: { p_ticket_id: string }
         Returns: string
@@ -7714,6 +7766,30 @@ export type Database = {
           p_url: string
         }
         Returns: undefined
+      }
+      fluxo_numero: { Args: { p_value: string }; Returns: number }
+      fluxo_primeiros_pagamentos: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          fonte: string
+          pago_em: string
+          reembolsado: boolean
+          subscription_id: string
+          user_id: string
+        }[]
+      }
+      fluxo_timestamp: { Args: { p_value: string }; Returns: string }
+      fluxo_uuid: { Args: { p_value: string }; Returns: string }
+      fluxo_visitas_classificadas: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          created_at: string
+          device: string
+          id: string
+          rajada: boolean
+          tipo: string
+          visitor_id: string
+        }[]
       }
       get_aliexpress_cron_status: {
         Args: Record<PropertyKey, never>
@@ -8293,6 +8369,7 @@ export type Database = {
           p_browser?: string
           p_device?: string
           p_event: string
+          p_event_id?: string
           p_origem?: string
           p_referrer?: string
           p_trafego?: string
@@ -8321,6 +8398,7 @@ export type Database = {
           p_detail?: string
           p_device?: string
           p_event: string
+          p_event_id?: string
           p_origem?: string
           p_referrer?: string
           p_trafego?: string
