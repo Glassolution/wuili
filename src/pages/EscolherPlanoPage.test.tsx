@@ -2,10 +2,11 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { auth, atribuirCadastroOAuth, attachReferralToCurrentUser } = vi.hoisted(() => ({
+const { auth, atribuirCadastroOAuth, attachReferralToCurrentUser, trackSignup } = vi.hoisted(() => ({
   auth: { user: null as unknown, role: "user", loading: false },
   atribuirCadastroOAuth: vi.fn(),
   attachReferralToCurrentUser: vi.fn(),
+  trackSignup: vi.fn(),
 }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {}, isSupabaseEnabled: true }));
@@ -13,7 +14,7 @@ vi.mock("@/hooks/useAcessoPago", () => ({ useAcessoPago: () => ({ acesso: "sem_p
 vi.mock("@/hooks/useLandingStats", () => ({ useLandingStats: () => ({}) }));
 vi.mock("@/lib/mobileHomeTracking", () => ({ trackMobileHomeEvent: vi.fn() }));
 vi.mock("@/lib/validapayCheckout", () => ({ startValidaPayCheckout: vi.fn() }));
-vi.mock("@/lib/signupFunnel", () => ({ atribuirCadastroOAuth }));
+vi.mock("@/lib/signupFunnel", () => ({ atribuirCadastroOAuth, trackSignup }));
 vi.mock("@/lib/affiliateFunnel", () => ({ attachReferralToCurrentUser }));
 vi.mock("@/lib/acessoPago", async (original) => ({
   ...(await original<typeof import("@/lib/acessoPago")>()),
@@ -55,5 +56,6 @@ describe("tela de planos na conta nova", () => {
     abrir();
     expect(atribuirCadastroOAuth).toHaveBeenCalledWith(auth.user);
     expect(attachReferralToCurrentUser).toHaveBeenCalledWith("u1");
+    expect(trackSignup).toHaveBeenCalledWith("plans_view");
   });
 });

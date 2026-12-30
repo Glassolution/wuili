@@ -1,90 +1,45 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { caminhosDaVelo } from "@/lib/lousa/fluxo";
-import { CHEGOU, contarFluxo, type DadosDoFluxo } from "@/lib/lousa/numerosDoFluxo";
+import { TELAS_MEDIDAS, buscarFluxo } from "@/lib/lousa/numerosDoFluxo";
 
-vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
 
-const TELAS = ["landing", "email", "conta", "planos", "pagamento"];
-const hora = (h: number) => new Date(Date.UTC(2026, 11, 30, h)).toISOString();
-const visita = (visitor_id: string, extra: Partial<DadosDoFluxo["visitas"][number]> = {}) =>
-  ({ visitor_id, device: "mobile", created_at: hora(10), tipo: "real" as const, ...extra });
-const evento = (visitor_id: string, event: string, h = 11) => ({ visitor_id, event, created_at: hora(h) });
-const conta = (id: string, h = 12) => ({ user_id: `u-${id}`, visitor_id: id, created_at: hora(h) });
-const montar = (dados: Partial<DadosDoFluxo>): DadosDoFluxo => ({
-  visitas: [],
-  cadastros: [],
-  contas: [],
-  contasNosPlanos: [],
-  assinaturas: [],
-  ...dados,
-});
+const DE = Date.UTC(2026, 11, 24, 3);
+const ATE = Date.UTC(2026, 11, 30, 19);
+const tela = (id: string, chegaram: number, sairam: number) => ({ id, chegaram, sairam, passaram: chegaram - sairam, vistas: chegaram });
+
+beforeEach(() => rpc.mockReset());
 
 describe("números do fluxo", () => {
-  it.each(["celular", "computador"] as const)("mede toda tela até o pagamento (%s)", (aparelho) => {
-    const ids = caminhosDaVelo({ aparelho, produtoId: "p" })[0].telas.map((tela) => tela.id);
-    for (const id of ids.slice(0, ids.indexOf("pagamento") + 1)) expect(CHEGOU[id], id).toBeTypeOf("function");
+  it.each(["celular", "computador"] as const)("o banco mede toda tela até o pagamento, na ordem (%s)", (aparelho) => {
+    const ids = caminhosDaVelo({ aparelho, produtoId: "p" })[0].telas.map((t) => t.id);
+    expect(ids.slice(0, ids.indexOf("pagamento") + 1)).toEqual(TELAS_MEDIDAS);
   });
 
-  it("acompanha as mesmas pessoas e marca onde mais saem", () => {
-    const dados = montar({
-      visitas: ["so-viu-1", "so-viu-2", "so-viu-3", "email", "digitou", "planos", "pagamento", "pagou"].map((id) => visita(id)),
-      cadastros: ["email", "digitou", "planos", "pagamento", "pagou"]
-        .map((id) => evento(id, "signup_view"))
-        .concat(evento("digitou", "signup_start")),
-      contas: [conta("planos"), conta("pagamento"), conta("pagou")],
-      contasNosPlanos: ["u-planos", "u-pagamento", "u-pagou"],
-      assinaturas: [
-        { user_id: "u-pagamento", status: "pending" },
-        { user_id: "u-pagou", status: "pending" },
-        { user_id: "u-pagou", status: "active" },
-      ],
+  it("pede o período e o aparelho certos e marca onde mais saem", async () => {
+    rpc.mockResolvedValue({ data: { telas: [tela("landing", 142, 63), tela("email", 79, 14), tela("conta", 65, 48)] }, error: null });
+    const numeros = await buscarFluxo(DE, ATE, "computador", ["landing", "email", "conta"]);
+    expect(rpc).toHaveBeenCalledWith("admin_fluxo_telas", {
+      p_from: "2026-12-24T03:00:00.000Z",
+      p_to: "2026-12-30T19:00:00.000Z",
+      p_device: "desktop",
+      p_telas: ["landing", "email", "conta"],
     });
-    expect(contarFluxo(dados, TELAS, "celular")).toEqual({
-      landing: { chegaram: 8, passaram: 5, sairam: 3, maiorSaida: true },
-      email: { chegaram: 5, passaram: 4, sairam: 1, maiorSaida: false },
-      conta: { chegaram: 4, passaram: 3, sairam: 1, maiorSaida: false },
-      planos: { chegaram: 3, passaram: 2, sairam: 1, maiorSaida: false },
-      pagamento: { chegaram: 2, passaram: 1, sairam: 1, maiorSaida: false },
-    });
+    expect(numeros.landing).toEqual({ chegaram: 142, passaram: 79, sairam: 63, maiorSaida: true });
+    expect(numeros.conta.maiorSaida).toBe(false);
   });
 
-  it("não conta robô, teste da equipe, outro aparelho nem visita repetida", () => {
-    const dados = montar({
-      visitas: [
-        visita("a"),
-        visita("a", { created_at: hora(9) }),
-        visita("robo", { tipo: "automatico" }),
-        visita("equipe", { tipo: "interno" }),
-        visita("pc", { device: "desktop" }),
-      ],
-    });
-    expect(contarFluxo(dados, TELAS, "celular").landing.chegaram).toBe(1);
-    expect(contarFluxo(dados, TELAS, "computador").landing.chegaram).toBe(1);
+  it("sem ninguém no período, não aponta tela nenhuma", async () => {
+    rpc.mockResolvedValue({ data: { telas: TELAS_MEDIDAS.map((id) => tela(id, 0, 0)) }, error: null });
+    const numeros = await buscarFluxo(DE, ATE, "celular", TELAS_MEDIDAS);
+    expect(Object.values(numeros).some((n) => n.maiorSaida)).toBe(false);
   });
 
-  it("deixa de fora quem já era cliente", () => {
-    const dados = montar({
-      visitas: ["novo", "entrou", "conta-antes", "antigo"].map((id) => visita(id)),
-      cadastros: [evento("entrou", "signup_view"), evento("entrou", "login_success")],
-      contas: [conta("conta-antes", 8)],
-    });
-    expect(contarFluxo(dados, TELAS, "celular", ["antigo"]).landing.chegaram).toBe(1);
-  });
-
-  it("quem cria a conta com Google passa pelas telas do meio", () => {
-    const dados = montar({
-      visitas: [visita("g")],
-      cadastros: [evento("g", "signup_view")],
-      contas: [conta("g")],
-      contasNosPlanos: ["u-g"],
-    });
-    const numeros = contarFluxo(dados, TELAS, "celular");
-    expect(numeros.conta).toMatchObject({ chegaram: 1, sairam: 0 });
-    expect(numeros.planos).toMatchObject({ chegaram: 1, sairam: 1, maiorSaida: true });
-  });
-
-  it("sem ninguém no período, não aponta tela nenhuma", () => {
-    const numeros = Object.values(contarFluxo(montar({}), TELAS, "celular"));
-    expect(numeros.every((n) => n.chegaram === 0 && !n.maiorSaida)).toBe(true);
+  it("erro ou resposta vazia vira falha, nunca zero", async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: new Error("statement timeout") });
+    await expect(buscarFluxo(DE, ATE, "celular", TELAS_MEDIDAS)).rejects.toThrow("statement timeout");
+    rpc.mockResolvedValueOnce({ data: null, error: null });
+    await expect(buscarFluxo(DE, ATE, "celular", TELAS_MEDIDAS)).rejects.toThrow("sem telas");
   });
 });

@@ -55,22 +55,27 @@ export function detectInAppBrowser(): string | null {
 export function trackSignup(event: string, detail?: string) {
   try {
     const origem = readOrigin();
+    const evento = {
+      p_event: event,
+      p_visitor_id: getVisitorId(),
+      p_device: getDevice(),
+      p_detail: detail ?? null,
+      p_referrer: typeof document !== "undefined" ? document.referrer || null : null,
+      p_origem: origem.utm_source || origem.signup_source || null,
+      p_browser: detectInAppBrowser() ? "interno" : "normal",
+      p_trafego: tipoDeTrafegoAtual(),
+      // Com o mesmo id o banco grava uma vez só, então dá para tentar de novo.
+      p_event_id: crypto.randomUUID?.(),
+    };
     // O cliente do banco só dispara a chamada quando alguém "escuta" a promessa:
-    // sem o .then() abaixo nenhum evento de cadastro era gravado.
-    void supabase
-      .rpc("rpc_signup_track", {
-        p_event: event,
-        p_visitor_id: getVisitorId(),
-        p_device: getDevice(),
-        p_detail: detail ?? null,
-        p_referrer: typeof document !== "undefined" ? document.referrer || null : null,
-        p_origem: origem.utm_source || origem.signup_source || null,
-        p_browser: detectInAppBrowser() ? "interno" : "normal",
-        p_trafego: tipoDeTrafegoAtual(),
-      })
-      .then(({ error }) => {
-        if (error) console.warn("[medição] cadastro não registrado:", error.message);
+    // sem o .then() nenhum evento de cadastro era gravado.
+    const enviar = (deNovo: boolean) =>
+      void supabase.rpc("rpc_signup_track", evento).then(({ error }) => {
+        if (!error) return;
+        if (deNovo && evento.p_event_id) window.setTimeout(() => enviar(false), 2000);
+        else console.warn("[medição] cadastro não registrado:", error.message);
       });
+    enviar(true);
   } catch {
     /* medição nunca pode atrapalhar o cadastro */
   }

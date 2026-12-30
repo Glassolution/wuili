@@ -14,7 +14,7 @@ import { Maximize, Minus, Monitor, Plus, Smartphone } from "lucide-react";
 import { supabase, supabaseUrl } from "@/integrations/supabase/client";
 import { listarOpcoesDaFornecedora } from "../../../../supabase/functions/_shared/supplierOptions";
 import { MEDIDAS, caminhosDaVelo, nomeDoQuadro, type Aparelho, type TelaDoFluxo } from "@/lib/lousa/fluxo";
-import { buscarClientesAntigos, buscarFluxo, contarFluxo } from "@/lib/lousa/numerosDoFluxo";
+import { buscarFluxo } from "@/lib/lousa/numerosDoFluxo";
 import { PRESETS, belemKey, buildWindow, isTimeout, type Preset } from "@/lib/adminRastreioAcessos";
 import { AdminDateRangePicker, type DateRange } from "@/components/admin/AdminDateRangePicker";
 import { NumerosDaTela } from "@/components/admin/lousa/NumerosDaTela";
@@ -154,30 +154,18 @@ export const LousaDoFluxo = ({ extra }: { extra?: ReactNode }) => {
   }, []);
   const periodo = useMemo(() => buildWindow(preset, custom, agora), [preset, custom, agora]);
   const fim = periodo.from + periodo.span;
+  const contadas = useMemo(() => {
+    const ids = caminhos[0].telas.map((tela) => tela.id);
+    return ids.slice(0, ids.indexOf("pagamento") + 1);
+  }, [caminhos]);
   const fluxo = useQuery({
-    queryKey: ["admin-lousa-fluxo", periodo.from, fim],
-    queryFn: () => buscarFluxo(periodo.from, fim),
+    queryKey: ["admin-lousa-fluxo", periodo.from, fim, aparelho, contadas],
+    queryFn: () => buscarFluxo(periodo.from, fim, aparelho, contadas),
     placeholderData: keepPreviousData,
     refetchInterval: 5 * 60_000,
     staleTime: 60_000,
     retry: (vezes, erro) => !isTimeout(erro) && vezes < 1,
   });
-  const antigos = useQuery({
-    queryKey: ["admin-lousa-clientes-antigos", periodo.range.startKey],
-    queryFn: () => buscarClientesAntigos(periodo.from),
-    placeholderData: keepPreviousData,
-    staleTime: Infinity,
-    retry: (vezes, erro) => !isTimeout(erro) && vezes < 1,
-  });
-  const contadas = useMemo(() => {
-    const ids = caminhos[0].telas.map((tela) => tela.id);
-    return ids.slice(0, ids.indexOf("pagamento") + 1);
-  }, [caminhos]);
-  const numeros = useMemo(
-    () => (fluxo.data && antigos.data ? contarFluxo(fluxo.data, contadas, aparelho, antigos.data) : undefined),
-    [fluxo.data, antigos.data, contadas, aparelho],
-  );
-  const semNumeros = fluxo.isError || antigos.isError;
 
   // Fila: uma tela só abre quando as anteriores terminaram, para não pesar.
   const abertas = useMemo(() => {
@@ -333,11 +321,11 @@ export const LousaDoFluxo = ({ extra }: { extra?: ReactNode }) => {
                 situacao={situacoes[tela.id] ?? {}}
                 carregar={abertas.has(tela.id)}
                 numeros={
-                  caminho === caminhos[0] && contadas.includes(tela.id) && !semNumeros ? (
+                  caminho === caminhos[0] && contadas.includes(tela.id) && !fluxo.isError ? (
                     <NumerosDaTela
-                      numeros={numeros?.[tela.id]}
+                      numeros={fluxo.data?.[tela.id]}
                       ultima={tela.id === contadas[contadas.length - 1]}
-                      trocando={fluxo.isPlaceholderData || antigos.isPlaceholderData}
+                      trocando={fluxo.isPlaceholderData}
                     />
                   ) : null
                 }
@@ -372,16 +360,10 @@ export const LousaDoFluxo = ({ extra }: { extra?: ReactNode }) => {
         {extra}
       </div>
 
-      {semNumeros ? (
+      {fluxo.isError ? (
         <p className="lousa-falha" role="alert" data-lousa-controle>
           Não foi possível carregar os números das telas.
-          <button
-            type="button"
-            onClick={() => {
-              if (fluxo.isError) void fluxo.refetch();
-              if (antigos.isError) void antigos.refetch();
-            }}
-          >
+          <button type="button" onClick={() => void fluxo.refetch()}>
             Tentar de novo
           </button>
         </p>

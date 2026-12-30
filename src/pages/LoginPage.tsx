@@ -436,6 +436,11 @@ const LoginPage = () => {
     if (detectInAppBrowser()) trackSignup("signup_inapp_browser", detectInAppBrowser() ?? undefined);
   }, []);
 
+  // A etapa "Criar conta" abre na mesma página do e-mail: sem isto não dá para saber quem chegou nela.
+  useEffect(() => {
+    if (step === "signup") trackSignup("signup_form_view");
+  }, [step]);
+
   /*
     Fecha o funil da landing: sem este evento dá para saber quantas pessoas
     clicaram no botão, mas não quantas realmente chegaram à tela de cadastro.

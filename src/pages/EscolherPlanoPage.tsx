@@ -31,7 +31,7 @@ import { attachReferralToCurrentUser } from "@/lib/affiliateFunnel";
 import { linkDoWhatsApp } from "@/lib/contatoSuporte";
 import { trackMobileHomeEvent } from "@/lib/mobileHomeTracking";
 import type { VeloPaidPlanId } from "@/lib/planPricing";
-import { atribuirCadastroOAuth } from "@/lib/signupFunnel";
+import { atribuirCadastroOAuth, trackSignup } from "@/lib/signupFunnel";
 import { startValidaPayCheckout } from "@/lib/validapayCheckout";
 import { monthlyRenewalDisclosure } from "../../supabase/functions/_shared/monthlyRenewal";
 
@@ -114,6 +114,7 @@ const EscolherPlanoPage = () => {
     if (!userId || acesso !== "sem_plano") return;
     let cancelado = false;
     trackMobileHomeEvent(userId, "plans_open", { detail: ORIGEM });
+    trackSignup("plans_view");
     void conferirPagamento().then((pago) => {
       if (pago && !cancelado) navigate("/dashboard", { replace: true });
     });
