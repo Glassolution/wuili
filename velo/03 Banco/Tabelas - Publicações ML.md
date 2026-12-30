@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-11-08
+atualizado: 2026-12-29
 fontes: [src/integrations/supabase/types.ts, AGENTS.md]
 ---
 # Tabelas — Publicações no Mercado Livre
@@ -13,3 +13,4 @@ fontes: [src/integrations/supabase/types.ts, AGENTS.md]
 - Views: `ml_orders_view`, `v_ml_category_predictions_last_30d`.
 
 Ver também: [[Publicação no Mercado Livre]], [[Mercado Livre]].
+- Drizzle `0121` em `user_publications`: `pausa_erro`, `pausa_erro_em` (ML recusou pausar) e `sem_mercado_envios_em` (entrega a combinar) → [[Publicação no Mercado Livre]].

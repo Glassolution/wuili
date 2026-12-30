@@ -41,14 +41,16 @@ export function normTexto(v: unknown): string {
 // A C7 cadastra a faixa de preço como se fosse variação ("Compra: Atacado",
 // "Compra: Dropshipping", "Compra: Grupo Vip"). Não é variação de verdade e
 // nunca entra na ligação.
-const DIMENSOES_FALSAS = new Set(["compra", "faixa", "faixa de preco", "tier", "tabela", "tabela de preco"]);
-const VALORES_DE_FAIXA = new Set(["atacado", "dropshipping", "drop", "grupo vip", "vip", "varejo"]);
+const DIMENSOES_FALSAS = new Set(["compra", "compras", "faixa", "faixa de preco", "tier", "tabela", "tabela de preco"]);
+const VALOR_DE_FAIXA = /^(preco |valor |tabela )?(de |do |para )?(atacado|atacadista|dropshipping|drop|dropshipper|(grupo )?vip( c7| c7drop)?|varejo|revenda|revendedor|revendedores)$/;
 
 export function ehVariacaoDeFaixa(nome: unknown, valor: unknown): boolean {
-  const n = normTexto(nome);
-  const v = normTexto(valor);
-  if (DIMENSOES_FALSAS.has(n)) return true;
-  return VALORES_DE_FAIXA.has(v);
+  return DIMENSOES_FALSAS.has(normTexto(nome)) || VALOR_DE_FAIXA.test(normTexto(valor));
+}
+
+/** Só as variações de verdade (cor, tamanho, modelo). Tabela de preço da C7 nunca entra no catálogo. */
+export function semFaixas<T extends { name?: unknown; value?: unknown }>(variantes: T[]): T[] {
+  return variantes.filter((v) => !ehVariacaoDeFaixa(v?.name, v?.value));
 }
 
 export function gtinValido(v: unknown): string | null {

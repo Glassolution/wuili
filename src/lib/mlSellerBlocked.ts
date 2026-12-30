@@ -56,24 +56,6 @@ export function infoFaltanteDoVendedor(codes: string[] | undefined | null): Info
 
   const has = (...needles: string[]) => normalized.some((code) => needles.some((n) => code.includes(n)));
 
-  // Conta sem Mercado Envios aceito: anúncio publicado em me2 vira
-  // "Entrega a combinar" (sem etiqueta), o que quebra o pós-venda da Velo.
-  if (has("mercadoenvios")) {
-    return {
-      titulo: "Seu Mercado Envios ainda não está ativo",
-      explicacao:
-        "Seu anúncio foi publicado, mas o Mercado Livre deixou a entrega como “a combinar”. Assim a etiqueta não é gerada quando você vende.",
-      passos: [
-        "Acesse mercadolivre.com.br e entre na sua conta.",
-        "Abra “Meus anúncios” e edite o anúncio que você acabou de publicar.",
-        "Na parte de Entrega, escolha Mercado Envios e salve.",
-        "Se a opção não aparecer, complete seu endereço em “Minha conta” e tente de novo.",
-      ],
-      url: "https://www.mercadolivre.com.br/anuncios/lista",
-      botao: "Abrir meus anúncios no Mercado Livre",
-    };
-  }
-
   if (has("address", "endereco")) {
     return {
       titulo: "Falta o endereço de cadastro",

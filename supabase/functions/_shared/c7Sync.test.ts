@@ -235,7 +235,6 @@ describe("produto ligado por variação (um produto da API por variação)", () 
     expect(r.patch.stock_quantity).toBe(4);
     expect(r.patch.is_active).toBeUndefined();
     expect(r.patch.variants).toEqual([
-      variants[0],
       { ...variants[1], stock: 4, stock_managed: true },
       { ...variants[2], stock: 0, stock_managed: true },
       { ...variants[3], stock: 0, stock_managed: true },
@@ -391,5 +390,42 @@ describe("estoque por variação quando a C7 troca os ids das opções (29/12/20
     ]), on);
     expect(resumo(r)).toEqual([["novo", 3, true], [null, 2, true]]);
     expect(r.religadas).toBe(1);
+  });
+});
+
+describe("tabela de preço da C7 não é variação (29/12/2026)", () => {
+  const faixas = [["Compra", "Atacado", 55], ["Compra", "Dropshipping", 60], ["Compra", "Grupo Vip", 54], ["Compra", "35", 35]]
+    .map(([name, value, cost_price]) => ({ name, value, cost_price }));
+  const carregador = prod({ preco: 50, estoque: { disponivel: true, quantidade: 8 } });
+  it("vira produto sem variação, com o custo da API", () => {
+    const r = calcularAtualizacao(linha({ cost_price: 50, variants: faixas }), carregador, { travaPrecos: false, agora });
+    expect(r.patch.variants).toEqual([]);
+    expect(r.patch.cost_price).toBeUndefined();
+    expect(r.patch.stock_quantity).toBe(8);
+    expect(calcularAtualizacao(linha({ cost_price: 50, stock_quantity: 8, variants: [] }), carregador, { travaPrecos: false, agora }).patch).toEqual({});
+  });
+  it("com cor de verdade junto, só a faixa sai", () => {
+    const cor = { name: "Cor", value: "Azul", c7_product_id: "a1", stock: 1, stock_managed: true };
+    const r = calcularAtualizacaoPorVariacao(linha({ variants: [faixas[0], cor] }), new Map([["a1", prod({ id: "a1" })]]), { travaPrecos: false, agora, usarPrecoApi: false });
+    expect(r.patch.variants).toEqual([{ ...cor, stock: 10 }]);
+  });
+});
+
+describe("custo do produto puxado pela troca de variação (kit beyblade, 29/12/2026)", () => {
+  const api = prod({ preco: 29, variacoes: [{ nome: "Modelo", opcoes: [{ id: "k", nome: "Kit 4", preco: 29, estoque: 5 }] }] });
+  const l = linha({ cost_price: 17.5, variants: [{ name: "Modelo", value: "Kit 4", c7_variation_id: "k", cost_price: 35 }] });
+  const opts = { travaPrecos: false, agora };
+  it("17,50 → 29,00 espera a revisão; estoque continua atualizando", () => {
+    const r = calcularAtualizacao(l, api, opts);
+    expect(r.patch.cost_price).toBeUndefined();
+    expect(r.revisao).toMatchObject({ custo_atual: 17.5, custo_api: 29 });
+    expect(r.patch.variants).toMatchObject([{ stock: 5 }]);
+  });
+  it("aprovado pelo admin, o custo passa", () => {
+    const r = calcularAtualizacao({ ...l, c7_preco_revisao: { ...calcularAtualizacao(l, api, opts).revisao!, aprovar: true } }, api, opts);
+    expect(r.patch.cost_price).toBe(29);
+  });
+  it("mudança pequena segue direto", () => {
+    expect(calcularAtualizacao({ ...l, cost_price: 27 }, api, opts).patch.cost_price).toBe(29);
   });
 });

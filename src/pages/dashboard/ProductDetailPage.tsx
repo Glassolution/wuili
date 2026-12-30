@@ -27,6 +27,7 @@ type Publication = {
   paused_reason?: string | null;
   preco_recusado_custo?: number | null;
   preco_sugerido?: number | null;
+  sem_mercado_envios_em?: string | null;
 };
 
 // Retorno da edge function ml-item-details (fotos e status vivos no ML).
@@ -339,6 +340,14 @@ const ProductDetailPage = () => {
               className="h-10 shrink-0 rounded-xl bg-[#111111] px-4 text-[13px] font-medium text-white transition-colors hover:bg-black/90 disabled:opacity-50"
             >
               {retailPrice === aviso.sugerido ? "Agora salve as alterações" : "Usar preço sugerido"}
+            </button>
+          ) : aviso.ativarEnvio ? (
+            <button
+              type="button"
+              onClick={() => navigate("/dashboard/publicacoes?ativar-envio=1")}
+              className="h-10 shrink-0 rounded-xl bg-[#111111] px-4 text-[13px] font-medium text-white transition-colors hover:bg-black/90"
+            >
+              Ver como ativar
             </button>
           ) : (
             <button

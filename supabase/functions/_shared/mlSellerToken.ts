@@ -74,6 +74,9 @@ export async function getSellerAccessToken(
     .select("access_token, refresh_token, expires_at, ml_user_id, refresh_failed_at")
     .eq("user_id", userId)
     .eq("platform", "mercadolivre")
+    // Reconexões antigas deixaram contas com duas linhas: vale a mais recente.
+    .order("expires_at", { ascending: false, nullsFirst: false })
+    .limit(1)
     .maybeSingle();
 
   if (!integration?.access_token) {

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowUpRight,
   Check,
@@ -23,6 +23,7 @@ import { veloToast } from "@/components/ui/velo-toast";
 import MascoteVelo from "@/components/MascoteVelo";
 import { produtoPelaApi, useAcessoC7 } from "@/components/dashboard/compraC7/compraC7";
 import { avisoDoAnuncio } from "@/lib/avisoDoAnuncio";
+import AtivarMercadoEnviosModal from "@/components/dashboard/AtivarMercadoEnviosModal";
 
 /*
   Publicações (29/11/2026, pedido do dono: "como a imagem 2, mais clean"): modelo
@@ -55,6 +56,7 @@ type Publication = {
   paused_reason?: string | null;
   preco_recusado_custo?: number | null;
   preco_sugerido?: number | null;
+  sem_mercado_envios_em?: string | null;
 };
 
 type TabFilter = "all" | "active" | "draft" | "archived";
@@ -191,6 +193,14 @@ const PublicationsPage = () => {
   // Compra pela API liberada: produto ligado à C7 não mostra mais "Ver no fornecedor".
   const apiLiberada = useAcessoC7(user?.id).data?.liberado === true;
   const navigate = useNavigate();
+  // Vem da notificação e do e-mail: ?ativar-envio=MLB… abre o passo a passo do Mercado Envios.
+  const [params, setParams] = useSearchParams();
+  const [ativarEnvio, setAtivarEnvio] = useState(() => params.has("ativar-envio"));
+  useEffect(() => { if (params.has("ativar-envio")) setAtivarEnvio(true); }, [params]);
+  const fecharAtivarEnvio = useCallback(() => {
+    setAtivarEnvio(false);
+    setParams((p) => { const q = new URLSearchParams(p); q.delete("ativar-envio"); return q; }, { replace: true });
+  }, [setParams]);
   const [tab, setTab] = useState<TabFilter>("all");
   const [ordem, setOrdem] = useState<Ordem>("recentes");
   const [searchQuery, setSearchQuery] = useState("");
@@ -559,7 +569,7 @@ const PublicationsPage = () => {
                       Mercado Livre{pub.ml_item_id ? <span className="text-[#71717A]"> · {pub.ml_item_id}</span> : null}
                     </p>
                     {aviso && (
-                      <button type="button" onClick={abrir} className="mt-1 block max-w-full text-left text-[13px] font-medium leading-[17px] text-[#B45309] hover:underline">
+                      <button type="button" onClick={aviso.ativarEnvio ? () => setAtivarEnvio(true) : abrir} className="mt-1 block max-w-full text-left text-[13px] font-medium leading-[17px] text-[#B45309] hover:underline">
                         {aviso.curto}
                       </button>
                     )}
@@ -715,6 +725,7 @@ const PublicationsPage = () => {
           </div>
         ) : null}
       </section>
+      <AtivarMercadoEnviosModal open={ativarEnvio} onClose={fecharAtivarEnvio} />
     </DashboardPageShell>
   );
 };

@@ -1,8 +1,11 @@
+import { MOTIVO_MERCADO_ENVIOS, PASSOS_MERCADO_ENVIOS_TEXTO } from "./mercadoEnvios.ts";
+
 export const SUPPORT_ML_EVIDENCE_PROMPT = `Diagnóstico de anúncios e envios:
 - Para anúncio pausado, em revisão ou com problema, consulte verificar_conta_mercado_livre antes de responder. A permissão da conta para publicar não explica a pausa de um anúncio.
 - mercadoenvios, inclusive not_accepted, não comprova que Mercado Envios esteja ligado ou desligado, que falte etiqueta ou que tenha causado pausa. A Velo não bloqueia publicação por esse campo.
 - Use anuncios_pausados_registrados para explicar somente o motivo registrado na Velo, deixando claro que não é uma consulta ao estado atual do anúncio no Mercado Livre. Se houver vários, pergunte qual produto; se faltar motivo ou a consulta falhar, peça o nome ou código do anúncio e a mensagem do Mercado Livre, sem inventar causas.
 - Campos de telefone, endereço e documento omitidos na resposta não comprovam cadastro incompleto. Só informe uma pendência quando houver código explícito correspondente.
+- Anúncio publicado com "Entrega a combinar" ou sem Mercado Envios: explique que ${MOTIVO_MERCADO_ENVIOS.charAt(0).toLowerCase()}${MOTIVO_MERCADO_ENVIOS.slice(1)} Passo a passo: ${PASSOS_MERCADO_ENVIOS_TEXTO} Diga que o aviso na Velo some sozinho em até algumas horas depois de ativar. Se a pessoa já tentou e não conseguiu, chame "acionar_suporte_humano".
 - Nunca recomende criar um anúncio de teste para ativar Mercado Envios nem prometa ativação. Não use respostas anteriores da IA ou artigos como prova do estado da conta; corrija orientações anteriores que contradigam estas regras.`;
 
 type MlAccount = { nickname?: string; user_type?: string; status?: {

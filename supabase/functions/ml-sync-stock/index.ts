@@ -18,6 +18,10 @@
 //    o preço. Se o ML recusar o reajuste, o anúncio NÃO é pausado: o lojista recebe
 //    o custo novo e um preço sugerido (_shared/precoRecusado.ts).
 //  • Só mexe em anúncio de vendedor com plano (_shared/planoDoVendedor.ts).
+//  • Vendedor com plano mas com o Mercado Livre desconectado não entra no lote (a Velo não
+//    consegue pausar por ele): recebe um aviso por semana se tiver anúncio sem estoque no ar.
+//  • Pausa recusada pelo ML: confere o anúncio, tenta zerar a quantidade e, se nada servir,
+//    grava o motivo em pausa_erro e avisa o vendedor (_shared/pausaRecusada.ts).
 //  • Quem voltou a assinar: anúncio pausado por 'assinatura_encerrada' recebe preço e
 //    estoque primeiro e só então volta ao ar.
 //
@@ -36,6 +40,8 @@ import { ordenarPorPrioridade, prioridadeDaPublicacao } from "./priority.ts";
 import { isDeadRefreshError, markRefreshTokenDead } from "../_shared/mlSellerToken.ts";
 import { custoDaVariante, estoqueDaVariante } from "../_shared/estoqueVariante.ts";
 import { vendedoresComPlano } from "../_shared/planoDoVendedor.ts";
+import { vendedoresConectados } from "../_shared/vendedoresConectados.ts";
+import { decidirPausaRecusada } from "../_shared/pausaRecusada.ts";
 import { avisoPrecoRecusado, mlRecusouOPreco, precoSugerido, recusaRecente } from "../_shared/precoRecusado.ts";
 import { MOTIVO_ASSINATURA } from "../_shared/assinaturaFim.ts";
 
@@ -225,6 +231,47 @@ async function notify(supabase: Supa, userId: string, title: string, message: st
   }
 }
 
+/** Aviso que se repete no máximo uma vez por semana (por conta ou por anúncio). */
+async function avisarNaSemana(supabase: Supa, userId: string, codigo: string, title: string, message: string, actionUrl: string, mlItemId?: string) {
+  try {
+    let q = supabase.from("notifications").select("id").eq("user_id", userId).eq("metadata->>code", codigo)
+      .gte("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString()).limit(1);
+    if (mlItemId) q = q.eq("metadata->>ml_item_id", mlItemId);
+    const { data: ja } = await q;
+    if (ja?.length) return;
+    await supabase.from("notifications").insert({
+      user_id: userId, title, message, type: "warning", action_url: actionUrl, metadata: { code: codigo, ...(mlItemId ? { ml_item_id: mlItemId } : {}) },
+    });
+  } catch (e) {
+    console.warn("[ml-sync-stock] aviso semanal falhou:", (e as Error).message);
+  }
+}
+
+/** Devolve true se o anúncio saiu do ar (zerado) ou "acertado" se já não estava ativo. */
+async function tratarPausaRecusada(supabase: Supa, token: string, pub: Pub, produto: string, erro: string): Promise<"zerado" | "acertado" | "no_ar"> {
+  const res = await mlFetch(`https://api.mercadolibre.com/items/${pub.ml_item_id}?attributes=id,status,variations`, { headers: { Authorization: `Bearer ${token}` } });
+  const item = (await res.json().catch(() => null)) as { status?: string; variations?: Array<{ id: string | number }> } | null;
+  const decisao = decidirPausaRecusada({ http: res.status, status: item?.status, variacoes: (item?.variations ?? []).map((v) => v.id) });
+  if (decisao.tipo === "acertar_status") {
+    // Já não está no ar por outro motivo: só acerta o status, sem dizer que a pausa foi da Velo.
+    await supabase.from("user_publications").update({
+      status: decisao.status, pausa_erro: null, pausa_erro_em: null, stock_synced_at: new Date().toISOString(),
+    }).eq("id", pub.id);
+    return "acertado";
+  }
+  let motivo = erro;
+  if (decisao.tipo === "zerar") {
+    const z = await updateItem(token, pub.ml_item_id, decisao.corpo);
+    if (z.ok) return "zerado";
+    motivo = `${erro} | zerar: ${z.error}`;
+  } else motivo = `${erro} | leitura: HTTP ${res.status}`;
+  await supabase.from("user_publications").update({ pausa_erro: motivo.slice(0, 600), pausa_erro_em: new Date().toISOString() }).eq("id", pub.id);
+  await avisarNaSemana(supabase, pub.user_id, "PAUSA_RECUSADA", "Pause este anúncio no Mercado Livre",
+    `"${produto}" está sem estoque na fornecedora e o Mercado Livre não deixou a Velo pausar. Pause direto no Mercado Livre para não vender o que não dá para enviar.`,
+    "/dashboard/publicacoes", pub.ml_item_id);
+  return "no_ar";
+}
+
 // O ML devolve "Cannot update item MLBxxx [status:closed, ...]" quando o anúncio
 // já não existe mais como ativo. Não é erro nosso: sincronizamos o status local
 // e paramos de tentar nas próximas rodadas.
@@ -407,15 +454,18 @@ async function syncUser(
           result.deadListings++;
           continue;
         }
-        result.errors++;
         console.warn(`[ml-sync-stock] pausa falhou ${pub.ml_item_id}: ${r.error}`);
-        continue;
+        const fim = await tratarPausaRecusada(supabase, token!, pub, product.title ?? pub.ml_item_id, r.error ?? "sem detalhe");
+        await sleep(REQUEST_DELAY_MS);
+        if (fim === "acertado") { result.deadListings++; continue; }
+        if (fim === "no_ar") { result.errors++; continue; }
       }
       await supabase
         .from("user_publications")
         .update({
           status: "paused",
           paused_reason: foraDoCatalogo ? PAUSED_FORA_DO_CATALOGO : PAUSED_BY_VELO,
+          pausa_erro: null, pausa_erro_em: null,
           stock_synced_at: new Date().toISOString(),
         })
         .eq("id", pub.id);
@@ -630,6 +680,27 @@ Deno.serve(async (req) => {
       );
     }
 
+    // ---- Desconectados: sem autorização a Velo não pausa nada. Ficavam para sempre na frente
+    // da fila (nunca recebiam stock_synced_at) e tomavam o lugar de quem está conectado.
+    const conectados = await vendedoresConectados(supabase, new Set(pubs.map((p) => p.user_id)));
+    const semEstoqueSemConexao = new Map<string, number>();
+    for (const p of pubs) {
+      if (conectados.has(p.user_id) || p.status === "paused") continue;
+      const prod = catalog.get(p.catalog_product_id!);
+      if (!prod) continue;
+      const est = (p.variation_value ? estoqueDaVariante(prod.variants, p.variation_value) : null) ?? Number(prod.stock_quantity ?? 0);
+      if (prod.is_active === false || est <= 0) semEstoqueSemConexao.set(p.user_id, (semEstoqueSemConexao.get(p.user_id) ?? 0) + 1);
+    }
+    const lidasComPlano = pubs.length;
+    pubs = pubs.filter((p) => conectados.has(p.user_id));
+    if (!dryRun && !onlyPrices) {
+      for (const [uid, n] of semEstoqueSemConexao) {
+        await avisarNaSemana(supabase, uid, "SEM_ESTOQUE_DESCONECTADO", "Reconecte o Mercado Livre para pausar anúncio sem estoque",
+          `${n === 1 ? "1 anúncio seu está" : `${n} anúncios seus estão`} sem estoque na fornecedora e a Velo não consegue pausar porque a sua conta do Mercado Livre está desconectada. Reconecte em Integrações ou pause direto no Mercado Livre.`,
+          "/dashboard/integracoes");
+      }
+    }
+
     // ---- Agrupa por usuário
     const targets = onlyPause
       ? pubs.filter((p) => {
@@ -692,7 +763,9 @@ Deno.serve(async (req) => {
             quantityFixed,
             pricesUpdated,
             priceRefused,
-            semPlanoIgnoradas: totalLidas - pubs.length,
+            semPlanoIgnoradas: totalLidas - lidasComPlano,
+            semConexaoIgnoradas: lidasComPlano - pubs.length,
+            semEstoqueSemConexao: [...semEstoqueSemConexao.values()].reduce((a, b) => a + b, 0),
             errors,
             deadListings,
             timedOut,

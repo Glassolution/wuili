@@ -4,8 +4,11 @@
 // agrupa por user_id, usa multiget /items?ids=... (até 20 IDs por chamada) pra
 // pegar o status atual no Mercado Livre e atualiza a linha quando o status
 // divergir. Roda a cada 6h via pg_cron.
+// Anúncio marcado como publicado sem Mercado Envios (sem_mercado_envios_em): quando o
+// ML passa a mostrar me2, a marca e a notificação somem. Nunca cria aviso novo.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { anuncioSemMercadoEnvios, CODIGO_SEM_MERCADO_ENVIOS } from "../_shared/mercadoEnvios.ts";
 import { isDeadRefreshError, markRefreshTokenDead } from "../_shared/mlSellerToken.ts";
 
 const corsHeaders = {
@@ -13,7 +16,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-type Pub = { id: string; user_id: string; ml_item_id: string; status: string; title: string | null };
+type Pub = { id: string; user_id: string; ml_item_id: string; status: string; title: string | null; sem_mercado_envios_em?: string | null };
 
 function notificationForPublicationStatus(remote: string) {
   const normalized = remote.toLowerCase();
@@ -68,6 +71,9 @@ async function getFreshToken(
     .select("access_token, refresh_token, expires_at, refresh_failed_at")
     .eq("user_id", userId)
     .eq("platform", "mercadolivre")
+    // Reconexões antigas deixaram contas com duas linhas: vale a mais recente.
+    .order("expires_at", { ascending: false, nullsFirst: false })
+    .limit(1)
     .maybeSingle();
   if (!integ?.access_token) return null;
 
@@ -126,11 +132,19 @@ Deno.serve(async (req) => {
   );
 
   try {
+    const COLUNAS = "id, user_id, ml_item_id, status, title, sem_mercado_envios_em";
     const { data: rows, error } = await supabase
       .from("user_publications")
-      .select("id, user_id, ml_item_id, status, title")
+      .select(COLUNAS)
       .neq("status", "archived_duplicate")
       .not("ml_item_id", "is", null);
+    // Leitura própria: a de cima vem cortada no limite de linhas do banco.
+    const { data: semEnvio } = await supabase
+      .from("user_publications")
+      .select(COLUNAS)
+      .not("sem_mercado_envios_em", "is", null)
+      .not("ml_item_id", "is", null)
+      .order("sem_mercado_envios_em", { ascending: false });
 
     if (error) {
       return new Response(JSON.stringify({ error: error.message }), {
@@ -139,7 +153,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const pubs = (rows ?? []) as Pub[];
+    const pubs = [...new Map([...(semEnvio ?? []), ...(rows ?? [])].map((p) => [p.id, p])).values()] as Pub[];
     const byUser = new Map<string, Pub[]>();
     for (const p of pubs) {
       if (!byUser.has(p.user_id)) byUser.set(p.user_id, []);
@@ -149,6 +163,7 @@ Deno.serve(async (req) => {
     let checked = 0;
     let updated = 0;
     let userErrors = 0;
+    let enviosAtivados = 0;
     const perUser: Record<string, { checked: number; updated: number; error?: string }> = {};
 
     for (const [userId, list] of byUser.entries()) {
@@ -167,7 +182,7 @@ Deno.serve(async (req) => {
         const ids = batch.map((p) => p.ml_item_id).join(",");
         try {
           const res = await fetch(
-            `https://api.mercadolibre.com/items?ids=${ids}&attributes=id,status`,
+            `https://api.mercadolibre.com/items?ids=${ids}&attributes=id,status,shipping`,
             { headers: { Authorization: `Bearer ${token}` } },
           );
           if (!res.ok) {
@@ -180,7 +195,7 @@ Deno.serve(async (req) => {
           }
           const arr = (await res.json()) as Array<{
             code: number;
-            body: { id: string; status: string };
+            body: { id: string; status: string; shipping?: Record<string, unknown> };
           }>;
 
           for (const entry of arr) {
@@ -189,6 +204,12 @@ Deno.serve(async (req) => {
             const remote = String(entry.body.status ?? "").trim();
             const local = byId.get(entry.body.id);
             if (!local || !remote) continue;
+            if (local.sem_mercado_envios_em && entry.body.shipping?.mode && !anuncioSemMercadoEnvios(entry.body.shipping)) {
+              await supabase.from("user_publications").update({ sem_mercado_envios_em: null }).eq("id", local.id);
+              await supabase.from("notifications").delete().eq("user_id", local.user_id)
+                .eq("metadata->>code", CODIGO_SEM_MERCADO_ENVIOS).eq("metadata->>ml_item_id", local.ml_item_id);
+              enviosAtivados++;
+            }
             if (remote !== local.status) {
               const { error: upErr } = await supabase
                 .from("user_publications")
@@ -219,6 +240,7 @@ Deno.serve(async (req) => {
             checked,
             updated,
             userErrors,
+            enviosAtivados,
           },
           perUser,
           ranAt: new Date().toISOString(),

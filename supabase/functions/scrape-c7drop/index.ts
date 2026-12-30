@@ -45,7 +45,7 @@ import {
 } from "../_shared/catalog-filters.ts";
 import { colunasDeCategoria } from "../_shared/categoriasVelo.ts";
 import { autoFixProduct, complianceColumns, precheckProduct } from "../_shared/ml-compliance-precheck.ts";
-import { gtinValido, preservarIdsDeVariacao, type VarianteVelo } from "../_shared/c7Link.ts";
+import { ehVariacaoDeFaixa, gtinValido, preservarIdsDeVariacao, type VarianteVelo } from "../_shared/c7Link.ts";
 import { precosDoScraperNasVariantes } from "../_shared/c7Sync.ts";
 
 const corsHeaders = {
@@ -154,6 +154,9 @@ function normalizeVariants(detail: ProductDetail): Array<Record<string, unknown>
     const name = (v.name ?? "").trim();
     const value = (v.value ?? "").trim();
     if (!name || !value) continue;
+    // Tabela de preço ("Compra: Atacado / Dropshipping / Grupo Vip") não é variação: o custo
+    // certo já sai de extractDropshippingPrice ou da API.
+    if (ehVariacaoDeFaixa(name, value)) continue;
     const key = `${name.toLowerCase()}|${value.toLowerCase()}`;
     const tier = (v.tier ?? "").toUpperCase();
     const price = toNumber(v.price);

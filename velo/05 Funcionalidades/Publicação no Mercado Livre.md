@@ -45,7 +45,7 @@ Ver também: [[Mercado Livre]], [[Tabelas - Publicações ML]].
 - Catálogo em 28/12: 590 visíveis, 7 ajustados pela regra (3 com a marca logo no começo).
 
 ## Publicação que falhava e fila que repetia (29/12/2026)
-- **Embalagem:** quatro atributos separados, `SELLER_PACKAGE_HEIGHT/WIDTH/LENGTH` (cm) e `WEIGHT` (g). O antigo `SELLER_PACKAGE_DIMENSIONS` não existe no ML. Se o ML recusar: tenta só o número e, por fim, sem medidas (`_shared/mlPackage.ts`).
+- **Embalagem:** quatro atributos separados, `SELLER_PACKAGE_HEIGHT/WIDTH/LENGTH` (cm) e `WEIGHT` (g). O antigo `SELLER_PACKAGE_DIMENSIONS` não existe no ML. Se o ML recusar: tenta só o número; recusou os dois, **não publica**, explica ao vendedor e avisa o admin (um por dia). Nunca sai anúncio sem medidas (`_shared/mlPackage.ts`).
 - **Erros do ML:** `_shared/mlErroPublicacao.ts` ignora avisos (`type: warning`) e não confunde o id da categoria ("[MLB456045]") com atributo. Preço sempre com 2 casas.
 - **Voltagem:** `_shared/mlVoltagem.ts` manda o valor da lista do ML ("110v" → `127V`, bivolt → `127/220V`), no anúncio e nas variações.
 - **Fotos:** `fotoBaixavel` (`ml-image-input.ts`) baixa também o nosso Storage, `arquivos.c7integra.com.br` e `c7drop.com.br`. Foto apagada na origem (404/410) sai da lista. Não conseguir medir a foto não segura a publicação.
@@ -61,3 +61,10 @@ Código: `_shared/filaContaVendedor.ts` e `auto-publish-pending`. Idade contada 
 - **Mais de 30 dias:** não publica; vira `needs_review` com um aviso por vendedor (`ml_publication_review`). Já publicado pela pessoa: `duplicate`, sem aviso. Produto sem estoque: espera guardado e avisa quando voltar.
 - **Limite do plano:** conta os anúncios que as opções podem gerar; se não couber, espera 24 h.
 - Conta ainda bloqueada: confere de 1 em 1 hora, com o token renovado, e no máximo um lembrete por conta (D+1 e D+3).
+
+## Medidas sempre, estoque e Mercado Envios (29/12/2026, 2ª rodada)
+- **Medidas:** sem cadastro, vale a estimativa por categoria. Se o ML aceitar o anúncio e não gravar as medidas, ele fica **pausado** na fila `ml_dimension_fixes` (irmãos também) e a `ml-fix-dimensions` grava e reativa. A mesma regra vale em `ml-fix-shipping-dimensions-batch`, `ml-republish-legacy-shipping` (se o novo ficar sem medidas, encerra o novo e mantém o antigo) e `ml-fix-noncompliant` (não reativa sem medidas).
+- `ml-fix-dimensions`: só vendedor com plano **e** conta conectada (`_shared/vendedoresConectados.ts`); quem deu errado volta à fila a cada 7 dias; pausa entre anúncios e para no 429.
+- **Pausa recusada pelo ML** (`_shared/pausaRecusada.ts`): confere o anúncio, tenta zerar a quantidade e, se não der, grava `user_publications.pausa_erro` e avisa o vendedor (1 por semana).
+- **Conta desconectada** com anúncio sem estoque no ar: sai do lote da `ml-sync-stock` e recebe um aviso por semana.
+- **Sem Mercado Envios:** `_shared/mercadoEnvios.ts` é o texto único da tela (`AtivarMercadoEnviosModal`), notificação, e-mail (1 por dia), Tilo, suporte e Central de Ajuda. Marca `sem_mercado_envios_em`; a `ml-sync-listings-status` limpa a marca e apaga a notificação quando o anúncio vira me2. Anúncios antigos não recebem aviso.

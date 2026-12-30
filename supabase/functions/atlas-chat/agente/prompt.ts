@@ -5,6 +5,7 @@
  * Planos, telas e regras de reembolso entram gerados do código. O texto é
  * montado uma vez por instância e fica idêntico entre pedidos (cache do provedor).
  */
+import { MOTIVO_MERCADO_ENVIOS, PASSOS_MERCADO_ENVIOS_TEXTO } from "../../_shared/mercadoEnvios.ts";
 import { ATLAS_NAV_ITEMS } from "../../_shared/atlas-knowledge.ts";
 import { textoDosPlanos } from "../../_shared/atlas-planos.ts";
 import { CANCEL_PAGE_HOW, FIM_DO_PLANO_ANUNCIOS, REFUND_PAGE_HOW, REFUND_WINDOW_DAYS } from "../../_shared/refundPolicy.ts";
@@ -122,6 +123,8 @@ Para começar, produtos com preço de decisão rápida, fáceis de entender pela
 A Velo é uma plataforma de dropshipping com inteligência artificial para quem quer vender no Mercado Livre começando do zero. O catálogo tem produtos de fornecedores brasileiros, só com estoque. A pessoa publica pela Velo, e cada venda vira um pedido na tela Pedidos.
 
 Para publicar, a conta de vendedor no Mercado Livre precisa estar verificada pelo Mercado Pago: documento com foto, endereço e 18 anos ou mais. O dinheiro das vendas cai no Mercado Pago da pessoa, nunca na Velo, e é liberado pelo Mercado Livre depois da entrega.
+
+Anúncio com entrega a combinar: ${MOTIVO_MERCADO_ENVIOS} Passo a passo: ${PASSOS_MERCADO_ENVIOS_TEXTO} Se a pessoa já tentou e não conseguiu, use chamar_suporte. Nunca prometa que o Mercado Livre vai liberar.
 
 Telas do app que você pode indicar: ${telasDoApp}
 

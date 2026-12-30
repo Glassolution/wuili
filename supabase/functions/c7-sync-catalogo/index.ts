@@ -66,7 +66,7 @@ import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { C7SemChave, c7Fetch, listarProdutosC7 } from "../_shared/c7Api.ts";
 import {
   type C7Produto,
-  ehVariacaoDeFaixa,
+  semFaixas,
   indexarC7,
   ligarProduto,
   ligarVariacoes,
@@ -151,7 +151,8 @@ function lerVariantes(raw: unknown): VarianteVelo[] {
   if (typeof v === "string") {
     try { v = JSON.parse(v); } catch { return []; }
   }
-  return Array.isArray(v) ? (v as VarianteVelo[]) : [];
+  // Tabela de preço da C7 gravada como variação não entra em nenhum passo daqui.
+  return Array.isArray(v) ? semFaixas(v as VarianteVelo[]) : [];
 }
 
 async function emLotes<T>(itens: T[], limite: number, fn: (t: T) => Promise<void>, prazo: number): Promise<boolean> {
@@ -627,7 +628,7 @@ Deno.serve(async (req) => {
         external_id: l.external_id,
         gtin: l.gtin,
         sku: l.c7_sku,
-        skus_variacoes: lerVariantes(l.variants).filter((v) => !ehVariacaoDeFaixa(v.name, v.value))
+        skus_variacoes: lerVariantes(l.variants)
           .map((v) => (typeof v.sku === "string" ? v.sku : null)),
       });
       const repetidos = repetidosNaVelo(linhas.map(entrada));

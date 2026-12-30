@@ -23,6 +23,8 @@
 //
 // Timing: 400ms de delay entre itens para respeitar rate limit do ML.
 
+import { barradoPelaEmbalagem } from "../_shared/mlErroPublicacao.ts";
+import { atributosDaEmbalagem, garantirMedidasNoAnuncio, montarPesoMedidas, pausarAnuncio, semEmbalagem, type PesoMedidas } from "../_shared/mlPackage.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -60,30 +62,6 @@ type ReportEntry = {
   outcome: Outcome;
   error?: string;
 };
-
-function weightFallbackFromCategory(category: string | null | undefined): number {
-  const cat = (category ?? "").toLowerCase();
-  const map: Array<[RegExp, number]> = [
-    [/beleza|cosm|maquiag|cabelo/, 0.2],
-    [/moda|roupa|vestu|calc|acess/, 0.3],
-    [/beb[eê]|crian/, 0.4],
-    [/eletr[oô]n|gadget|fone|celular/, 0.5],
-    [/pet/, 0.5],
-    [/organiza|utilid/, 0.6],
-    [/esport|lazer|fitness/, 0.8],
-    [/casa|jardim|cozinh/, 0.8],
-  ];
-  const hit = map.find(([re]) => re.test(cat));
-  return hit ? hit[1] : 0.4;
-}
-
-function dimsForWeight(kg: number): [number, number, number] {
-  if (kg <= 0.3) return [20, 15, 5];
-  if (kg <= 1) return [25, 20, 10];
-  if (kg <= 3) return [35, 25, 15];
-  if (kg <= 6) return [40, 30, 20];
-  return [50, 40, 30];
-}
 
 async function getFreshToken(
   supabase: ReturnType<typeof createClient>,
@@ -139,14 +117,14 @@ const READ_ONLY_ATTR_IDS = new Set<string>([
 
 function cloneAttributes(
   oldAttrs: Array<Record<string, unknown>> | undefined,
-  newDimensions: string,
+  pacote: PesoMedidas,
 ): Array<Record<string, unknown>> {
   const cleaned: Array<Record<string, unknown>> = [];
   const seen = new Set<string>();
   for (const a of oldAttrs ?? []) {
     const id = String(a?.id ?? "");
     if (!id) continue;
-    if (id === "SELLER_PACKAGE_DIMENSIONS") continue; // vamos setar depois
+    if (id.startsWith("SELLER_PACKAGE_")) continue; // vão os do pacote, no fim
     if (READ_ONLY_ATTR_IDS.has(id)) continue;
     if (READ_ONLY_ATTR_PREFIXES.some((p) => id.startsWith(p))) continue;
     if (seen.has(id)) continue;
@@ -157,15 +135,14 @@ function cloneAttributes(
     if (Array.isArray(a.values)) out.values = a.values;
     cleaned.push(out);
   }
-  cleaned.push({ id: "SELLER_PACKAGE_DIMENSIONS", value_name: newDimensions });
-  return cleaned;
+  return [...cleaned, ...atributosDaEmbalagem(pacote)];
 }
 
 async function republishOne(
   supabase: ReturnType<typeof createClient>,
   row: Row,
   token: string,
-  weightKg: number,
+  pacote: PesoMedidas,
   dryRun: boolean,
 ): Promise<{ outcome: Outcome; newItemId?: string; error?: string }> {
   const oldId = row.ml_item_id;
@@ -202,19 +179,7 @@ async function republishOne(
   } catch { /* segue sem descrição */ }
 
   // 3) Monta payload novo com shipping.dimensions correto
-  const dims = dimsForWeight(weightKg);
-  const weightGrams = Math.max(50, Math.round(weightKg * 1000));
-  const newShippingDimensions = `${dims[0]}x${dims[1]}x${dims[2]},${weightGrams}`;
-  const newDimensionsAttr = `${dims[0]}x${dims[1]}x${dims[2]},cm`;
-
-  const attributes = cloneAttributes(
-    oldItem.attributes as Array<Record<string, unknown>>,
-    newDimensionsAttr,
-  );
-  // Garante SELLER_PACKAGE_WEIGHT coerente com dimensions
-  const wIdx = attributes.findIndex((a) => a.id === "SELLER_PACKAGE_WEIGHT");
-  const weightAttr = { id: "SELLER_PACKAGE_WEIGHT", value_name: `${weightGrams} g` };
-  if (wIdx >= 0) attributes[wIdx] = weightAttr; else attributes.push(weightAttr);
+  const attributes = cloneAttributes(oldItem.attributes as Array<Record<string, unknown>>, pacote);
 
   const pictures = Array.isArray(oldItem.pictures)
     ? (oldItem.pictures as Array<Record<string, unknown>>)
@@ -239,7 +204,7 @@ async function republishOne(
       local_pick_up: false,
       free_shipping: Boolean(oldItem?.shipping?.free_shipping ?? true),
       free_methods: [],
-      dimensions: newShippingDimensions,
+      dimensions: pacote.shippingDimensions,
       tags: ["self_service_in"],
     },
   };
@@ -259,18 +224,26 @@ async function republishOne(
       body: JSON.stringify(payload),
     });
 
-  let createRes = await doPost(basePayload);
+  let enviado = basePayload;
+  let createRes = await doPost(enviado);
   let createBody = await createRes.json().catch(() => ({}));
   const errBlob = () => JSON.stringify(createBody).toLowerCase();
 
   if (!createRes.ok && errBlob().includes("[title]")) {
     const { title: _t, ...noTitle } = basePayload;
-    createRes = await doPost(noTitle);
+    enviado = noTitle;
+    createRes = await doPost(enviado);
     createBody = await createRes.json().catch(() => ({}));
   }
   if (!createRes.ok && errBlob().includes("family name")) {
     const { family_name: _f, ...noFn } = basePayload as Record<string, unknown>;
-    createRes = await doPost(noFn);
+    enviado = noFn;
+    createRes = await doPost(enviado);
+    createBody = await createRes.json().catch(() => ({}));
+  }
+  // Medidas recusadas: o outro formato. Nunca cria anúncio sem elas.
+  if (!createRes.ok && barradoPelaEmbalagem(createBody)) {
+    createRes = await doPost({ ...enviado, attributes: [...semEmbalagem(attributes), ...atributosDaEmbalagem(pacote, false)] });
     createBody = await createRes.json().catch(() => ({}));
   }
 
@@ -297,6 +270,24 @@ async function republishOne(
 
   const newItemId = String(createBody.id);
   const newPermalink = String(createBody.permalink ?? "");
+
+  // O ML pode aceitar e descartar as medidas. Sem elas o novo não vale mais que o
+  // antigo: encerra o novo e deixa o antigo como estava.
+  const medidas = await garantirMedidasNoAnuncio(token, newItemId, pacote);
+  if (!medidas.ok) {
+    await pausarAnuncio(token, newItemId);
+    const fechou = await fetch(`https://api.mercadolibre.com/items/${newItemId}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "closed" }),
+    });
+    const erro = `o anúncio novo ${newItemId} ficou sem as medidas (${medidas.erro ?? "sem detalhe"}) e foi ${fechou.ok ? "encerrado" : "pausado"}`;
+    await supabase.from("ml_republication_log").insert({
+      user_id: row.user_id, old_ml_item_id: oldId, new_ml_item_id: newItemId, catalog_product_id: row.catalog_product_id,
+      publication_id: row.id, reason: "shipping_dimensions_fix", status: "failed_create_new", error: erro, republished_at: new Date().toISOString(),
+    });
+    return { outcome: "failed_create_new", newItemId, error: erro };
+  }
 
   // 5) Descrição (só se havia descrição relevante). Se falhar, o item novo
   //    já foi criado com sucesso — não abortamos, mas sinalizamos o outcome
@@ -569,13 +560,10 @@ Deno.serve(async (req) => {
       }
 
       const cat = row.catalog_product_id ? catalogMap.get(row.catalog_product_id) : undefined;
-      const weightKg =
-        cat && typeof cat.weight === "number" && cat.weight > 0
-          ? cat.weight
-          : weightFallbackFromCategory(cat?.category ?? null);
+      const pacote = montarPesoMedidas(cat?.weight, cat?.category);
 
       try {
-        const result = await republishOne(supabase, row, token, weightKg, dryRun);
+        const result = await republishOne(supabase, row, token, pacote, dryRun);
         report.push({
           publication_id: row.id,
           user_id: row.user_id,

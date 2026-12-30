@@ -12,6 +12,7 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { mlFetch } from "../_shared/mlClient.ts";
 import { getSellerAccessToken } from "../_shared/mlSellerToken.ts";
+import { anuncioTemMedidas } from "../_shared/mlPackage.ts";
 import {
   buildSafeDescription,
   looksLikeMLDom,
@@ -286,7 +287,11 @@ async function processItem(
   }
 
   // --- reativação ---
-  if (statusBefore === "paused" || statusBefore === "inactive") {
+  // Sem as medidas da embalagem o frete sai de produto grande: quem reativa é a ml-fix-dimensions.
+  if ((statusBefore === "paused" || statusBefore === "inactive") && !anuncioTemMedidas(item)) {
+    out.reactivated = false;
+    out.error = "sem medidas da embalagem: não reativado";
+  } else if (statusBefore === "paused" || statusBefore === "inactive") {
     const act = await mlFetch(`https://api.mercadolibre.com/items/${pub.ml_item_id}`, {
       method: "PUT",
       headers: { ...auth, "Content-Type": "application/json" },

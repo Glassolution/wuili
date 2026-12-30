@@ -87,19 +87,18 @@ export const semEmbalagem = <T extends { id?: unknown }>(attrs: T[]): T[] =>
 
 /**
  * Formatos para tentar, em ordem, quando o ML recusa a embalagem. Todos vão no
- * item (nunca na variação). O último não manda atributo nenhum: o anúncio ainda
- * leva shipping.dimensions, então a recusa das medidas não impede publicar.
+ * item (nunca na variação) e todos levam as quatro medidas: anúncio sem medidas
+ * vira "pacote grande" no frete, então recusou os dois formatos, não publica.
  */
 export function tentativasDeEmbalagem(pacote: PesoMedidas, tinhaNaVariacao: boolean): AtributoML[][] {
   return [
     ...(tinhaNaVariacao ? [atributosDaEmbalagem(pacote)] : []),
     atributosDaEmbalagem(pacote, false),
-    [],
   ];
 }
 
 type ItemML = {
-  shipping?: { dimensions?: string | null } | null;
+  shipping?: ({ dimensions?: string | null } & Record<string, unknown>) | null;
   attributes?: Array<{ id?: string; value_name?: string | null }> | null;
 };
 
@@ -136,6 +135,10 @@ export type ResultadoGarantia = {
   antes: string | null;
   depois: string | null;
   erro?: string;
+  /** O ML mandou esperar (429): quem roda em lote para por aqui. */
+  limite?: boolean;
+  /** Envio como o ML gravou, da última leitura. */
+  shipping?: Record<string, unknown> | null;
 };
 
 /**
@@ -148,11 +151,13 @@ export async function garantirMedidasNoAnuncio(
   itemId: string,
   pacote: PesoMedidas,
 ): Promise<ResultadoGarantia> {
+  let statusDaLeitura = 0;
   const ler = async (): Promise<ItemML | null> => {
     const res = await fetch(
       `https://api.mercadolibre.com/items/${itemId}`,
       { headers: { Authorization: `Bearer ${accessToken}` } },
     );
+    statusDaLeitura = res.status;
     if (!res.ok) {
       console.log(`[mlPackage] GET ${itemId} falhou: ${res.status}`);
       return null;
@@ -162,44 +167,22 @@ export async function garantirMedidasNoAnuncio(
 
   const antesItem = await ler();
   if (!antesItem) {
-    return { ok: false, jaEstavaOk: false, corrigido: false, antes: null, depois: null, erro: "não foi possível ler o anúncio no Mercado Livre" };
+    return {
+      ok: false, jaEstavaOk: false, corrigido: false, antes: null, depois: null,
+      erro: `não foi possível ler o anúncio no Mercado Livre (${statusDaLeitura})`,
+      limite: statusDaLeitura === 429,
+    };
   }
+  let shipping: Record<string, unknown> | null = antesItem.shipping ?? null;
   const antes = antesItem.shipping?.dimensions ?? null;
   if (anuncioTemMedidas(antesItem)) {
-    return { ok: true, jaEstavaOk: true, corrigido: false, antes, depois: antes };
+    return { ok: true, jaEstavaOk: true, corrigido: false, antes, depois: antes, shipping };
   }
 
-  // Auto-correção: tentamos os formatos aceitos pelo ML, um após o outro, até
-  // o anúncio ficar com peso/medidas. Nada disso depende de ação do usuário.
-  const tentativas: Array<Record<string, unknown>> = [
-    // 1) atributos separados (caminho suportado em anúncio ativo)
-    {
-      attributes: [
-        { id: "SELLER_PACKAGE_WEIGHT", value_name: pacote.weightValName },
-        { id: "SELLER_PACKAGE_LENGTH", value_name: `${pacote.dimsCm[0]} cm` },
-        { id: "SELLER_PACKAGE_WIDTH", value_name: `${pacote.dimsCm[1]} cm` },
-        { id: "SELLER_PACKAGE_HEIGHT", value_name: `${pacote.dimsCm[2]} cm` },
-      ],
-    },
-    // 2) mesmos atributos sem a unidade no texto
-    {
-      attributes: [
-        { id: "SELLER_PACKAGE_WEIGHT", value_name: `${pacote.weightGrams}` },
-        { id: "SELLER_PACKAGE_LENGTH", value_name: `${pacote.dimsCm[0]}` },
-        { id: "SELLER_PACKAGE_WIDTH", value_name: `${pacote.dimsCm[1]}` },
-        { id: "SELLER_PACKAGE_HEIGHT", value_name: `${pacote.dimsCm[2]}` },
-      ],
-    },
-    // 3) atributo combinado de dimensões + peso
-    {
-      attributes: [
-        { id: "SELLER_PACKAGE_DIMENSIONS", value_name: pacote.dimsValName },
-        { id: "SELLER_PACKAGE_WEIGHT", value_name: pacote.weightValName },
-      ],
-    },
-    // 4) shipping.dimensions (funciona em parte dos anúncios)
-    { shipping: { dimensions: pacote.shippingDimensions } },
-  ];
+  // Os dois formatos que o ML aceita, sempre com as quatro medidas. O antigo
+  // SELLER_PACKAGE_DIMENSIONS não existe mais e shipping.dimensions não pode ser
+  // editado em anúncio com Mercado Envios.
+  const tentativas = [true, false].map((unidade) => ({ attributes: atributosDaEmbalagem(pacote, unidade) }));
 
   let ultimoErro: string | null = null;
   for (let i = 0; i < tentativas.length; i++) {
@@ -212,9 +195,11 @@ export async function garantirMedidasNoAnuncio(
       const erro = await put.text().catch(() => "");
       ultimoErro = `Mercado Livre recusou a atualização das medidas (${put.status}) ${erro.slice(0, 200)}`;
       console.log(`[mlPackage] ${itemId} tentativa ${i + 1} falhou: ${ultimoErro}`);
+      if (put.status === 429) return { ok: false, jaEstavaOk: false, corrigido: false, antes, depois: null, erro: ultimoErro, limite: true, shipping };
       continue;
     }
     const depoisItem = await ler();
+    shipping = depoisItem?.shipping ?? shipping;
     if (anuncioTemMedidas(depoisItem)) {
       return {
         ok: true,
@@ -222,6 +207,7 @@ export async function garantirMedidasNoAnuncio(
         corrigido: true,
         antes,
         depois: depoisItem?.shipping?.dimensions ?? pacote.shippingDimensions,
+        shipping,
       };
     }
     ultimoErro = "o anúncio continuou sem peso/medidas após a correção";
@@ -240,6 +226,7 @@ export async function garantirMedidasNoAnuncio(
     antes,
     depois: null,
     erro: ultimoErro ?? "não foi possível gravar peso/medidas",
+    shipping,
   };
 }
 
@@ -253,8 +240,12 @@ export async function reativarAnuncio(accessToken: string, itemId: string): Prom
   return res.ok;
 }
 
-/** Pausa o anúncio — usado quando não foi possível gravar peso/medidas. */
+/** Pausa o anúncio — usado quando não foi possível gravar peso/medidas. Tenta duas vezes. */
 export async function pausarAnuncio(accessToken: string, itemId: string): Promise<boolean> {
+  return await pedirPausa(accessToken, itemId) || await pedirPausa(accessToken, itemId);
+}
+
+async function pedirPausa(accessToken: string, itemId: string): Promise<boolean> {
   const res = await fetch(`https://api.mercadolibre.com/items/${itemId}`, {
     method: "PUT",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },

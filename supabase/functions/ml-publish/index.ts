@@ -48,8 +48,11 @@ import {
   garantirMedidasNoAnuncio,
   pausarAnuncio,
 } from '../_shared/mlPackage.ts'
+import { avisarAdminUmaVezPorDia } from '../_shared/avisoAdmin.ts'
 import { voltagemDaLista, voltagensDaVariacao } from '../_shared/mlVoltagem.ts'
-import { anuncioSemMercadoEnvios, MENSAGEM_SEM_MERCADO_ENVIOS, TITULO_SEM_MERCADO_ENVIOS, mensagemContaBloqueada } from '../_shared/mensagensVendedorML.ts'
+import { mensagemContaBloqueada } from '../_shared/mensagensVendedorML.ts'
+import { anuncioSemMercadoEnvios, CODIGO_SEM_MERCADO_ENVIOS, emailSemMercadoEnvios, MENSAGEM_SEM_MERCADO_ENVIOS, rotaDoAviso, TITULO_SEM_MERCADO_ENVIOS } from '../_shared/mercadoEnvios.ts'
+import { getTransactionalSiteUrl, sendResendEmail } from '../_shared/transactional-email-templates.ts'
 import { isDeadRefreshError, markRefreshTokenDead } from '../_shared/mlSellerToken.ts'
 import { clearRefundCooldownAfterRepurchase } from '../_shared/refundCooldown.ts'
 
@@ -2081,7 +2084,7 @@ Deno.serve(async (req) => {
           listing_type_id: 'gold_special',
           // Celulares só são elegíveis a anúncio de catálogo quando declarados
           // desbloqueados (erro `cellphone_not_unlocked` sem este atributo).
-          attributes: [{ id: 'CARRIER', value_name: 'Desbloqueado' }],
+          attributes: [{ id: 'CARRIER', value_name: 'Desbloqueado' }, ...attrsEmbalagem],
           shipping: mlPayload.shipping,
         }
         console.log('Payload (catálogo):', JSON.stringify(catalogPayload))
@@ -2371,8 +2374,8 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Medidas da embalagem recusadas: tenta os outros formatos no item e, por
-    // último, sem os atributos. Nunca desistimos do anúncio só por isso.
+    // Medidas da embalagem recusadas: tenta os outros formatos no item. Sem as
+    // medidas o ML cobra frete de produto grande, então recusou todos, não publica.
     if (!itemResponse.ok && barradoPelaEmbalagem(itemData)) {
       const variacoes = (effectivePayload as Record<string, unknown>).variations as Array<Record<string, unknown>> | undefined
       const tinhaNaVariacao = (variacoes ?? []).some((v) => {
@@ -2387,7 +2390,7 @@ Deno.serve(async (req) => {
             ? { variations: variacoes.map((v) => ({ ...v, ...(v.attributes ? { attributes: semEmbalagem(v.attributes as MLAttribute[]) } : {}) })) }
             : {}),
         }
-        console.warn('[ml-publish] Embalagem recusada — reenviando com:', attrs.map((a) => `${a.id}=${a.value_name}`).join(', ') || 'nenhum atributo')
+        console.warn('[ml-publish] Embalagem recusada — reenviando com:', attrs.map((a) => `${a.id}=${a.value_name}`).join(', '))
         const respEmbalagem = await fetch('https://api.mercadolibre.com/items', {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
@@ -2404,13 +2407,19 @@ Deno.serve(async (req) => {
       }
     }
 
+    const embalagemRecusada = !itemResponse.ok && barradoPelaEmbalagem(itemData)
+    if (embalagemRecusada) {
+      await avisarAdminUmaVezPorDia(supabase, 'ml_embalagem', 'Mercado Livre recusou as medidas da embalagem',
+        `"${title}" não foi publicado: o ML recusou as medidas (${pacote.dimsCm.join('x')} cm, ${weightGrams} g) nos dois formatos. Outros iguais de hoje estão nos erros de publicação, código INVALID_PACKAGE_ATTRIBUTES.`)
+    }
+
     // Rede de segurança para atributos exigidos pelo CATÁLOGO do ML
     // (missing_catalog_required) e por regras CONDICIONAIS
     // (missing_conditional_required — ex.: GTIN para certas categorias).
     // Esses casos não vêm marcados como `required` no endpoint de atributos
     // da categoria, então a montagem inicial não os inclui. Aqui lemos os
     // cause[] retornados pelo ML, preenchemos defaults sensatos e reenviamos.
-    if (!itemResponse.ok) {
+    if (!itemResponse.ok && !embalagemRecusada) {
       const causeArr = arrayFromUnknown((itemData as Record<string, unknown>)?.cause)
       const missingAttrIds = new Set<string>()
       let hasInvalidTitleGender = false
@@ -2518,7 +2527,7 @@ Deno.serve(async (req) => {
     // Última tentativa: se o ML recusou por exigência de catálogo/Anatel em
     // uma categoria que não estava no mapa catalog-only, tenta casar com a
     // ficha do catálogo (mesmo caminho da publicação de celulares).
-    if ((!itemResponse.ok || !itemData?.id) && !requiresCatalogListing) {
+    if ((!itemResponse.ok || !itemData?.id) && !requiresCatalogListing && !embalagemRecusada) {
       const msg = causeMessages(itemData)
       if (/anatel|catalog_listing|catalog_product|homologa/i.test(msg)) {
         const lateCatalogId = await findCatalogProductId()
@@ -2535,7 +2544,7 @@ Deno.serve(async (req) => {
             buying_mode: 'buy_it_now',
             condition: 'new',
             listing_type_id: 'gold_special',
-            attributes: [{ id: 'CARRIER', value_name: 'Desbloqueado' }],
+            attributes: [{ id: 'CARRIER', value_name: 'Desbloqueado' }, ...attrsEmbalagem],
             shipping: mlPayload.shipping,
           }
           console.warn('[ml-publish] Retry via ficha de catálogo após recusa do ML.')
@@ -2649,35 +2658,43 @@ Deno.serve(async (req) => {
     // embalagem. Lemos o anúncio de volta; se faltar, corrigimos na hora e, em
     // último caso, pausamos — melhor pausado que vendendo com frete absurdo.
     let medidasOk = false
+    let pausadoSemMedidas = false
+    // Envio como o ML gravou (o POST às vezes responde antes de decidir).
+    let envioGravado: Record<string, unknown> | null = null
+    // Pausa para o anúncio não vender com frete errado e deixa na fila: a rotina
+    // ml-fix-dimensions grava as medidas e reativa sozinha.
+    const segurarSemMedidas = async (id: string, c: { antes?: string | null; depois?: string | null; erro?: string }) => {
+      const pausou = await pausarAnuncio(accessToken, id).catch(() => false)
+      const { error } = await supabase.from('ml_dimension_fixes').upsert({
+        user_id,
+        ml_item_id: id,
+        status: 'pending',
+        attempts: 0,
+        paused_by_velo: pausou,
+        next_attempt_at: new Date(Date.now() + 60_000).toISOString(),
+        weight_g: pacote.weightGrams,
+        before_dimensions: c.antes ?? null,
+        after_dimensions: c.depois ?? null,
+        error: c.erro ?? 'medidas não gravadas',
+        processed_at: new Date().toISOString(),
+      }, { onConflict: 'ml_item_id' })
+      if (error) console.error('[ml-publish] fila de medidas:', id, error.message)
+      return pausou
+    }
     try {
       const conferencia = await garantirMedidasNoAnuncio(accessToken, itemId, pacote)
       medidasOk = conferencia.ok
+      envioGravado = conferencia.shipping ?? null
       console.log(
         `[ml-publish] Conferência de medidas ${itemId}: ok=${conferencia.ok} jaEstavaOk=${conferencia.jaEstavaOk} antes=${conferencia.antes} depois=${conferencia.depois} ${conferencia.erro ?? ''}`,
       )
-      if (!medidasOk) {
-        // Auto-reparo silencioso: pausamos para o anúncio não vender com frete
-        // errado e deixamos na fila — a rotina corrige e reativa sozinha, sem
-        // avisar o usuário.
-        await pausarAnuncio(accessToken, itemId)
-        await supabase.from('ml_dimension_fixes').upsert({
-          user_id,
-          ml_item_id: itemId,
-          status: 'pending',
-          attempts: 0,
-          paused_by_velo: true,
-          next_attempt_at: new Date(Date.now() + 60_000).toISOString(),
-          weight_g: pacote.weightGrams,
-          before_dimensions: conferencia.antes,
-          after_dimensions: conferencia.depois,
-          error: conferencia.erro ?? 'medidas não gravadas',
-          processed_at: new Date().toISOString(),
-        }, { onConflict: 'ml_item_id' })
-      }
+      if (!medidasOk) pausadoSemMedidas = await segurarSemMedidas(itemId, conferencia)
     } catch (erroMedidas) {
       console.error('[ml-publish] Falha na conferência de medidas:', erroMedidas)
+      pausadoSemMedidas = await segurarSemMedidas(itemId, { erro: (erroMedidas as Error).message })
     }
-    const statusAnuncio = medidasOk ? 'active' : 'paused'
+    const statusAnuncio = pausadoSemMedidas ? 'paused' : 'active'
+    const AVISO_SEM_MEDIDAS = 'O anúncio foi criado e ficou pausado: o Mercado Livre ainda não gravou as medidas da embalagem, e sem elas o frete sairia caro. A Velo tenta de novo sozinha e coloca no ar assim que gravar.'
 
     // Modelo User Products: as demais variações viram anúncios irmãos, com o
     // mesmo family_name (é assim que o ML agrupa as opções na vitrine).
@@ -2689,6 +2706,7 @@ Deno.serve(async (req) => {
     const grupoDeVariacao = variacoesIrmas.length > 0 ? crypto.randomUUID() : null
     const familyName = String((effectivePayload as Record<string, unknown>).family_name ?? title)
     const irmaosPublicados: Array<{ ml_item_id: string; variation_value: string | null; permalink: string | null; title: string; price: number; cost: number | null }> = []
+    const irmaosSemEnvio: string[] = []
     const irmaosFalhos: Array<{ variation_value: string | null; erro: string }> = []
 
     if (variacoesIrmas.length > 0) {
@@ -2756,13 +2774,16 @@ Deno.serve(async (req) => {
       if (irmaosPublicados.length > 0) {
         // Cada anúncio-irmão passa pela mesma conferência de peso/medidas.
         const okPorIrmao = new Map<string, boolean>()
+        const pausadoPorIrmao = new Map<string, boolean>()
         for (const irmao of irmaosPublicados) {
           try {
             const conf = await garantirMedidasNoAnuncio(accessToken, irmao.ml_item_id, pacote)
             okPorIrmao.set(irmao.ml_item_id, conf.ok)
-            if (!conf.ok) await pausarAnuncio(accessToken, irmao.ml_item_id)
-          } catch (_e) {
+            if (conf.shipping && anuncioSemMercadoEnvios(conf.shipping)) irmaosSemEnvio.push(irmao.ml_item_id)
+            if (!conf.ok) pausadoPorIrmao.set(irmao.ml_item_id, await segurarSemMedidas(irmao.ml_item_id, conf))
+          } catch (e) {
             okPorIrmao.set(irmao.ml_item_id, false)
+            pausadoPorIrmao.set(irmao.ml_item_id, await segurarSemMedidas(irmao.ml_item_id, { erro: (e as Error).message }))
           }
         }
         const linhas = irmaosPublicados.map((irmao) => ({
@@ -2772,7 +2793,7 @@ Deno.serve(async (req) => {
           thumbnail: publicImages[0] || null,
           price: irmao.price,
           cost_price: irmao.cost,
-          status: okPorIrmao.get(irmao.ml_item_id) ? 'active' : 'paused',
+          status: pausadoPorIrmao.get(irmao.ml_item_id) ? 'paused' : 'active',
           permalink: irmao.permalink,
           published_at: new Date().toISOString(),
           catalog_product_id: catalogProductId,
@@ -2877,8 +2898,8 @@ Deno.serve(async (req) => {
         if (!(isInternalRepair && body.suppress_notifications === true)) await notifyUser(supabase, {
           user_id,
           type: 'product_published',
-          title: 'Produto publicado',
-          message: `${title} ja esta ativo no Mercado Livre.`,
+          title: pausadoSemMedidas ? 'Anúncio criado, ainda pausado' : 'Produto publicado',
+          message: pausadoSemMedidas ? `${title}: ${AVISO_SEM_MEDIDAS}` : `${title} já está ativo no Mercado Livre.`,
           action_url: '/dashboard/publicacoes',
           metadata: {
             ml_item_id: itemId,
@@ -2920,14 +2941,21 @@ Deno.serve(async (req) => {
     console.log('=== ml-publish SUCCESS ===', itemId)
 
     // Depois de publicado (nunca bloqueia): se o ML gravou o anúncio sem
-    // Mercado Envios ("Entrega a combinar"), a pessoa fica sabendo como ativar,
-    // no máximo uma notificação por semana.
+    // Mercado Envios ("Entrega a combinar"), a pessoa fica sabendo na hora: tela,
+    // notificação do anúncio e e-mail (um por dia). Quando o anúncio passa a ter
+    // Mercado Envios, a ml-sync-listings-status apaga o aviso sozinha.
     let semMercadoEnvios = false
     try {
-      const ship = (itemData?.shipping ?? {}) as Record<string, unknown>
+      const ship = (envioGravado ?? itemData?.shipping ?? {}) as Record<string, unknown>
       const logistic = String(ship.logistic_type ?? '')
       // drop_off (postar nos Correios) é Mercado Envios normal, com etiqueta.
       semMercadoEnvios = anuncioSemMercadoEnvios(ship)
+      const idsSemEnvio = [...(semMercadoEnvios ? [itemId] : []), ...irmaosSemEnvio]
+      if (idsSemEnvio.length > 0) {
+        const { error } = await supabase.from('user_publications')
+          .update({ sem_mercado_envios_em: new Date().toISOString() }).eq('user_id', user_id).in('ml_item_id', idsSemEnvio)
+        if (error) console.warn('[ml-publish] marcar sem Mercado Envios:', error.message)
+      }
       if (semMercadoEnvios) {
         console.warn('[ml-publish] Anúncio sem ME2 real:', JSON.stringify({
           user_id, item_id: itemId, logistic_type: logistic,
@@ -2936,7 +2964,7 @@ Deno.serve(async (req) => {
         await supabase.from('ml_publish_errors').insert({
           user_id,
           ml_user_id: itemData?.seller_id ? String(itemData.seller_id) : null,
-          mapped_code: 'SHIPPING_WITHOUT_ME2',
+          mapped_code: CODIGO_SEM_MERCADO_ENVIOS,
           mapped_message: `logistic_type=${logistic || 'vazio'} free_shipping=${ship.free_shipping ?? 'null'} item=${itemId}`,
           product_title: title,
           category_id: categoryId ?? null,
@@ -2944,12 +2972,23 @@ Deno.serve(async (req) => {
         if (!(isInternalRepair && body.suppress_notifications === true)) {
           const { data: recentes } = await supabase.from('notifications').select('id')
             .eq('user_id', user_id).eq('title', TITULO_SEM_MERCADO_ENVIOS)
-            .gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString()).limit(1)
-          if (!recentes?.length) await notifyUser(supabase, {
+            .gte('created_at', new Date(Date.now() - 864e5).toISOString()).limit(1)
+          await notifyUser(supabase, {
             user_id, type: 'publication_error', title: TITULO_SEM_MERCADO_ENVIOS,
             message: `${title}: ${MENSAGEM_SEM_MERCADO_ENVIOS}`,
-            action_url: '/dashboard/produtos', metadata: { ml_item_id: itemId, code: 'SHIPPING_WITHOUT_ME2' },
+            action_url: rotaDoAviso(itemId), metadata: { ml_item_id: itemId, code: CODIGO_SEM_MERCADO_ENVIOS },
           })
+          const apiKey = Deno.env.get('RESEND_API_KEY')
+          if (!recentes?.length && apiKey) {
+            const { data: perfil } = await supabase.from('profiles').select('email').eq('user_id', user_id).maybeSingle()
+            if (perfil?.email) {
+              const envio = await sendResendEmail({
+                apiKey, to: perfil.email, subject: 'Ative o Mercado Envios no seu anúncio',
+                html: emailSemMercadoEnvios(title, itemId, getTransactionalSiteUrl()),
+              })
+              if (!envio.sent) console.warn('[ml-publish] e-mail do Mercado Envios não saiu')
+            }
+          }
         }
       }
     } catch (shipErr) {
@@ -2980,6 +3019,7 @@ Deno.serve(async (req) => {
             : `Publicadas ${publicadas} variações no Mercado Livre.`,
         }
         : {}),
+      ...(pausadoSemMedidas ? { aviso_medidas: AVISO_SEM_MEDIDAS, message: AVISO_SEM_MEDIDAS } : {}),
     })
 
   } catch (err: unknown) {

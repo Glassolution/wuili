@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { destinoNaFila } from "./filaPublicacao";
 import { voltagemDaLista, voltagensDaVariacao } from "./mlVoltagem";
-import { anuncioSemMercadoEnvios, mensagemContaBloqueada } from "./mensagensVendedorML";
+import { mensagemContaBloqueada } from "./mensagensVendedorML";
+import { anuncioSemMercadoEnvios } from "./mercadoEnvios";
 
 describe("fila automática", () => {
   it("não repete o que não muda sozinho", () => {

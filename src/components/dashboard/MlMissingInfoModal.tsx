@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { X, ExternalLink, MapPin, RefreshCw } from "lucide-react";
 import { infoFaltanteDoVendedor } from "@/lib/mlSellerBlocked";
 import { supabase } from "@/integrations/supabase/client";
+import AtivarMercadoEnviosModal from "@/components/dashboard/AtivarMercadoEnviosModal";
 import { veloToast } from "@/components/ui/velo-toast";
 
 type Props = {
@@ -18,11 +19,10 @@ type Props = {
   incompleto. Em vez do tutorial genérico, ele diz exatamente o que falta
   (endereço, telefone, identidade…) e guia o preenchimento passo a passo.
 */
-const MlMissingInfoModal = ({ open, onClose, sellerCodes }: Props) => {
+const ContaIncompletaModal = ({ open, onClose, sellerCodes }: Props) => {
   const [visible, setVisible] = useState(false);
   const [verificando, setVerificando] = useState(false);
   const info = infoFaltanteDoVendedor(sellerCodes);
-  const jaPublicado = (sellerCodes ?? []).includes("mercadoenvios");
 
   // "Já fiz, verificar de novo": pergunta de novo ao Mercado Livre se a conta
   // já está apta (e se o Mercado Envios já foi ativado). Liberou → fecha o
@@ -125,16 +125,16 @@ const MlMissingInfoModal = ({ open, onClose, sellerCodes }: Props) => {
               {info.botao}
               <ExternalLink size={14} />
             </button>
-            {!jaPublicado && <button
+            <button
               onClick={() => void verificarDeNovo()}
               disabled={verificando}
               className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-full border border-[#2563EB]/25 bg-[#EFF4FF] px-5 py-2.5 text-[13.5px] font-semibold text-[#2563EB] transition-colors hover:bg-[#E2EBFF] disabled:opacity-60"
             >
               <RefreshCw size={14} className={verificando ? "animate-spin" : ""} />
               {verificando ? "Verificando..." : "Já fiz, verificar de novo"}
-            </button>}
+            </button>
             <p className="mt-3 text-center text-[12px] leading-[1.5] text-[#8A8F98]">
-              {jaPublicado ? "Não precisa publicar de novo: o anúncio já está no ar." : "Depois de preencher lá, volte e toque em publicar de novo."}
+              Depois de preencher lá, volte e toque em publicar de novo.
             </p>
           </motion.div>
         </div>
@@ -143,5 +143,11 @@ const MlMissingInfoModal = ({ open, onClose, sellerCodes }: Props) => {
     document.body,
   );
 };
+
+/** "mercadoenvios" = já publicou, mas sem Mercado Envios: tem o seu próprio aviso. */
+const MlMissingInfoModal = (props: Props) =>
+  (props.sellerCodes ?? []).includes("mercadoenvios")
+    ? <AtivarMercadoEnviosModal open={props.open} onClose={props.onClose} />
+    : <ContaIncompletaModal {...props} />;
 
 export default MlMissingInfoModal;

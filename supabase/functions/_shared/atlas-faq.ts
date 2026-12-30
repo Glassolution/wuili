@@ -104,6 +104,13 @@ export const ATLAS_FAQ: AtlasFaqEntry[] = [
     actions: [nav("Abrir Comissões", "/dashboard/comissoes", "primary")],
   },
   {
+    id: "entrega_a_combinar",
+    pattern: /\b(entrega a combinar|a combinar)\b|\b(ativ\w+|ligar|ligo|sem|colocar|marcar)\b.*\bmercado envios\b/,
+    message:
+      "Sem o Mercado Envios a etiqueta não sai, e a fornecedora não consegue enviar o pedido. No Mercado Livre, abra Minha conta › Preferências de venda › Formas de entrega e ative o Mercado Envios. Depois volte ao anúncio e marque Mercado Envios na parte de entrega.",
+    actions: [nav("Abrir Publicações", "/dashboard/publicacoes", "primary"), nav("Abrir um ticket", "/dashboard/configuracoes?tab=Suporte")],
+  },
+  {
     id: "anuncio_pausado",
     pattern: /\b(pausado|pausou|pausada|despausar)\b/,
     requires: /\b(anuncio|anuncios|publicacao|produto)\b/,

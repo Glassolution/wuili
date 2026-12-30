@@ -8,9 +8,13 @@
 //  • produto com variações (29/12/2026): cada variação é comparada e atualizada
 //    com o preço do SEU par. O custo do produto (anúncio sem variação) é o da
 //    variação ligada mais barata, nunca o da mais cara;
+//  • tabela de preço da C7 ("Compra: Atacado", "Grupo Vip"…) não é variação: sai do
+//    produto na primeira rodada que o encontrar (29/12/2026);
 //  • diferença de custo acima de 30% não atualiza sozinha: vai para revisão e
 //    avisa o admin (ex.: puzzles 69,99 × 27,50). Com variações, só a variação
-//    que passou do limite fica segurada; as outras seguem atualizando;
+//    que passou do limite fica segurada; as outras seguem atualizando. Vale também
+//    para o custo do PRODUTO: se a troca de variação o muda mais de 30%, ele espera a
+//    revisão, mesmo com a variação dentro do limite (29/12/2026);
 //  • muitos preços mudando de uma vez (ex.: fim do plano VIP) → segura todos
 //    os custos da rodada e avisa, em vez de atualizar tudo;
 //  • estoque da variação (29/12/2026) = o da sua opção na API, religada por SKU/nome
@@ -21,7 +25,7 @@
 //  • muitos produtos zerando de uma vez (erro da C7) → segura esses estoques,
 //    não repassa ao ML e avisa, igual à trava de preço.
 import { ligacaoSuspeita } from "./c7Suspeita.ts";
-import { type C7Produto, ehVariacaoDeFaixa, opcoesReais, religarVariacoes, type VarianteVelo } from "./c7Link.ts";
+import { type C7Produto, opcoesReais, religarVariacoes, semFaixas, type VarianteVelo } from "./c7Link.ts";
 
 export const LIMITE_REVISAO_CUSTO = 0.30;
 /** Trava em massa: pelo menos N produtos e X% da rodada com custo mudando mais que Y. */
@@ -107,7 +111,6 @@ export function precosPorVariacao(api: C7Produto, variantes: VarianteVelo[]): Ma
   const opcoes = new Map(opcoesReais(api).map((o) => [o.id, o]));
   const precos = new Map<number, number>();
   variantes.forEach((v, i) => {
-    if (ehVariacaoDeFaixa(v.name, v.value)) return;
     const o = typeof v.c7_variation_id === "string" ? opcoes.get(v.c7_variation_id) : undefined;
     const p = o ? positivo(o.preco) ?? positivo(api.preco) : null;
     if (p !== null) precos.set(i, p);
@@ -131,7 +134,8 @@ export function calcularAtualizacao(
   opts: { travaPrecos: boolean; travaEstoque?: boolean; agora: string; usarPrecoApi?: boolean },
 ): Atualizacao {
   const usarPreco = opts.usarPrecoApi !== false;
-  const gravadas = lerVariantes(linha.variants);
+  const brutas = lerVariantes(linha.variants);
+  const gravadas = semFaixas(brutas);
   const variantes = religarVariacoes(gravadas, api);
   // Interruptor desligado: para o resto da função é como se a API não tivesse preço.
   const pares = usarPreco ? precosPorVariacao(api, variantes) : new Map<number, number>();
@@ -151,6 +155,17 @@ export function calcularAtualizacao(
   const fora = aprovado ? [] : comparacoes.filter((c) => c.mudou !== null && Math.abs(c.mudou) > LIMITE_REVISAO_CUSTO);
   const dentro = comparacoes.filter((c) => !fora.includes(c));
 
+  // Custo do produto com variações = a ligada mais barata (a que está em revisão conta com o custo de hoje).
+  const aplicados = new Map(dentro.filter((c) => c.indice !== null).map((c) => [c.indice as number, c.novo]));
+  const custoProposto = pares.size > 0
+    ? (aplicados.size > 0 ? Math.min(...[...pares.keys()].map((i) => aplicados.get(i) ?? custoDaVariacao(i))) : null)
+    : dentro.length > 0 ? precoProduto : null;
+  // Beyblade (17,50 → 29,00): a variação foi de 35 para 29 e o produto passou a segui-la sem revisão.
+  const mudancaDoProduto = variacaoRelativa(linha.cost_price, custoProposto);
+  const produtoFora = !aprovado && mudancaDoProduto !== null && Math.abs(mudancaDoProduto) > LIMITE_REVISAO_CUSTO;
+  if (produtoFora) fora.push({ indice: null, atual: custoAtual, novo: custoProposto!, mudou: mudancaDoProduto });
+  const custoNovo = produtoFora ? null : custoProposto;
+
   let revisao: RevisaoPreco | null = null;
   if (fora.length > 0) {
     // O maior aumento vem antes de qualquer queda: é ele que decide se a compra pela API para.
@@ -168,11 +183,6 @@ export function calcularAtualizacao(
     };
   }
 
-  // Custo do produto com variações = a ligada mais barata (a que está em revisão conta com o custo de hoje).
-  const aplicados = new Map(dentro.filter((c) => c.indice !== null).map((c) => [c.indice as number, c.novo]));
-  const custoNovo = pares.size > 0
-    ? (aplicados.size > 0 ? Math.min(...[...pares.keys()].map((i) => aplicados.get(i) ?? custoDaVariacao(i))) : null)
-    : dentro.length > 0 ? precoProduto : null;
   const mudancaBase = variacaoRelativa(linha.cost_price, custoNovo);
   const mudancas = [...dentro.map((c) => c.mudou), mudancaBase].filter((m): m is number => m !== null);
   const custoSegurado = opts.travaPrecos && !aprovado && mudancas.some((m) => Math.abs(m) > 0.0001);
@@ -194,7 +204,6 @@ export function calcularAtualizacao(
   const seguirProduto = { stock: estoqueProduto, stock_managed: false };
   const semOpcao: string[] = [];
   const novasVariantes = variantes.map((v, i) => {
-    if (ehVariacaoDeFaixa(v.name, v.value)) return v;
     const id = typeof v.c7_variation_id === "string" ? v.c7_variation_id : null;
     const o = id ? opcoes.get(id) : undefined;
     if (!o) {
@@ -218,7 +227,7 @@ export function calcularAtualizacao(
     if ((linha.is_active !== false) !== ativo) patch.is_active = ativo;
   }
   if (linha.c7_ausente_desde) patch.c7_ausente_desde = null;
-  if (JSON.stringify(novasVariantes) !== JSON.stringify(gravadas)) patch.variants = novasVariantes;
+  if (JSON.stringify(novasVariantes) !== JSON.stringify(brutas)) patch.variants = novasVariantes;
   if (aplicarCusto && custoNovo !== null && Math.abs(custoNovo - custoAtual) > 0.0001) {
     patch.cost_price = custoNovo;
     patch.suggested_price = r2(custoNovo * 2);
@@ -270,7 +279,8 @@ export function calcularAtualizacaoPorVariacao(
   apis: Map<string, C7Produto>,
   opts: { travaPrecos: boolean; travaEstoque?: boolean; agora: string; usarPrecoApi?: boolean },
 ): Atualizacao {
-  const gravadas = lerVariantes(linha.variants);
+  const brutas = lerVariantes(linha.variants);
+  const gravadas = semFaixas(brutas);
   // Variação que é uma opção dentro do seu produto da API: religa se a C7 trocou o id.
   const originais = gravadas.map((v) => {
     const p = typeof v.c7_product_id === "string" && v.c7_variation_id ? apis.get(v.c7_product_id) : undefined;
@@ -283,7 +293,6 @@ export function calcularAtualizacaoPorVariacao(
   const somados = new Set<string>();
   let algumAtivo = false;
   const virtuais = originais.map((v, i) => {
-    if (ehVariacaoDeFaixa(v.name, v.value)) return v;
     const pid = typeof v.c7_product_id === "string" && v.c7_product_id ? v.c7_product_id : null;
     const p = pid ? apis.get(pid) : undefined;
     let estoque = 0;
@@ -325,9 +334,9 @@ export function calcularAtualizacaoPorVariacao(
       const real = originais[i]?.c7_variation_id;
       return real === undefined ? resto : { ...resto, c7_variation_id: real };
     });
-    if (JSON.stringify(novas) === JSON.stringify(gravadas)) delete a.patch.variants;
+    if (JSON.stringify(novas) === JSON.stringify(brutas)) delete a.patch.variants;
     else a.patch.variants = novas;
-  }
+  } else if (brutas.length !== gravadas.length) a.patch.variants = originais;
   a.religadas = originais.filter((v, i) => v.c7_variation_id !== gravadas[i].c7_variation_id).length;
   a.semOpcao = [];
   a.mudouParaMl = !a.estoqueSegurado &&

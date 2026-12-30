@@ -441,6 +441,8 @@ export const publicarNoMercadoLivre = async (dados: DadosDaPublicacao): Promise<
         mensagem: resposta?.message,
       }
       : {}),
+    // Criado, mas pausado até o Mercado Livre gravar as medidas da embalagem.
+    ...(typeof resposta?.aviso_medidas === "string" ? { mensagem: resposta.aviso_medidas } : {}),
   };
 };
 

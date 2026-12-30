@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Bell, CheckCircle2, Info, RefreshCcw, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -131,6 +132,7 @@ const NotificacoesPopover = ({ variante = "padrao" }: NotificacoesPopoverProps) 
   const ref              = useRef<HTMLDivElement>(null);
   const { user }         = useAuth();
   const qc               = useQueryClient();
+  const navigate         = useNavigate();
 
   // ── Fetch notifications ──────────────────────────────────────────────────
   const { data: rawNotifs = [] } = useQuery<DBNotif[]>({
@@ -316,6 +318,19 @@ const NotificacoesPopover = ({ variante = "padrao" }: NotificacoesPopoverProps) 
                       {n.descricao}
                     </p>
                     <p className="text-[10px] text-muted-foreground/60 mt-1">{n.tempo}</p>
+                    {n.actionUrl?.startsWith("/dashboard/publicacoes?ativar-envio=") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          markRead.mutate(n.id);
+                          setOpen(false);
+                          navigate(n.actionUrl!);
+                        }}
+                        className="mt-2 text-[11px] font-bold text-foreground underline underline-offset-2"
+                      >
+                        Ver como ativar
+                      </button>
+                    )}
                     {hasExternalAction(n.actionUrl) && (
                       <button
                         type="button"

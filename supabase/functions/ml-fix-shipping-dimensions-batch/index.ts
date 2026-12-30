@@ -1,17 +1,6 @@
-// One-off / lote: corrige `shipping.dimensions` e `SELLER_PACKAGE_DIMENSIONS`
-// de anúncios publicados antes do fix do ml-publish. Antes o payload enviava
-// SELLER_PACKAGE_DIMENSIONS com formato "AxBxC cm" (espaço) e não enviava
-// `shipping.dimensions` — o ML descartava as dimensões e aplicava a tabela
-// de "pacote grande", gerando fretes absurdos (R$170+ em produto de R$35).
-//
-// Este batch:
-//   1. Puxa publicações ativas em `user_publications`.
-//   2. Para cada uma, usa o peso do produto de `catalog_products` (com o
-//      mesmo fallback por categoria do ml-publish já corrigido).
-//   3. Monta `shipping.dimensions = "AxBxC,pesoGramas"` e
-//      `SELLER_PACKAGE_DIMENSIONS = "AxBxC,cm"`.
-//   4. PUT em /items/{id} atualizando SOMENTE esses dois campos — nada mais.
-//   5. Roda em lote (limit padrão 20/execução) e registra sucesso/erro.
+// Lote manual do admin: confere e corrige as medidas da embalagem (altura, largura,
+// comprimento e peso) dos anúncios no ar, com a mesma regra da publicação
+// (_shared/mlPackage.ts). Não toca em preço, título, fotos ou estoque.
 //
 // Segurança: exige caller admin (mesmo padrão do ml-fix-model-attribute).
 // Query params:
@@ -19,6 +8,7 @@
 //   ?dry_run=1 — só reporta o que faria, não faz PUT
 
 import { vendedoresComPlano } from "../_shared/planoDoVendedor.ts";
+import { anuncioTemMedidas, garantirMedidasNoAnuncio, montarPesoMedidas, type PesoMedidas } from "../_shared/mlPackage.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -55,32 +45,6 @@ type ReportEntry = {
   old_shipping_dimensions?: string | null;
   error?: string;
 };
-
-// Mesmas regras usadas no ml-publish corrigido — mantém o batch coerente
-// com o fluxo de publicação novo.
-function weightFallbackFromCategory(category: string | null | undefined): number {
-  const cat = (category ?? "").toLowerCase();
-  const map: Array<[RegExp, number]> = [
-    [/beleza|cosm|maquiag|cabelo/, 0.2],
-    [/moda|roupa|vestu|calc|acess/, 0.3],
-    [/beb[eê]|crian/, 0.4],
-    [/eletr[oô]n|gadget|fone|celular/, 0.5],
-    [/pet/, 0.5],
-    [/organiza|utilid/, 0.6],
-    [/esport|lazer|fitness/, 0.8],
-    [/casa|jardim|cozinh/, 0.8],
-  ];
-  const hit = map.find(([re]) => re.test(cat));
-  return hit ? hit[1] : 0.4;
-}
-
-function dimsForWeight(kg: number): [number, number, number] {
-  if (kg <= 0.3) return [20, 15, 5];
-  if (kg <= 1) return [25, 20, 10];
-  if (kg <= 3) return [35, 25, 15];
-  if (kg <= 6) return [40, 30, 20];
-  return [50, 40, 30];
-}
 
 async function getFreshToken(
   supabase: ReturnType<typeof createClient>,
@@ -124,114 +88,18 @@ async function getFreshToken(
 async function fixItem(
   token: string,
   itemId: string,
-  weightKg: number,
+  pacote: PesoMedidas,
   dryRun: boolean,
-): Promise<{
-  outcome: Outcome;
-  error?: string;
-  oldShippingDimensions?: string | null;
-  newDimensions: string;
-  newShippingDimensions: string;
-}> {
-  const dims = dimsForWeight(weightKg);
-  const weightGrams = Math.max(50, Math.round(weightKg * 1000));
-  const newDimensions = `${dims[0]}x${dims[1]}x${dims[2]},cm`;
-  const newShippingDimensions = `${dims[0]}x${dims[1]}x${dims[2]},${weightGrams}`;
-
-  // 1) GET para saber estado atual — evita PUT redundante quando o anúncio
-  //    já foi corrigido em execuções anteriores.
-  const getRes = await fetch(
-    `https://api.mercadolibre.com/items/${itemId}?attributes=id,shipping,attributes`,
-    { headers: { Authorization: `Bearer ${token}` } },
-  );
-  if (!getRes.ok) {
-    const t = await getRes.text().catch(() => "");
-    return {
-      outcome: "failed_get_item",
-      error: `GET ${getRes.status}: ${t.slice(0, 300)}`,
-      newDimensions,
-      newShippingDimensions,
-    };
-  }
-  const item = await getRes.json();
-  const oldShippingDimensions: string | null =
-    (item?.shipping?.dimensions as string | undefined) ?? null;
-
-  // Anúncios COM variação: o ML calcula o frete pelas medidas de cada variação
-  // e ignora as do item. Se faltarem lá, o frete continua na tabela de pacote
-  // grande mesmo com o item corrigido.
-  const variations = Array.isArray(item?.variations)
-    ? (item.variations as Array<{ id: number; attributes?: Array<{ id: string; value_name?: string }> }>)
-    : [];
-  const variationsNeedFix = variations.filter((v) => {
-    const attrs = v.attributes ?? [];
-    const dim = attrs.find((a) => a.id === "SELLER_PACKAGE_DIMENSIONS")?.value_name ?? null;
-    return dim !== newDimensions;
-  });
-
-  if (oldShippingDimensions === newShippingDimensions && variationsNeedFix.length === 0) {
-    return {
-      outcome: "already_ok",
-      oldShippingDimensions,
-      newDimensions,
-      newShippingDimensions,
-    };
-  }
-
+): Promise<{ outcome: Outcome; error?: string; oldShippingDimensions?: string | null }> {
   if (dryRun) {
-    return {
-      outcome: "dry_run",
-      oldShippingDimensions,
-      newDimensions,
-      newShippingDimensions,
-    };
+    const res = await fetch(`https://api.mercadolibre.com/items/${itemId}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return { outcome: "failed_get_item", error: `GET ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}` };
+    const item = await res.json();
+    return { outcome: anuncioTemMedidas(item) ? "already_ok" : "dry_run", oldShippingDimensions: item?.shipping?.dimensions ?? null };
   }
-
-  // 2) PUT apenas com os campos de frete — nada de título/preço/imagens.
-  // Em anúncios Mercado Envios (me2) `shipping.dimensions` não é editável:
-  // o ML devolve `field_not_updatable` e usa só os atributos de embalagem.
-  const isMe2 = (item?.shipping?.mode as string | undefined) === "me2";
-  const putRes = await fetch(`https://api.mercadolibre.com/items/${itemId}`, {
-    method: "PUT",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      ...(isMe2 ? {} : { shipping: { dimensions: newShippingDimensions } }),
-      attributes: [
-        { id: "SELLER_PACKAGE_DIMENSIONS", value_name: newDimensions },
-        { id: "SELLER_PACKAGE_WEIGHT", value_name: `${weightGrams} g` },
-      ],
-      ...(variationsNeedFix.length > 0
-        ? {
-          variations: variationsNeedFix.map((v) => ({
-            id: v.id,
-            attributes: [
-              { id: "SELLER_PACKAGE_DIMENSIONS", value_name: newDimensions },
-              { id: "SELLER_PACKAGE_WEIGHT", value_name: `${weightGrams} g` },
-            ],
-          })),
-        }
-        : {}),
-    }),
-  });
-  if (!putRes.ok) {
-    const t = await putRes.text().catch(() => "");
-    return {
-      outcome: "failed_put",
-      error: `PUT ${putRes.status}: ${t.slice(0, 400)}`,
-      oldShippingDimensions,
-      newDimensions,
-      newShippingDimensions,
-    };
-  }
-  return {
-    outcome: "fixed",
-    oldShippingDimensions,
-    newDimensions,
-    newShippingDimensions,
-  };
+  const r = await garantirMedidasNoAnuncio(token, itemId, pacote);
+  if (r.ok) return { outcome: r.jaEstavaOk ? "already_ok" : "fixed", oldShippingDimensions: r.antes };
+  return { outcome: r.erro?.startsWith("não foi possível ler") ? "failed_get_item" : "failed_put", error: r.erro, oldShippingDimensions: r.antes };
 }
 
 Deno.serve(async (req) => {
@@ -328,10 +196,8 @@ Deno.serve(async (req) => {
     for (const row of targets) {
       // Peso: usa catalog_products.weight; se ausente, fallback por categoria.
       const cat = row.catalog_product_id ? catalogMap.get(row.catalog_product_id) : undefined;
-      const weightKg =
-        cat && typeof cat.weight === "number" && cat.weight > 0
-          ? cat.weight
-          : weightFallbackFromCategory(cat?.category ?? null);
+      const pacote = montarPesoMedidas(cat?.weight, cat?.category);
+      const weightKg = pacote.weightGrams / 1000;
 
       let token = tokenCache.get(row.user_id);
       if (token === undefined) {
@@ -351,15 +217,15 @@ Deno.serve(async (req) => {
       }
 
       try {
-        const result = await fixItem(token, row.ml_item_id, weightKg, dryRun);
+        const result = await fixItem(token, row.ml_item_id, pacote, dryRun);
         report.push({
           publication_id: row.id,
           user_id: row.user_id,
           ml_item_id: row.ml_item_id,
           outcome: result.outcome,
           weight_kg: weightKg,
-          new_dimensions: result.newDimensions,
-          new_shipping_dimensions: result.newShippingDimensions,
+          new_dimensions: pacote.dimsValName,
+          new_shipping_dimensions: pacote.shippingDimensions,
           old_shipping_dimensions: result.oldShippingDimensions,
           error: result.error,
         });
@@ -381,7 +247,7 @@ Deno.serve(async (req) => {
       }
 
       // Pequeno delay para respeitar rate limit do ML (evita 429 em lotes grandes).
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, 400));
     }
 
     const summary = {

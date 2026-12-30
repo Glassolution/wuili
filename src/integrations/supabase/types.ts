@@ -6812,6 +6812,8 @@ export type Database = {
           ml_item_id: string
           package_dimensions: string | null
           package_weight_g: number | null
+          pausa_erro: string | null
+          pausa_erro_em: string | null
           paused_reason: string | null
           permalink: string | null
           preco_recusado_custo: number | null
@@ -6819,6 +6821,7 @@ export type Database = {
           preco_sugerido: number | null
           price: number | null
           published_at: string | null
+          sem_mercado_envios_em: string | null
           status: string | null
           stock_synced_at: string | null
           thumbnail: string | null
@@ -6845,6 +6848,8 @@ export type Database = {
           ml_item_id: string
           package_dimensions?: string | null
           package_weight_g?: number | null
+          pausa_erro?: string | null
+          pausa_erro_em?: string | null
           paused_reason?: string | null
           permalink?: string | null
           preco_recusado_custo?: number | null
@@ -6852,6 +6857,7 @@ export type Database = {
           preco_sugerido?: number | null
           price?: number | null
           published_at?: string | null
+          sem_mercado_envios_em?: string | null
           status?: string | null
           stock_synced_at?: string | null
           thumbnail?: string | null
@@ -6877,6 +6883,8 @@ export type Database = {
           ml_item_id?: string
           package_dimensions?: string | null
           package_weight_g?: number | null
+          pausa_erro?: string | null
+          pausa_erro_em?: string | null
           paused_reason?: string | null
           permalink?: string | null
           preco_recusado_custo?: number | null
@@ -6884,6 +6892,7 @@ export type Database = {
           preco_sugerido?: number | null
           price?: number | null
           published_at?: string | null
+          sem_mercado_envios_em?: string | null
           status?: string | null
           stock_synced_at?: string | null
           thumbnail?: string | null

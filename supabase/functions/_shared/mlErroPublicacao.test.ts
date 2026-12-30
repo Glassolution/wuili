@@ -31,11 +31,13 @@ describe("medidas da embalagem", () => {
     expect(anuncioTemMedidas({ attributes: atributosDaEmbalagem(pacote) })).toBe(true);
   });
 
-  it("recusado, tenta número puro e por fim sem os atributos", () => {
+  it("recusado, tenta número puro e nunca manda sem as medidas", () => {
     const t = tentativasDeEmbalagem(pacote, false);
-    expect(t).toHaveLength(2);
+    expect(t).toHaveLength(1);
     expect(t[0][0].value_name).toBe("5");
-    expect(t[1]).toEqual([]);
+    for (const peso of [0.2, null]) {
+      for (const attrs of tentativasDeEmbalagem(montarPesoMedidas(peso, "Pet"), true)) expect(anuncioTemMedidas({ attributes: attrs })).toBe(true);
+    }
     expect(tentativasDeEmbalagem(pacote, true)[0]).toEqual(atributosDaEmbalagem(pacote));
   });
 

@@ -135,7 +135,7 @@ const OwnProductsPanel = () => {
       // Publicou, mas o ML deixou sem Mercado Envios: mostra como ativar.
       setMlMissingCodes(body?.aviso_envio ? ["mercadoenvios"] : null);
       await supabase.from("user_products" as any).update({ status: "published" }).eq("id", p.id);
-      veloToast.success("Produto publicado no Mercado Livre.", { id: toastId });
+      veloToast.success(body?.aviso_medidas ?? "Produto publicado no Mercado Livre.", { id: toastId });
       refresh();
     } catch (err) {
       console.error("[own-product] publish:", err);

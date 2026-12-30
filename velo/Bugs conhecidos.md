@@ -6,6 +6,7 @@ atualizado: 2026-12-29
 Formato: **problema** — onde — origem/data. Ao corrigir, mova para "Resolvidos" com a data.
 
 ## Abertos (confirmados)
+- **Anúncios sem estoque no ar e lugar perdido na fila (29/12/2026; código corrigido, falta publicar):** de 82 anúncios de vendedores com plano, 78 são de contas do ML desconectadas (a Velo não consegue pausar) e 4 o ML recusou. As contas desconectadas ocupavam sempre o começo do lote da `ml-sync-stock` → [[Publicação no Mercado Livre]].
 - **Fotos paradas na publicação (10/12 a 29/12/2026; código corrigido, falta publicar):** `imageInput` só baixava fotos do fornecedor, então as fotos criadas pela IA (no nosso Storage) nunca passavam na conferência de tamanho. 98% das falhas `IMAGE_COMPLIANCE_UNAVAILABLE`; 76 pedidos parados já tinham foto pronta. O 404 da pausa era uma foto apagada em `c7drop.com.br`, não o modelo → [[Publicação no Mercado Livre]].
 - **Fila de contas sem permissão não andava (29/12/2026; código corrigido, falta publicar):** pegava sempre os 5 mais antigos e usava o token vencido do ML. 638 pedidos nunca tentados (131 de vendedores com plano). Regras novas em [[Publicação no Mercado Livre]].
 - **"Não foi possível simular agora" em /admin/consulta (29/12/2026; código corrigido, falta aplicar a 0119):** `assinatura_simular_antigas()` chamava `pedidos_em_aberto_ml()` uma vez por conta (1.447) e levava 19 s; o banco corta em 8 s. Reescrita em conjunto: mesmos números em menos de 1 s.

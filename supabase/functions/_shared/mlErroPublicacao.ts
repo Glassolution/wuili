@@ -45,6 +45,6 @@ export function precoEmReais(valor: number): number {
 }
 
 export const MENSAGEM_EMBALAGEM =
-  "O Mercado Livre não aceitou as medidas da embalagem deste produto. A Velo já tentou os outros formatos, então tentar de novo não resolve. Fale com o suporte e informe o nome do produto; os outros produtos podem ser publicados normalmente.";
+  "O anúncio não foi publicado: o Mercado Livre não aceitou as medidas da embalagem deste produto. Sem elas, ele cobraria frete de produto grande. A Velo já tentou os dois formatos e avisou a equipe, então tentar de novo agora não resolve. Os outros produtos podem ser publicados normalmente.";
 export const MENSAGEM_PRECO =
   "O Mercado Livre não aceitou o preço deste anúncio. Confira o valor de venda e publique de novo.";

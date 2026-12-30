@@ -1,4 +1,4 @@
-// Textos que o vendedor lê quando o Mercado Livre trava a conta ou publica sem envio.
+// Texto que o vendedor lê quando o Mercado Livre trava a conta. Sem Mercado Envios: mercadoEnvios.ts.
 
 const sem = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -20,13 +20,3 @@ export function mensagemContaBloqueada(codes: string[]): string {
   }
   return 'O Mercado Livre não está deixando esta conta anunciar e não informou o motivo. Abra o Mercado Livre e comece um anúncio em "Vender": o aviso do que falta aparece ali. Depois publique de novo aqui.';
 }
-
-/** O ML aceitou o anúncio, mas trocou o envio por "a combinar" (sem etiqueta). */
-export function anuncioSemMercadoEnvios(shipping: Record<string, unknown>): boolean {
-  const mode = String(shipping.mode ?? '');
-  return mode ? mode !== 'me2' : shipping.logistic_type === 'not_specified';
-}
-
-export const TITULO_SEM_MERCADO_ENVIOS = 'Anúncio publicado sem Mercado Envios';
-export const MENSAGEM_SEM_MERCADO_ENVIOS =
-  'Seu anúncio foi publicado, mas sem o Mercado Envios: o comprador vê "Entrega a combinar" e a etiqueta não é gerada. Para ativar, abra o Mercado Livre, edite este anúncio, vá em Entrega e escolha Mercado Envios. Se a opção não aparecer, complete seu endereço em Minha conta › Meu perfil e tente de novo.';
