@@ -22,7 +22,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useUnreadSupportTickets } from "@/hooks/useUnreadSupportTickets";
 import { preloadAdminPage } from "@/pages/admin/adminPages";
-import { setAdminPanelStyle } from "@/lib/adminPanelStyle";
+import { saveAdminPanelStyle } from "@/lib/adminPanelStyle";
+import { veloToast } from "@/components/ui/velo-toast";
 import type { AdminTheme } from "@/components/admin/AdminShell";
 import { NavHomeIcon, NavPersonIcon } from "@/components/admin/AdminNavIcons";
 
@@ -174,9 +175,14 @@ export const AdminNewSidebar = ({
     setAccountOpen(false);
   };
 
-  const openClassicPanel = () => {
-    setAdminPanelStyle("old");
-    window.location.reload();
+  const openClassicPanel = async () => {
+    if (!user) return;
+    try {
+      await saveAdminPanelStyle(user.id, "old");
+      window.location.reload();
+    } catch {
+      veloToast.error("Não foi possível salvar a escolha agora.");
+    }
   };
 
   const signOutAndLeave = async () => {

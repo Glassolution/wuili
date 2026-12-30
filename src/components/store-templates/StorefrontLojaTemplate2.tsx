@@ -9,23 +9,18 @@ import { ChevronLeft } from "lucide-react";
 import {
   ArrowRight,
   ChevronRight,
-  CreditCard,
   Facebook,
   Heart,
   Instagram,
   Layers,
-  Mail,
   Menu,
   MoreHorizontal,
   Package,
   Search,
-  ShieldCheck,
   ShoppingBag,
   ShoppingCart,
-  Truck,
   User,
   Youtube,
-  Zap,
 } from "lucide-react";
 import { formatPriceBRL as formatBRL } from "@/lib/priceFormat";
 import StoreReviews from "@/components/store-templates/StoreReviews";
@@ -64,37 +59,6 @@ const CATEGORY_ICONS: Record<string, string> = {
   Outros: "🛍️",
 };
 
-const CountdownCell = ({ value, label }: { value: string; label: string }) => (
-  <div className="flex min-w-[56px] flex-col items-center rounded-xl bg-white/15 px-2 py-2 backdrop-blur-sm">
-    <span className="text-[18px] font-bold leading-none text-white">{value}</span>
-    <span className="mt-1 text-[9px] font-semibold uppercase tracking-wider text-white/80">{label}</span>
-  </div>
-);
-
-const useCountdown = (targetHours = 60) => {
-  const [t, setT] = useState({ d: "02", h: "12", m: "45", s: "30" });
-  useEffect(() => {
-    const end = Date.now() + targetHours * 60 * 60 * 1000;
-    const tick = () => {
-      const diff = Math.max(0, end - Date.now());
-      const d = Math.floor(diff / 86400000);
-      const h = Math.floor((diff % 86400000) / 3600000);
-      const m = Math.floor((diff % 3600000) / 60000);
-      const s = Math.floor((diff % 60000) / 1000);
-      setT({
-        d: String(d).padStart(2, "0"),
-        h: String(h).padStart(2, "0"),
-        m: String(m).padStart(2, "0"),
-        s: String(s).padStart(2, "0"),
-      });
-    };
-    tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
-  }, [targetHours]);
-  return t;
-};
-
 const StorefrontLojaTemplate2 = ({
   storeName,
   heroImage,
@@ -109,7 +73,6 @@ const StorefrontLojaTemplate2 = ({
     ? products
     : [{ id: "p", title: "Produto", price: 149.9, imageUrl: heroImage, category: "Outros" }];
   const brandName = storeName;
-  const hero = list[0];
   const cats = Array.from(new Set(list.map((p) => p.category).filter(Boolean))).slice(0, 6) as string[];
   const displayCats = cats.length ? cats : ["Moda", "Eletrônicos", "Beleza", "Casa", "Pet", "Esporte e Fitness"];
   const catImages = useMemo(() => {
@@ -120,7 +83,6 @@ const StorefrontLojaTemplate2 = ({
     });
     return map;
   }, [displayCats, list]);
-  const countdown = useCountdown();
   const featured = list.slice(0, 4);
   const bestSellers = list.slice(0, 6);
   const ctaHref = heroCtaUrl.trim() || "/catalogo";
@@ -159,11 +121,9 @@ const StorefrontLojaTemplate2 = ({
             </button>
             <button aria-label="Favoritos" className="relative grid h-10 w-10 place-items-center rounded-full text-[#0F172A] hover:bg-[#F1F5F9]">
               <Heart size={20} strokeWidth={1.9} />
-              <span className="absolute right-0.5 top-0.5 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#2563EB] px-1 text-[9px] font-bold text-white">2</span>
             </button>
             <a href="/carrinho" aria-label="Carrinho" className="relative grid h-10 w-10 place-items-center rounded-full text-[#0F172A] hover:bg-[#F1F5F9]">
               <ShoppingCart size={20} strokeWidth={1.9} />
-              <span className="absolute right-0.5 top-0.5 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#F97316] px-1 text-[9px] font-bold text-white">3</span>
             </a>
           </div>
         </div>
@@ -218,9 +178,9 @@ const StorefrontLojaTemplate2 = ({
           {
             image: bannerLoja2_1,
             eyebrow: "NOVIDADES DA LOJA",
-            title: "Estilo novo,",
-            highlight: "preço de sonho",
-            subtitle: "Produtos escolhidos para o seu dia a dia, com compra simples e segura.",
+            title: "Novidades para",
+            highlight: "o seu dia a dia",
+            subtitle: "Confira os produtos da loja.",
             badge: "NOVO\nNA\nLOJA",
             badgeColor: "#FDE047",
             badgeText: "#7C2D12",
@@ -231,97 +191,36 @@ const StorefrontLojaTemplate2 = ({
           },
           {
             image: bannerLoja2_2,
-            eyebrow: "ENTREGA EXPRESSA EM TODO BRASIL",
-            title: "Peça hoje,",
-            highlight: "receba amanhã",
-            subtitle: "Rastreamento em tempo real e troca fácil em até 30 dias. Sem burocracia, sem estresse.",
-            badge: "FRETE\nGRÁTIS",
+            eyebrow: "CATÁLOGO COMPLETO",
+            title: "Tudo em um",
+            highlight: "só lugar",
+            subtitle: "Veja todos os produtos da loja e encontre o que você procura.",
+            badge: "VEJA\nO\nCATÁLOGO",
             badgeColor: "#FACC15",
             badgeText: "#1E3A8A",
             bg: "linear-gradient(135deg, #1D4ED8 0%, #2563EB 55%, #06B6D4 100%)",
             accent: "#FACC15",
-            ctaLabel: "Ver ofertas",
+            ctaLabel: "Ver produtos",
             ctaHref: "/catalogo",
           },
           {
             image: bannerLoja2_3,
-            eyebrow: "PIX COM CASHBACK · 12X SEM JUROS",
-            title: "Compre fácil,",
-            highlight: "pague do seu jeito",
-            subtitle: "Novidades toda semana no seu celular. Parcele em 12x sem juros ou ganhe cashback pagando no Pix.",
-            badge: "12x\nSEM\nJUROS",
+            eyebrow: "COMPRA PELO CELULAR",
+            title: "Escolha fácil,",
+            highlight: "compre online",
+            subtitle: "Escolha o produto, confira os detalhes e finalize a compra pelo celular.",
+            badge: "COMPRE\nONLINE",
             badgeColor: "#FDE047",
             badgeText: "#4C1D95",
             bg: "linear-gradient(135deg, #6D28D9 0%, #9333EA 55%, #DB2777 100%)",
             accent: "#FDE047",
-            ctaLabel: "Explorar ofertas",
+            ctaLabel: "Explorar produtos",
             ctaHref: "/catalogo",
           },
         ]}
         mobile={mobile}
         salesAngle={salesAngle}
       />
-
-      {/* TRUST STRIP */}
-      <section className="px-4 pt-4 md:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3">
-          {[
-            { icon: Truck, t: "Frete Grátis", s: "Acima de R$199" },
-            { icon: Package, t: "Troca Fácil", s: "30 dias" },
-            { icon: ShieldCheck, t: "Pagto Seguro", s: "100% protegido" },
-          ].map(({ icon: Icon, t, s }) => (
-            <div key={t} className="flex flex-1 items-center gap-2 min-w-[130px]">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#EFF6FF] text-[#2563EB]">
-                <Icon size={16} strokeWidth={2.2} />
-              </span>
-              <div className="leading-tight">
-                <strong className="block text-[12px] font-bold text-[#0F172A]">{t}</strong>
-                <span className="block text-[10px] text-[#64748B]">{s}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-
-
-
-      {/* FLASH DEAL */}
-      <section className="px-4 pt-6 md:px-8">
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1E40AF] to-[#2563EB] p-5 md:p-6">
-          <div className="flex items-center gap-4">
-            <div className="grid h-20 w-20 shrink-0 place-items-center rounded-2xl bg-white/95 p-2">
-              <img src={hero.imageUrl || heroImage} alt="" className="h-full w-full object-contain" />
-            </div>
-            <div className="flex-1">
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FDE68A]">
-                <Zap size={12} strokeWidth={2.5} className="fill-[#FDE68A]" />
-                OFERTA RELÂMPAGO
-              </span>
-              <p className="mt-1 text-[13px] font-medium text-white/80">Preço especial</p>
-              <div className="mt-1 flex items-baseline gap-2">
-                <strong className="text-[22px] font-bold text-white">{formatBRL(hero.price)}</strong>
-              </div>
-              <a href={ctaHref} className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#F97316] px-4 py-1.5 text-[11px] font-semibold text-white">
-                Comprar oferta
-                <ArrowRight size={11} strokeWidth={2.5} />
-              </a>
-            </div>
-            <div className="hidden gap-1.5 md:flex">
-              <CountdownCell value={countdown.d} label="Dias" />
-              <CountdownCell value={countdown.h} label="Hrs" />
-              <CountdownCell value={countdown.m} label="Min" />
-              <CountdownCell value={countdown.s} label="Seg" />
-            </div>
-          </div>
-          <div className="mt-4 flex justify-center gap-1.5 md:hidden">
-            <CountdownCell value={countdown.d} label="Dias" />
-            <CountdownCell value={countdown.h} label="Hrs" />
-            <CountdownCell value={countdown.m} label="Min" />
-            <CountdownCell value={countdown.s} label="Seg" />
-          </div>
-        </div>
-      </section>
 
       {/* POPULAR CATEGORIES */}
       <section className="px-4 pt-8 md:px-8">
@@ -415,10 +314,10 @@ const StorefrontLojaTemplate2 = ({
         </a>
       </section>
 
-      {/* BEST SELLERS */}
+      {/* MAIS PRODUTOS */}
       <section className="px-4 pt-8 md:px-8">
         <div className="mb-4 flex items-end justify-between">
-          <h2 className="text-[18px] font-bold text-[#0F172A]">Mais vendidos</h2>
+          <h2 className="text-[18px] font-bold text-[#0F172A]">Mais produtos</h2>
           <a href="/catalogo" className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#2563EB]">
             Ver todos <ChevronRight size={13} strokeWidth={2.5} />
           </a>
@@ -449,23 +348,6 @@ const StorefrontLojaTemplate2 = ({
         </section>
       ) : null}
 
-      {/* NEWSLETTER */}
-      <section className="px-4 pt-8 md:px-8">
-        <div className="flex items-center gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white">
-            <Mail size={17} strokeWidth={2} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <strong className="block text-[13px] font-bold text-[#0F172A]">Ofertas exclusivas</strong>
-            <p className="text-[11px] text-[#64748B]">Cadastre-se e receba descontos.</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <input placeholder="Seu email" className="hidden w-[180px] rounded-full border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] outline-none focus:border-[#2563EB] md:block" />
-            <button className="rounded-full bg-[#2563EB] px-4 py-2 text-[12px] font-semibold text-white">Inscrever</button>
-          </div>
-        </div>
-      </section>
-
       {/* FOOTER */}
       <footer className="mt-10 border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 pb-24 pt-8 md:px-8 md:pb-10">
         <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
@@ -481,7 +363,7 @@ const StorefrontLojaTemplate2 = ({
               <strong className="text-[16px] font-bold text-[#0F172A]">{brandName}</strong>
             </div>
             <p className="mt-3 max-w-[280px] text-[12px] leading-relaxed text-[#64748B]">
-              Sua loja online completa. Produtos de qualidade com preços justos e entrega rápida.
+              Loja online. Veja todos os produtos no catálogo.
             </p>
             <div className="mt-3 flex items-center gap-2">
               {[Instagram, Facebook, Youtube].map((Icon, i) => (
@@ -492,7 +374,7 @@ const StorefrontLojaTemplate2 = ({
             </div>
           </div>
           {[
-            { t: "Loja", l: ["Todos os produtos", "Ofertas", "Novidades", "Mais vendidos"] },
+            { t: "Loja", l: ["Todos os produtos", "Novidades"] },
             { t: "Ajuda", l: ["Entrega", "Trocas", "FAQ", "Contato"] },
           ].map((col) => (
             <div key={col.t}>
@@ -509,10 +391,6 @@ const StorefrontLojaTemplate2 = ({
         </div>
         <div className="mt-6 flex flex-col items-start justify-between gap-2 border-t border-[#E2E8F0] pt-4 text-[11px] text-[#94A3B8] md:flex-row md:items-center">
           <span>© {new Date().getFullYear()} {brandName} · Todos os direitos reservados</span>
-          <div className="flex items-center gap-2">
-            <CreditCard size={12} />
-            <span>Pagamento seguro · Pix, Cartão, Boleto</span>
-          </div>
         </div>
       </footer>
 
@@ -521,7 +399,7 @@ const StorefrontLojaTemplate2 = ({
         {[
           { i: ShoppingCart, l: "Início", href: "/", active: true },
           { i: Layers, l: "Categorias", href: "/catalogo" },
-          { i: Zap, l: "Ofertas", href: "/catalogo" },
+          { i: Package, l: "Produtos", href: "/catalogo" },
           { i: Heart, l: "Favoritos", href: "#" },
           { i: User, l: "Conta", href: "/conta" },
         ].map(({ i: Icon, l, href, active }) => (
@@ -631,16 +509,10 @@ const HeroCarousel = ({
                 href="/catalogo"
                 className="inline-flex items-center rounded-full border-2 border-white/70 bg-white/10 px-6 py-3.5 text-[14px] font-bold text-white backdrop-blur transition hover:bg-white/20"
               >
-                Ver ofertas
+                Ver catálogo
               </a>
             </div>
 
-            {/* mini trust chips */}
-            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] font-semibold text-white/90">
-              <span className="inline-flex items-center gap-1.5"><Truck size={13} strokeWidth={2.6} /> Frete grátis Brasil</span>
-              <span className="inline-flex items-center gap-1.5"><ShieldCheck size={13} strokeWidth={2.6} /> Compra 100% segura</span>
-              <span className="inline-flex items-center gap-1.5"><Package size={13} strokeWidth={2.6} /> Troca em 30 dias</span>
-            </div>
           </div>
 
           {/* IMAGEM lifestyle — pessoa (waist-up), transparente (PNG), à direita */}

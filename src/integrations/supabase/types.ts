@@ -369,6 +369,25 @@ export type Database = {
         }
         Relationships: []
       }
+      admin_preferencias: {
+        Row: {
+          painel_estilo: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          painel_estilo?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          painel_estilo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       affiliate_settings: {
         Row: {
           commission_rate: number

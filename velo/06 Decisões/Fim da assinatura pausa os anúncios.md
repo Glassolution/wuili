@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-28
+atualizado: 2026-12-29
 fontes: [drizzle/migrations/0116_fim_da_assinatura.sql, supabase/functions/assinatura-encerramento, supabase/functions/_shared/assinaturaFim.ts]
 ---
 # Fim da assinatura pausa os anúncios
@@ -30,3 +30,5 @@ Simulação de 28/12: 1.452 contas ligadas, 866 com anúncio, 8.937 anúncios; t
 O anúncio não é mais pausado. `user_publications.preco_recusado_em/_custo` e `preco_sugerido` alimentam o aviso; um aviso por custo novo e nova tentativa a cada 24 h (`_shared/precoRecusado.ts`). Ajuste feito pela pessoa, na Velo ou no ML, encerra o aviso.
 
 Ver: [[Assinatura e checkout]], [[Cancelamento e reembolso]], [[Mercado Livre]].
+
+- **Simulação das contas antigas (29/12/2026):** falhava por tempo; reescrita na 0119. Só lê, não libera nem desconecta.

@@ -29,6 +29,8 @@
 //    Recusa se o preço ou a ligação mudou desde a tela.
 //  • { acao: "confirmar_variacoes", external_id, variacoes_vistas } → "ligação certa" do
 //    produto que só tinha variações no mesmo item. Não mexe em preço nem estoque.
+//  • { acao: "aplicar_sugestoes", external_id, vistas } → aplica as sugestões por variação que
+//    estavam na tela (listar_suspeitas). Refaz a conta e recusa se algo mudou. Um produto por vez.
 //  • { acao: "ligar", ..., trocar: true } → troca o produto da C7 de um já ligado.
 //
 // Desligar marca c7_desligado_em: a sync não liga de novo sozinha. Ligar à mão limpa.
@@ -39,7 +41,8 @@ import { C7SemChave, c7Fetch, listarProdutosC7 } from "../_shared/c7Api.ts";
 import { type C7Produto, ehVariacaoDeFaixa, ligarVariacoes, opcoesReais, type VarianteVelo } from "../_shared/c7Link.ts";
 import { compararLigacao, leituraDaComparacao } from "../_shared/c7Conferencia.ts";
 import { aumentoDaRevisao, ligacaoSuspeita } from "../_shared/c7Suspeita.ts";
-import { variacoesParaConferir } from "../_shared/c7EmConferencia.ts";
+import { ligacaoEmConferencia, variacoesNoMesmoItem, variacoesParaConferir } from "../_shared/c7EmConferencia.ts";
+import { assinaturaDasSugestoes, indexarParaSugestao, planoDasSugestoes, sugerirVariacoes, type VeloParaSugerir } from "../_shared/c7Sugestao.ts";
 import { type ApiParaFoto, candidatosPara, imagensDaApi, indexarFotos } from "../_shared/c7Foto.ts";
 import {
   afetouUmaLinha,
@@ -296,6 +299,11 @@ type LinhaConferir = LinhaTela & {
   c7_variacoes_ok: string | null;
 };
 
+const paraSugerir = (l: LinhaTela): VeloParaSugerir => ({
+  external_id: l.external_id, title: l.title, gtin: l.gtin, images: listaDeUrls(l.images), cost_price: num(l.cost_price),
+  c7_product_id: l.c7_product_id, variants: lerVariantes(l.variants),
+});
+
 /** "Ligações para conferir": com estoque primeiro; depois o maior aumento, e por fim só variações. */
 async function listarSuspeitas(supa: Supa) {
   const ligados = await lerTudo<LinhaConferir>((from, to) =>
@@ -318,10 +326,13 @@ async function listarSuspeitas(supa: Supa) {
   const livres = lista.produtos.filter((p) => !dono.has(p.id));
   const livresVar: ApiParaVariacao[] = livres.map((p) => ({ produto: p, imagens: imagensDaApi(p).urls }));
   const ids = new Set<string>();
+  // Com a lista da C7 pela metade, "sem par" seria chute: não sugere nada.
+  const indice = lista.completa ? indexarParaSugestao(lista.produtos) : null;
   const produtos = linhas.map((l) => {
     const meus = idsApiDoProduto(l.c7_product_id, l.variants);
     meus.forEach((id) => ids.add(id));
     const proprios = meus.map((id) => porId.get(id)).filter((p): p is C7Produto => !!p).map((p) => ({ produto: p, imagens: imagensDaApi(p).urls }));
+    const sugestoes = indice ? sugerirVariacoes(paraSugerir(l), indice, (id) => dono.get(id)) : null;
     const comparacao = compararLigacao({ cost_price: l.cost_price, c7_product_id: l.c7_product_id, variants: lerVariantes(l.variants) }, porId);
     const anuncios = pubs.filter((p) => p.catalog_product_id === l.external_id);
     return cartao(l, {
@@ -334,6 +345,11 @@ async function listarSuspeitas(supa: Supa) {
         }
         : null,
       variacoes_vistas: variacoesParaConferir(l),
+      sugestoes: sugestoes && {
+        itens: sugestoes,
+        vistas: assinaturaDasSugestoes(sugestoes, lerVariantes(l.variants)),
+        da_para_aplicar: planoDasSugestoes(sugestoes, { c7_product_id: l.c7_product_id, variants: lerVariantes(l.variants) }).ok,
+      },
       comparacao,
       leitura: leituraDaComparacao(comparacao),
       anuncios: { total: anuncios.length, sem_variacao: anuncios.filter((a) => !a.variation_value).length },
@@ -524,6 +540,16 @@ async function ligarVariacoesManual(supa: Supa, adminId: string, externalId: str
     if (e.c7_variation_id && !opcoesReais(p).some((o) => o.id === e.c7_variation_id)) return json({ error: "Opção não encontrada no produto da C7." }, 404);
   }
 
+  return await gravarPorVariacao(supa, adminId, linha, escolhas, porId);
+}
+
+// deno-lint-ignore no-explicit-any -- linha do catálogo sem tipos gerados no Deno
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
+async function gravarPorVariacao(supa: Supa, adminId: string, linha: any, escolhas: Escolha[], porId: Map<string, C7Produto>, sortida = false) {
+  const externalId: string = linha.external_id;
+  const vs = lerVariantes(linha.variants);
+  const reais = new Set(variacoesReais(vs).map((r) => r.indice));
+  const ids = [...new Set(escolhas.map((e) => e.c7_product_id))];
   const variants = aplicarEscolhas(vs, escolhas);
   const principal = [...escolhas].sort((a, b) => a.indice - b.indice)[0].c7_product_id;
   const agora = new Date().toISOString();
@@ -532,6 +558,8 @@ async function ligarVariacoesManual(supa: Supa, adminId: string, externalId: str
     variants,
     ...a.patch,
     c7_preco_revisao: a.revisao,
+    // Cor sortida aprovada: guarda o retrato da ligação nova para ela sair da conferência.
+    ...(sortida ? { c7_variacoes_ok: variacoesNoMesmoItem({ c7_product_id: principal, variants: a.patch.variants ?? variants }) } : {}),
     c7_product_id: principal, c7_product_ids: ids, c7_link_status: "ligado", c7_link_method: "manual", c7_linked_at: agora, c7_desligado_em: null,
     c7_sincronizado_em: agora, updated_at: agora,
   }).eq("source", "c7drop").eq("external_id", externalId);
@@ -546,7 +574,36 @@ async function ligarVariacoesManual(supa: Supa, adminId: string, externalId: str
   console.log(`[c7-ligacao-admin] ${externalId} → por variação ${ids.join(",")} (manual, admin ${adminId})`);
   repassarAoMl(externalId);
   const semPar = [...reais].filter((i) => !escolhas.some((e) => e.indice === i)).map((i) => String(vs[i]?.value ?? ""));
-  return json({ ok: true, variacoes_ligadas: escolhas.length, produtos_c7: ids.length, sem_par: semPar, estoque: a.patch.stock_quantity ?? linha.stock_quantity });
+  return json({ ok: true, variacoes_ligadas: escolhas.length, produtos_c7: ids.length, sem_par: semPar, estoque: a.patch.stock_quantity ?? linha.stock_quantity, preco_em_revisao: ligacaoSuspeita(a.revisao) });
+}
+
+/** "Aplicar sugestões" de UM produto: só o que estava na tela, conferido de novo aqui. */
+async function aplicarSugestoes(supa: Supa, adminId: string, externalId: string, vistas: unknown) {
+  const { data: linha, error: lErr } = await supa.from("catalog_products").select(`${COLUNAS_ATUALIZAR},images,gtin`)
+    .eq("source", "c7drop").eq("external_id", externalId).maybeSingle();
+  if (lErr) return json({ error: lErr.message }, 500);
+  if (!linha) return json({ error: "Produto não encontrado no catálogo." }, 404);
+  if (!ligacaoEmConferencia(linha)) return json({ error: "Este produto não está mais em conferência. Atualize a lista." }, 409);
+
+  const [{ dono }, lista] = await Promise.all([donos(supa), listarProdutosC7()]);
+  if (!lista.completa) return json({ error: "A API da C7 não devolveu a lista inteira agora. Tente de novo em alguns minutos." }, 503);
+  const velo = paraSugerir(linha);
+  const sugestoes = sugerirVariacoes(velo, indexarParaSugestao(lista.produtos), (id) => dono.get(id));
+  if (!sugestoes || assinaturaDasSugestoes(sugestoes, velo.variants) !== vistas) {
+    return json({ error: "As sugestões mudaram. Atualize a lista e confira de novo." }, 409);
+  }
+  const plano = planoDasSugestoes(sugestoes, velo);
+  if (!plano.ok) {
+    return json({ error: plano.motivo === "escolher" ? "Há variação sem sugestão segura. Escolha à mão em Trocar variação." : "Nenhuma variação tem item na C7. Se for isso mesmo, desligue o produto." }, 409);
+  }
+  if (plano.so_confirma) {
+    const retrato = variacoesParaConferir(linha);
+    // Só o preço está em conferência: aqui não há o que gravar.
+    if (retrato === null) return json({ error: "As variações já estão certas. Falta conferir o preço em Ligação certa." }, 409);
+    return await confirmarVariacoes(supa, adminId, externalId, retrato);
+  }
+  const porId = new Map(lista.produtos.map((p) => [p.id, p]));
+  return await gravarPorVariacao(supa, adminId, linha, plano.escolhas, porId, sugestoes.some((s) => s.tipo === "sortida"));
 }
 
 /** Variações sem os ids da API (as faixas de preço ficam como estão). */
@@ -595,6 +652,7 @@ Deno.serve(async (req) => {
     trocar?: boolean;
     custo_api?: number;
     variacoes_vistas?: string | null;
+    vistas?: string;
   };
   try {
     if (body.acao === "listar") return json(await listar(supa));
@@ -608,6 +666,7 @@ Deno.serve(async (req) => {
       return await ligar(supa, adminId, body.external_id, body.c7_product_id, body.trocar === true);
     }
     if (body.acao === "ligar_variacoes") return await ligarVariacoesManual(supa, adminId, body.external_id, body.escolhas);
+    if (body.acao === "aplicar_sugestoes") return await aplicarSugestoes(supa, adminId, body.external_id, body.vistas);
     if (body.acao === "desligar") return await desligar(supa, adminId, body.external_id);
     return json({ error: "Ação desconhecida" }, 400);
   } catch (e) {

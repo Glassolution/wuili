@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { VeloLoadingScreen } from "@/components/ui/velo-loading-screen";
 import { useAuth } from "@/contexts/AuthContext";
 import { isSupabaseEnabled, supabase } from "@/integrations/supabase/client";
+import { loadAdminPanelStyle } from "@/lib/adminPanelStyle";
 
 const AdminRoute = ({ children }: { children: ReactNode }) => {
   const { user, loading, role } = useAuth();
@@ -51,11 +52,27 @@ const AdminRoute = ({ children }: { children: ReactNode }) => {
     };
   }, [initialAdmin, role, user]);
 
+  // O estilo do painel (antigo × atual) vem da conta: carrega uma vez, antes de abrir o painel.
+  const userId = user?.id;
+  const [estiloCarregadoDe, setEstiloCarregadoDe] = useState<string | null>(null);
+  useEffect(() => {
+    if (!userId || !effectiveIsAdmin) return;
+    let ativo = true;
+    void loadAdminPanelStyle(userId).then(() => {
+      if (ativo) setEstiloCarregadoDe(userId);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [userId, effectiveIsAdmin]);
+
   if (loading || roleLoading || (user && role === null && !effectiveIsAdmin)) {
     return <VeloLoadingScreen message="Carregando painel..." />;
   }
 
   if (!user || !effectiveIsAdmin) return <Navigate to="/dashboard" replace />;
+
+  if (estiloCarregadoDe !== user.id) return <VeloLoadingScreen message="Carregando painel..." />;
 
   return <>{children}</>;
 };

@@ -111,7 +111,6 @@ const PublicStoreCatalogPage2 = () => {
             </Link>
             <Link to={cartHref} aria-label="Carrinho" className="relative grid h-10 w-10 place-items-center rounded-full hover:bg-[#F1F5F9]">
               <ShoppingCart size={19} strokeWidth={1.9} />
-              <span className="absolute right-1 top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#F97316] px-1 text-[9px] font-bold text-white">3</span>
             </Link>
           </div>
         </div>

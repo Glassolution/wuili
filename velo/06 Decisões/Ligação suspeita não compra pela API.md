@@ -1,5 +1,5 @@
 ---
-fontes: [supabase/functions/_shared/c7EmConferencia.ts, supabase/functions/_shared/c7Suspeita.ts, supabase/functions/_shared/c7Conferencia.ts, supabase/functions/_shared/c7Suspeita.test.ts, supabase/functions/c7-ligacao-admin, src/pages/admin/AdminC7LinkPage.tsx]
+fontes: [supabase/functions/_shared/c7EmConferencia.ts, supabase/functions/_shared/c7Suspeita.ts, supabase/functions/_shared/c7Conferencia.ts, supabase/functions/_shared/c7Suspeita.test.ts, supabase/functions/_shared/c7Sugestao.ts, supabase/functions/c7-ligacao-admin, src/pages/admin/AdminC7LinkPage.tsx]
 atualizado: 2026-12-29
 ---
 # Ligação suspeita não compra pela API
@@ -25,3 +25,13 @@ atualizado: 2026-12-29
 - "Ligação certa" grava em `catalog_products.c7_variacoes_ok` (0118) o **retrato** da ligação confirmada (variação → produto/opção). Mudou o produto da C7 ou entrou variação nova: o retrato não bate e volta a conferir.
 - Com preço suspeito junto, "Ligação certa (aprovar preço)" resolve os dois.
 - A ficha do produto mostra o link do fornecedor nesses casos. A lista de publicações e o Atlas só olham o preço; no pedido o botão certo sempre aparece.
+
+## Sugestão por variação (29/12/2026)
+Em "Ligações para conferir", cada variação ganha uma sugestão com certeza (alta, média, baixa). Cálculo puro em `_shared/c7Sugestao.ts`; lê a lista da API só com GET.
+
+- **Fica no item atual**, **Trocar para**, **Cor sortida (mesmo item)**, **Sem par na C7** (estoque zero só dela) ou **Escolha à mão**, quando nada é seguro (metragem, voltagem, quantidade sem preço que prove).
+- Provas: SKU, GTIN, foto, cor/tamanho no nome, preço. Nome parecido sozinho nunca dá certeza alta. Código de modelo diferente (WS-887 × WS-889) nunca casa. Tamanho e quantidade nunca viram "sortida". Item já usado por outro produto da Velo não é sugerido.
+- **Nada é aplicado sozinho.** "Aplicar sugestões" é por produto, pede confirmação e a função recalcula: mudou algo, devolve 409. Com variação em "Escolha à mão", o botão não aparece.
+- "Cor sortida" não muda o texto do anúncio: a tela só avisa quantos precisam dizer "cor sortida".
+- Até aplicar ou confirmar, o produto segue fora da compra pela API (coberto em `c7Sugestao.test.ts`).
+- Variações no mesmo item dividem um estoque só: a soma do produto conta o item uma vez.

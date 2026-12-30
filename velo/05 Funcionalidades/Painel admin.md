@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-28
+atualizado: 2026-12-29
 fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx, src/components/admin/AdminAtelier.tsx, src/pages/admin/AdminBlankPageOld.tsx, supabase/functions/admin-wallet-finance/index.ts]
 ---
 # Painel admin
@@ -35,7 +35,8 @@ fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx
 - Bloco "Hoje" (`AtVolumeCard`): bandeja cinza-azulada com cartões brancos (Receita líquida, Reembolsos com "Ver") e o gráfico em linha reta; seletor de métrica (Volume bruto/Receita líquida/Reembolsos) e de comparação ("Ontem"/período anterior ou sem comparação). No dia de hoje o eixo vai de 00:00 a 24:00 e o resto do dia aparece tracejado. Painel da direita: "Atalhos" (fecha no X, guarda em `velo:admin-atalhos-fechados`) e "No período".
 
 ## Visual da versão nova (desenho "atelier", dez/2026)
-- Duas versões: `velo:admin-panel-style` no localStorage = `old` → `OldAdminShell` + páginas `*Old` (intocadas); senão a nova (`AdminFrame` em `AdminShell.tsx`). Troca em Configurações ou no cartão "Painel clássico" da sidebar.
+- **Escolha antigo × atual na conta (29/12/2026):** tabela `admin_preferencias` (0119), uma linha por admin; padrão `current`, vale em qualquer aparelho e nunca volta sozinha. `src/lib/adminPanelStyle.ts`; o navegador guarda só uma cópia por conta para quando o banco falha.
+- Duas versões: escolha `old` → `OldAdminShell` + páginas `*Old` (intocadas); senão a nova (`AdminFrame` em `AdminShell.tsx`). Troca em Configurações ou no cartão "Painel clássico" da sidebar.
 - Nova: sem barra escura no topo; tema **preto (noturno) é o padrão**, `velo:admin-theme=light` liga o claro.
 - `AdminNewSidebar` (desenho limpo, ícones `hugeicons-react`, fonte Inter): painel com margem e borda fina. Topo: marca "Velo Admin" (clique abre menu: Voltar à Velo, Abrir painel clássico) e botão de recolher para trilho de ícones (`velo:admin-nav-rail`). Busca com ⌘K ou `/`. Três grupos sem divisórias, rótulo em maiúsculas: MENU PRINCIPAL (Visão geral, Vendas, Financeiro → Afiliados/Reembolsos, Usuários, Suporte), FERRAMENTAS (Assistente IA, Rastreio, Evidências, Consulta, AliExpress) e GERAL (Central de ajuda, Aparência, Sair). Contadores: Suporte = tickets não lidos (bolinha laranja); Usuários = contas criadas hoje em `profiles` (número discreto). O sino fica no canto superior direito da área principal.
 - Cartão "Concluir configuração" (`AdminSetupCard` + `src/lib/adminSetup.ts`), card sóbrio no pé da sidebar: mostra o próximo de 4 passos reais (avisos de venda no computador, venda de teste, escolher o tema, usar a busca), com Pular e o botão da ação. Some quando todos terminam ou em "Pular" (`velo:admin-setup-hidden`), e em telas com menos de 880px de altura. Verificação em duas etapas não existe no app (precisaria de mudança no login).

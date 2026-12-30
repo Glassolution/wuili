@@ -279,6 +279,8 @@ export function calcularAtualizacaoPorVariacao(
   });
   const opcoes: Array<{ id: string; nome: string; estoque: number; preco: number | null }> = [];
   let soma = 0;
+  // Cor sortida: duas variações no mesmo item da C7 dividem um estoque só, que conta uma vez.
+  const somados = new Set<string>();
   let algumAtivo = false;
   const virtuais = originais.map((v, i) => {
     if (ehVariacaoDeFaixa(v.name, v.value)) return v;
@@ -286,16 +288,22 @@ export function calcularAtualizacaoPorVariacao(
     const p = pid ? apis.get(pid) : undefined;
     let estoque = 0;
     let preco: number | null = null;
+    let origem = "";
     if (p) {
       const ativo = ativoNaApi(p);
       if (ativo) algumAtivo = true;
       const base = estoqueDaApi(p);
       const opId = typeof v.c7_variation_id === "string" && v.c7_variation_id ? v.c7_variation_id : null;
-      const o = opId ? opcoesReais(p).find((x) => x.id === opId) : undefined;
-      estoque = !ativo || base === 0 ? 0 : o ? Math.max(0, Math.floor(num(o.estoque) ?? 0)) : base;
+      const reais = opcoesReais(p);
+      const o = opId ? reais.find((x) => x.id === opId) : undefined;
+      // Todas as opções em zero exato com o produto em estoque: a C7 não controla por opção.
+      const controla = reais.some((x) => (num(x.estoque) ?? 0) !== 0);
+      estoque = !ativo || base === 0 ? 0 : o && controla ? Math.max(0, Math.floor(num(o.estoque) ?? 0)) : base;
+      origem = o && controla ? `${pid}|${opId}` : String(pid);
       preco = num(o?.preco) ?? num(p.preco);
     }
-    soma += estoque;
+    if (!somados.has(origem)) soma += estoque;
+    somados.add(origem);
     const id = `variacao-${i}`;
     opcoes.push({ id, nome: String(v.value ?? ""), estoque, preco });
     return { ...v, c7_variation_id: id };

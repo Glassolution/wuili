@@ -1,7 +1,7 @@
 // Página pública de produto — Template 2 (MARKETLY, azul/branco).
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, CreditCard, Heart, Loader2, Package, ShieldCheck, ShoppingCart, Truck, User } from "lucide-react";
+import { ChevronLeft, ChevronRight, Heart, Loader2, ShoppingCart } from "lucide-react";
 import {
   fetchPublicProject,
   fetchPublicStoreProducts,
@@ -104,7 +104,6 @@ const PublicProductPage2 = () => {
             <button aria-label="Favoritar" className="grid h-10 w-10 place-items-center rounded-full hover:bg-[#F1F5F9]"><Heart size={19} strokeWidth={1.9} /></button>
             <Link to={cartHref} aria-label="Carrinho" className="relative grid h-10 w-10 place-items-center rounded-full hover:bg-[#F1F5F9]">
               <ShoppingCart size={19} strokeWidth={1.9} />
-              <span className="absolute right-1 top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#F97316] px-1 text-[9px] font-bold text-white">3</span>
             </Link>
           </div>
         </div>
@@ -161,7 +160,6 @@ const PublicProductPage2 = () => {
               </>
             ) : null}
           </div>
-          <p className="mt-1 text-[12px] text-[#64748B]">ou 12x de {formatBRL(product.price / 12)} sem juros no cartão</p>
 
           <ProductVariantPicker
             options={product.variants}
@@ -189,27 +187,6 @@ const PublicProductPage2 = () => {
             Comprar agora
           </button>
           {variantError ? <p className="mt-2 text-[12px] font-semibold text-[#DC2626]">{variantError}</p> : null}
-
-          {/* PAYMENT */}
-          <div className="mt-4 flex flex-wrap items-center gap-1.5">
-            {["Pix", "Visa", "Master", "Elo", "Amex", "Boleto"].map((l) => (
-              <div key={l} className="rounded-md border border-[#E2E8F0] bg-white px-2 py-1 text-[9px] font-bold uppercase text-[#64748B]">{l}</div>
-            ))}
-          </div>
-
-          {/* TRUST */}
-          <div className="mt-5 grid grid-cols-3 gap-2 border-t border-[#E2E8F0] pt-4 text-center">
-            {[
-              { icon: Truck, t: "Frete rápido" },
-              { icon: Package, t: "Troca em 30 dias" },
-              { icon: ShieldCheck, t: "Compra segura" },
-            ].map(({ icon: Icon, t }) => (
-              <div key={t} className="flex flex-col items-center gap-1">
-                <Icon size={16} className="text-[#2563EB]" />
-                <span className="text-[10px] font-semibold text-[#0F172A]">{t}</span>
-              </div>
-            ))}
-          </div>
         </div>
       </section>
 

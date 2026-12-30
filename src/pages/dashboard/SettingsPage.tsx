@@ -31,7 +31,7 @@ import UsoDaConta from "@/components/dashboard/UsoDaConta";
 import UpgradeLimitModal from "@/components/UpgradeLimitModal";
 import { fetchUserProjects, type UserProject } from "@/lib/userProjects";
 import { veloToast } from "@/components/ui/velo-toast";
-import { getAdminPanelStyle, setAdminPanelStyle, type AdminPanelStyle } from "@/lib/adminPanelStyle";
+import { loadAdminPanelStyle, saveAdminPanelStyle, type AdminPanelStyle } from "@/lib/adminPanelStyle";
 import { useSandboxMode } from "@/lib/sandboxMode";
 import MercadoPagoIntegrationCard from "@/components/dashboard/MercadoPagoIntegrationCard";
 import ShopifyIntegrationCard from "@/components/dashboard/ShopifyIntegrationCard";
@@ -134,21 +134,47 @@ const Alternador = <T extends string | boolean>({
 );
 
 const AdminPanelStyleField = () => {
-  const [estilo, setEstilo] = useState<AdminPanelStyle>(() => getAdminPanelStyle());
+  const { user } = useAuth();
+  const userId = user?.id;
+  // null = ainda lendo a escolha da conta: nenhum dos dois aparece marcado.
+  const [estilo, setEstilo] = useState<AdminPanelStyle | null>(null);
+  const salvando = useRef(false);
+  useEffect(() => {
+    if (!userId) return;
+    let ativo = true;
+    void loadAdminPanelStyle(userId).then((e) => {
+      if (ativo) setEstilo(e);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [userId]);
+  const escolher = async (novo: AdminPanelStyle | null) => {
+    if (!userId || !novo || novo === estilo || salvando.current) return;
+    const antes = estilo;
+    salvando.current = true;
+    setEstilo(novo);
+    try {
+      await saveAdminPanelStyle(userId, novo);
+      veloToast.success("Salvo na sua conta. Vale em qualquer aparelho.");
+    } catch {
+      setEstilo(antes);
+      veloToast.error("Não foi possível salvar agora.");
+    } finally {
+      salvando.current = false;
+    }
+  };
   return (
     <CampoEmLinha rotulo="Painel admin">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <span>Estilo do painel de administração.</span>
         <Alternador
           opcoes={[
-            { rotulo: "Old", valor: "old" as AdminPanelStyle },
-            { rotulo: "Atual", valor: "current" as AdminPanelStyle },
+            { rotulo: "Antigo", valor: "old" as AdminPanelStyle | null },
+            { rotulo: "Atual", valor: "current" as AdminPanelStyle | null },
           ]}
           valor={estilo}
-          onChange={(novo) => {
-            setEstilo(novo);
-            setAdminPanelStyle(novo);
-          }}
+          onChange={(novo) => void escolher(novo)}
         />
       </div>
     </CampoEmLinha>

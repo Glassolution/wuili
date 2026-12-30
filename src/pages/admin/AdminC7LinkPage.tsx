@@ -74,7 +74,18 @@ type Comparacao = {
   estoque_c7: number | null;
   diferenca_pct: number | null;
 };
+type Sugestao = {
+  indice: number;
+  valor: string;
+  tipo: "manter" | "trocar" | "sortida" | "sem_par" | "escolher";
+  certeza: "alta" | "media" | "baixa" | null;
+  c7_product_id: string | null;
+  c7_variation_id: string | null;
+  motivo: string;
+};
 type ProdutoParaConferir = ProdutoRevisao & {
+  /** Uma por variação, na mesma ordem de `comparacao`. null/ausente = sem sugestão. */
+  sugestoes?: { itens: Sugestao[]; vistas: string; da_para_aplicar: boolean } | null;
   /** Aumento acima de 60%; null = está aqui só pelas variações no mesmo item. */
   revisao: { custo_atual: number | null; custo_api: number | null; diferenca_pct: number | null; variacao?: string | null; detectado_em: string | null } | null;
   /** Retrato da ligação que o admin está vendo; volta igual ao confirmar. */
@@ -90,7 +101,10 @@ type RespostaLigar = {
   variacoes_ligadas?: number;
   custo_em_revisao?: { custo_atual: number; custo_api: number } | null;
   sem_par?: string[];
+  preco_em_revisao?: boolean;
 };
+
+const CERTEZAS = { alta: "certeza alta", media: "certeza média", baixa: "certeza baixa" } as const;
 
 const METODOS: Record<string, string> = {
   gtin: "GTIN", gtin_sku: "GTIN + SKU", sku: "SKU", manual: "ligação à mão", foto: "foto", variacao: "variação", id: "id",
@@ -639,7 +653,7 @@ function CartaoLigado({
 }
 
 /** "Ligação certa": mostra o que vai mudar antes de confirmar (e, com revisão, aplicar o preço da C7). */
-function BotaoAprovar({ produto, onFeito }: { produto: ProdutoParaConferir; onFeito: () => void }) {
+function BotaoAprovar({ produto, secundario = false, onFeito }: { produto: ProdutoParaConferir; secundario?: boolean; onFeito: () => void }) {
   const [confirmando, setConfirmando] = useState(false);
   const { revisao, variacoes_vistas } = produto;
   const custo_atual = revisao?.custo_atual ?? null, custo_api = revisao?.custo_api ?? null;
@@ -660,7 +674,11 @@ function BotaoAprovar({ produto, onFeito }: { produto: ProdutoParaConferir; onFe
   });
   if (!confirmando) {
     return (
-      <button type="button" onClick={() => setConfirmando(true)} className="admin-btn-primary inline-flex items-center justify-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => setConfirmando(true)}
+        className={secundario ? "admin-pill inline-flex items-center gap-1.5 px-3 text-[12px]" : "admin-btn-primary inline-flex items-center justify-center gap-1.5"}
+      >
         <CheckCircle2 size={14} /> {revisao ? "Ligação certa (aprovar preço)" : "Ligação certa"}
       </button>
     );
@@ -738,6 +756,83 @@ function TrocarProduto({ produto, apiLivres, onFeito }: { produto: ProdutoRevisa
   );
 }
 
+/** O que a Velo sugere para uma variação. Nada é aplicado até o botão do produto. */
+function LinhaSugestao({ s, apiPorId }: { s: Sugestao; apiPorId: Map<string, ApiItem> }) {
+  const api = s.c7_product_id ? apiPorId.get(s.c7_product_id) : undefined;
+  const opcao = s.c7_variation_id ? api?.opcoes.find((o) => o.id === s.c7_variation_id)?.nome : null;
+  const titulo = {
+    manter: "Fica no item atual",
+    trocar: `Trocar para: ${api?.nome ?? s.c7_product_id}${opcao ? ` → ${opcao}` : ""}`,
+    sortida: "Cor sortida (mesmo item)",
+    sem_par: "Sem par na C7: estoque zero",
+    escolher: "Escolha à mão",
+  }[s.tipo];
+  return (
+    <div className="flex min-w-0 gap-2.5 rounded-[10px] bg-[#f3eee8] p-2.5">
+      {s.tipo === "trocar" && api && <Foto src={api.imagem} alt={api.nome} tamanho="h-11 w-11" />}
+      <div className="min-w-0">
+        <p className="text-[13px] font-medium text-[#1c1918]">
+          {titulo}
+          {s.certeza && <span className={`font-normal ${s.certeza === "baixa" ? "text-[#c85c6d]" : "text-[#827a75]"}`}> · {CERTEZAS[s.certeza]}</span>}
+        </p>
+        <p className="text-[12px] text-[#827a75]">{s.motivo}{s.tipo === "trocar" && api ? ` ${brl(api.preco)}, estoque ${api.estoque}.` : ""}</p>
+      </div>
+    </div>
+  );
+}
+
+/** "Aplicar sugestões" de um produto: mostra o que muda e só grava depois de confirmar. */
+function BotaoAplicarSugestoes({ produto, onFeito }: { produto: ProdutoParaConferir; onFeito: () => void }) {
+  const [confirmando, setConfirmando] = useState(false);
+  const sugestoes = produto.sugestoes!;
+  const aplicar = useMutation({
+    mutationFn: () => chamar<RespostaLigar>({ acao: "aplicar_sugestoes", external_id: produto.external_id, vistas: sugestoes.vistas }),
+    onSuccess: (r) => {
+      veloToast.success(r.preco_em_revisao ? "Sugestões aplicadas. Falta conferir o preço deste produto." : "Sugestões aplicadas. A compra pela API voltou para este produto.");
+      onFeito();
+    },
+    onError: (e: Error) => {
+      veloToast.error(e.message);
+      setConfirmando(false);
+    },
+  });
+  if (!sugestoes.da_para_aplicar) {
+    return <p className="w-full text-[12px] text-[#827a75]">Há variação sem sugestão segura: use Trocar variação para escolher à mão.</p>;
+  }
+  if (!confirmando) {
+    return (
+      <button type="button" onClick={() => setConfirmando(true)} className="admin-btn-primary inline-flex items-center justify-center gap-1.5">
+        <CheckCircle2 size={14} /> Aplicar sugestões
+      </button>
+    );
+  }
+  const nomes = (tipo: Sugestao["tipo"]) => sugestoes.itens.filter((s) => s.tipo === tipo).map((s) => s.valor).join(", ");
+  const trocar = nomes("trocar"), sortida = nomes("sortida"), semPar = nomes("sem_par"), manter = nomes("manter");
+  const baixa = sugestoes.itens.filter((s) => s.certeza === "baixa").map((s) => s.valor).join(", ");
+  const { total } = produto.anuncios;
+  return (
+    <div className="w-full space-y-1.5 rounded-[10px] bg-[#f3eee8] p-3 text-[13px] text-[#1c1918]">
+      {trocar && <p>Trocam de item: <b>{trocar}</b>.</p>}
+      {manter && <p>Ficam no item atual: <b>{manter}</b>.</p>}
+      {semPar && <p>Ficam com estoque zero no Mercado Livre: <b>{semPar}</b>. As outras seguem normais.</p>}
+      {sortida && (
+        <p>
+          Cor sortida: <b>{sortida}</b>. A C7 manda a cor que tiver.
+          {total > 0 ? ` ${total === 1 ? "O anúncio precisa" : `Os ${total} anúncios precisam`} dizer "cor sortida"; a Velo não muda o texto sozinha.` : ' O anúncio precisa dizer "cor sortida".'}
+        </p>
+      )}
+      {baixa && <p className="text-[#c85c6d]">Certeza baixa: {baixa}. Confira antes de confirmar.</p>}
+      <div className="flex flex-wrap gap-2 pt-1.5">
+        <button type="button" onClick={() => aplicar.mutate()} disabled={aplicar.isPending} className="admin-btn-primary inline-flex items-center justify-center disabled:opacity-60">
+          {aplicar.isPending ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+          {aplicar.isPending ? "Aplicando..." : "Confirmar"}
+        </button>
+        <button type="button" onClick={() => setConfirmando(false)} disabled={aplicar.isPending} className="admin-pill px-3">Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
 function CartaoConferir({ produto, apiPorId, apiLivres, onMudou }: {
   produto: ProdutoParaConferir;
   apiPorId: Map<string, ApiItem>;
@@ -747,6 +842,8 @@ function CartaoConferir({ produto, apiPorId, apiLivres, onMudou }: {
   const [trocando, setTrocando] = useState(false);
   const [todas, setTodas] = useState(false);
   const linhas = todas ? produto.comparacao : produto.comparacao.slice(0, 5);
+  // Só o preço em conferência e nenhuma ligação a mudar: não há sugestão para aplicar.
+  const comSugestao = !!produto.sugestoes && (produto.variacoes_vistas !== null || produto.sugestoes.itens.some((s) => s.tipo !== "manter"));
   return (
     <article className="admin-card p-4">
       <div className="flex gap-3">
@@ -791,6 +888,9 @@ function CartaoConferir({ produto, apiPorId, apiLivres, onMudou }: {
               ) : (
                 <p className="text-[12px] text-[#827a75]">{c.c7_product_id ? "O produto ligado não veio na lista da C7." : "Sem par na C7 (estoque 0)."}</p>
               )}
+              {comSugestao && produto.sugestoes!.itens[i] && (
+                <div className="sm:col-start-2"><LinhaSugestao s={produto.sugestoes!.itens[i]} apiPorId={apiPorId} /></div>
+              )}
             </div>
           );
         })}
@@ -803,7 +903,8 @@ function CartaoConferir({ produto, apiPorId, apiLivres, onMudou }: {
       {produto.leitura && <p className="mt-2 text-[12px] text-[#827a75]">{LEITURAS[produto.leitura]}</p>}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <BotaoAprovar produto={produto} onFeito={onMudou} />
+        {comSugestao && <BotaoAplicarSugestoes produto={produto} onFeito={onMudou} />}
+        <BotaoAprovar produto={produto} secundario={comSugestao && produto.sugestoes!.da_para_aplicar} onFeito={onMudou} />
         <button type="button" onClick={() => setTrocando((x) => !x)} className="admin-pill inline-flex items-center gap-1.5 px-3 text-[12px]">
           <Layers size={13} /> {trocando ? "Fechar troca" : "Trocar variação"}
         </button>
@@ -849,7 +950,7 @@ function AbaConferir() {
   return (
     <div className="space-y-3">
       <p className="text-[13px] text-[#827a75]">
-        {data.produtos.length} {data.produtos.length === 1 ? "produto" : "produtos"} para conferir: preço da C7 mais de 60% acima do custo ou variações diferentes no mesmo item da C7. Enquanto estão aqui, a Velo não compra pela API: o pedido mostra "Comprar no fornecedor". O estoque segue sincronizando.
+        {data.produtos.length} {data.produtos.length === 1 ? "produto" : "produtos"} para conferir, os com estoque primeiro: preço da C7 mais de 60% acima do custo ou variações diferentes no mesmo item da C7. Enquanto estão aqui, a Velo não compra pela API: o pedido mostra "Comprar no fornecedor". O estoque segue sincronizando.
       </p>
       {!data.api_completa && (
         <p className="rounded-[10px] bg-[#fcecee] px-3 py-2 text-[12px] text-[#c85c6d]">A API da C7 não devolveu a lista inteira agora; alguns pares podem faltar.</p>
