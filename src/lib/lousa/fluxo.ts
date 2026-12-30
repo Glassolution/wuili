@@ -37,6 +37,8 @@ export type TelaDoFluxo = {
   /** Mostra as boas-vindas (cadastro recente). */
   quiz?: boolean;
   mlConectado?: boolean;
+  /** Mostra só a primeira dobra, o bastante para reconhecer a tela. */
+  soTopo?: boolean;
   passos?: Passo[];
   sessao?: Record<string, string>;
 };
@@ -93,7 +95,7 @@ export const caminhosDaVelo = ({ aparelho, produtoId, funilAtivo = FUNIL_VENDER_
     id: "principal",
     nome: "Página inicial",
     telas: [
-      { id: "landing", nome: "Página inicial", rota: "/" },
+      { id: "landing", nome: "Página inicial", rota: "/", soTopo: true },
       { id: "email", nome: "E-mail", rota: "/login?novo=1" },
       {
         id: "conta",

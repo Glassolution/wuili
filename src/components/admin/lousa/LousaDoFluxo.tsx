@@ -1,16 +1,31 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Maximize, Minus, Monitor, Plus, Smartphone } from "lucide-react";
 import { supabase, supabaseUrl } from "@/integrations/supabase/client";
 import { listarOpcoesDaFornecedora } from "../../../../supabase/functions/_shared/supplierOptions";
 import { MEDIDAS, caminhosDaVelo, nomeDoQuadro, type Aparelho, type TelaDoFluxo } from "@/lib/lousa/fluxo";
+import { buscarClientesAntigos, buscarFluxo, contarFluxo } from "@/lib/lousa/numerosDoFluxo";
+import { PRESETS, belemKey, buildWindow, isTimeout, type Preset } from "@/lib/adminRastreioAcessos";
+import { AdminDateRangePicker, type DateRange } from "@/components/admin/AdminDateRangePicker";
+import { NumerosDaTela } from "@/components/admin/lousa/NumerosDaTela";
 import { useMoverLousa } from "@/components/admin/lousa/useMoverLousa";
 import "@/styles/admin-lousa.css";
 
 /*
  * Lousa do Trackeamento: as telas reais da Velo, na ordem em que a pessoa passa
  * por elas, da página inicial ao painel. A ordem vem de src/lib/lousa/fluxo.ts; o isolamento
- * de cada quadro, de public/lousa-ambiente.js.
+ * de cada quadro, de public/lousa-ambiente.js. Embaixo de cada tela até o
+ * pagamento, quantas pessoas chegaram, passaram e saíram (lib/lousa/numerosDoFluxo).
  */
 
 const CHAVE_DO_APARELHO = "velo:lousa-aparelho";
@@ -20,6 +35,10 @@ const POR_VEZ = 2;
 const DESISTIR_EM = 30_000;
 const ESPACO: Record<Aparelho, number> = { celular: 110, computador: 220 };
 const ENTRE_CAMINHOS = 400;
+/** Barra de cima e nome da tela. */
+const TOPO = 124;
+/** Rodapé que fica livre para os números e o zoom (--lousa-rodape no CSS). */
+const rodapeDe = (el: HTMLElement) => parseFloat(getComputedStyle(el).getPropertyValue("--lousa-rodape")) || 0;
 
 const lerAparelho = (): Aparelho => {
   try {
@@ -55,19 +74,26 @@ type QuadroProps = {
   aparelho: Aparelho;
   situacao: Situacao;
   carregar: boolean;
+  numeros?: ReactNode;
 };
 
-const Quadro = ({ tela, ordem, aparelho, situacao, carregar }: QuadroProps) => {
+const Quadro = ({ tela, ordem, aparelho, situacao, carregar, numeros }: QuadroProps) => {
   const { largura, altura } = MEDIDAS[aparelho];
-  const alto = situacao.altura ?? altura;
+  const alto = tela.soTopo ? altura : (situacao.altura ?? altura);
   return (
-    <figure className="lousa-tela" style={{ width: largura }} data-aparelho={aparelho} data-tela={tela.id}>
+    <figure
+      className="lousa-tela"
+      style={{ width: largura, height: alto, "--alto": `${alto}px` } as CSSProperties}
+      data-aparelho={aparelho}
+      data-tela={tela.id}
+      data-contada={numeros ? "" : undefined}
+    >
       <figcaption className="lousa-nome">
         <span className="lousa-ordem">{ordem}</span>
         <span className="truncate">{tela.nome}</span>
         {tela.quem ? <span className="lousa-quem">{tela.quem}</span> : null}
       </figcaption>
-      <div className="lousa-quadro" style={{ height: alto }}>
+      <div className="lousa-quadro">
         {tela.rota ? (
           <>
             {carregar ? (
@@ -95,6 +121,7 @@ const Quadro = ({ tela, ordem, aparelho, situacao, carregar }: QuadroProps) => {
           </div>
         )}
       </div>
+      {numeros}
     </figure>
   );
 };
@@ -116,6 +143,41 @@ export const LousaDoFluxo = ({ extra }: { extra?: ReactNode }) => {
   const produtoId = produto.data ?? "";
   const caminhos = useMemo(() => caminhosDaVelo({ aparelho, produtoId }), [aparelho, produtoId]);
   const telas = useMemo(() => caminhos.flatMap((caminho) => caminho.telas), [caminhos]);
+
+  // Números do período, sempre do aparelho escolhido.
+  const [preset, setPreset] = useState<Preset | "custom">("last7");
+  const [custom, setCustom] = useState<DateRange | null>(null);
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setAgora(Date.now()), 5 * 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const periodo = useMemo(() => buildWindow(preset, custom, agora), [preset, custom, agora]);
+  const fim = periodo.from + periodo.span;
+  const fluxo = useQuery({
+    queryKey: ["admin-lousa-fluxo", periodo.from, fim],
+    queryFn: () => buscarFluxo(periodo.from, fim),
+    placeholderData: keepPreviousData,
+    refetchInterval: 5 * 60_000,
+    staleTime: 60_000,
+    retry: (vezes, erro) => !isTimeout(erro) && vezes < 1,
+  });
+  const antigos = useQuery({
+    queryKey: ["admin-lousa-clientes-antigos", periodo.range.startKey],
+    queryFn: () => buscarClientesAntigos(periodo.from),
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+    retry: (vezes, erro) => !isTimeout(erro) && vezes < 1,
+  });
+  const contadas = useMemo(() => {
+    const ids = caminhos[0].telas.map((tela) => tela.id);
+    return ids.slice(0, ids.indexOf("pagamento") + 1);
+  }, [caminhos]);
+  const numeros = useMemo(
+    () => (fluxo.data && antigos.data ? contarFluxo(fluxo.data, contadas, aparelho, antigos.data) : undefined),
+    [fluxo.data, antigos.data, contadas, aparelho],
+  );
+  const semNumeros = fluxo.isError || antigos.isError;
 
   // Fila: uma tela só abre quando as anteriores terminaram, para não pesar.
   const abertas = useMemo(() => {
@@ -183,9 +245,10 @@ export const LousaDoFluxo = ({ extra }: { extra?: ReactNode }) => {
       if (!el?.clientWidth) return;
       const { largura, altura } = MEDIDAS[aparelho];
       const quantas = el.clientWidth < 640 ? 1.25 : aparelho === "celular" ? 4.4 : 2.6;
-      const zoom = Math.min((el.clientHeight * 0.7) / altura, el.clientWidth / (quantas * (largura + ESPACO[aparelho])));
+      const livre = el.clientHeight - TOPO - rodapeDe(el);
+      const zoom = Math.min(livre / altura, el.clientWidth / (quantas * (largura + ESPACO[aparelho])));
       const margem = el.clientWidth < 640 ? 24 : 56;
-      aplicar({ zoom, x: margem, y: Math.max(128, (el.clientHeight - altura * zoom) / 2) }, suave);
+      aplicar({ zoom, x: margem, y: TOPO + Math.max(0, (livre - altura * zoom) / 2) }, suave);
     },
     [aparelho, aplicar],
   );
@@ -196,8 +259,9 @@ export const LousaDoFluxo = ({ extra }: { extra?: ReactNode }) => {
     if (!el || !tudo) return;
     const largura = tudo.offsetWidth;
     const altura = tudo.offsetHeight;
-    const zoom = Math.min((el.clientWidth - 80) / largura, (el.clientHeight - 170) / altura, 1);
-    aplicar({ zoom, x: (el.clientWidth - largura * zoom) / 2, y: Math.max(116, (el.clientHeight - altura * zoom) / 2) }, true);
+    const livre = el.clientHeight - TOPO - rodapeDe(el);
+    const zoom = Math.min((el.clientWidth - 80) / largura, livre / altura, 1);
+    aplicar({ zoom, x: (el.clientWidth - largura * zoom) / 2, y: TOPO + Math.max(0, (livre - altura * zoom) / 2) }, true);
   }, [aplicar]);
 
   // Enquadra ao abrir e ao trocar de aparelho; a aba escondida ainda não tem tamanho.
@@ -268,6 +332,15 @@ export const LousaDoFluxo = ({ extra }: { extra?: ReactNode }) => {
                 aparelho={aparelho}
                 situacao={situacoes[tela.id] ?? {}}
                 carregar={abertas.has(tela.id)}
+                numeros={
+                  caminho === caminhos[0] && contadas.includes(tela.id) && !semNumeros ? (
+                    <NumerosDaTela
+                      numeros={numeros?.[tela.id]}
+                      ultima={tela.id === contadas[contadas.length - 1]}
+                      trocando={fluxo.isPlaceholderData || antigos.isPlaceholderData}
+                    />
+                  ) : null
+                }
               />
             ))}
           </div>
@@ -285,8 +358,34 @@ export const LousaDoFluxo = ({ extra }: { extra?: ReactNode }) => {
             <span>Computador</span>
           </Botao>
         </div>
+        <AdminDateRangePicker
+          presets={PRESETS}
+          value={preset}
+          range={periodo.range}
+          todayKey={belemKey(new Date(agora))}
+          onPreset={(valor) => setPreset(valor as Preset)}
+          onCustom={(intervalo) => {
+            setCustom(intervalo);
+            setPreset("custom");
+          }}
+        />
         {extra}
       </div>
+
+      {semNumeros ? (
+        <p className="lousa-falha" role="alert" data-lousa-controle>
+          Não foi possível carregar os números das telas.
+          <button
+            type="button"
+            onClick={() => {
+              if (fluxo.isError) void fluxo.refetch();
+              if (antigos.isError) void antigos.refetch();
+            }}
+          >
+            Tentar de novo
+          </button>
+        </p>
+      ) : null}
 
       <div className="lousa-zoom" data-lousa-controle>
         <Botao rotulo="Tirar zoom" onClick={() => zoomNoCentro(0.8)}>

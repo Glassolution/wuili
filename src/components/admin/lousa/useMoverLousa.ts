@@ -56,6 +56,8 @@ export const useMoverLousa = (janela: RefObject<HTMLElement>, mundo: RefObject<H
       // longe, e a memória de vídeo acaba (quadros em branco).
       el.style.transform = `translate3d(${nova.x}px, ${nova.y}px, 0) scale(${nova.zoom})`;
       el.style.setProperty("--lousa-inverso", String(1 / nova.zoom));
+      // Até onde a janela vai, na medida das telas: segura os números das telas compridas à vista.
+      el.style.setProperty("--lousa-fim", `${(fundo.clientHeight - nova.y) / nova.zoom}px`);
       const passo = 28 * Math.min(1.6, Math.max(0.7, nova.zoom * 2));
       fundo.style.backgroundSize = `${passo}px ${passo}px`;
       fundo.style.backgroundPosition = `${nova.x}px ${nova.y}px`;

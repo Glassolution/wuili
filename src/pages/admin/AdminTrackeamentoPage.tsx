@@ -279,7 +279,7 @@ const AdminTrackeamentoPage = () => {
       <div hidden={numeros} data-admin-native>
         <LousaDoFluxo
           extra={
-            <button type="button" className="lousa-botao lousa-numeros" onClick={() => setNumeros(true)}>
+            <button type="button" className="lousa-botao lousa-numeros" aria-label="Números" onClick={() => setNumeros(true)}>
               <ChartNoAxesColumn size={17} strokeWidth={1.8} />
               <span>Números</span>
             </button>

@@ -410,12 +410,17 @@
     });
     // Lê tudo antes de escrever, para o navegador calcular o layout uma vez só.
     var trocas = [];
+    var grudados = [];
     document.querySelectorAll("*").forEach(function (el) {
       var visto = getComputedStyle(el);
       var troca = {};
       if (/auto|scroll/.test(visto.overflowY)) troca["overflow-y"] = "hidden";
       if (/auto|scroll/.test(visto.overflowX)) troca["overflow-x"] = "hidden";
-      if (visto.position === "sticky") { troca.position = "relative"; troca.inset = "auto"; }
+      if (visto.position === "sticky") {
+        troca.position = "relative";
+        troca.inset = "auto";
+        grudados.push([el, el.getBoundingClientRect().top]);
+      }
       // `translate3d` e afins viram a mesma posição em 2D.
       if (visto.transform.indexOf("matrix(") === 0) troca.transform = visto.transform;
       if (visto.backfaceVisibility === "hidden") troca["backface-visibility"] = "visible";
@@ -425,6 +430,11 @@
     });
     trocas.forEach(function (par) {
       Object.keys(par[1]).forEach(function (nome) { par[0].style.setProperty(nome, par[1][nome], "important"); });
+    });
+    // O que estava grudado fica onde aparecia, e não na posição de origem.
+    grudados.forEach(function (par) {
+      var falta = par[1] - par[0].getBoundingClientRect().top;
+      if (Math.abs(falta) > 0.5) par[0].style.setProperty("top", falta + "px", "important");
     });
   }
 
