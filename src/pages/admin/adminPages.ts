@@ -18,6 +18,7 @@ export const adminPageLoaders = {
   "/admin/evidencias": () => import("./AdminEvidencePage"),
   "/admin/consulta": () => import("./AdminDiagnosticsPage"),
   "/admin/rastreio": () => import("./AdminTrackingRoutePage"),
+  "/admin/trackeamento": () => import("./AdminTrackeamentoPage"),
   "/admin/central-de-ajuda": () => import("./AdminHelpCenterPage"),
   "/admin/aliexpress": () => import("./AdminAliExpressPage"),
   "/admin/catalogo-c7": () => import("./AdminC7LinkPage"),
@@ -53,6 +54,7 @@ const PRELOAD_ORDER: AdminPath[] = [
   "/admin/reembolsos",
   "/admin/assistente-ia",
   "/admin/rastreio",
+  "/admin/trackeamento",
   "/admin/consulta",
   "/admin/evidencias",
   "/admin/central-de-ajuda",
@@ -107,6 +109,7 @@ export const AdminSalesPage = lazy(adminPageLoaders["/admin/vendas"]);
 export const AdminEvidencePage = lazy(adminPageLoaders["/admin/evidencias"]);
 export const AdminDiagnosticsPage = lazy(adminPageLoaders["/admin/consulta"]);
 export const AdminTrackingPage = lazy(adminPageLoaders["/admin/rastreio"]);
+export const AdminTrackeamentoPage = lazy(adminPageLoaders["/admin/trackeamento"]);
 export const AdminHelpCenterPage = lazy(adminPageLoaders["/admin/central-de-ajuda"]);
 export const AdminAliExpressPage = lazy(adminPageLoaders["/admin/aliexpress"]);
 export const AdminC7LinkPage = lazy(adminPageLoaders["/admin/catalogo-c7"]);

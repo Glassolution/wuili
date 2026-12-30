@@ -8,23 +8,37 @@ import {
   Search,
   type LucideIcon,
 } from "lucide-react";
-import { Link } from "react-router-dom";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAdminPolling } from "@/components/admin/adminLayoutContext";
-import { AdminDateRangePicker } from "@/components/admin/AdminDateRangePicker";
-import { type OverviewDelta } from "@/components/admin/AdminOverview";
+import { AdminDateRangePicker, formatDateRange } from "@/components/admin/AdminDateRangePicker";
 import { MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { AdminMobileHome } from "@/components/admin/AdminMobileHome";
+import { AtAvatar, AtSegmented } from "@/components/admin/AdminAtelier";
 import {
-  AtAvatar,
-  AtCashFlowCard,
-  AtLineMetric,
-  AtVolumeCard,
-  AtPageHead,
-  AtSegmented,
-} from "@/components/admin/AdminAtelier";
+  VgAtualizar,
+  VgBarras,
+  VgCalendario,
+  VgComposicao,
+  VgFunil,
+  VgGrafico,
+  VgLinha,
+  VgMenu,
+  VgResumo,
+  VgRosca,
+  VgTelaCheia,
+} from "@/components/admin/AdminVisaoGeral";
+import {
+  canalDeOrigem,
+  fetchFunil,
+  fetchInicioDasSessoes,
+  fetchOrigens,
+  fetchSessoesPorDia,
+  marcarRenovacoes,
+  somarPor,
+  taxaDeRecorrentes,
+  type VendaMarcada,
+} from "@/lib/adminVisaoGeral";
 import { ArrowDownToLine } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages, fetchUserIdentities, type AdminUserIdentity } from "@/lib/adminWalletFetch";
 import type { Database } from "@/integrations/supabase/types";
@@ -127,6 +141,7 @@ type Period =
   | "this_month"
   | "last_month"
   | "last3m"
+  | "last365"
   | "year"
   /** Intervalo escolhido no calendário (de um dia até outro). */
   | "custom";
@@ -297,8 +312,37 @@ const PERIOD_OPTIONS: Array<{ value: Exclude<Period, "custom">; label: string }>
   { value: "this_month", label: "Este mês" },
   { value: "last_month", label: "Mês passado" },
   { value: "last3m", label: "Últimos 3 meses" },
+  { value: "last365", label: "Últimos 365 dias" },
   { value: "year", label: "Este ano" },
 ];
+
+/** Cartões da Visão geral que o botão Personalizar mostra ou esconde. */
+const CARTOES = [
+  { id: "vendas_brutas", label: "Vendas brutas" },
+  { id: "recorrentes", label: "Taxa de clientes recorrentes" },
+  { id: "aprovadas", label: "Vendas aprovadas" },
+  { id: "cobrancas", label: "Cobranças geradas" },
+  { id: "vendas_tempo", label: "Vendas ao longo do tempo" },
+  { id: "composicao", label: "Composição das vendas" },
+  { id: "canais", label: "Vendas por canal de origem" },
+  { id: "ticket", label: "Ticket médio ao longo do tempo" },
+  { id: "planos", label: "Vendas por plano" },
+  { id: "sessoes", label: "Sessões ao longo do tempo" },
+  { id: "conversao", label: "Taxa de conversão ao longo do tempo" },
+  { id: "funil", label: "Detalhamento da conversão" },
+  { id: "transacoes", label: "Transações recentes" },
+] as const;
+type Cartao = (typeof CARTOES)[number]["id"];
+const CARTOES_STORAGE_KEY = "velo:admin-visao-escondidos";
+
+const getStoredHiddenCards = (): Set<Cartao> => {
+  try {
+    const saved = JSON.parse(readStorage(CARTOES_STORAGE_KEY) ?? "[]") as unknown;
+    return new Set(CARTOES.map((card) => card.id).filter((id) => Array.isArray(saved) && saved.includes(id)));
+  } catch {
+    return new Set();
+  }
+};
 
 const MOBILE_GROUPING_OPTIONS: Array<{ value: Grouping | "auto"; label: string }> = [
   { value: "auto", label: "Automático" },
@@ -425,6 +469,8 @@ const getPeriodRange = (period: Period): PeriodRange => {
       return { startKey: dateToKey(firstOfLastMonth), endKey: dateToKey(lastOfLastMonth) };
     case "last3m":
       return { startKey: dateToKey(shiftDays(today, -89)), endKey: todayKey };
+    case "last365":
+      return { startKey: dateToKey(shiftDays(today, -364)), endKey: todayKey };
     default:
       return { startKey: `${todayKey.slice(0, 4)}-01-01`, endKey: todayKey };
   }
@@ -600,7 +646,7 @@ const fetchWalletData = async (): Promise<WalletData> => {
 /** A Edge Function só entende day/month/year — os recortes novos caem no mais próximo. */
 const toApiPeriod = (period: Period): "day" | "month" | "year" => {
   if (period === "today" || period === "yesterday") return "day";
-  if (period === "year" || period === "last3m") return "year";
+  if (period === "year" || period === "last3m" || period === "last365") return "year";
   return "month";
 };
 
@@ -692,7 +738,6 @@ const getValidaPayEventKey = (row: ValidaPayEventRow) =>
   row.charge_id || row.payment_id || row.subscription_id || row.id;
 
 const AdminPainelPage = () => {
-  const { user } = useAuth();
   // atualização automática pausa quando o painel está numa aba escondida
   const polling5min = useAdminPolling(5 * 60_000);
   const [period, setPeriod] = useState<Period>(getStoredPeriod);
@@ -717,11 +762,19 @@ const AdminPainelPage = () => {
     [txPeriod, txCustomRange, periodRange],
   );
   const todayKey = getBelemDateKey(new Date());
-  const [shortcutsOpen, setShortcutsOpen] = useState(() => readStorage("velo:admin-atalhos-fechados") !== "1");
-  const closeShortcuts = () => {
-    writeStorage("velo:admin-atalhos-fechados", "1");
-    setShortcutsOpen(false);
+  const [hiddenCards, setHiddenCards] = useState<Set<Cartao>>(getStoredHiddenCards);
+  const [comparing, setComparing] = useState(true);
+  const overviewRef = useRef<HTMLDivElement>(null);
+  const saveHiddenCards = (next: Set<Cartao>) => {
+    setHiddenCards(next);
+    writeStorage(CARTOES_STORAGE_KEY, JSON.stringify([...next]));
   };
+  const toggleCard = (id: Cartao) => {
+    const next = new Set(hiddenCards);
+    if (!next.delete(id)) next.add(id);
+    saveHiddenCards(next);
+  };
+  const shows = (id: Cartao) => !hiddenCards.has(id);
   const grouping: Grouping = groupingChoice === "auto" ? getAutoGrouping(periodRange) : groupingChoice;
   const [activityPage, setActivityPage] = useState(1);
   const [activitySearch, setActivitySearch] = useState("");
@@ -1154,12 +1207,12 @@ const AdminPainelPage = () => {
 
   /** Soma (ou conta) os eventos de cada balde do intervalo. */
   const seriesFor = useCallback(
-    (events: SeriesEvent[], range: PeriodRange, keys: string[], mode: "sum" | "count" = "sum") => {
+    (events: SeriesEvent[], range: PeriodRange, keys: string[]) => {
       const totals = new Map<string, number>();
       events.forEach((event) => {
         if (!isInRange(event.at, range)) return;
         const bucket = getBucketKey(event.at as string, grouping);
-        totals.set(bucket, (totals.get(bucket) ?? 0) + (mode === "count" ? 1 : event.amount));
+        totals.set(bucket, (totals.get(bucket) ?? 0) + event.amount);
       });
       return keys.map((key) => totals.get(key) ?? 0);
     },
@@ -1174,10 +1227,6 @@ const AdminPainelPage = () => {
   const costSparklineValues = useMemo(
     () => seriesFor(refundEvents, periodRange, buckets),
     [refundEvents, periodRange, buckets, seriesFor],
-  );
-  const approvedCountSeries = useMemo(
-    () => seriesFor(revenueEvents, periodRange, buckets, "count"),
-    [revenueEvents, periodRange, buckets, seriesFor],
   );
   const netSparklineValues = useMemo(
     () => revenueSparklineValues.map((value, index) => Math.max(value - (costSparklineValues[index] ?? 0), 0)),
@@ -1200,76 +1249,236 @@ const AdminPainelPage = () => {
     return buckets.map((_, index) => liquido[liquido.length - buckets.length + index] ?? 0);
   }, [previousRange, grouping, revenueEvents, refundEvents, buckets, seriesFor]);
 
-  /**
-   * Variação de cada card contra a janela imediatamente anterior, do mesmo
-   * tamanho. As duas pontas usam a mesma soma de eventos, para comparar igual
-   * com igual mesmo quando o card mostra o número vindo da ValidaPay.
-   */
-  const previousTotals = useMemo(() => {
-    const previousBuckets = buildBuckets(previousRange, grouping);
-    const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
-    return {
-      revenue: sum(seriesFor(revenueEvents, previousRange, previousBuckets)),
-      sales: sum(seriesFor(revenueEvents, previousRange, previousBuckets, "count")),
-      refunds: sum(seriesFor(refundEvents, previousRange, previousBuckets)),
-    };
-  }, [previousRange, grouping, revenueEvents, refundEvents, seriesFor]);
-  /** Séries do período anterior (receita, reembolsos e vendas), alinhadas balde a balde com as atuais. */
-  const previousSeries = useMemo(() => {
-    const previousBuckets = buildBuckets(previousRange, grouping);
-    const align = (values: number[]) =>
-      values.length === buckets.length
-        ? values
-        : buckets.map((_, index) => values[values.length - buckets.length + index] ?? 0);
-    return {
-      revenue: align(seriesFor(revenueEvents, previousRange, previousBuckets)),
-      refunds: align(seriesFor(refundEvents, previousRange, previousBuckets)),
-      sales: align(seriesFor(revenueEvents, previousRange, previousBuckets, "count")),
-    };
-  }, [previousRange, grouping, revenueEvents, refundEvents, buckets, seriesFor]);
-  /** Séries completas do período de comparação (ontem inteiro, por exemplo) para o cartão de volume. */
-  const fullPreviousSeries = useMemo(() => {
-    const previousBuckets = buildBuckets(previousRange, grouping);
-    return {
-      revenue: seriesFor(revenueEvents, previousRange, previousBuckets),
-      refunds: seriesFor(refundEvents, previousRange, previousBuckets),
-    };
-  }, [previousRange, grouping, revenueEvents, refundEvents, seriesFor]);
+  // ---- cartões da Visão geral ----
+  // Tudo aqui sai das mesmas vendas e reembolsos (webhooks da ValidaPay), nas
+  // duas janelas, para o número grande sempre bater com o gráfico.
+  /** Todas as vendas aprovadas, com o dia de Belém já calculado e a marca de renovação. */
+  const sales = useMemo(
+    () =>
+      marcarRenovacoes([
+        ...allApprovedActivities.map((activity) => ({
+          at: activity.created_at,
+          amount: activity.amount,
+          userId: activity.user_id,
+          cliente: activity.user_id || activity.payer_email?.toLowerCase() || null,
+          plano: getPlanLabel(activity.plan ?? ""),
+          anual: activity.interval === "Anual",
+        })),
+        ...allPaidSubscriptions.map((subscription) => ({
+          at: subscriptionEventAt(subscription),
+          amount: Number(subscription.amount ?? 0),
+          userId: subscription.user_id,
+          cliente: subscription.user_id,
+          plano: getPlanLabel(subscription.plan),
+          anual: getBillingInterval(subscription) === "Anual",
+        })),
+      ]).map((sale) => ({ ...sale, day: getBelemDateKey(sale.at) })),
+    [allApprovedActivities, allPaidSubscriptions],
+  );
+  const refunds = useMemo(
+    () => refundEvents.map((event) => ({ at: String(event.at), amount: event.amount, day: getBelemDateKey(String(event.at)) })),
+    [refundEvents],
+  );
+  /** Cobranças geradas, pagas ou não. */
+  const charges = useMemo(
+    () =>
+      (data.validapayAvailable
+        ? allValidapayActivities
+            .filter((activity) => activity.status !== "refunded")
+            .map((activity) => ({ at: activity.created_at, status: activity.status }))
+        : uniqueSubscriptions
+            .filter((subscription) => hasPaymentReference(subscription) && isValidaPaySubscription(subscription))
+            .map((subscription) => ({ at: subscriptionEventAt(subscription), status: subscription.status.toLowerCase() }))
+      ).map((charge) => ({ ...charge, day: getBelemDateKey(charge.at) })),
+    [allValidapayActivities, data.validapayAvailable, uniqueSubscriptions],
+  );
+
   const singleDay = periodRange.startKey === periodRange.endKey;
-  const shortDay = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
-  const nowTime = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Belem", hour: "2-digit", minute: "2-digit" }).format(new Date());
-  const volumeRangeLabel = singleDay
-    ? `00:00 – ${periodRange.endKey === todayKey ? nowTime : "23:59"}`
-    : `${shortDay(periodRange.startKey)} – ${shortDay(periodRange.endKey)}`;
-  const volumeCompareRangeLabel = singleDay
-    ? "00:00 – 23:59"
-    : `${shortDay(previousRange.startKey)} – ${shortDay(previousRange.endKey)}`;
-  const volumeCompareLabel = period === "today" ? "Ontem" : period === "yesterday" ? "Anteontem" : "Período anterior";
-  const volumeSlots = grouping === "hour" && singleDay ? 24 : buckets.length;
-  const sumOf = (values: number[]) => values.reduce((total, value) => total + value, 0);
-  /** Diferença absoluta e relativa; sem nada nos dois períodos, não há o que comparar. */
-  const deltaAgainst = (current: number, previous: number): OverviewDelta | null => {
-    if (current <= 0 && previous <= 0) return null;
-    return { diff: current - previous, pct: previous > 0 ? (current - previous) / previous : null, previous };
+  const previousBuckets = useMemo(() => {
+    const keys = buildBuckets(previousRange, grouping);
+    // por hora o dia anterior aparece inteiro; nos demais, os dois terminam juntos
+    return grouping === "hour" ? keys : keys.slice(-buckets.length);
+  }, [previousRange, grouping, buckets.length]);
+
+  /** Números e séries de uma janela (a atual ou a anterior). */
+  const summarizeWindow = useCallback(
+    (range: PeriodRange, keys: string[]) => {
+      const inside = <T extends { day: string }>(items: T[]) =>
+        items.filter((item) => item.day >= range.startKey && item.day <= range.endKey);
+      const bucketOf = (item: { at: string; day: string }) =>
+        grouping === "hour" ? getBelemHourKey(item.at) : bucketKeyFromDayKey(item.day, grouping);
+      const split = <T extends { at: string; day: string }>(items: T[]) => {
+        const groups = new Map<string, T[]>(keys.map((key) => [key, []]));
+        items.forEach((item) => groups.get(bucketOf(item))?.push(item));
+        return keys.map((key) => groups.get(key) ?? []);
+      };
+      const total = (items: Array<{ amount: number }>) => items.reduce((sum, item) => sum + item.amount, 0);
+
+      const windowSales = inside(sales);
+      const windowRefunds = inside(refunds);
+      const windowCharges = inside(charges);
+      const salesByBucket = split(windowSales);
+      const refundsByBucket = split(windowRefunds);
+      const gross = total(windowSales);
+      const refunded = total(windowRefunds);
+      const cancelled = windowCharges.filter((charge) => ["cancelled", "canceled"].includes(charge.status)).length;
+      const churnBaseCount = windowSales.length + cancelled;
+      return {
+        sales: windowSales,
+        gross,
+        refunded,
+        net: gross - refunded,
+        count: windowSales.length,
+        charges: windowCharges.length,
+        average: windowSales.length > 0 ? gross / windowSales.length : 0,
+        returning: taxaDeRecorrentes(windowSales),
+        firstPurchases: total(windowSales.filter((sale) => sale.nova)),
+        renewals: total(windowSales.filter((sale) => !sale.nova)),
+        monthly: total(windowSales.filter((sale) => !sale.anual)),
+        yearly: total(windowSales.filter((sale) => sale.anual)),
+        newBuyers: windowSales.filter((sale) => sale.nova).length,
+        churn: churnBaseCount > 0 ? Math.min((windowRefunds.length + cancelled) / churnBaseCount, 1) : 0,
+        series: {
+          gross: salesByBucket.map(total),
+          net: salesByBucket.map((items, index) => total(items) - total(refundsByBucket[index])),
+          count: salesByBucket.map((items) => items.length),
+          charges: split(windowCharges).map((items) => items.length),
+          average: salesByBucket.map((items) => (items.length > 0 ? total(items) / items.length : 0)),
+          returning: salesByBucket.map((items) => taxaDeRecorrentes(items)),
+          newBuyers: salesByBucket.map((items) => items.filter((sale) => sale.nova).length),
+        },
+      };
+    },
+    [charges, grouping, refunds, sales],
+  );
+  const now = useMemo(() => summarizeWindow(periodRange, buckets), [summarizeWindow, periodRange, buckets]);
+  const before = useMemo(() => summarizeWindow(previousRange, previousBuckets), [summarizeWindow, previousRange, previousBuckets]);
+  const overviewLoading = isLoading;
+  const overviewUnavailable = isError && !hasLocalFinanceRecords;
+  const overviewWarning = overviewUnavailable ? "Não foi possível carregar as vendas agora." : null;
+  const known = (value: number) => (overviewLoading || overviewUnavailable ? null : value);
+  const previousOf = (value: number) => (comparing ? value : null);
+  const previousSeriesOf = (values: number[]) => (comparing ? values : null);
+
+  // canal de origem de quem comprou (perfil da conta)
+  const buyerIds = useMemo(
+    () => [...new Set(now.sales.map((sale) => sale.userId).filter((id): id is string => !!id))].sort(),
+    [now.sales],
+  );
+  const originsQuery = useQuery({
+    queryKey: ["admin-visao-origens", buyerIds],
+    queryFn: () => fetchOrigens(buyerIds),
+    enabled: buyerIds.length > 0 && !hiddenCards.has("canais"),
+    staleTime: 10 * 60_000,
+    placeholderData: (previous) => previous,
+  });
+  const channels = useMemo(() => {
+    const byUser = new Map((originsQuery.data ?? []).map((origin) => [origin.user_id, origin]));
+    return somarPor(
+      now.sales,
+      (sale) => canalDeOrigem(sale.userId ? byUser.get(sale.userId) : undefined),
+      (sale) => sale.amount,
+    ).filter((channel) => channel.value > 0);
+  }, [originsQuery.data, now.sales]);
+
+  const planBars = useMemo(() => {
+    const label = (sale: VendaMarcada) => `${sale.plano} · ${sale.anual ? "Anual" : "Mensal"}`;
+    const previousByPlan = new Map(somarPor(before.sales, label, (sale) => sale.amount).map((item) => [item.label, item.value]));
+    return somarPor(now.sales, label, (sale) => sale.amount).map((item) => ({
+      label: item.label,
+      valor: item.value,
+      anterior: previousByPlan.get(item.label) ?? 0,
+    }));
+  }, [before.sales, now.sales]);
+
+  // sessões dos lojistas no painel, nas duas janelas
+  // a primeira leitura do dia pode passar do limite de 8 s do banco; a seguinte
+  // acha os dados já na memória e responde em menos de 1 s
+  const coldStartRetry = { retry: 2, retryDelay: 1_500 };
+  const sessionsQuery = useQuery({
+    queryKey: ["admin-visao-sessoes", grouping === "hour", previousRange.startKey, periodRange.endKey, todayKey],
+    queryFn: async () => {
+      if (grouping !== "hour") {
+        const rows = await fetchSessoesPorDia(daysBetween(previousRange.startKey, todayKey) + 1);
+        return rows.map((row) => ({ day: row.dia, hour: null as string | null, count: row.sessoes }));
+      }
+      const starts = await fetchInicioDasSessoes(
+        `${previousRange.startKey}T00:00:00-03:00`,
+        `${dateToKey(shiftDays(keyToDate(periodRange.endKey), 1))}T00:00:00-03:00`,
+      );
+      return starts.map((at) => {
+        const hour = getBelemHourKey(at);
+        return { day: hour.slice(0, 10), hour: hour as string | null, count: 1 };
+      });
+    },
+    enabled: !(hiddenCards.has("sessoes") && hiddenCards.has("conversao")),
+    refetchInterval: polling5min,
+    ...coldStartRetry,
+  });
+  const sessionSeries = (range: PeriodRange, keys: string[]) => {
+    const totals = new Map<string, number>();
+    (sessionsQuery.data ?? []).forEach((row) => {
+      if (row.day < range.startKey || row.day > range.endKey) return;
+      const key = grouping === "hour" ? row.hour : bucketKeyFromDayKey(row.day, grouping);
+      if (key) totals.set(key, (totals.get(key) ?? 0) + row.count);
+    });
+    return keys.map((key) => totals.get(key) ?? 0);
   };
-  const currentRevenue = sumOf(revenueSparklineValues);
-  const currentRefunds = sumOf(costSparklineValues);
-  const netDelta = deltaAgainst(currentRevenue - currentRefunds, previousTotals.revenue - previousTotals.refunds);
+  const sumOf = (values: number[]) => values.reduce((total, value) => total + value, 0);
+  const sessionsNow = sessionSeries(periodRange, buckets);
+  const sessionsBefore = sessionSeries(previousRange, previousBuckets);
+  const ratio = (part: number, whole: number) => (whole > 0 ? part / whole : 0);
+  const sessionsWarning = sessionsQuery.isError ? "Não foi possível carregar as sessões agora." : null;
 
-  const tooltipLabels = buckets.map((key) => formatBucketLabel(key, grouping));
-  const axisLabels = buckets.map((key) => formatAxisLabel(key, grouping));
+  // funil por coorte: janelas de N dias contadas a partir de agora
+  const funnelDays = daysBetween(periodRange.startKey, periodRange.endKey);
+  const funnelOffset = daysBetween(periodRange.endKey, todayKey) - 1;
+  const funnelQuery = useQuery({
+    queryKey: ["admin-visao-funil", funnelDays, funnelOffset],
+    queryFn: () => fetchFunil(funnelDays, funnelOffset),
+    enabled: !hiddenCards.has("funil"),
+    staleTime: 60_000,
+    ...coldStartRetry,
+  });
+  const previousFunnelQuery = useQuery({
+    queryKey: ["admin-visao-funil", funnelDays, funnelOffset + funnelDays],
+    queryFn: () => fetchFunil(funnelDays, funnelOffset + funnelDays),
+    // só depois do período atual: os dois juntos disputam o banco
+    enabled: comparing && !hiddenCards.has("funil") && funnelQuery.isSuccess,
+    staleTime: 60_000,
+    ...coldStartRetry,
+  });
 
-  // ---- números do desenho novo ----
+  const bucketLabels = buckets.map((key) => formatBucketLabel(key, grouping));
+  const previousBucketLabels = previousBuckets.map((key) => formatBucketLabel(key, grouping));
+  const axisKeys = singleDay && grouping === "hour" && comparing && previousBuckets.length > buckets.length ? previousBuckets : buckets;
+  const axisTexts = axisKeys.map((key) =>
+    grouping === "month" ? `${MONTH_SHORT[Number(key.slice(5, 7)) - 1] ?? ""} ${key.slice(0, 4)}` : formatAxisLabel(key, grouping),
+  );
+  const rangeText = formatDateRange(periodRange, todayKey);
+  const previousRangeText = formatDateRange(previousRange, todayKey);
+  const chartText = {
+    rotulos: bucketLabels,
+    rotulosAnteriores: previousBucketLabels,
+    eixo: axisTexts,
+    legenda: rangeText,
+    legendaAnterior: previousRangeText,
+  };
+  const countVisible = (ids: Cartao[]) => ids.filter((id) => shows(id)).length;
+  const refreshOverview = () => {
+    void refetchWallet();
+    void sessionsQuery.refetch();
+    void funnelQuery.refetch();
+  };
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void overviewRef.current?.requestFullscreen?.();
+  };
+
   const periodStatuses = usePaymentActivities
     ? paymentActivities.map((activity) => activity.status)
     : visibleSubscriptions.map((subscription) => subscription.status);
   const issueCount = periodStatuses.filter((status) => matchesActivityStatusFilter(status, "issue")).length;
-  const adminFirstName =
-    (
-      (user?.user_metadata?.full_name as string | undefined) ||
-      (user?.user_metadata?.name as string | undefined) ||
-      (user?.email ? user.email.split("@")[0] : "")
-    ).split(/\s+/)[0] || "admin";
 
   const downloadReport = () => {
     const activityRows = usePaymentActivities
@@ -1352,203 +1561,291 @@ const AdminPainelPage = () => {
           />
         </div>
 
-        <div className="at-page max-md:hidden -mx-5 -mt-1 md:-mt-4 lg:-mx-7" data-admin-native>
-          <AtPageHead
-            title="Hoje"
-            aside={
-              <>
-                {panelRefreshing ? <span className="text-[13px] text-[color:var(--at-text-3)]">Atualizando…</span> : null}
-                {isError && !isFetching ? (
-                  <span className="inline-flex items-center gap-2 text-[13px] text-[color:var(--at-bad)]">
-                    Não foi possível carregar os dados.
-                    <button type="button" onClick={() => void refetchWallet()} className="font-medium text-[color:var(--at-text)] underline-offset-2 hover:underline">
-                      Tentar de novo
-                    </button>
-                  </span>
-                ) : null}
-                <AdminDateRangePicker
-                  presets={PERIOD_OPTIONS}
-                  value={period}
-                  range={periodRange}
-                  todayKey={todayKey}
-                  onPreset={(value) => {
-                    setPeriod(value as Period);
-                    setTxPeriod(null);
-                  }}
-                  onCustom={(range) => {
-                    setCustomRange(range);
-                    setPeriod("custom");
-                    setTxPeriod(null);
-                  }}
-                />
-              </>
-            }
-          />
-
-          <div className="at-page-wrap space-y-10">
-            <div className="at-today grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_408px]">
-              <div className="at-tray-today">
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div className="at-today-card">
-                    <div className="at-stat-head">
-                      Receita líquida
-                      <Link to="/admin/vendas" className="at-link">Ver</Link>
-                    </div>
-                    <p className="at-vol-value">{hideFinancialValues ? "—" : formatBRL(finance.metrics.net_revenue)}</p>
-                  </div>
-                  <div className="at-today-card">
-                    <div className="at-stat-head">
-                      Reembolsos
-                      <Link to="/admin/reembolsos" className="at-link">Ver</Link>
-                    </div>
-                    <p className="at-vol-value">{hideFinancialValues ? "—" : formatBRL(finance.metrics.costs)}</p>
-                  </div>
-                </div>
-
-                <AtVolumeCard
-                  metrics={[
-                    {
-                      value: "bruto",
-                      label: "Volume bruto",
-                      total: hideFinancialValues ? null : finance.metrics.gross_revenue,
-                      series: revenueSparklineValues,
-                      previousTotal: hideFinancialValues ? null : previousTotals.revenue,
-                      previousSeries: fullPreviousSeries.revenue,
-                    },
-                    {
-                      value: "liquido",
-                      label: "Receita líquida",
-                      total: hideFinancialValues ? null : finance.metrics.net_revenue,
-                      series: netSparklineValues,
-                      previousTotal: hideFinancialValues ? null : previousTotals.revenue - previousTotals.refunds,
-                      previousSeries: fullPreviousSeries.revenue.map((value, index) => Math.max(value - (fullPreviousSeries.refunds[index] ?? 0), 0)),
-                    },
-                    {
-                      value: "reembolsos",
-                      label: "Reembolsos",
-                      total: hideFinancialValues ? null : finance.metrics.costs,
-                      series: costSparklineValues,
-                      previousTotal: hideFinancialValues ? null : previousTotals.refunds,
-                      previousSeries: fullPreviousSeries.refunds,
-                    },
-                  ]}
-                  rangeLabel={volumeRangeLabel}
-                  compareLabel={volumeCompareLabel}
-                  compareRangeLabel={volumeCompareRangeLabel}
-                  slots={volumeSlots}
-                  tooltipLabels={tooltipLabels}
-                  axisStart={volumeSlots === 24 ? "00:00" : shortDay(periodRange.startKey)}
-                  axisEnd={volumeSlots === 24 ? "24:00" : shortDay(periodRange.endKey)}
-                  loading={financialDataLoading}
-                />
-              </div>
-
-              <aside className="at-soft">
-                {shortcutsOpen ? (
-                  <>
-                    <div className="flex items-start justify-between gap-3">
-                      <h3>Atalhos</h3>
-                      <button type="button" className="at-soft-close" onClick={closeShortcuts} aria-label="Fechar atalhos" title="Fechar atalhos">
-                        <svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12">
-                          <path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                        </svg>
-                      </button>
-                    </div>
-                    <p className="at-soft-text mt-2">Responda os tickets que chegaram no suporte.</p>
-                    <Link to="/admin/suporte" className="at-link mt-2 inline-block">Abrir suporte</Link>
-                    <p className="at-soft-text mt-5">Confira os pedidos de reembolso em aberto e quem pagou e ainda não publicou.</p>
-                    <Link to="/admin/reembolsos" className="at-link mt-2 inline-block">Ver reembolsos</Link>
-                  </>
-                ) : null}
-
-                <h3 className={shortcutsOpen ? "mt-12" : undefined}>No período</h3>
-                <p className="at-soft-text mt-2 pb-3">Números do período escolhido no topo da página.</p>
-                <div className="at-soft-row">
-                  Vendas aprovadas
-                  <span className="at-soft-chip">{hideFinancialValues ? "—" : finance.metrics.approved_sales.toLocaleString("pt-BR")}</span>
-                </div>
-                <div className="at-soft-row">
-                  Taxa de cancelamento
-                  <span className="at-soft-chip">{hideFinancialValues ? "—" : formatPercent(churnRate)}</span>
-                </div>
-                <div className="at-soft-row at-soft-row-last">
-                  <Link to="/admin/rastreio?aba=pagou" className="at-link">Ver quem pagou e não publicou</Link>
-                </div>
-              </aside>
-            </div>
-
-            <section className="space-y-4">
-              <h2 className="at-h2">Sua visão geral</h2>
-              <div className="flex flex-wrap items-center gap-2 border-b border-[color:var(--at-line)] pb-4">
-                <label className="at-filter">
-                  Agrupar
-                  <span className="at-filter-sep" aria-hidden="true" />
-                  <select value={groupingChoice} onChange={(event) => setGroupingChoice(event.target.value as Grouping | "auto")}>
-                    {MOBILE_GROUPING_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <span className="at-filter pr-3">
-                  Comparar
-                  <span className="at-filter-sep" aria-hidden="true" />
-                  <span className="text-[color:var(--at-accent)]">Período anterior</span>
+        <div ref={overviewRef} className="at-page vg max-md:hidden -mx-5 -mt-1 md:-mt-4 lg:-mx-7" data-admin-native>
+          <header className="vg-topo">
+            <h1>Visão geral</h1>
+            <div className="flex items-center gap-2">
+              {isError && !isFetching ? (
+                <span className="vg-erro">
+                  Não foi possível carregar os dados.
+                  <button type="button" onClick={() => void refetchWallet()}>Tentar de novo</button>
                 </span>
-              </div>
+              ) : null}
+              <button
+                type="button"
+                className="vg-icone"
+                data-girando={panelRefreshing || undefined}
+                onClick={refreshOverview}
+                aria-label="Atualizar agora"
+                title="Atualizar agora (o painel também se atualiza sozinho a cada 5 minutos)"
+              >
+                <VgAtualizar />
+                <span className="vg-icone-ponto" aria-hidden="true" />
+              </button>
+              <button type="button" className="vg-icone" onClick={toggleFullscreen} aria-label="Tela cheia" title="Tela cheia">
+                <VgTelaCheia />
+              </button>
+              <VgMenu botao="Personalizar" className="vg-botao" lado="end" label="Personalizar a visão geral">
+                {() => (
+                  <>
+                    <p className="vg-menu-titulo">Cartões à vista</p>
+                    {CARTOES.map((card) => (
+                      <label key={card.id} className="vg-menu-item">
+                        <input type="checkbox" checked={shows(card.id)} onChange={() => toggleCard(card.id)} />
+                        {card.label}
+                      </label>
+                    ))}
+                    <label className="vg-menu-agrupar">
+                      Agrupar gráficos
+                      <select value={groupingChoice} onChange={(event) => setGroupingChoice(event.target.value as Grouping | "auto")}>
+                        {MOBILE_GROUPING_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className="vg-menu-item"
+                      disabled={hiddenCards.size === 0}
+                      onClick={() => saveHiddenCards(new Set())}
+                    >
+                      Mostrar todos
+                    </button>
+                  </>
+                )}
+              </VgMenu>
+            </div>
+          </header>
 
-              <div className="grid gap-4 md:grid-cols-3">
-                <AtLineMetric
-                  title="Vendas aprovadas"
-                  hint="Quantidade de vendas aprovadas em cada período do gráfico."
-                  value={hideFinancialValues ? null : sumOf(approvedCountSeries)}
-                  previous={hideFinancialValues ? null : previousTotals.sales}
-                  values={approvedCountSeries}
-                  previousValues={previousSeries.sales}
-                  axisLabels={axisLabels}
-                  format="integer"
-                  loading={financialDataLoading}
-                />
-                <AtLineMetric
-                  title="Receita líquida"
-                  hint="Vendas aprovadas menos reembolsos no período escolhido."
-                  value={hideFinancialValues ? null : finance.metrics.net_revenue}
-                  previous={netDelta ? netDelta.previous : null}
-                  values={netSparklineValues}
-                  previousValues={previousNetSeries}
-                  axisLabels={axisLabels}
-                  loading={financialDataLoading}
-                />
-                <AtLineMetric
-                  title="Reembolsos"
-                  hint="Valor devolvido em reembolsos no período escolhido."
-                  value={hideFinancialValues ? null : finance.metrics.costs}
-                  previous={hideFinancialValues ? null : previousTotals.refunds}
-                  values={costSparklineValues}
-                  previousValues={previousSeries.refunds}
-                  axisLabels={axisLabels}
-                  loading={financialDataLoading}
-                />
-              </div>
+          <div className="vg-filtros">
+            <AdminDateRangePicker
+              align="start"
+              icon={<VgCalendario />}
+              presets={PERIOD_OPTIONS}
+              value={period}
+              range={periodRange}
+              todayKey={todayKey}
+              onPreset={(value) => {
+                setPeriod(value as Period);
+                setTxPeriod(null);
+              }}
+              onCustom={(range) => {
+                setCustomRange(range);
+                setPeriod("custom");
+                setTxPeriod(null);
+              }}
+            />
+            <VgMenu
+              botao={comparing ? `Comparar com: ${previousRangeText}` : "Sem comparação"}
+              className="vg-pilula"
+              label="Escolher comparação"
+            >
+              {(close) => (
+                <>
+                  {[
+                    { on: true, label: `Período anterior (${previousRangeText})` },
+                    { on: false, label: "Sem comparação" },
+                  ].map((option) => (
+                    <button
+                      key={option.label}
+                      type="button"
+                      className="vg-menu-item"
+                      aria-pressed={comparing === option.on}
+                      onClick={() => {
+                        setComparing(option.on);
+                        close();
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </>
+              )}
+            </VgMenu>
+          </div>
 
-              <AtCashFlowCard
-                title="Fluxo de caixa"
-                hint="Entradas (vendas aprovadas), saídas (reembolsos) e o líquido, em cada período do gráfico."
-                tooltipLabels={tooltipLabels}
-                axisLabels={axisLabels}
-                loading={financialDataLoading}
-                tabs={[
-                  { value: "entradas", label: "Entradas", total: hideFinancialValues ? null : finance.metrics.gross_revenue, series: revenueSparklineValues },
-                  { value: "saidas", label: "Saídas", total: hideFinancialValues ? null : finance.metrics.costs, series: costSparklineValues },
-                  { value: "liquido", label: "Líquido", total: hideFinancialValues ? null : finance.metrics.net_revenue, series: netSparklineValues },
-                ]}
-              />
-            </section>
+          <div className="vg-corpo">
+            <VgLinha tipo="resumo" colunas={countVisible(["vendas_brutas", "recorrentes", "aprovadas", "cobrancas"])}>
+              {shows("vendas_brutas") ? (
+                <VgResumo
+                  titulo="Vendas brutas"
+                  dica="Soma das vendas aprovadas no período, antes dos reembolsos."
+                  valor={known(now.gross)}
+                  anterior={previousOf(before.gross)}
+                  formato="currency"
+                  serie={now.series.gross}
+                  serieAnterior={previousSeriesOf(before.series.gross)}
+                  carregando={overviewLoading}
+                />
+              ) : null}
+              {shows("recorrentes") ? (
+                <VgResumo
+                  titulo="Taxa de clientes recorrentes"
+                  dica="De quem comprou no período, quantos já tinham comprado antes."
+                  valor={known(now.returning)}
+                  anterior={previousOf(before.returning)}
+                  formato="percent"
+                  serie={now.series.returning}
+                  serieAnterior={previousSeriesOf(before.series.returning)}
+                  carregando={overviewLoading}
+                />
+              ) : null}
+              {shows("aprovadas") ? (
+                <VgResumo
+                  titulo="Vendas aprovadas"
+                  dica="Quantidade de vendas com pagamento confirmado no período."
+                  valor={known(now.count)}
+                  anterior={previousOf(before.count)}
+                  formato="integer"
+                  serie={now.series.count}
+                  serieAnterior={previousSeriesOf(before.series.count)}
+                  carregando={overviewLoading}
+                />
+              ) : null}
+              {shows("cobrancas") ? (
+                <VgResumo
+                  titulo="Cobranças geradas"
+                  dica="Todas as cobranças criadas no período, pagas ou não."
+                  valor={known(now.charges)}
+                  anterior={previousOf(before.charges)}
+                  formato="integer"
+                  serie={now.series.charges}
+                  serieAnterior={previousSeriesOf(before.series.charges)}
+                  carregando={overviewLoading}
+                />
+              ) : null}
+            </VgLinha>
 
+            <VgLinha tipo="cartoes" colunas={(shows("vendas_tempo") ? 2 : 0) + (shows("composicao") ? 1 : 0)}>
+              {shows("vendas_tempo") ? (
+                <VgGrafico
+                  {...chartText}
+                  titulo="Vendas ao longo do tempo"
+                  dica="Vendas aprovadas menos reembolsos, em cada parte do período."
+                  valor={known(now.net)}
+                  anterior={before.net}
+                  formato="currency"
+                  serie={now.series.net}
+                  serieAnterior={previousSeriesOf(before.series.net)}
+                  altura={230}
+                  passos={3}
+                  largo
+                  carregando={overviewLoading}
+                  aviso={overviewWarning}
+                />
+              ) : null}
+              {shows("composicao") ? (
+                <VgComposicao
+                  titulo="Composição das vendas"
+                  dica="De onde veio o total do período e o que saiu em reembolsos."
+                  comparar={comparing}
+                  carregando={overviewLoading}
+                  semDados={overviewUnavailable}
+                  linhas={[
+                    { label: "Vendas brutas", dica: "Soma das vendas aprovadas.", valor: now.gross, anterior: before.gross },
+                    { label: "Primeiras compras", dica: "Vendas para quem nunca tinha comprado.", valor: now.firstPurchases, anterior: before.firstPurchases },
+                    { label: "Renovações", dica: "Vendas para quem já tinha comprado antes.", valor: now.renewals, anterior: before.renewals },
+                    { label: "Planos mensais", dica: "Vendas de planos mensais.", valor: now.monthly, anterior: before.monthly },
+                    { label: "Planos anuais", dica: "Vendas de planos anuais.", valor: now.yearly, anterior: before.yearly },
+                    { label: "Reembolsos", dica: "Valor devolvido no período.", valor: now.refunded, anterior: before.refunded, saida: true, menosEhBom: true },
+                    { label: "Taxa de cancelamento", dica: "Reembolsos e cancelamentos ÷ vendas e cancelamentos do período.", valor: now.churn, anterior: before.churn, formato: "percent", menosEhBom: true },
+                    { label: "Vendas líquidas", dica: "Vendas brutas menos reembolsos.", valor: now.net, anterior: before.net },
+                  ]}
+                />
+              ) : null}
+            </VgLinha>
+
+            <VgLinha tipo="cartoes" colunas={countVisible(["canais", "ticket", "planos"])}>
+              {shows("canais") ? (
+                <VgRosca
+                  titulo="Vendas por canal de origem"
+                  dica="Vendas brutas pelo canal que trouxe a pessoa até a Velo."
+                  fatias={channels}
+                  total={known(now.gross)}
+                  anterior={previousOf(before.gross)}
+                  carregando={overviewLoading || (originsQuery.isLoading && buyerIds.length > 0)}
+                  aviso={overviewWarning ?? (originsQuery.isError ? "Não foi possível carregar os canais agora." : null)}
+                />
+              ) : null}
+              {shows("ticket") ? (
+                <VgGrafico
+                  {...chartText}
+                  titulo="Ticket médio ao longo do tempo"
+                  dica="Valor médio de cada venda aprovada."
+                  valor={known(now.average)}
+                  anterior={before.average}
+                  formato="currency"
+                  serie={now.series.average}
+                  serieAnterior={previousSeriesOf(before.series.average)}
+                  altura={86}
+                  passos={1}
+                  carregando={overviewLoading}
+                  aviso={overviewWarning}
+                />
+              ) : null}
+              {shows("planos") ? (
+                <VgBarras
+                  titulo="Vendas por plano"
+                  dica="Vendas brutas de cada plano; a barra clara é o período anterior."
+                  barras={planBars}
+                  comparar={comparing}
+                  carregando={overviewLoading}
+                  aviso={overviewWarning}
+                />
+              ) : null}
+            </VgLinha>
+
+            <VgLinha tipo="cartoes" colunas={countVisible(["sessoes", "conversao", "funil"])}>
+              {shows("sessoes") ? (
+                <VgGrafico
+                  {...chartText}
+                  titulo="Sessões ao longo do tempo"
+                  dica="Quantas vezes os lojistas entraram para usar o painel da Velo."
+                  valor={sessionsQuery.isSuccess ? sumOf(sessionsNow) : null}
+                  anterior={sumOf(sessionsBefore)}
+                  formato="integer"
+                  serie={sessionsNow}
+                  serieAnterior={previousSeriesOf(sessionsBefore)}
+                  altura={180}
+                  passos={4}
+                  carregando={sessionsQuery.isLoading}
+                  aviso={sessionsWarning}
+                />
+              ) : null}
+              {shows("conversao") ? (
+                <VgGrafico
+                  {...chartText}
+                  titulo="Taxa de conversão ao longo do tempo"
+                  dica="Primeiras compras ÷ sessões no painel da Velo."
+                  valor={sessionsQuery.isSuccess ? known(ratio(now.newBuyers, sumOf(sessionsNow))) : null}
+                  anterior={ratio(before.newBuyers, sumOf(sessionsBefore))}
+                  formato="percent"
+                  serie={now.series.newBuyers.map((value, index) => ratio(value, sessionsNow[index] ?? 0))}
+                  serieAnterior={previousSeriesOf(before.series.newBuyers.map((value, index) => ratio(value, sessionsBefore[index] ?? 0)))}
+                  altura={180}
+                  passos={4}
+                  carregando={sessionsQuery.isLoading || overviewLoading}
+                  aviso={sessionsWarning ?? overviewWarning}
+                />
+              ) : null}
+              {shows("funil") ? (
+                <VgFunil
+                  titulo="Detalhamento da conversão"
+                  dica="De quem visitou a página inicial, quantos criaram conta, foram pagar e pagaram. Conta em blocos de 24 horas até agora, como a aba Funil do Rastreio."
+                  etapas={funnelQuery.data ?? []}
+                  etapasAnteriores={comparing ? (previousFunnelQuery.data ?? null) : null}
+                  carregando={funnelQuery.isLoading}
+                  aviso={funnelQuery.isError ? "Não foi possível carregar o funil agora. Tente um período menor." : null}
+                />
+              ) : null}
+            </VgLinha>
+
+            {shows("transacoes") ? (
             <motion.section
               ref={activitySectionRef}
-              className="at-panel scroll-mt-4"
+              className="at-panel vg-transacoes scroll-mt-4"
               initial={reduceMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.5, delay: reduceMotion ? 0 : 0.15, ease: [0.22, 1, 0.36, 1] }}
@@ -1722,6 +2019,7 @@ const AdminPainelPage = () => {
                 </div>
               ) : null}
             </motion.section>
+            ) : null}
           </div>
         </div>
       </motion.div>

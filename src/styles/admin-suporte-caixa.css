@@ -1,0 +1,444 @@
+/* ==========================================================================
+   Caixa de entrada do Suporte (30/12/2026), medida na imagem que o dono
+   mandou: direto no fundo da página, sem folha nem divisórias (pedido do dono);
+   cada conversa é foto, nome, hora e uma frase. Classes `cx-*`, só do CaixaDeEntrada. As cores vêm
+   das variáveis --at-*, então o noturno acompanha sozinho.
+   ========================================================================== */
+
+.velo-admin-root .cx {
+  --cx-azul: #3b63d9;
+  --cx-frase: #6b6b6b;
+  --cx-fraco: #7a7a7a;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--at-text);
+  font-family: var(--at-font);
+  font-size: 14px;
+  letter-spacing: -0.005em;
+  background: var(--at-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+.velo-admin-root[data-admin-theme="dark"] .cx {
+  --cx-azul: #6f93ff;
+  --cx-frase: #a0a0a0;
+  --cx-fraco: #8c8c8c;
+}
+
+@media (min-width: 1024px) {
+  .velo-admin-root .cx {
+    flex: none;
+  }
+}
+
+.velo-admin-root .cx :is(button, input) {
+  font-family: inherit;
+}
+
+.velo-admin-root .cx button:focus-visible {
+  outline: 2px solid var(--cx-azul);
+  outline-offset: -2px;
+}
+
+/* --- título e ações ------------------------------------------------------- */
+
+.velo-admin-root .cx-cabeca {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 12px 10px 20px;
+}
+
+.velo-admin-root .cx-cabeca h1 {
+  flex: 1;
+  color: var(--at-text);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 24px;
+}
+
+.velo-admin-root .cx-acao {
+  position: relative;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--at-icon);
+  transition: background-color 0.15s ease;
+}
+
+.velo-admin-root .cx-acao:is(:hover, [aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--at-hover);
+}
+
+.velo-admin-root .cx-acao[aria-pressed="true"] {
+  color: var(--cx-azul);
+}
+
+.velo-admin-root .cx-acao svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.7;
+}
+
+.velo-admin-root .cx-selo {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+  background: #3b63d9;
+}
+
+/* --- busca e filtros (abrem pelo botão) ----------------------------------- */
+
+.velo-admin-root .cx-filtros {
+  flex-shrink: 0;
+  padding: 2px 12px 8px;
+}
+
+.velo-admin-root .cx-busca {
+  display: flex;
+  height: 36px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--cx-frase);
+  background: var(--at-hover);
+}
+
+.velo-admin-root .cx-busca:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--cx-azul);
+}
+
+.velo-admin-root .cx-busca svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.velo-admin-root .cx .cx-busca input {
+  min-width: 0;
+  height: 100%;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: var(--at-text);
+  font-size: 14px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.velo-admin-root .cx .cx-busca input::placeholder {
+  color: var(--cx-frase);
+}
+
+.velo-admin-root .cx-filtro {
+  position: relative;
+  display: flex;
+  height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 8px;
+  color: var(--cx-frase);
+}
+
+.velo-admin-root .cx-filtro > button {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--at-text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.velo-admin-root .cx-filtro > button:is(:hover, [aria-expanded="true"]) {
+  background: var(--at-hover);
+}
+
+.velo-admin-root .cx-filtro svg {
+  width: 14px;
+  height: 14px;
+}
+
+.velo-admin-root .cx-opcoes {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 2px);
+  right: 0;
+  min-width: 200px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--at-pill);
+  box-shadow: 0 0 0 1px var(--at-line), 0 12px 30px rgba(0, 0, 0, 0.14);
+}
+
+.velo-admin-root .cx-opcoes button {
+  display: flex;
+  width: 100%;
+  height: 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: var(--at-text);
+  font-size: 14px;
+  text-align: left;
+}
+
+.velo-admin-root .cx-opcoes button > span:first-child {
+  flex: 1;
+}
+
+.velo-admin-root .cx-opcoes button:is(:hover, [aria-selected="true"]) {
+  background: var(--at-hover);
+}
+
+.velo-admin-root .cx-opcao-num {
+  color: var(--cx-frase);
+  font-variant-numeric: tabular-nums;
+}
+
+.velo-admin-root .cx-resumo {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 20px 4px;
+  color: var(--cx-frase);
+  font-size: 13.5px;
+}
+
+.velo-admin-root .cx-resumo > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.velo-admin-root .cx-resumo button {
+  color: var(--cx-azul);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+/* --- lista ---------------------------------------------------------------- */
+
+.velo-admin-root .cx-lista {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 10px 12px;
+}
+
+.velo-admin-root .cx-lista h2 {
+  padding: 8px 10px 6px;
+  color: var(--cx-fraco);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.velo-admin-root .cx-linha {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 12px;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+
+.velo-admin-root .cx-linha:hover {
+  background: color-mix(in srgb, var(--at-hover) 65%, transparent);
+}
+
+.velo-admin-root .cx-linha[aria-current="true"] {
+  background: color-mix(in srgb, var(--at-text) 6.5%, transparent);
+}
+
+.velo-admin-root .cx-foto-area {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.velo-admin-root .cx-foto {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  place-items: center;
+  border: 2px solid var(--at-pill);
+  border-radius: 50%;
+  color: #4b4b4d;
+  background: linear-gradient(#fafafa, #dcdcde);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+.velo-admin-root[data-admin-theme="dark"] .cx-foto {
+  color: #b4b4b8;
+  background: linear-gradient(#3d3d40, #2c2c2f);
+}
+
+.velo-admin-root .cx-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.velo-admin-root .cx-foto svg {
+  width: 23px;
+  height: 23px;
+}
+
+.velo-admin-root .cx-situacao {
+  position: absolute;
+  top: 0;
+  right: -1px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--at-canvas);
+  border-radius: 50%;
+  background: #4cbb6c;
+}
+
+.velo-admin-root .cx-situacao[data-tom="humano"] {
+  background: #c8412f;
+}
+
+.velo-admin-root .cx-situacao[data-tom="pausada"] {
+  background: #c9b52f;
+}
+
+.velo-admin-root .cx-situacao[data-tom="fechado"] {
+  background: #bdbdbd;
+}
+
+.velo-admin-root .cx-texto {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+
+.velo-admin-root :is(.cx-topo, .cx-baixo) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 20px;
+}
+
+.velo-admin-root .cx-baixo {
+  margin-top: 0;
+}
+
+.velo-admin-root :is(.cx-nome, .cx-frase) {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.velo-admin-root .cx-nome {
+  color: var(--at-text);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.velo-admin-root .cx-topo time {
+  flex-shrink: 0;
+  color: var(--cx-frase);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.velo-admin-root .cx-frase {
+  color: var(--cx-frase);
+  font-size: 14px;
+}
+
+.velo-admin-root .cx-nova {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--cx-azul);
+}
+
+.velo-admin-root .cx-mais {
+  width: 100%;
+  height: 36px;
+  margin-top: 4px;
+  border-radius: 10px;
+  color: var(--at-text-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.velo-admin-root .cx-mais:hover {
+  background: var(--at-hover);
+}
+
+.velo-admin-root .cx-vazio {
+  padding: 96px 24px 0;
+  color: var(--cx-frase);
+  font-size: 14px;
+  text-align: center;
+}
+
+.velo-admin-root .cx-vazio p {
+  margin-bottom: 2px;
+  color: var(--at-text);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.velo-admin-root .cx-espera {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+}
+
+.velo-admin-root .cx-espera span {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--at-shimmer);
+}
+
+.velo-admin-root .cx-espera > span {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.velo-admin-root .cx-espera > div {
+  display: grid;
+  flex: 1;
+  gap: 9px;
+}
+
+.velo-admin-root .cx-espera > div > span:first-child {
+  width: 45%;
+}

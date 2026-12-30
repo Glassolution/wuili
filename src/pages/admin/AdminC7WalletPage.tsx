@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useAdminAba } from "@/lib/adminAbas";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -2886,7 +2887,7 @@ function AbaC7() {
 export default function AdminC7WalletPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const [aba, setAba] = useState<Aba>("resumo");
+  const [aba, setAba] = useAdminAba<Aba>(["resumo", "pendencias", "vendedores", "c7", "lancamento"]);
   const [foco, setFoco] = useState<GrupoPendencia | null>(null);
   const resumo = useQuery({
     queryKey: ["c7-carteira", "resumo"],

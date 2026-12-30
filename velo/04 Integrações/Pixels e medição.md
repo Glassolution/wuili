@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-05
+atualizado: 2026-12-30
 fontes: [CLAUDE.md §11]
 ---
 # Pixels e medição
@@ -15,6 +15,8 @@ Detalhes completos estão no `CLAUDE.md` §11 (não duplicar aqui).
 - **Placeholders de UTM**: macro que o Meta não substituiu (`{{campaign.name}}`, `{campaign_name}`, `%7Bcampaign_name%7D`) vira `null` no payload (`safeUtm`, `supabase/functions/_shared/utmify.ts`) e é descartada na captura do site (`limparUtm`, `src/lib/signupFunnel.ts`). Os filtros de privacidade existentes (e-mail, CPF, telefone, IP, nomes) continuam iguais.
 - **Funil** `src/lib/landingFunnel.ts` → `dataLayer`/`gtag`/`fbq`; GA4 via `VITE_GA_MEASUREMENT_ID`.
 - Eventos próprios no banco: `landing_events`, `mobile_home_events`, `user_page_views` + RPCs `rpc_admin_*_funnel`.
+
+Ver no admin: Vendas → Trackeamento → botão **Números** mostra origem das contas, campanhas e envios dos pixels ([[Painel admin]]).
 
 Ver também: [[Landing e cadastro]].
 

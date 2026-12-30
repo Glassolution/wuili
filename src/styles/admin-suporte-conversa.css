@@ -1,0 +1,725 @@
+/* ==========================================================================
+   Conversa do Suporte e dados do cliente (30/12/2026), medidos na imagem que o
+   dono mandou. `ch-*` é a conversa (Conversa.tsx), `dd-*` os dados do cliente
+   (DadosDoCliente.tsx) e `sup` a grade da página. Tudo direto no fundo, sem
+   folhas nem molduras (pedido do dono). Cores pelas variáveis --at-*, então o
+   noturno acompanha sozinho.
+   ========================================================================== */
+
+.velo-admin-root .sup {
+  background: var(--at-canvas);
+}
+
+@media (min-width: 1024px) {
+  .velo-admin-root .sup {
+    --sup-lista: 300px;
+    grid-template-columns: var(--sup-lista) minmax(0, 1fr) 0;
+    transition: grid-template-columns 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .velo-admin-root .sup[data-dados] {
+    grid-template-columns: var(--sup-lista) minmax(0, 1fr) 320px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .velo-admin-root .sup {
+    transition: none;
+  }
+}
+
+.velo-admin-root :is(.ch, .dd) {
+  --ch-campo: #ffffff;
+  --ch-borda: #e2e2e2;
+  --ch-bolha: #ffffff;
+  --ch-tile: #e4e4e4;
+  --ch-frase: #6b6b6b;
+  --ch-azul: #3b7ced;
+  --ch-nossa: #2b67dd; /* mais escuro que o --ch-azul: leva texto branco */
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--at-text);
+  font-family: var(--at-font);
+  font-size: 14px;
+  letter-spacing: -0.005em;
+  background: var(--at-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+.velo-admin-root[data-admin-theme="dark"] :is(.ch, .dd) {
+  --ch-campo: color-mix(in srgb, var(--at-text) 7%, var(--at-canvas));
+  --ch-borda: color-mix(in srgb, var(--at-text) 14%, var(--at-canvas));
+  --ch-bolha: color-mix(in srgb, var(--at-text) 7%, var(--at-canvas));
+  --ch-tile: color-mix(in srgb, var(--at-text) 8%, transparent);
+  --ch-frase: #a0a0a0;
+}
+
+.velo-admin-root :is(.ch, .dd) :is(button, textarea) {
+  font-family: inherit;
+}
+
+.velo-admin-root :is(.ch, .dd) button:focus-visible {
+  outline: 2px solid var(--ch-azul);
+  outline-offset: 1px;
+}
+
+.velo-admin-root :is(.ch, .dd) button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.velo-admin-root .ch-sem-ticket {
+  align-items: center;
+  justify-content: center;
+  color: var(--ch-frase);
+  text-align: center;
+}
+
+.velo-admin-root .ch-sem-ticket h2 {
+  margin-bottom: 3px;
+  color: var(--at-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* --- perfil do cliente, flutuando sobre a conversa ------------------------ */
+
+.velo-admin-root .ch {
+  position: relative;
+  --ch-coluna: 687px;
+}
+
+.velo-admin-root .ch-perfil {
+  position: absolute;
+  z-index: 2;
+  top: 13px;
+  left: 50%;
+  display: flex;
+  max-width: min(320px, calc(100% - 32px));
+  height: 38px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 13px 0 9px;
+  border: 1px solid var(--ch-borda);
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 500;
+  background: var(--ch-campo);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+  transform: translateX(-50%);
+  transition: background-color 0.15s ease;
+}
+
+.velo-admin-root .ch-perfil:hover {
+  background: color-mix(in srgb, var(--at-text) 4%, var(--ch-campo));
+}
+
+.velo-admin-root .ch-perfil .cx-foto {
+  width: 23px;
+  height: 23px;
+  flex-shrink: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.velo-admin-root .ch-perfil .cx-foto svg {
+  width: 14px;
+  height: 14px;
+}
+
+.velo-admin-root .ch-nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.velo-admin-root .ch-perfil > svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--ch-frase);
+  transition: transform 0.2s ease;
+}
+
+.velo-admin-root .ch-perfil[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+
+/* --- mensagens: cliente em balão branco, nossa resposta em azul ----------- */
+
+.velo-admin-root .ch-mensagens {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* as mensagens somem aos poucos por baixo do perfil e perto da resposta */
+  -webkit-mask-image: linear-gradient(transparent 24px, #000 80px, #000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(transparent 24px, #000 80px, #000 calc(100% - 20px), transparent);
+}
+
+.velo-admin-root .ch-coluna {
+  width: min(var(--ch-coluna), 100% - 40px);
+  margin: 0 auto;
+  padding: 70px 0 26px;
+}
+
+.velo-admin-root .ch-msg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 8px;
+}
+
+.velo-admin-root .ch-msg[data-primeira] {
+  margin-top: 20px;
+}
+
+.velo-admin-root .ch-msg[data-equipe] {
+  align-items: flex-end;
+}
+
+.velo-admin-root .ch-msg time {
+  color: var(--ch-frase);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.velo-admin-root .ch-msg > time {
+  margin-bottom: 6px;
+}
+
+.velo-admin-root .ch-texto {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--at-text);
+  font-size: 15px;
+  line-height: 24.4px;
+  user-select: text;
+}
+
+/* imagem sozinha do cliente (solta) usa a coluna inteira, para dar para ler */
+.velo-admin-root .ch-msg[data-equipe] .ch-texto,
+.velo-admin-root .ch-texto:not([data-solto]) {
+  max-width: 76%;
+}
+
+.velo-admin-root .ch-texto:not([data-solto]) {
+  padding: 8px 16px;
+  border-radius: 16px;
+  background: var(--ch-bolha);
+}
+
+.velo-admin-root .ch-msg[data-equipe] .ch-texto:not([data-solto]) {
+  color: #fff;
+  background: var(--ch-nossa);
+}
+
+.velo-admin-root .ch-msg[data-editando] .ch-texto:not([data-solto]) {
+  width: 100%;
+  max-width: 100%;
+}
+
+.velo-admin-root .ch-texto p a {
+  color: var(--ch-azul);
+}
+
+/* citação dentro da mensagem (vem do SupportMessageMedia) */
+.velo-admin-root .ch-texto [class*="border-l-"] {
+  border-color: var(--ch-azul);
+  color: var(--at-text);
+  background: var(--ch-tile);
+}
+
+.velo-admin-root .ch-texto [class*="border-l-"] p:first-child {
+  color: var(--ch-azul);
+}
+
+.velo-admin-root .ch-texto [class*="border-l-"] p:last-child {
+  color: var(--ch-frase);
+}
+
+/* dentro do balão azul, link e citação em branco */
+.velo-admin-root .ch-msg[data-equipe] .ch-texto:not([data-solto]) :is(p a, [class*="border-l-"], [class*="border-l-"] p) {
+  color: #fff;
+  text-decoration-color: rgba(255, 255, 255, 0.6);
+}
+
+.velo-admin-root .ch-msg[data-equipe] .ch-texto:not([data-solto]) [class*="border-l-"] {
+  border-color: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* Ações: embaixo da última mensagem do grupo; nas do meio, ao lado dela. */
+.velo-admin-root .ch-acoes {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--at-canvas);
+  transition: opacity 0.12s ease;
+}
+
+.velo-admin-root .ch-msg:not([data-ultima]) .ch-acoes time {
+  display: none;
+}
+
+.velo-admin-root .ch-msg[data-equipe]:not([data-ultima]) .ch-acoes {
+  right: auto;
+  left: 0;
+}
+
+.velo-admin-root .ch-msg[data-ultima] .ch-acoes {
+  position: static;
+  height: 32px;
+  margin: 3px 0 0 -7px;
+}
+
+.velo-admin-root .ch-msg[data-equipe][data-ultima] .ch-acoes {
+  margin: 3px -7px 0 0;
+}
+
+.velo-admin-root .ch-msg[data-equipe] .ch-acoes time {
+  margin-right: 6px;
+}
+
+.velo-admin-root .ch-msg:is(:hover, :focus-within) .ch-acoes,
+.velo-admin-root .ch-msg[data-ultima]:not([data-equipe]):not(:has(~ .ch-msg:not([data-equipe]))) .ch-acoes {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* no toque não há passar o mouse: as de baixo ficam à vista */
+@media (hover: none) {
+  .velo-admin-root .ch-msg[data-ultima] .ch-acoes {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.velo-admin-root .ch-acoes button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--ch-frase);
+}
+
+.velo-admin-root .ch-acoes button:not(:disabled):hover {
+  color: var(--at-text);
+  background: var(--at-hover);
+}
+
+.velo-admin-root .ch-acoes svg {
+  width: 16px;
+  height: 16px;
+}
+
+.velo-admin-root .ch-vazia {
+  padding-top: 25%;
+  color: var(--ch-frase);
+  text-align: center;
+}
+
+.velo-admin-root .ch-espera {
+  display: grid;
+  gap: 22px;
+  padding-top: 16px;
+}
+
+.velo-admin-root .ch-espera span {
+  width: 62%;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--ch-campo);
+}
+
+.velo-admin-root .ch-espera span:nth-child(2) {
+  justify-self: end;
+}
+
+.velo-admin-root .ch-editar textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  color: inherit;
+  font-size: 15px;
+  line-height: 24.4px;
+  background: transparent;
+}
+
+.velo-admin-root .ch-editar > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 6px -6px 0 0;
+}
+
+.velo-admin-root .ch-editar button {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.velo-admin-root .ch-editar button:last-child {
+  color: var(--ch-nossa);
+  background: #fff;
+}
+
+/* --- resposta ------------------------------------------------------------- */
+
+.velo-admin-root .ch-resposta {
+  width: min(var(--ch-coluna), 100% - 40px);
+  flex-shrink: 0;
+  margin: 0 auto 22px;
+  border: 1px solid var(--ch-borda);
+  border-radius: 22px;
+  background: var(--ch-campo);
+}
+
+.velo-admin-root .ch .ch-resposta > textarea {
+  display: block;
+  width: 100%;
+  min-height: 58px;
+  max-height: 190px;
+  resize: none;
+  field-sizing: content;
+  padding: 16px 17px 2px;
+  border: 0;
+  outline: none;
+  color: var(--at-text);
+  font-size: 15px;
+  line-height: 24px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.velo-admin-root .ch .ch-resposta > textarea::placeholder {
+  color: var(--ch-frase);
+}
+
+.velo-admin-root .ch-ferramentas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 8px 11px;
+}
+
+.velo-admin-root .ch .ch-ferramentas button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--at-text);
+  background: transparent;
+}
+
+.velo-admin-root .ch .ch-ferramentas button:not(:disabled):hover {
+  background: var(--at-hover);
+}
+
+.velo-admin-root .ch .ch-ferramentas button[aria-label="Parar ditado"] {
+  color: var(--at-bad);
+}
+
+.velo-admin-root .ch-ferramentas svg {
+  width: 18px;
+  height: 18px;
+}
+
+.velo-admin-root .ch-ferramentas .ch-anexar {
+  margin-right: auto;
+}
+
+.velo-admin-root .ch-ferramentas .ch-anexar svg {
+  width: 21px;
+  height: 21px;
+}
+
+.velo-admin-root .ch .ch-ferramentas .ch-enviar {
+  width: 40px;
+  height: 40px;
+  color: #fff;
+  background: var(--ch-azul);
+}
+
+.velo-admin-root .ch .ch-ferramentas .ch-enviar:disabled {
+  opacity: 1;
+}
+
+.velo-admin-root .ch-enviar:disabled svg {
+  opacity: 0.6;
+}
+
+.velo-admin-root .ch .ch-ferramentas .ch-enviar:not(:disabled):hover {
+  background: color-mix(in srgb, var(--ch-azul) 88%, #000);
+}
+
+.velo-admin-root .ch-citacao {
+  display: flex;
+  gap: 8px;
+  padding: 13px 14px 0 15px;
+}
+
+.velo-admin-root .ch-citacao > div {
+  min-width: 0;
+  flex: 1;
+  padding-left: 10px;
+  border-left: 2px solid var(--ch-azul);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.velo-admin-root .ch-citacao p {
+  font-weight: 500;
+}
+
+.velo-admin-root .ch-citacao span {
+  display: block;
+  overflow: hidden;
+  color: var(--ch-frase);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.velo-admin-root .ch-citacao svg {
+  width: 14px;
+  height: 14px;
+}
+
+.velo-admin-root .ch-fechada {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  color: var(--ch-frase);
+  font-size: 15px;
+}
+
+.velo-admin-root .ch-fechada button {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--at-text);
+  font-size: 14px;
+  font-weight: 500;
+  background: var(--ch-tile);
+}
+
+.velo-admin-root .ch-fechada svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* --- dados do cliente ----------------------------------------------------- */
+
+@media (min-width: 1024px) {
+  .velo-admin-root .dd {
+    width: 320px;
+  }
+}
+
+.velo-admin-root .dd-cabeca {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 14px 10px 18px;
+}
+
+.velo-admin-root .dd-cabeca h2 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.velo-admin-root .dd-cabeca button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  place-items: center;
+  border-radius: 9px;
+}
+
+.velo-admin-root .dd-cabeca button:hover {
+  background: var(--at-hover);
+}
+
+.velo-admin-root .dd-cabeca svg {
+  width: 16px;
+  height: 16px;
+  color: var(--at-icon);
+}
+
+.velo-admin-root .dd-rolagem {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 18px 20px;
+}
+
+.velo-admin-root .dd-quem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  line-height: 18px;
+}
+
+.velo-admin-root .dd-quem > div {
+  min-width: 0;
+}
+
+.velo-admin-root .dd-quem > div :is(p, span) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.velo-admin-root .dd-quem > div p {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.velo-admin-root .dd-quem > div span {
+  color: var(--ch-frase);
+}
+
+.velo-admin-root .dd-quem .cx-foto {
+  flex-shrink: 0;
+}
+
+.velo-admin-root .dd-botao {
+  display: flex;
+  width: 100%;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 500;
+  background: var(--ch-tile);
+}
+
+.velo-admin-root .dd-botao:not(:disabled):hover {
+  background: color-mix(in srgb, var(--at-text) 11%, transparent);
+}
+
+.velo-admin-root .dd-botao svg {
+  width: 15px;
+  height: 15px;
+}
+
+.velo-admin-root .dd-acoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.velo-admin-root .dd-acoes .dd-botao:last-child {
+  grid-column: 1 / -1;
+}
+
+.velo-admin-root .dd-avisos {
+  display: grid;
+  gap: 10px;
+  line-height: 19px;
+}
+
+.velo-admin-root .dd-avisos time {
+  display: block;
+  color: var(--ch-frase);
+}
+
+.velo-admin-root .dd-assunto {
+  margin-bottom: 4px;
+  font-weight: 500;
+  line-height: 19px;
+}
+
+.velo-admin-root .dd-secao {
+  margin-top: 22px;
+}
+
+.velo-admin-root .dd-secao h3 {
+  margin-bottom: 5px;
+  color: var(--ch-frase);
+  font-size: 13.5px;
+  font-weight: 400;
+}
+
+.velo-admin-root .dd-secao dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 4px 0;
+  line-height: 20px;
+}
+
+.velo-admin-root .dd-secao dt {
+  flex-shrink: 0;
+  color: var(--ch-frase);
+}
+
+.velo-admin-root .dd-secao dd {
+  font-weight: 500;
+  text-align: right;
+}
+
+.velo-admin-root .dd-ml div :is(span, button) {
+  color: inherit;
+}
+
+.velo-admin-root .dd-ml div {
+  color: var(--at-text);
+  font-size: 14px;
+}
+
+.velo-admin-root .dd-consulta {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  line-height: 18px;
+}
+
+.velo-admin-root .dd-consulta p {
+  padding-left: 10px;
+  border-left: 2px solid var(--at-bad);
+  color: var(--ch-frase);
+}
+
+.velo-admin-root .dd-consulta p[data-tom="ok"] {
+  border-color: var(--at-good);
+}
+
+.velo-admin-root .dd-consulta p[data-tom="warn"] {
+  border-color: var(--at-orange);
+}
+
+.velo-admin-root .dd-consulta strong {
+  display: block;
+  color: var(--at-text);
+  font-weight: 500;
+}

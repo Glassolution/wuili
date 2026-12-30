@@ -17,6 +17,14 @@ atualizado: 2026-12-30
 - [ ] Aplicar a 0120 e publicar `ml-publish` e `auto-publish-pending`; em 1 dia conferir se a fila de fotos esvaziou e se `IMAGE_COMPLIANCE_UNAVAILABLE` caiu.
 - [ ] Confirmar numa publicação real (vendedor `0d8d13ae`) as medidas separadas e uma foto criada com Gemini.
 
+## Aplicativo de celular (25/12) → [[Aplicativo de celular]]
+- [x] (25/12) Visual novo (molde do Walmart) aberto no simulador do iPhone com conta real: Início, Catálogo, Pedidos, detalhe e Notificações.
+- [ ] Conferir com conta real: aplicar filtros e aba Minha loja.
+- [ ] Decidir se o chat do Tilo entra no app.
+- [ ] Compilar e abrir no Android (só o iPhone foi testado).
+- [ ] Criar um repositório Git para `velo_app/` (hoje só existe neste Mac).
+- [ ] Dono: pagar as licenças da Apple e do Google antes de enviar às lojas.
+
 ## Catálogo pela API da C7 (18/12) → [[C7Drop]]
 - [ ] (29/12) Conferir em Admin › Ligação C7 as 12 ligações com aumento >60% e os produtos com variações no mesmo item da C7 (29 com estoque): até lá não compram pela API → [[Ligação suspeita não compra pela API]].
 - [ ] (29/12) Depois de publicar a `c7-ligacao-admin`: conferir as sugestões reais (aqui só houve ensaio com a lista pública da C7) e perguntar à C7 se a WS-887 vai em cor sortida ou só preta.

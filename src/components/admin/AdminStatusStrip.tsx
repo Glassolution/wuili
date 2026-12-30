@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { InformationCircleIcon } from "hugeicons-react";
@@ -7,8 +7,8 @@ import { useUnreadSupportTickets } from "@/hooks/useUnreadSupportTickets";
 import { formatSaleAmount, saleAlerts } from "@/lib/adminSaleAlerts";
 
 /**
- * Faixa escura no topo do admin novo (no lugar onde outros painéis avisam
- * "modo de teste"): diz, ao vivo, o que pede atenção agora — tickets sem
+ * Barra azul do topo do admin novo. No meio fica a busca e, no canto direito,
+ * as ferramentas (recebidas prontas da moldura). À esquerda ela diz, ao vivo, o que pede atenção agora — tickets sem
  * resposta e reembolsos esperando análise — e a última venda recebida.
  * O botão leva para a ação mais urgente.
  */
@@ -34,7 +34,7 @@ const belemClock = (now: number) => {
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("pt-BR")} ${n === 1 ? one : many}`;
 
-export const AdminStatusStrip = () => {
+export const AdminStatusStrip = ({ search, tools }: { search: ReactNode; tools: ReactNode }) => {
   const queryClient = useQueryClient();
   const { data: unreadTickets = 0 } = useUnreadSupportTickets();
   const { data: pendingRefunds = 0 } = useQuery({
@@ -103,21 +103,25 @@ export const AdminStatusStrip = () => {
         >
           <InformationCircleIcon aria-hidden="true" size={15} strokeWidth={1.8} />
         </span>
+        <p className="at-strip-message" role="status" aria-live="polite" title={message}>
+          {message}
+          {lastSale ? (
+            <span className="at-strip-sale">
+              {" "}
+              Última venda: {formatSaleAmount(lastSale.amount)} {minutesAgo(lastSale.at, now)}.
+            </span>
+          ) : null}
+        </p>
       </div>
 
-      <p className="at-strip-message" role="status" aria-live="polite">
-        {message}
-        {lastSale ? (
-          <span className="at-strip-sale">
-            {" "}
-            Última venda: {formatSaleAmount(lastSale.amount)} {minutesAgo(lastSale.at, now)}.
-          </span>
-        ) : null}
-      </p>
+      {search}
 
-      <Link to={action.to} className="at-strip-cta">
-        {action.label}
-      </Link>
+      <div className="at-strip-right">
+        <Link to={action.to} className="at-strip-cta">
+          {action.label}
+        </Link>
+        {tools}
+      </div>
     </div>
   );
 };

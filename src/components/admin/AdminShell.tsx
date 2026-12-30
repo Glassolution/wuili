@@ -14,7 +14,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { AdminNewSidebar } from "@/components/admin/AdminNewSidebar";
-import { AdminCleanTopbar } from "@/components/admin/AdminCleanTopbar";
+import { AdminTopSearch, AdminTopTools } from "@/components/admin/AdminCleanTopbar";
 import { AdminStatusStrip } from "@/components/admin/AdminStatusStrip";
 import { AdminSetupCard } from "@/components/admin/AdminSetupCard";
 import { WorkSidebar } from "@/components/admin/work/WorkSidebar";
@@ -37,6 +37,8 @@ import "@/styles/admin-dark-classes.css";
 import "@/styles/admin-atelier.css";
 import "@/styles/admin-clean.css";
 import "@/styles/admin-work.css";
+import "@/styles/admin-painel.css";
+import "@/styles/admin-sidebar.css";
 
 type AdminSection =
   | "dashboard"
@@ -144,6 +146,7 @@ const WORK_SIDE_KEY = "velo:admin-work-lateral";
 export const AdminFrame = ({ children }: { children: ReactNode }) => {
   const location = useLocation();
   const workMode = isWorkPath(location.pathname);
+  const noSuporte = location.pathname.startsWith("/admin/suporte");
   const [workSideOpen, setWorkSideOpen] = useState(() => {
     try {
       return window.localStorage.getItem(WORK_SIDE_KEY) !== "0";
@@ -213,8 +216,14 @@ export const AdminFrame = ({ children }: { children: ReactNode }) => {
       className="velo-admin-root admin-frame flex h-screen flex-col overflow-hidden max-md:h-[100dvh]"
       data-admin-theme={theme}
       data-admin-mode={workMode ? "work" : "painel"}
+      data-sem-barra={noSuporte || undefined}
     >
-      {workMode ? null : <AdminStatusStrip />}
+      {workMode ? null : (
+        <AdminStatusStrip
+          search={<AdminTopSearch onOpenSearch={openSearch} />}
+          tools={<AdminTopTools theme={theme} onToggleTheme={toggleTheme} bell={<AdminNotificationsBell />} />}
+        />
+      )}
       <div className="admin-frame-body flex min-h-0 flex-1 overflow-hidden">
         {workMode ? (
           workSideOpen ? (
@@ -226,7 +235,7 @@ export const AdminFrame = ({ children }: { children: ReactNode }) => {
             />
           ) : null
         ) : (
-          <AdminNewSidebar theme={theme} onToggleTheme={toggleTheme} />
+          <AdminNewSidebar theme={theme} onToggleTheme={toggleTheme} onOpenSearch={openSearch} />
         )}
         <div className="admin-shell-main relative flex min-w-0 flex-1 flex-col">
           {workMode ? (
@@ -238,16 +247,10 @@ export const AdminFrame = ({ children }: { children: ReactNode }) => {
               sidebarOpen={workSideOpen}
               onOpenSidebar={() => setWorkSide(true)}
             />
-          ) : (
-            <AdminCleanTopbar
-              onOpenSearch={openSearch}
-              theme={theme}
-              onToggleTheme={toggleTheme}
-              bell={<AdminNotificationsBell />}
-            />
-          )}
+          ) : null}
           <div className="relative min-h-0 flex-1">{children}</div>
-          {workMode ? null : (
+          {/* no Suporte o cartão cairia em cima do botão de enviar resposta */}
+          {workMode || noSuporte ? null : (
             <div className="at-setup-float max-md:hidden">
               <AdminSetupCard theme={theme} onToggleTheme={toggleTheme} onOpenSearch={openSearch} />
             </div>
