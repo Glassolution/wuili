@@ -2384,6 +2384,28 @@ export type Database = {
           },
         ]
       }
+      catalog_variants_backup_0121: {
+        Row: {
+          copiado_em: string | null
+          external_id: string | null
+          id: string | null
+          variants: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          copiado_em?: string | null
+          external_id?: string | null
+          id?: string | null
+          variants?: Json | null
+        }
+        Update: {
+          copiado_em?: string | null
+          external_id?: string | null
+          id?: string | null
+          variants?: Json | null
+        }
+        Relationships: []
+      }
       catalog_vision_review_control: {
         Row: {
           armed: boolean
@@ -6812,6 +6834,8 @@ export type Database = {
           ml_item_id: string
           package_dimensions: string | null
           package_weight_g: number | null
+          pausa_erro: string | null
+          pausa_erro_em: string | null
           paused_reason: string | null
           permalink: string | null
           preco_recusado_custo: number | null
@@ -6819,6 +6843,7 @@ export type Database = {
           preco_sugerido: number | null
           price: number | null
           published_at: string | null
+          sem_mercado_envios_em: string | null
           status: string | null
           stock_synced_at: string | null
           thumbnail: string | null
@@ -6845,6 +6870,8 @@ export type Database = {
           ml_item_id: string
           package_dimensions?: string | null
           package_weight_g?: number | null
+          pausa_erro?: string | null
+          pausa_erro_em?: string | null
           paused_reason?: string | null
           permalink?: string | null
           preco_recusado_custo?: number | null
@@ -6852,6 +6879,7 @@ export type Database = {
           preco_sugerido?: number | null
           price?: number | null
           published_at?: string | null
+          sem_mercado_envios_em?: string | null
           status?: string | null
           stock_synced_at?: string | null
           thumbnail?: string | null
@@ -6877,6 +6905,8 @@ export type Database = {
           ml_item_id?: string
           package_dimensions?: string | null
           package_weight_g?: number | null
+          pausa_erro?: string | null
+          pausa_erro_em?: string | null
           paused_reason?: string | null
           permalink?: string | null
           preco_recusado_custo?: number | null
@@ -6884,6 +6914,7 @@ export type Database = {
           preco_sugerido?: number | null
           price?: number | null
           published_at?: string | null
+          sem_mercado_envios_em?: string | null
           status?: string | null
           stock_synced_at?: string | null
           thumbnail?: string | null

@@ -848,6 +848,20 @@
       "when": 1798595843309,
       "tag": "0120_0120_fila_de_fotos_e_avisos",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1798598161237,
+      "tag": "0121_backup_variacoes_antes_da_0121",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1798598182927,
+      "tag": "0122_0121_medidas_faixas_estoque_e_mercado_envios",
+      "breakpoints": true
     }
   ]
 }
