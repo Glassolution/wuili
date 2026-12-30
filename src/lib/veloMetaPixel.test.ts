@@ -1,6 +1,9 @@
+// @vitest-environment jsdom
+// @vitest-environment-options {"url":"https://www.velods.com.br/"}
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { initMetaPixel, trackPixel } from "./metaPixel";
 import {
+  hostDeTeste,
   medirMetaVelo,
   metaVeloCadastroConcluido,
   metaVeloCliqueCadastro,
@@ -26,6 +29,15 @@ beforeEach(() => {
 });
 
 describe("pixel dos anúncios da Velo", () => {
+  it("não mede no computador de quem desenvolve nem nas prévias; mede no site", () => {
+    for (const host of ["localhost", "127.0.0.1", "192.168.0.12", "lovable.dev", "id-preview-1--abc.lovable.app", "velo-git-main.vercel.app"]) {
+      expect(hostDeTeste(host)).toBe(true);
+    }
+    for (const host of ["www.velods.com.br", "velods.com.br", "outrolovable.app", "10anos.com.br"]) {
+      expect(hostDeTeste(host)).toBe(false);
+    }
+  });
+
   it("usa o ID 1471185231740534", () => {
     expect(VELO_META_PIXEL_ID).toBe("1471185231740534");
   });

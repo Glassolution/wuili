@@ -61,7 +61,7 @@ atualizado: 2026-12-30
 
 ## Pixel da Meta no BM 2 (05/12)
 - [x] (05/12/2026, feito: secret salvo, commit `7fb745ef`, deploy confirmado pela Lovable) Salvar o secret `META_CAPI_ACCESS_TOKEN_BM2` (token gerado no PX Velo BM 2) pela Lovable, publicar o código na `main` e reimplantar `validapay-webhook` e `meta-capi-test` pela Lovable. Sem isso o BM 2 recebe o Purchase só pelo navegador. Ver [[Pixels e medição]].
-- [x] (05/12/2026, feito: lido de `user_sessions`, sem mudar o checkout; falta deploy do `validapay-webhook` e `meta-capi-test` pela Lovable) Mandar o agente de usuário (`client_user_agent`) no Purchase pelo servidor: guardar o navegador da pessoa no checkout. A Meta marca como obrigatório para eventos de site; hoje não vai.
+- [ ] (30/12/2026, código na `main`: `client_user_agent` lido de `user_sessions`) Falta o deploy de `validapay-webhook` e `meta-capi-test` pela Lovable. Depois, conferir em ~1 semana se a nota da Compra no PX Velo BM 2 subiu de 4,8/10. Ver [[Pixels e medição]].
 
 ## Fluxo da página de vendas no Rastreio (03/12)
 - [x] (03/12/2026, feito) Lovable liberar `vender_etapa`, `vender_vsl` e `vender_plano` na lista de eventos da `rpc_signup_track` (sem isso a aba "Página de vendas" fica zerada).

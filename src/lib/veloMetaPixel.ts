@@ -52,8 +52,21 @@ export function rotaTemPixelMeta(pathname: string): boolean {
   return ROTAS_COM_PIXEL.includes(pathname.replace(/\/+$/, "") || "/");
 }
 
+/**
+ * Computador de quem desenvolve e prévias (Lovable, Vercel): os eventos daqui
+ * sujavam os números dos anúncios. É lista de bloqueio, e não "só velods.com.br",
+ * para um domínio novo da Velo nunca ficar sem medição por esquecimento.
+ */
+export function hostDeTeste(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  if (["localhost", "127.0.0.1", "[::1]"].includes(host)) return true;
+  if (/^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(host)) return true;
+  return ["localhost", "lovable.app", "lovable.dev", "lovableproject.com", "vercel.app"].some((d) => host === d || host.endsWith(`.${d}`));
+}
+
 export function iniciarMetaVelo(forcar = false): boolean {
   if (typeof window === "undefined") return false;
+  if (hostDeTeste(window.location.hostname)) return false;
   if (!forcar && !rotaTemPixelMeta(window.location.pathname)) return false;
   if ((navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return false;
   try {

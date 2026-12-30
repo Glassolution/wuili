@@ -108,3 +108,36 @@ Deno.test("Meta: sem informar o pixel, continua indo só ao BM 1 (chamadas antig
     assertEquals(envios.map((e) => e.pixel), [META_PIXEL_BM1.id]);
   });
 });
+
+Deno.test("Meta: o Purchase leva o navegador da última sessão (client_user_agent)", async () => {
+  Deno.env.set("META_CAPI_ENABLED", "true");
+  Deno.env.set("META_CAPI_ACCESS_TOKEN", "token-bm1");
+  Deno.env.delete("META_CAPI_ACCESS_TOKEN_BM2");
+  const ua = "Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile";
+  const base = adminFalso([]);
+  // Mesma forma, mas user_sessions responde à cadeia usada por loadUserAgent.
+  const admin = {
+    ...base,
+    from: (tabela: string) => tabela !== "user_sessions" ? base.from() : ({
+      select: () => ({ eq: () => ({ not: () => ({ order: () => ({ limit: () => ({ maybeSingle: async () => ({ data: { user_agent: ua } }) }) }) }) }) }),
+    }),
+  };
+  const corpos: Array<Record<string, unknown>> = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = (async (_url: string | URL, init?: RequestInit) => {
+    corpos.push(JSON.parse(String(init?.body ?? "{}")).data[0].user_data);
+    return new Response("{}", { status: 200 });
+  }) as typeof fetch;
+  try {
+    // deno-lint-ignore no-explicit-any
+    await trackMetaPurchase(admin as any, compra);
+    assertEquals(corpos[0].client_user_agent, ua);
+    // Sem sessão gravada (ou erro na leitura), o envio segue sem o campo.
+    // deno-lint-ignore no-explicit-any
+    await trackMetaPurchase(adminFalso([]) as any, { ...compra, subscriptionId: "s2" });
+    assertEquals(corpos[1].client_user_agent, undefined);
+  } finally {
+    globalThis.fetch = orig;
+    Deno.env.set("META_CAPI_ACCESS_TOKEN_BM2", "token-bm2");
+  }
+});

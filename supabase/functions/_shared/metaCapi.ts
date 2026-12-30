@@ -39,7 +39,25 @@ export function normalizeMetaPhone(raw?: string | null): string | null {
   return d.startsWith("55") && d.length >= 12 ? d : `55${d}`;
 }
 
-export type MetaUser = { userId: string; email?: string | null; phone?: string | null; fbc?: string | null; fbp?: string | null; fbclid?: string | null; capturedAt?: string | null };
+export type MetaUser = { userId: string; email?: string | null; phone?: string | null; fbc?: string | null; fbp?: string | null; fbclid?: string | null; capturedAt?: string | null; userAgent?: string | null };
+
+/**
+ * Navegador da pessoa (client_user_agent, que a Meta exige em evento de site).
+ * O webhook vem do servidor da ValidaPay, então o navegador sai da sessão mais
+ * recente em user_sessions, que o ActivityTracker grava para todo usuário logado
+ * (inclusive em /checkout). Falha na leitura nunca impede o envio.
+ */
+export async function loadUserAgent(admin: any, userId: string): Promise<string | null> {
+  try {
+    const { data } = await admin.from("user_sessions").select("user_agent")
+      .eq("user_id", userId).not("user_agent", "is", null)
+      .order("last_seen_at", { ascending: false }).limit(1).maybeSingle();
+    const ua = String(data?.user_agent ?? "").trim();
+    return ua || null;
+  } catch {
+    return null;
+  }
+}
 
 export async function loadMetaUser(admin: any, userId: string): Promise<MetaUser> {
   const { data } = await admin.from("profiles")
@@ -47,7 +65,8 @@ export async function loadMetaUser(admin: any, userId: string): Promise<MetaUser
     .eq("user_id", userId).maybeSingle();
   let email = data?.email ?? null;
   if (!email) { const { data: au } = await admin.auth.admin.getUserById(userId); email = au?.user?.email ?? null; }
-  return { userId, email, phone: data?.whatsapp ?? null, fbc: data?.meta_fbc ?? null, fbp: data?.meta_fbp ?? null, fbclid: data?.meta_fbclid ?? null, capturedAt: data?.meta_click_captured_at ?? null };
+  const userAgent = await loadUserAgent(admin, userId);
+  return { userId, email, phone: data?.whatsapp ?? null, fbc: data?.meta_fbc ?? null, fbp: data?.meta_fbp ?? null, fbclid: data?.meta_fbclid ?? null, capturedAt: data?.meta_click_captured_at ?? null, userAgent };
 }
 
 export async function buildPurchaseBody(i: { eventId: string; value: number; plan: string; user: MetaUser; eventTime?: number; testEventCode?: string | null }) {
@@ -59,6 +78,7 @@ export async function buildPurchaseBody(i: { eventId: string; value: number; pla
   const fbc = u.fbc ?? (u.fbclid ? `fb.1.${u.capturedAt ? Date.parse(u.capturedAt) : Date.now()}.${u.fbclid}` : null);
   if (fbc) user_data.fbc = fbc;
   if (u.fbp) user_data.fbp = u.fbp;
+  if (u.userAgent) user_data.client_user_agent = u.userAgent;
   const body: Record<string, unknown> = {
     data: [{
       event_name: "Purchase",
