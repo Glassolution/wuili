@@ -24,6 +24,7 @@ import OnboardingModal, {
   markOnboardingSeen,
   shouldShowOnboarding,
 } from "@/components/onboarding/OnboardingModal";
+import { rotaLivreSemPlano } from "@/lib/acessoPago";
 import { CHAVE_RESPOSTAS_DO_QUIZ } from "@/lib/perfilDoQuiz";
 import { ENTRADA_POS_ONBOARDING } from "@/lib/dashboardIntro";
 import AtlasTour from "@/components/tour/AtlasTour";
@@ -675,6 +676,8 @@ const DashboardLayoutInner = () => {
   const [entrada, setEntrada] = useState<"idle" | "waiting" | "play">("idle");
   const entradaTimer = useRef<number | null>(null);
   const reduceMotion = useReducedMotion();
+  // Página que abre sem plano (cancelar a renovação): o quiz é só depois do pagamento.
+  const semQuizAqui = rotaLivreSemPlano(location.pathname);
 
   useEffect(() => {
     if (!user?.id) {
@@ -685,11 +688,11 @@ const DashboardLayoutInner = () => {
     // Quem veio da landing com uma ideia vai direto ao chat do Tilo: o quiz de
     // boas-vindas fica para a próxima visita, em vez de cobrir a conversa.
     if (temIdeiaDaLanding()) markOnboardingDeferred(user.id);
-    const mostrar = shouldShowOnboarding(user);
+    const mostrar = !semQuizAqui && shouldShowOnboarding(user);
     setShowOnboarding(mostrar);
     if (mostrar) setEntrada("waiting");
     atribuirCadastroOAuth(user);
-  }, [user]);
+  }, [user, semQuizAqui]);
 
   useEffect(
     () => () => {

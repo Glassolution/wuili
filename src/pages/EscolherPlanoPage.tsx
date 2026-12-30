@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, Info, LogOut, PackageOpen, Plus, ShieldCheck, Truck, Unlock } from "lucide-react";
+import { isFreshSignup, markOnboardingPending } from "@/components/onboarding/OnboardingModal";
 import { VeloLogo } from "@/components/VeloLogo";
 import IconeWhatsApp from "@/components/IconeWhatsApp";
 import CartoesDePlano from "@/components/planos/tela/CartoesDePlano";
@@ -25,9 +26,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAcessoPago } from "@/hooks/useAcessoPago";
 import { useLandingStats } from "@/hooks/useLandingStats";
 import { conferirPagamentoNaValidaPay, entraSemPagar, temPlanoAtivo } from "@/lib/acessoPago";
+import { attachReferralToCurrentUser } from "@/lib/affiliateFunnel";
 import { linkDoWhatsApp } from "@/lib/contatoSuporte";
 import { trackMobileHomeEvent } from "@/lib/mobileHomeTracking";
 import type { VeloPaidPlanId } from "@/lib/planPricing";
+import { atribuirCadastroOAuth } from "@/lib/signupFunnel";
 import { startValidaPayCheckout } from "@/lib/validapayCheckout";
 import { monthlyRenewalDisclosure } from "../../supabase/functions/_shared/monthlyRenewal";
 
@@ -175,6 +178,19 @@ const EscolherPlanoPage = () => {
   const userId = user?.id;
   const previa = entraSemPagar(role, user?.email);
   const aviso = AVISO_DO_CHECKOUT[params.get("checkout") ?? ""];
+
+  /*
+    Conta nova para aqui antes de abrir o painel, então o que o painel fazia no primeiro
+    acesso roda aqui também (cada um só age uma vez por conta): medição do cadastro com
+    Google, indicação do afiliado e a marca do quiz, que só aparece depois do pagamento,
+    mesmo que a pessoa pague dias depois.
+  */
+  useEffect(() => {
+    if (!user) return;
+    atribuirCadastroOAuth(user);
+    void attachReferralToCurrentUser(user.id);
+    if (isFreshSignup(user)) markOnboardingPending(user.id);
+  }, [user]);
 
   const conferirPagamento = useCallback(async (): Promise<boolean> => {
     if (!userId) return false;

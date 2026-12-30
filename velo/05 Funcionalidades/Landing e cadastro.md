@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-25
+atualizado: 2026-12-30
 fontes: [CLAUDE.md §11]
 ---
 # Landing e cadastro
@@ -32,7 +32,7 @@ Regras completas no `CLAUDE.md` §11. Resumo:
 - Imagens WebP em `public/landing/` (script `scripts/otimizar-imagens-landing.sh`); use `<ImagemResponsiva>`, nunca `<picture>`. O hero não tem mais foto, então o `index.html` não faz mais preload de imagem.
 - Proibido: números/depoimentos inventados, promessa de ganho, "grátis" → [[Regras de comunicação]]. Não dizer que o envio é automático nem falar em teste grátis.
 - **Landing anterior** (carrossel de fotos `pessoa-01..03` no desktop + `LandingMobile.tsx` escura no celular) saiu do ar em 25/11/2026; está no histórico do git (commit anterior a "Landing no modelo Base44"). Os componentes antigos em `src/components/landing/` (`LandingMobile`, `HeroSection` etc.) ficaram sem uso.
-- Onboarding/quiz pós-cadastro: `/bem-vindo`, `/onboarding/*`, `src/lib/perfilDoQuiz.ts`.
+- **Quiz só depois do pagamento** (30/12/2026, pedido do dono): conta criada vai direto para `/planos`; o quiz (`OnboardingModal`, respostas em `src/lib/perfilDoQuiz.ts`) aparece no primeiro acesso ao painel já pago. A `/planos` guarda a marca do quiz (vale mesmo pagando dias depois), mede o cadastro com Google e liga a indicação do afiliado, que antes só rodavam ao abrir o painel. `/setup` (quiz antigo), `/comecar` e `/onboarding/*` redirecionam. Continuam sem quiz: compra pelo `/vender`; quem escreveu uma ideia na landing vê o quiz na visita seguinte → [[Painel só com plano pago]].
 - **Boas-vindas do painel no celular** (`src/components/onboarding/OnboardingModal.tsx`, ramo `isMobile`; redesenho de 19/12/2026 na estrutura de uma referência de app de quiz mandada pelo dono): fundo cinza-claro, cartão branco grande com título forte e subtítulo cinza. Nas boas-vindas aparecem as etiquetas "Menos de 1 minuto" e "3 perguntas" e as 3 perguntas como cartões numerados, com etiqueta colorida. Embaixo fica um botão azul largo, "Começar »". Nas perguntas, o topo mostra voltar e "Pergunta N/3"; a escolha do Mercado Livre avança no toque; o nicho tem o botão "Ainda não sei"; o guia do ML lista os passos em cartões numerados e termina em "Continuar". Ao terminar, o celular vai para o Início (vitrine). O X das boas-vindas sai da conta, como o antigo "Sair", e o atalho "Ver o catálogo agora" saiu. O desktop não mudou.
 
 ## Página de vendas `/vender` (funil em etapas, 01/12/2026)

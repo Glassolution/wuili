@@ -89,7 +89,6 @@ const SalesThankYouPage = lazy(() => import("./pages/public-sales/SalesThankYouP
 const BemVindoPage = lazy(() => import("./pages/BemVindoPage"));
 // AuthEntryPage removed — all auth flows consolidated in LoginPage
 // CadastroPage removed — progressive login flow handles both signup and login
-const SetupPage = lazy(() => import("./pages/SetupPage"));
 const AliExpressCallbackPage = lazy(() => import("./pages/AliExpressCallbackPage"));
 const MercadoPagoCallbackPage = lazy(() => import("./pages/MercadoPagoCallbackPage"));
 const RefCapturePage = lazy(() => import("./pages/RefCapturePage"));
@@ -331,7 +330,8 @@ const App = () => (
               <Route path="/cadastro" element={<LoginPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/convite/:token" element={<ReferralAcceptPage />} />
-              <Route path="/setup" element={<SetupPage />} />
+              {/* Quiz antigo, abria sem pagar: o quiz agora é só o do painel, depois do pagamento. */}
+              <Route path="/setup" element={<Navigate to="/dashboard" replace />} />
               {/* Endereço antigo da Comunidade e Ajuda. Mantido como redirecionamento
                   porque circula em links e posts antigos. */}
               <Route path="/docs" element={<Navigate to="/dashboard/comunidade" replace />} />
