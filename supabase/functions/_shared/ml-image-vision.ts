@@ -20,6 +20,10 @@ export type VisionFilterResult = {
   inconclusive: { url: string; reason: string; code?: string; provider?: string; call_id?: string | null }[];
   primaryRejected?: { url: string; reason: string; code?: string; explicit?: boolean }[];
   secondaryApproved?: string[];
+  /** Aprovadas que podem ser principal; a primeira é a padrão. */
+  primaryApproved?: string[];
+  /** Sem resposta ainda: a publicação já tinha fotos boas e não esperou por elas. */
+  pending?: string[];
   creditUnavailable?: boolean;
   /** Database/code failures inside the review (not AI, not photo). */
   internalErrors?: { url: string; error: string }[];
@@ -37,6 +41,12 @@ export function falhaSoDestaFoto(input: string | undefined, error: unknown): boo
   const e = error as { httpStatus?: number; status?: number } | undefined;
   return input !== undefined && !input.startsWith('data:') && [400, 404].includes(e?.httpStatus ?? e?.status ?? 0);
 }
+
+/** Conferência da principal feita depois de publicar: ordena as escolhas, nunca tira a única que havia. */
+const METODO_DEPOIS = 'followup_primary';
+/** Só estas podem servir de principal; as outras já têm motivo próprio de recusa. */
+const CODIGOS_PARA_PRINCIPAL = ['OK', 'SOBREPOSICAO_TEXTO'];
+const MAXIMO_NO_ANUNCIO = 6;
 
 /** Quanto tempo um veredito continua valendo na auditoria legada (desativada). */
 const VALIDADE_DIAS = 60;
@@ -184,13 +194,23 @@ function cachedEvidence(entry: CacheEntry): SavedImageRow[] {
   return rows;
 }
 
-/** Publication-only analysis: global URL verdicts, no early stop and no spending cap. */
-async function filterPublicationImages(db: SupabaseClient, urls: string[], opts: { productId?: string; title?: string; background?: boolean }, dryRun: boolean): Promise<VisionFilterResult> {
+/**
+ * Confere as fotos que ficaram para trás de um produto que acabou de ser
+ * publicado. Só guarda respostas; falha aqui não pausa a fila nem o anúncio.
+ */
+export async function conferirFotosRestantes(db: SupabaseClient, urls: string[], opts: { productId: string; title?: string; prazoMs?: number }): Promise<VisionFilterResult> {
+  return await filterPublicationImages(db, urls, { productId: opts.productId, title: opts.title, background: true, completa: true, ate: Date.now() + (opts.prazoMs ?? 150_000) }, false);
+}
+
+type OpcoesDaPublicacao = { productId?: string; title?: string; background?: boolean; completa?: boolean; ate?: number };
+
+/** Análise da publicação: vereditos por URL, valem para todos os vendedores. Achou as boas, não espera o resto. */
+async function filterPublicationImages(db: SupabaseClient, urls: string[], opts: OpcoesDaPublicacao, dryRun: boolean): Promise<VisionFilterResult> {
   const candidates = [...new Set(urls)].slice(0, 50);
   const rows: SavedImageRow[] = [];
   // Evidence follows the URL, not the customer or product that first submitted it.
   const { data, error } = await db.from('catalog_image_analysis_results')
-    .select('image_url,image_role,verdict,reason_code,evidence_location,justification,criterion_version,model,analyzed_at,run_id')
+    .select('image_url,image_role,verdict,reason_code,evidence_location,justification,criterion_version,model,analyzed_at,run_id,method')
     .in('image_url', candidates).like('criterion_version', 'two-level-%')
     .order('analyzed_at', { ascending: false }).limit(3000);
   if (error) throw new Error(error.message);
@@ -333,7 +353,7 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
       catch (failError) { internalErrors.push({ url, error: failError instanceof Error ? failError.message : String(failError) }); }
       if (isCreditImageFailure(cause)) creditUnavailable = true;
       const soDestaFoto = falhaSoDestaFoto(input, cause);
-      if (!soDestaFoto && isTerminalImageFailure(cause)) await recordImageFailure(db, cause);
+      if (!opts.completa && !soDestaFoto && isTerminalImageFailure(cause)) await recordImageFailure(db, cause);
       if (stage === 'ai' && !soDestaFoto) halted = true;
       return { clean: null, ...detail };
     }
@@ -359,11 +379,12 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
         image_url: url, image_role: 'primary', verdict: parsed.evidence.veredito, reason_code: parsed.evidence.codigo,
         evidence_location: parsed.evidence.localizacao, justification: parsed.evidence.justificativa,
         criterion_version: IMAGE_CRITERION_VERSION, model: IMAGE_VISION_MODELS[0], analyzed_at: new Date().toISOString(), run_id: primaryRun,
+        method: opts.completa ? METODO_DEPOIS : 'publication_primary',
       };
       if (opts.productId && /^[0-9a-f-]{36}$/i.test(opts.productId)) {
         const { error: evidenceError } = await db.from('catalog_image_analysis_results').insert({
           ...row, record_key: `${primaryRun}:${url}:primary`, product_id: opts.productId, product_title: opts.title ?? '',
-          method: 'publication_primary',
+          method: opts.completa ? METODO_DEPOIS : 'publication_primary',
           evidence: { raw: response.raw, pipeline_models: IMAGE_VISION_MODELS, provider: response.provider, call_id: response.id ?? primaryRun },
         });
         if (evidenceError) internalErrors.push({ url, error: `Falha ao guardar evidência da principal: ${evidenceError.message}` });
@@ -377,25 +398,45 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
       console.error('[image-review-primary]', JSON.stringify({ url, product_id: opts.productId, ...detail }));
       if (isCreditImageFailure(cause)) creditUnavailable = true;
       const soDestaFoto = falhaSoDestaFoto(input, cause);
-      if (!soDestaFoto && isTerminalImageFailure(cause)) await recordImageFailure(db, cause);
+      if (!opts.completa && !soDestaFoto && isTerminalImageFailure(cause)) await recordImageFailure(db, cause);
       if (input !== undefined && !soDestaFoto) halted = true;
       return { clean: null, reason: detail.reason };
     }
+  }
+
+  /** Depois de publicar: descobre quais outras fotos podem ser principal. */
+  async function conferirComoPrincipal(url: string) {
+    const current = roles.get(url);
+    if (current?.primary || !CODIGOS_PARA_PRINCIPAL.includes(current?.secondary?.reason_code ?? '')) return;
+    if (halted || opts.ate && Date.now() > opts.ate) return;
+    if (await checkPrimarySize(url) !== 'eligible') return;
+    await analyzePrimary(url);
   }
 
   const approved: string[] = [];
   let primaryUrl: string | undefined;
   // Aprovada na conferência, mas sem dar para medir: só vale se nenhuma outra servir.
   let primarySemMedida: string | undefined;
-  for (const url of candidates) {
+  // Fotos limpas que a conferência posterior não quis como principal: continuam
+  // valendo quando não há outra, como antes (nunca viram motivo para criar foto).
+  const reservas: string[] = [];
+  const pending: string[] = [];
+  const conhecida = (url: string) => !!roles.get(url)?.secondary || roles.get(url)?.primary?.verdict === 'aprovada';
+  // As já respondidas primeiro: muitas vezes bastam e nenhuma IA é chamada.
+  const ordem = [...candidates.filter(conhecida), ...candidates.filter(url => !conhecida(url))];
+  for (const url of ordem) {
+    const jaTemAsBoas = !opts.completa && approved.length >= MAXIMO_NO_ANUNCIO && !!(primaryUrl || primarySemMedida || reservas.length);
+    if ((jaTemAsBoas || opts.ate && Date.now() > opts.ate) && !conhecida(url)) { pending.push(url); continue; }
     const secondary = await check(url);
     if (secondary.clean === null) { inconclusive.push({ url, reason: secondary.reason, ...('code' in secondary ? { code: secondary.code, provider: secondary.provider, call_id: secondary.call_id } : {}) }); continue; }
     if (!secondary.clean) { rejected.push({ url, reason: secondary.reason }); continue; }
     approved.push(url);
+    if (opts.completa) { await conferirComoPrincipal(url); continue; }
     if (!primaryUrl) {
       const current = roles.get(url);
       const primarySaved = current?.primary;
       if (primarySaved?.verdict === 'aprovada') primaryUrl = url;
+      else if (primarySaved?.verdict === 'reprovada' && primarySaved.method === METODO_DEPOIS && current?.secondary?.reason_code === 'OK') reservas.push(url);
       else if (primarySaved?.verdict === 'reprovada') {
         primaryRejected.push({ url, reason: primarySaved.justification, code: primarySaved.reason_code, explicit: true });
       } else if (current?.secondary?.reason_code === 'OK') {
@@ -419,9 +460,19 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
   }
   // Não conseguir medir é falha nossa: quem confere o tamanho no fim é o ML.
   primaryUrl ??= primarySemMedida;
-  // All URLs must have a conclusive verdict; no early stop after three approvals.
-  const clean = primaryUrl && approved.length >= 3 && inconclusive.length === 0
-    ? [primaryUrl, ...approved.filter(url => url !== primaryUrl)].slice(0, 6)
+  if (!opts.completa) for (const url of reservas) {
+    if (primaryUrl) break;
+    if (await checkPrimarySize(url) === 'too_small') primaryRejected.push({ url, reason: 'Foto principal menor que 500x500 pixels' });
+    else primaryUrl = url;
+  }
+  // Três aprovadas com uma principal bastam: foto sem resposta não vai no anúncio nem segura a publicação.
+  const clean = primaryUrl && approved.length >= 3
+    ? [primaryUrl, ...approved.filter(url => url !== primaryUrl)].slice(0, MAXIMO_NO_ANUNCIO)
     : [];
-  return { clean, rejected, inconclusive, primaryRejected, secondaryApproved: approved, creditUnavailable, internalErrors };
+  const explicitas = approved.filter(url => url !== primaryUrl && roles.get(url)?.primary?.verdict === 'aprovada');
+  return {
+    clean, rejected, inconclusive, primaryRejected, secondaryApproved: approved,
+    primaryApproved: primaryUrl ? [primaryUrl, ...explicitas] : explicitas,
+    pending, creditUnavailable, internalErrors,
+  };
 }

@@ -3,6 +3,7 @@ import { criarFotoNoGemini, custoGemini, FalhaDoGemini, MODELOS_FOTO_PUBLICACAO 
 import { PLAN_LIMITS, type PlanKey } from './plan-limits.ts';
 import { utcUsageMonth } from './usagePeriods.ts';
 import { imageCallAllowed, recordImageFailure, recordImageUsage } from './publication-image-state.ts';
+import { ordenarPara, stableHash } from './fotosDoVendedor.ts';
 
 /** Regra da Velo: fotos só com Gemini. A lista de reservas está em geminiFotoPublicacao.ts. */
 export const PUBLICATION_IMAGE_MODEL = MODELOS_FOTO_PUBLICACAO[0];
@@ -65,33 +66,6 @@ Fundo branco puro e uniforme (#FFFFFF) de ponta a ponta, iluminação suave de e
 Mostre somente o produto e as peças que já fazem parte da oferta. Remova cenário, pessoas, mãos, móveis, suportes decorativos, embalagem solta, molduras, colagens, inserções e objetos que não façam parte do produto.
 Não acrescente texto, preço, selo, logotipo, marca d'água, borda ou elemento promocional. Remova somente arte, banner, selo, marca d'água e textos acrescentados digitalmente sobre a foto. Textos impressos fisicamente no produto (por exemplo potência, voltagem ou modelo gravados na peça) fazem parte dele e devem permanecer fiéis, sem criar nem alterar palavras.
 Fotografia realista de catálogo, nunca ilustração ou aparência de render 3D.${retry ? `\n${publicationRetryInstruction(retry.code, retry.reason)}` : ''}`;
-}
-
-function stableHash(value: string): number {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index++) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
-/** Mantém a principal aprovada e muda seleção/ordem das demais por lojista. */
-export function varyPublicationPhotos(photos: string[], seed: string): string[] {
-  const unique = [...new Set(photos)];
-  if (unique.length <= 2) return unique;
-  const randomState = { value: stableHash(seed) || 1 };
-  const random = () => {
-    randomState.value = (Math.imul(randomState.value, 1664525) + 1013904223) >>> 0;
-    return randomState.value / 4294967296;
-  };
-  const secondary = unique.slice(1);
-  for (let index = secondary.length - 1; index > 0; index--) {
-    const other = Math.floor(random() * (index + 1));
-    [secondary[index], secondary[other]] = [secondary[other], secondary[index]];
-  }
-  const wanted = Math.min(unique.length, Math.max(3, 4 + Math.floor(random() * 3)));
-  return [unique[0], ...secondary].slice(0, wanted);
 }
 
 async function referenceHash(url: string): Promise<string> {
@@ -185,16 +159,55 @@ function base64Bytes(value: string): Uint8Array {
 export type GenerationRow = {
   id: string; status: string; image_url: string | null; credits_used?: number | string | null;
   last_error?: string | null; primary_review_code: string | null; primary_review_reason?: string | null; retry_of: string | null; created_at: string;
+  user_id?: string; reference_url?: string; reference_hash?: string; lease_expires_at?: string | null;
 };
 export type GenerationPlan =
   | { action: 'reuse'; row: GenerationRow }
   | { action: 'review'; row: GenerationRow }
   | { action: 'in_progress' | 'uncertain' | 'exhausted' }
-  | { action: 'generate'; retryOf: GenerationRow | null };
+  | { action: 'generate'; retryOf: GenerationRow | null; aviso?: GenerationRow | null };
 
 const MAX_FAILED_BEFORE_MODEL = 3;
 /** Marca a falha que é do serviço: não gasta as tentativas do produto. */
 const FALHA_DO_SERVICO = '[serviço] ';
+
+const interrompida = (row: GenerationRow, agora = Date.now()) =>
+  row.status === 'processing' && !!row.lease_expires_at && Date.parse(row.lease_expires_at) <= agora;
+
+/**
+ * A foto guardada vale enquanto a foto da C7 que serviu de referência continuar
+ * na galeria do produto. Saiu da galeria, a C7 trocou a foto: pode criar outra.
+ */
+export function referenciaAindaVale(row: GenerationRow, hash: string, galeria: string[]): boolean {
+  return row.reference_hash === hash || !!row.reference_url && galeria.includes(row.reference_url);
+}
+
+/**
+ * Foto pronta é do produto: serve para qualquer vendedor. As tentativas (uma
+ * criação e uma correção) continuam contadas por vendedor, para que a falha de
+ * um nunca impeça o outro de publicar.
+ */
+export function planSharedPrimary(rows: GenerationRow[], userId: string): GenerationPlan {
+  const doVendedor = rows.filter(row => row.user_id === userId);
+  const vivas = rows.filter(row => !interrompida(row));
+  const pronta = (row: GenerationRow) => row.status === 'completed' && !!row.image_url;
+  if (!doVendedor.some(pronta)) {
+    const outras = rows.filter(row => row.user_id !== userId && pronta(row));
+    const conferidas = outras.filter(row => row.primary_review_code === 'OK');
+    const opcoes = conferidas.length ? conferidas : outras;
+    if (opcoes.length) {
+      const [id] = ordenarPara(opcoes.map(row => row.id), userId);
+      return { action: 'reuse', row: opcoes.find(row => row.id === id)! };
+    }
+  }
+  const plano = planPrimaryGeneration(doVendedor.map(row => interrompida(row) ? { ...row, status: 'failed' } : row));
+  if (plano.action === 'reuse' || plano.action === 'review') return plano;
+  if (vivas.some(row => row.status === 'processing')) return { action: 'in_progress' };
+  if (plano.action !== 'generate') return plano;
+  const aviso = plano.retryOf ?? [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .find(row => row.status === 'primary_ineligible' && row.primary_review_code) ?? null;
+  return { ...plano, aviso };
+}
 
 /**
  * Decide, por lojista e produto, sem nunca usar o estado como gatilho de
@@ -239,16 +252,20 @@ export async function ensurePublicationPrimaryImage(
     referenceUrl: string;
     plan: PlanKey;
     background: boolean;
+    /** Fotos atuais do produto no catálogo da C7. Vazio: produto próprio, nada é compartilhado. */
+    galeria?: string[];
   },
   deps: { editImageFn?: EditImageFn; fetchFn?: typeof fetch } = {},
 ): Promise<GeneratedPrimary> {
   const hash = await referenceHash(input.referenceUrl);
-  const { data: history, error: historyError } = await db.from('publication_image_generations')
-    .select('id,status,image_url,credits_used,last_error,primary_review_code,primary_review_reason,retry_of,created_at')
-    .eq('user_id', input.userId).eq('product_key', input.productKey)
-    .order('created_at', { ascending: false }).limit(200);
+  const galeria = input.galeria ?? [];
+  const doProduto = db.from('publication_image_generations')
+    .select('id,user_id,status,image_url,credits_used,last_error,primary_review_code,primary_review_reason,retry_of,created_at,reference_url,reference_hash,lease_expires_at')
+    .eq('product_key', input.productKey);
+  const { data: history, error: historyError } = await (galeria.length ? doProduto : doProduto.eq('user_id', input.userId))
+    .order('created_at', { ascending: false }).limit(500);
   if (historyError) throw new Error(historyError.message);
-  const plan = planPrimaryGeneration((history ?? []) as GenerationRow[]);
+  const plan = planSharedPrimary(((history ?? []) as GenerationRow[]).filter(row => referenciaAindaVale(row, hash, galeria)), input.userId);
   if (plan.action === 'reuse' || plan.action === 'review') {
     return { imageUrl: plan.row.image_url!, generationId: plan.row.id, reused: true, creditsUsed: 0, reviewOnly: true };
   }
@@ -265,6 +282,7 @@ export async function ensurePublicationPrimaryImage(
     'PRIMARY_PHOTO_UNAVAILABLE', 409, false,
   );
   const retryOf = plan.action === 'generate' ? plan.retryOf : null;
+  const aviso = plan.action === 'generate' ? plan.aviso ?? null : null;
 
   if (!await imageCallAllowed(db, input.background)) {
     throw new PublicationImageGenerationError(
@@ -283,6 +301,12 @@ export async function ensurePublicationPrimaryImage(
       'IMAGE_GENERATION_LIMIT', 429, false,
     );
   }
+
+  // Criação que o servidor não terminou não pode segurar o produto para todos.
+  const { error: soltarError } = await db.from('publication_image_generations')
+    .update({ status: 'failed', last_error: 'Criação interrompida antes de terminar', lease_expires_at: null, updated_at: new Date().toISOString() })
+    .eq('product_key', input.productKey).eq('status', 'processing').lt('lease_expires_at', new Date().toISOString());
+  if (soltarError) console.warn('[publication-image] criação interrompida não liberada:', soltarError.message);
 
   const { count: attempts, error: attemptsError } = await db.from('publication_image_generations')
     .select('id', { count: 'exact', head: true })
@@ -319,13 +343,14 @@ export async function ensurePublicationPrimaryImage(
     const reference = await downloadImage(input.referenceUrl, deps.fetchFn ?? fetch);
     const edit: EditImageFn = deps.editImageFn ?? criarFotoNoGemini;
     generationStarted = true;
-    const result = await edit({ image: reference, prompt: publicationImagePrompt(input.title, variation, retryOf ? { code: retryOf.primary_review_code, reason: retryOf.primary_review_reason } : undefined), runId });
+    const result = await edit({ image: reference, prompt: publicationImagePrompt(input.title, variation, aviso ? { code: aviso.primary_review_code, reason: aviso.primary_review_reason } : undefined), runId });
 
     const bytes = result.b64 ? base64Bytes(result.b64) : undefined;
     if (!bytes?.byteLength) throw new Error('A IA concluiu a chamada, mas não devolveu uma imagem utilizável');
 
     const mime = tipoDaImagem(bytes);
-    const path = `${input.userId}/publicacoes/${hash}-${attempt}.${mime.split('/')[1]}`;
+    // A foto é do produto, não do vendedor: o endereço não leva o id de ninguém.
+    const path = `publicacoes/${hash.slice(0, 16)}-${generation.id}.${mime.split('/')[1]}`;
     const { error: uploadError } = await db.storage.from(BUCKET).upload(path, bytes, {
       contentType: mime, cacheControl: '31536000', upsert: false,
     });

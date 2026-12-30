@@ -7,8 +7,8 @@ import {
   generatedPrimaryVerdict,
   planPrimaryGeneration,
   type GenerationRow,
+  planSharedPrimary,
   shouldGeneratePrimary,
-  varyPublicationPhotos,
 } from './publication-image-generation.ts';
 import { criarFotoNoGemini, custoGemini, FalhaDoGemini, MODELOS_FOTO_PUBLICACAO } from './geminiFotoPublicacao.ts';
 
@@ -31,26 +31,6 @@ Deno.test('prompt da principal exige fundo branco e proíbe características inv
     assertMatch(prompt, /Não acrescente texto/);
   }
   assertNotEquals(publicationImagePrompt('Fone TWS-9', 0), publicationImagePrompt('Fone TWS-9', 1));
-});
-
-Deno.test('variação de fotos preserva principal, não duplica e muda a ordem por lojista', () => {
-  const photos = ['principal', 'a', 'b', 'c', 'd', 'e'];
-  const first = varyPublicationPhotos(photos, 'lojista-1:produto-1');
-  const again = varyPublicationPhotos(photos, 'lojista-1:produto-1');
-  const other = varyPublicationPhotos(photos, 'lojista-2:produto-1');
-  assertEquals(first, again);
-  assertEquals(first[0], 'principal');
-  assert(first.length >= 3 && first.length <= 6);
-  assertEquals(new Set(first).size, first.length);
-  assertNotEquals(first, other);
-  for (const photo of first) assert(photos.includes(photo));
-});
-
-Deno.test('com só três fotos aprovadas mantém as três e a principal', () => {
-  const result = varyPublicationPhotos(['principal', 'a', 'b'], 'lojista-1');
-  assertEquals(result.length, 3);
-  assertEquals(result[0], 'principal');
-  assertEquals(new Set(result), new Set(['principal', 'a', 'b']));
 });
 
 Deno.test('custo da imagem usa as tarifas do modelo Gemini', () => {
@@ -101,6 +81,7 @@ Deno.test('falha do serviço não gasta as tentativas do produto', () => {
 });
 
 function dbWithHistory(rows: unknown[]): SupabaseClient {
+  rows = rows.map(r => ({ user_id: 'user-1', reference_url: 'https://example.com/fone.jpg', ...(r as object) }));
   const query: Record<string, unknown> = {};
   for (const name of ['eq', 'not', 'in', 'order']) query[name] = () => query;
   query.limit = () => Promise.resolve({ data: rows, error: null });
@@ -110,6 +91,7 @@ function dbWithHistory(rows: unknown[]): SupabaseClient {
 const generationInput = {
   userId: 'user-1', productKey: 'product-1', title: 'Fone TWS',
   referenceUrl: 'https://example.com/fone.jpg', plan: 'base' as const, background: false,
+  galeria: ['https://example.com/fone.jpg', 'https://example.com/fone-2.jpg'],
 };
 
 Deno.test('foto já concluída é reutilizada sem outra chamada paga', async () => {
@@ -177,4 +159,52 @@ Deno.test('veredito da foto gerada vem só da análise explícita como principal
   assertEquals(generatedPrimaryVerdict({ clean: [], rejected: [], primaryRejected: [{ url, reason: 'fundo', code: 'FUNDO_INADEQUADO', explicit: true }] }, url)?.code, 'FUNDO_INADEQUADO');
   // Sem análise explícita (só dedução pela secundária) não grava reprovação.
   assertEquals(generatedPrimaryVerdict({ clean: [], rejected: [], primaryRejected: [{ url, reason: 'dedução' }] }, url), null);
+});
+
+const pronta = (over: Partial<GenerationRow>) => row({ status: 'completed', primary_review_code: 'OK', user_id: 'outro', ...over });
+
+Deno.test('foto pronta de outro vendedor serve para o produto inteiro, sempre a mesma para cada um', () => {
+  const rows = [pronta({ id: 'a' }), pronta({ id: 'b' }), pronta({ id: 'c', primary_review_code: null })];
+  const escolha = (u: string) => { const p = planSharedPrimary(rows, u); return p.action === 'reuse' ? p.row.id : p.action; };
+  assertEquals(escolha('eu'), escolha('eu'));
+  const vistas = new Set(Array.from({ length: 40 }, (_, i) => escolha(`v${i}`)));
+  assertEquals([...vistas].sort(), ['a', 'b']); // a ainda não conferida só entra se não houver outra
+  assertEquals(escolha('outro'), 'a');
+});
+
+Deno.test('problema de um vendedor não impede o outro', () => {
+  const doOutro = (over: Partial<GenerationRow>) => row({ user_id: 'outro', image_url: null, ...over });
+  assertEquals(planSharedPrimary([doOutro({ status: 'uncertain' })], 'eu').action, 'generate');
+  const reprovada = doOutro({ image_url: 'x', primary_review_code: 'BORDA' });
+  const plano = planSharedPrimary([reprovada, doOutro({ image_url: 'y', primary_review_code: 'BORDA', retry_of: reprovada.id })], 'eu');
+  assertEquals(plano.action, 'generate');
+  if (plano.action === 'generate') { assertEquals(plano.retryOf, null); assertEquals(plano.aviso?.primary_review_code, 'BORDA'); }
+  const futuro = new Date(Date.now() + 6e4).toISOString(), passado = new Date(Date.now() - 6e4).toISOString();
+  assertEquals(planSharedPrimary([doOutro({ status: 'processing', lease_expires_at: futuro })], 'eu').action, 'in_progress');
+  assertEquals(planSharedPrimary([doOutro({ status: 'processing', lease_expires_at: passado })], 'eu').action, 'generate');
+});
+
+Deno.test('reaproveita enquanto a foto de referência continuar na galeria; se a C7 trocar, cria outra', async () => {
+  const guardada = { id: 'g', user_id: 'outro', reference_url: 'https://example.com/fone-2.jpg', reference_hash: 'x', image_url: 'https://example.com/gerada.png', status: 'completed', primary_review_code: 'OK', retry_of: null, created_at: '2026-12-10T10:00:00Z' };
+  assertEquals((await ensurePublicationPrimaryImage(dbWithHistory([guardada]), generationInput)).generationId, 'g');
+
+  const gravados: Array<Record<string, unknown>> = [];
+  let caminho = '';
+  const consulta = (data: unknown) => { const q: Record<string, unknown> = {}; for (const n of ['select', 'eq', 'lt', 'gte', 'order', 'limit', 'in']) q[n] = () => q; q.single = () => Promise.resolve({ data: { id: 'nova' }, error: null }); q.then = (f: (v: unknown) => unknown) => Promise.resolve({ data, error: null, count: 0 }).then(f); return q; };
+  const db = {
+    from: (tabela: string) => ({
+      select: () => consulta(tabela === 'publication_image_generations' ? [{ ...guardada, reference_url: 'https://example.com/foto-antiga.jpg' }] : []),
+      update: (v: Record<string, unknown>) => { gravados.push(v); return consulta(null); },
+      insert: (v: Record<string, unknown>) => { gravados.push(v); return consulta(null); },
+    }),
+    rpc: () => Promise.resolve({ data: true, error: null }),
+    storage: { from: () => ({ upload: (p: string) => { caminho = p; return Promise.resolve({ error: null }); }, getPublicUrl: (p: string) => ({ data: { publicUrl: `https://s/${p}` } }) }) },
+  } as unknown as SupabaseClient;
+  const nova = await ensurePublicationPrimaryImage(db, generationInput, {
+    editImageFn: () => Promise.resolve({ b64: 'AQID', model: 'google/gemini-3-pro-image' }),
+    fetchFn: (() => Promise.resolve(new Response(new Uint8Array([1]), { headers: { 'content-type': 'image/png' } }))) as unknown as typeof fetch,
+  });
+  assertEquals(nova.reused, false);
+  assertEquals(caminho.includes('user-1'), false);
+  assert(gravados.some(v => v.status === 'completed'));
 });

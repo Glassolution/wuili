@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-29
+atualizado: 2026-12-30
 fontes: [src/integrations/supabase/types.ts, AGENTS.md]
 ---
 # Tabelas — Publicações no Mercado Livre
@@ -10,6 +10,7 @@ fontes: [src/integrations/supabase/types.ts, AGENTS.md]
 - **`ml_publish_errors`** — erros e avisos internos (ex.: `SHIPPING_WITHOUT_ME2`).
 - `ml_webhook_queue` — fila de notificações do ML → [[Webhook ML com fila]].
 - `ml_oauth_states`, `ml_api_cache`, `ml_api_circuit` (circuit breaker), `ml_category_prediction_log`, `ml_compliance_fixes`, `ml_dimension_fixes`, `ml_image_vision_cache`, `ml_republication_log`.
+- `publication_image_generations` (fotos criadas pela IA, por produto; uma `processing` por produto+referência) e `publication_photo_choices` (0124: fotos e ordem de cada vendedor por produto). As duas só o servidor acessa.
 - Views: `ml_orders_view`, `v_ml_category_predictions_last_30d`.
 
 Ver também: [[Publicação no Mercado Livre]], [[Mercado Livre]].

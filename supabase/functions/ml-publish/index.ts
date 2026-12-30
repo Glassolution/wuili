@@ -10,7 +10,7 @@ import {
   sanitizeSellerDescription,
   sanitizeTitle,
 } from '../_shared/ml-content-sanitizer.ts'
-import { filterCleanImagesCached } from '../_shared/ml-image-vision.ts'
+import { conferirFotosRestantes, filterCleanImagesCached } from '../_shared/ml-image-vision.ts'
 import { imageProductDecision } from '../_shared/ml-vision-policy.ts'
 import { queueImagePublication } from '../_shared/publication-image-state.ts'
 import { IMAGE_VALIDATION_REVISION } from '../_shared/ml-vision-request.ts'
@@ -20,8 +20,8 @@ import {
   PublicationImageGenerationError,
   recordGeneratedPrimaryReview,
   shouldGeneratePrimary,
-  varyPublicationPhotos,
 } from '../_shared/publication-image-generation.ts'
+import { fotosDoVendedor } from '../_shared/fotosDoVendedor.ts'
 import { selectPublishableDimension } from '../_shared/ml-variations.ts'
 import {
   listarOpcoesDaFornecedora,
@@ -990,6 +990,8 @@ Deno.serve(async (req) => {
     // recusada só para atingir o mínimo: é preferível bloquear a publicação a
     // criar um anúncio que será penalizado logo depois.
     let publicImages = allPublicImages.slice(0, 6)
+    // Preenchida só em produto do catálogo; roda depois de o anúncio existir.
+    let conferirRestantes: (() => Promise<unknown>) | null = null
     try {
       // Mesma régua (e mesmo cache de vereditos) usada na auditoria do catálogo.
       const visionClient = createClient(
@@ -997,6 +999,16 @@ Deno.serve(async (req) => {
         Deno.env.get('DB_SERVICE_ROLE_KEY') ?? serviceRoleKey ?? '',
         { auth: { persistSession: false } },
       )
+      // Fotos atuais do produto no catálogo. Produto próprio não está lá: nada dele é compartilhado.
+      let galeria: string[] = []
+      const idDoCatalogo = cleanText(product.id)
+      if (/^[0-9a-f-]{36}$/i.test(idDoCatalogo)) {
+        const { data: doCatalogo, error: galeriaError } = await visionClient.from('catalog_products').select('images').eq('id', idDoCatalogo).maybeSingle()
+        if (galeriaError) console.warn('[ml-publish] fotos do catálogo não lidas:', galeriaError.message)
+        const lista: unknown = doCatalogo?.images
+        galeria = Array.isArray(lista) ? lista.filter((url): url is string => typeof url === 'string' && isPublicUrl(url)) : []
+      }
+      if (galeria.length) conferirRestantes = () => conferirFotosRestantes(visionClient, [...allPublicImages, ...galeria], { productId: idDoCatalogo, title: cleanText(product.title) })
       let filtered = await filterCleanImagesCached(visionClient, allPublicImages, {
         max: 6,
         publication: { productId: product.id, title: product.title, background: isInternalRepair },
@@ -1025,8 +1037,8 @@ Deno.serve(async (req) => {
         const { error: notifyError } = await visionClient.rpc('notify_primary_photo_missing', { p_product_key: key, p_title: cleanText(product.title) })
         if (notifyError) console.warn('[ml-publish] aviso de produto sem principal não enviado:', notifyError.message)
       }
-      // Sem principal adequada, cria UMA foto por lojista/produto usando a foto
-      // real como referência. O registro durável impede nova cobrança na fila ou
+      // Sem principal adequada, usa a foto já criada para o produto (de qualquer
+      // vendedor) ou cria UMA com a foto real como referência. O registro durável impede nova cobrança na fila ou
       // num clique duplo; a URL gerada volta pela mesma validação antes do ML.
       if (filtered.clean.length < 3 && shouldGeneratePrimary(
         imageProductDecision(filtered),
@@ -1034,12 +1046,14 @@ Deno.serve(async (req) => {
         filtered.secondaryApproved?.length ?? 0,
         filtered.primaryRejected?.length ?? 0,
       )) {
-        const referenceUrl = filtered.secondaryApproved?.[0] ?? allPublicImages[0]
+        const referenceUrl = filtered.secondaryApproved?.find(url => galeria.includes(url)) ?? filtered.secondaryApproved?.[0]
+          ?? allPublicImages.find(url => galeria.includes(url)) ?? allPublicImages[0]
         const productKey = cleanText(product.id) || cleanText(product.external_id) || normalizeText(product.title).slice(0, 120)
         try {
-          // No máximo duas rodadas: analisar/gerar e, só após reprovação
-          // explícita como principal, a única nova tentativa ajustada.
-          for (let round = 0; round < 2; round++) {
+          // Reaproveitar não custa; quem limita as criações pagas (uma e, só após
+          // reprovação explícita, uma correção) é o ensurePublicationPrimaryImage.
+          const ultimaRodada = 3
+          for (let round = 0; round <= ultimaRodada; round++) {
             const generated = await ensurePublicationPrimaryImage(visionClient, {
               userId: user_id,
               productKey,
@@ -1047,6 +1061,7 @@ Deno.serve(async (req) => {
               referenceUrl,
               plan: userPlan === 'go' ? 'base' : userPlan,
               background: isInternalRepair,
+              galeria,
             })
             filtered = await filterCleanImagesCached(visionClient, [generated.imageUrl, ...allPublicImages], {
               max: 6,
@@ -1061,7 +1076,7 @@ Deno.serve(async (req) => {
               credits_used: generated.creditsUsed, model: generated.model ?? null,
             }))
             if (!verdict || verdict.approved || filtered.clean.length >= 3) break
-            primaryAttemptExhausted = round === 1
+            primaryAttemptExhausted = round === ultimaRodada
           }
         } catch (generationCause) {
           if (!(generationCause instanceof PublicationImageGenerationError)) throw generationCause
@@ -1125,9 +1140,15 @@ Deno.serve(async (req) => {
           rejected_images: filtered.rejected.length,
         }, 409)
       }
-      // A principal aprovada fica sempre em primeiro; as demais mudam de
-      // seleção/ordem por lojista para reduzir anúncios visualmente idênticos.
-      publicImages = varyPublicationPhotos(filtered.clean, `${user_id}:${cleanText(product.id) || cleanText(product.external_id)}`)
+      // Principal e ordem próprias de cada vendedor, sempre entre as aprovadas e
+      // sempre as mesmas para ele. Em produto próprio a capa escolhida pela pessoa fica.
+      publicImages = await fotosDoVendedor(visionClient, {
+        userId: user_id,
+        productKey: cleanText(product.id) || cleanText(product.external_id) || normalizeText(product.title).slice(0, 120),
+        aprovadas: filtered.secondaryApproved ?? filtered.clean,
+        principais: galeria.length ? filtered.primaryApproved ?? filtered.clean.slice(0, 1) : filtered.clean.slice(0, 1),
+        gravar: body.validate_only !== true,
+      })
 
     } catch (err) {
       console.error('[ml-publish] filtro visual de imagens indisponível:', String(err))
@@ -2942,6 +2963,13 @@ Deno.serve(async (req) => {
     }
 
     console.log('=== ml-publish SUCCESS ===', itemId)
+
+    // O anúncio já existe: confere o resto das fotos DESTE produto, sem a pessoa esperar.
+    if (conferirRestantes) {
+      const tarefa = conferirRestantes().catch(e => console.warn('[ml-publish] conferência das fotos restantes:', String(e)))
+      const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime
+      runtime?.waitUntil?.(tarefa)
+    }
 
     // Depois de publicado (nunca bloqueia): se o ML gravou o anúncio sem
     // Mercado Envios ("Entrega a combinar"), a pessoa fica sabendo na hora: tela,

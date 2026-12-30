@@ -5,7 +5,7 @@ export const IMAGE_QUEUE_MESSAGE = 'Nossa conferência de fotos está instável 
 export type SavedImageRow = {
   image_url: string; image_role: string; verdict: string; reason_code: string;
   evidence_location: string; justification: string; criterion_version: string;
-  model: string; analyzed_at: string; run_id: string;
+  model: string; analyzed_at: string; run_id: string; method?: string;
 };
 export type SavedRoles = Map<string, { secondary?: SavedImageRow; primary?: SavedImageRow }>;
 export function savedPublicationRoles(rows: SavedImageRow[], urls: string[]): SavedRoles {

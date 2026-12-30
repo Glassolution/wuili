@@ -3,7 +3,7 @@ import { imageEvidencePrefix } from './ml-image-criterion.ts';
 import { fotoBaixavel, imageInput, isInconclusiveImageReason, parseImageVerdict, reclassifySavedEvidence } from './ml-image-input.ts';
 import { IMAGE_CRITERION_VERSION } from './ml-image-criterion.ts';
 import { primarySizeDecision } from './ml-primary-size.ts';
-import { falhaSoDestaFoto, filterCleanImagesCached } from './ml-image-vision.ts';
+import { conferirFotosRestantes, falhaSoDestaFoto, filterCleanImagesCached } from './ml-image-vision.ts';
 import { imageProductDecision, sequentialVision } from './ml-vision-policy.ts';
 import { IMAGE_VISION_MODELS, requestImageVision, shouldUseDirectGemini, visionCreditCost } from './ml-vision-request.ts';
 import { IMAGE_VISION_PIPELINES } from './ml-image-criterion.ts';
@@ -489,4 +489,64 @@ Deno.test('não conseguir medir a foto não segura a publicação', async () => 
   const urls = ['https://site.exemplo/1.jpg', 'https://site.exemplo/2.jpg', 'https://site.exemplo/3.jpg'];
   const r = await filterCleanImagesCached(bancoComVereditos(urls, []), urls, { publication: {} });
   assertEquals(r.clean, urls);
+});
+
+/** Banco com vereditos e IA falsa: devolve o que foi perguntado e gravado. */
+async function comIa<T>(linhas: Record<string, unknown>[], responder: (url: string, principal: boolean) => Record<string, string> | number, rodar: (db: SupabaseClient) => Promise<T>) {
+  const { db: base, writes } = publicationDb([]);
+  const rpcs: string[] = [];
+  const db = { rpc: (n: string) => { rpcs.push(n); return (base as unknown as { rpc: (n: string) => unknown }).rpc(n); }, from: (t: string) => t !== 'catalog_image_analysis_results' ? base.from(t) : {
+    select: () => ({ in: () => ({ like: () => ({ order: () => ({ limit: () => Promise.resolve({ data: linhas, error: null }) }) }) }) }),
+    insert: (row: Record<string, unknown>) => { writes.push(row); return Promise.resolve({ error: null }); },
+  } } as unknown as SupabaseClient;
+  const png = new Uint8Array(33); png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 4, 0, 0, 0, 4, 0]);
+  const perguntas: string[] = []; const original = globalThis.fetch; let ultima = '';
+  globalThis.fetch = ((u: string, init?: RequestInit) => {
+    if (String(u).startsWith('https://arquivos.c7drop')) { ultima = String(u); return Promise.resolve(new Response(png, { headers: { 'content-type': 'image/png' } })); }
+    const principal = String(init?.body).includes('Esta é a FOTO PRINCIPAL');
+    perguntas.push(`${ultima.at(-5)}${principal ? 'P' : 'S'}`);
+    const r = responder(ultima, principal);
+    return Promise.resolve(typeof r === 'number' ? new Response('{}', { status: r }) : new Response(JSON.stringify({ id: 't', choices: [{ message: { content: JSON.stringify(r) } }] }), { headers: { 'Content-Type': 'application/json' } }));
+  }) as unknown as typeof fetch;
+  try { return { r: await rodar(db), perguntas, writes, rpcs }; } finally { globalThis.fetch = original; }
+}
+const foto = (n: number) => `https://arquivos.c7drop.com.br/${n}.png`;
+const sim = { veredito: 'aprovada', codigo: 'OK', localizacao: 'FUNDO_LIMPO', justificativa: 'ok' };
+const naoCapa = { veredito: 'reprovada', codigo: 'FUNDO_INADEQUADO', localizacao: 'FUNDO', justificativa: 'cenário' };
+const PRODUTO = '123e4567-e89b-42d3-a456-426614174000';
+const salva = (n: number, over: Record<string, unknown> = {}) => ({ image_url: foto(n), image_role: 'secondary', verdict: 'aprovada', reason_code: 'OK', evidence_location: 'x', justification: 'ok', criterion_version: IMAGE_CRITERION_VERSION, model: 'google/gemini-3.8-flash', analyzed_at: '2026-12-29T00:00:00Z', run_id: `r${n}`, method: 'publication_single', ...over });
+const capaRecusadaDepois = (n: number) => salva(n, { image_role: 'primary', verdict: 'reprovada', reason_code: 'FUNDO_INADEQUADO', method: 'followup_primary', run_id: `p${n}` });
+
+Deno.test('publicação para nas seis boas; a conferência posterior completa o resto e as principais', async () => {
+  const urls = [1, 2, 3, 4, 5, 6, 7, 8].map(foto);
+  const a = await comIa([], () => sim, db => filterCleanImagesCached(db, urls, { publication: { productId: PRODUTO } }));
+  assertEquals(a.r.clean, urls.slice(0, 6)); assertEquals(a.r.pending, urls.slice(6)); assertEquals(a.perguntas.length, 6);
+  const b = await comIa(urls.slice(0, 6).map((_, i) => salva(i + 1)), (u, p) => p && u !== foto(3) ? naoCapa : sim, db => conferirFotosRestantes(db, urls, { productId: PRODUTO }));
+  assertEquals(b.perguntas.filter(p => p.endsWith('S')), ['7S', '8S']);
+  assertEquals(b.perguntas.filter(p => p.endsWith('P')).length, 8);
+  assertEquals(b.r.primaryApproved, [foto(3)]);
+  assertEquals(b.writes.filter(w => w.image_role === 'primary').every(w => w.method === 'followup_primary'), true);
+});
+
+Deno.test('foto sem resposta não segura quem já tem três boas com principal', async () => {
+  const r = await comIa([1, 2, 3].map(n => salva(n)), () => 500, db => filterCleanImagesCached(db, [1, 2, 3, 4].map(foto), { publication: { productId: PRODUTO } }));
+  assertEquals(r.r.clean, [1, 2, 3].map(foto)); assertEquals(r.r.inconclusive.length, 1);
+});
+
+Deno.test('recusa como principal vinda depois troca a capa, mas nunca deixa o produto sem nenhuma', async () => {
+  const urls = [1, 2, 3].map(foto), linhas = [1, 2, 3].map(n => salva(n));
+  const aprovada3 = salva(3, { image_role: 'primary', run_id: 'p3', method: 'followup_primary' });
+  const com = await comIa([...linhas, capaRecusadaDepois(1), aprovada3], () => 500, db => filterCleanImagesCached(db, urls, { publication: {} }));
+  assertEquals(com.r.clean[0], foto(2)); // 2 ainda não foi conferida como capa: segue valendo
+  assertEquals(com.r.primaryApproved, [foto(2), foto(3)]);
+  const todas = await comIa([...linhas, ...[1, 2, 3].map(capaRecusadaDepois)], () => 500, db => filterCleanImagesCached(db, urls, { publication: {} }));
+  assertEquals(todas.r.clean[0], foto(1)); assertEquals(todas.r.primaryApproved, [foto(1)]);
+  assertEquals(imageProductDecision(todas.r), 'approved'); assertEquals(todas.perguntas.length, 0);
+});
+
+Deno.test('falha da IA na conferência posterior não pausa a fila de publicações', async () => {
+  const r = await comIa([1, 2, 3].map(n => salva(n)), () => 403, db => conferirFotosRestantes(db, [1, 2, 3, 4].map(foto), { productId: PRODUTO }));
+  assertEquals(r.rpcs.includes('publication_image_pause'), false);
+  const p = await comIa([], () => 403, db => filterCleanImagesCached(db, [1, 2, 3].map(foto), { publication: { productId: PRODUTO } }));
+  assertEquals(p.rpcs.includes('publication_image_pause'), true);
 });
