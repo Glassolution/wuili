@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_preferencias: {
+        Row: {
+          painel_estilo: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          painel_estilo?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          painel_estilo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       admin_work_meetings: {
         Row: {
           agenda: string | null
