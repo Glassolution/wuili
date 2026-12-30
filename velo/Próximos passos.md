@@ -6,6 +6,7 @@ atualizado: 2026-12-29
 # Próximos passos
 
 ## Publicação no ML (29/12) → [[Publicação no Mercado Livre]]
+- [ ] Um dia depois de publicar a `auto-publish-pending`: conferir quantos da fila da conta saíram, quantos viraram `needs_review` e se algum vendedor sem plano recebeu aviso (não pode).
 - [ ] Aplicar a 0120 e publicar `ml-publish` e `auto-publish-pending`; em 1 dia conferir se a fila de fotos esvaziou e se `IMAGE_COMPLIANCE_UNAVAILABLE` caiu.
 - [ ] Confirmar numa publicação real (vendedor `0d8d13ae`) as medidas separadas e uma foto criada com Gemini.
 

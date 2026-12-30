@@ -76,6 +76,7 @@ const categoriaDoTipo = (tipo: string): Categoria => {
       "product_activated",
       "publication_activated",
       "ml_seller_pending",
+      "ml_publication_review",
     ].includes(t)
   )
     return "anuncios";

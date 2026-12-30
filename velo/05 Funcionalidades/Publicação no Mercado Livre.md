@@ -53,3 +53,11 @@ Ver também: [[Mercado Livre]], [[Tabelas - Publicações ML]].
 - **Fila** (`_shared/filaPublicacao.ts`): instabilidade repete; conta, conexão e plano esperam 24 h (`retomar_em`); recusa que não muda sozinha vira `needs_fix` ou `needs_photo` e a pessoa é avisada uma vez. Publicar pela tela é sempre livre.
 - **Conta bloqueada:** textos em `_shared/mensagensVendedorML.ts` e `src/lib/mlSellerBlocked.ts`. `unable_to_list` vem em todo bloqueio e não identifica o motivo.
 - `logistic_type = drop_off` é Mercado Envios normal (postar nos Correios), não é erro.
+
+## Fila da conta que ainda não podia vender (29/12/2026, regras do dono)
+Código: `_shared/filaContaVendedor.ts` e `auto-publish-pending`. Idade contada por `created_at`.
+- **Com plano** = `usuarios_com_plano()`. Sem plano: não publica nem avisa, fica guardado. Se voltar a ter plano, valem as regras abaixo.
+- **Até 30 dias:** publica sozinho com custo e estoque atuais, 5 por rodada. Custo que subiu sobe o preço na mesma proporção; custo que caiu mantém o preço escolhido. Preço que não cobre o custo de hoje vira aviso de revisão.
+- **Mais de 30 dias:** não publica; vira `needs_review` com um aviso por vendedor (`ml_publication_review`). Já publicado pela pessoa: `duplicate`, sem aviso. Produto sem estoque: espera guardado e avisa quando voltar.
+- **Limite do plano:** conta os anúncios que as opções podem gerar; se não couber, espera 24 h.
+- Conta ainda bloqueada: confere de 1 em 1 hora, com o token renovado, e no máximo um lembrete por conta (D+1 e D+3).
