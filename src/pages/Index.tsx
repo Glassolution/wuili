@@ -1,12 +1,17 @@
-import { type CSSProperties, FormEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, FormEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { BookOpen, Headphones, Megaphone, Package, TrendingUp, Truck, Users } from "lucide-react";
 import tiloPulando from "@/assets/mascote/pulando.webp";
-import tiloTimido from "@/assets/mascote/timido.webp";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { ImagemResponsiva } from "@/components/landing/ImagemResponsiva";
 import LandingCelular from "@/components/landing/LandingCelular";
+import { CabecalhoVitrine } from "@/components/landing/CabecalhoVitrine";
+import { ConversaComTilo } from "@/components/landing/ConversaComTilo";
+import { TopoVitrine } from "@/components/landing/TopoVitrine";
+import { Avaliacoes, type Avaliacao } from "@/components/landing/Avaliacoes";
+import { PesquisaDeProdutos } from "@/components/landing/PesquisaDeProdutos";
+import { FaixaDaVelo, TresPassos } from "@/components/landing/TresPassos";
+import { DEPOIMENTO_EM_AUDIO } from "@/components/vender/depoimentoEmAudio";
 import { tiktokCliqueCadastro } from "@/lib/tiktokPixel";
 import { metaVeloCliqueCadastro } from "@/lib/veloMetaPixel";
 import { urlComOrigem } from "@/lib/origemVisitante";
@@ -22,6 +27,10 @@ import { urlComOrigem } from "@/lib/origemVisitante";
   landing anterior: a trama `textura-fundo.webp` só atrás do hero; o resto é branco liso (#FFFFFF), como a seção de cards; a trama some em degradê no branco.
   Nada de texto, imagem ou logo da Shopify. Celular primeiro.
 
+  30/12/2026: o topo (tablet e desktop) passou para o desenho da tradelle.io/pt, com as
+  telas do painel em leque (`TopoVitrine`), os três passos logo abaixo (`TresPassos`),
+  a pesquisa de produtos (`PesquisaDeProdutos`) as avaliações (`Avaliacoes`) e a IA (`ConversaComTilo`). O dono vai trocar as outras seções aos poucos, na mesma linha.
+
   Regras que continuam valendo (CLAUDE.md §11):
   - nada de número, depoimento ou resultado inventado;
   - nenhuma promessa de ganho e nada de "grátis" (o plano grátis não publica);
@@ -35,7 +44,8 @@ const LOJISTAS_ATIVOS_PISO = 1250;
 const VENDAS_MES_LOJISTAS = "R$ 300 mil+";
 
 /*
-  Depoimentos reais, com autorização. Lista vazia esconde a seção.
+  Depoimentos reais, com autorização. A landing do celular mostra o primeiro; o tablet e o
+  desktop mostram todos em `Avaliacoes`: o primeiro em destaque, os outros em cartões.
   Rafaela: cliente real (confirmado pelo dono em 01/12/2026), frase tirada do áudio
   dela no /vender (src/components/vender/depoimentoEmAudio.ts), palavras dela.
 */
@@ -48,32 +58,7 @@ const DEPOIMENTOS: { frase: string; nome: string; detalhe: string; foto?: string
   },
 ];
 
-/*
-  Cards de "Do zero ao primeiro anúncio" (15/12/2026). Imagens mandadas pelo dono, feitas
-  para fundo escuro; o fundo foi tirado (PNG transparente) para assentarem no card claro.
-  Fonte: public/card-*.png (1280×720); servidas public/landing/card-*-v2.png, recortadas na arte (404px de altura ou 680 de largura).
-*/
-const CARDS_COMO_FUNCIONA = [
-  {
-    titulo: "Anúncio pronto com IA",
-    texto: "A Velo monta título, descrição e fotos. Você revisa e publica no Mercado Livre com um clique.",
-    imagem: "/landing/card-anuncio-ia-v2.png",
-    alt: "Notebook com o catálogo e cartões de produto saindo da tela",
-  },
-  {
-    titulo: "Produtos que já vendem",
-    texto: "O Tilo, a IA da Velo, sugere produtos em alta do catálogo e explica por que vale a pena.",
-    imagem: "/landing/card-produtos-v2.png",
-    alt: "Fone, relógio e vaso de planta aprovados para vender",
-  },
-  {
-    titulo: "Custo e margem antes",
-    texto: "Cada produto mostra o custo no fornecedor, o preço sugerido e o que sobra por venda. Sem estoque.",
-    imagem: "/landing/card-precos-v2.png",
-    alt: "Tênis em um pedestal com etiquetas de preço",
-  },
-];
-
+/** Só a landing do celular mostra (30/12/2026): no tablet e no desktop entrou `ConversaComTilo`. */
 const FAQ = [
   {
     pergunta: "Preciso ter estoque?",
@@ -97,12 +82,10 @@ const FAQ = [
   },
 ];
 
-const APOIO = [
-  { titulo: "Tilo, a IA da Velo", texto: "Tira dúvidas e diz o próximo passo, a qualquer hora.", Icone: IconeTilo },
-  { titulo: "Central de Ajuda", texto: "Tutoriais do cadastro à primeira venda.", Icone: BookOpen },
-  { titulo: "Suporte com a equipe", texto: "Atendimento com IA e com pessoas do time da Velo.", Icone: Headphones },
-  { titulo: "Fornecedores brasileiros", texto: "Estoque conferido. Você só paga o fornecedor quando vende.", Icone: Package },
-];
+/** O setor de avaliações do desktop: as mesmas pessoas de `DEPOIMENTOS`, com o áudio de quem mandou. */
+const AVALIACOES: Avaliacao[] = DEPOIMENTOS.map((d) =>
+  d.nome === DEPOIMENTO_EM_AUDIO.nome ? { ...d, destaque: "minhas vendas começaram", audio: DEPOIMENTO_EM_AUDIO } : d,
+);
 
 /* ───────── Peças pequenas ───────── */
 
@@ -112,8 +95,6 @@ const APOIO = [
 */
 const FONTE_TITULO = "[font-family:'Inter',ui-sans-serif,system-ui,sans-serif]";
 const TITULO = `${FONTE_TITULO} font-[360] text-black tracking-[-0.01em]`;
-const PILULA_ESCURA =
-  "relative isolate inline-flex h-11 items-center justify-center overflow-hidden rounded-full bg-black px-5 text-[16px] font-[550] text-white transition hover:bg-[#262626] active:scale-[0.98]";
 
 function VeloLogo() {
   return (
@@ -152,7 +133,6 @@ export default function Index() {
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
   const [headerSolido, setHeaderSolido] = useState(false);
-  const [faqAberta, setFaqAberta] = useState(0);
   const [assinantesAtivos, setAssinantesAtivos] = useState<number | null>(null);
 
   const logado = !authLoading && Boolean(user);
@@ -261,28 +241,6 @@ export default function Index() {
 
   const lojistasAtivos = Math.max(LOJISTAS_ATIVOS_PISO, assinantesAtivos !== null ? Math.floor(assinantesAtivos / 50) * 50 : 0);
 
-  const tituloDaProva = (
-    <h2 id="prova-social" style={atraso(420)} className={`velo-entra ${FONTE_TITULO} text-[22px] font-normal leading-[26px] tracking-[-0.01em] text-black lg:text-[28px] lg:font-[360] lg:leading-[1.2]`}>
-      Quem começou do zero já vende com a Velo
-    </h2>
-  );
-  const esteiraDaProva = (
-    <div style={atraso(520)} className="velo-entra">
-      <EsteiraDeProvas
-        itens={[
-          { icone: <Users className="size-[22px]" strokeWidth={1.5} />, destaque: `${lojistasAtivos.toLocaleString("pt-BR")}+`, legenda: "lojistas assinantes", numero: true },
-          { icone: <img src="/brand/mercado-livre-transparente.png" alt="" width={34} height={24} className="h-6 w-[34px] object-contain" />, destaque: "Mercado Livre", legenda: "integração direta" },
-          { icone: <TrendingUp className="size-[22px]" strokeWidth={1.5} />, destaque: VENDAS_MES_LOJISTAS, legenda: "vendidos por mês", numero: true },
-          { icone: <IconeTilo className="size-[26px]" strokeWidth={1.5} />, destaque: "Tilo", legenda: "IA que acha produtos em alta" },
-          { icone: <BandeiraDoBrasil />, destaque: "100% Brasil", legenda: "fornecedores nacionais" },
-          { icone: <Megaphone className="size-[22px]" strokeWidth={1.5} />, destaque: "Anúncio pronto", legenda: "título, fotos e descrição" },
-          { icone: <Truck className="size-[22px]" strokeWidth={1.5} />, destaque: "Sem estoque", legenda: "o fornecedor envia" },
-          { icone: <Headphones className="size-[22px]" strokeWidth={1.5} />, destaque: "Suporte humano", legenda: "ticket e WhatsApp" },
-        ]}
-      />
-    </div>
-  );
-
   /*
     Celular (< 640px), 19/12/2026: landing própria no molde da página de avaliação da
     Shopify no celular (`LandingCelular`). Tablet e desktop seguem com a página abaixo,
@@ -307,200 +265,55 @@ export default function Index() {
 
   return (
     // data-velo-flat-buttons: botões chapados (sem o relevo global do index.css).
+    // overflow-x-clip (e não hidden): com hidden o cabeçalho não fica preso no alto.
     <main
       ref={mainRef}
       data-velo-flat-buttons
-      className="relative min-h-screen overflow-x-hidden bg-white text-[#16181D] [font-family:'Inter',ui-sans-serif,system-ui,sans-serif]"
+      className="relative min-h-screen overflow-x-clip bg-white text-[#16181D] [font-family:'Inter',ui-sans-serif,system-ui,sans-serif]"
     >
-      {/* ───────── Topo: logo + uma pílula escura (72px, margem 90px no desktop) ───────── */}
-      <header className="velo-entra-topo fixed inset-x-0 top-0 z-50">
-        {/* Como na referência: ao rolar, entra uma faixa branca lisa de 72px (sem linha nem sombra). */}
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 bg-white transition-opacity duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] ${
-            headerSolido ? "opacity-100" : "opacity-0"
-          }`}
-        />
-        <div className="relative mx-auto flex h-[72px] max-w-[1440px] items-center justify-between px-4 sm:px-8 lg:px-[90px]">
-          <button type="button" onClick={() => window.scrollTo({ top: 0 })} aria-label="Velo, voltar ao topo" className="shrink-0">
-            <VeloLogo />
-          </button>
-          <button
-            type="button"
-            onClick={() => comecar("cta_primary_click")}
-            className={`${PILULA_ESCURA} h-10 px-4 text-[15px] sm:h-11 sm:px-5 sm:text-[16px]`}>
-            {logado ? "Ir para o painel" : "Começar agora"}
-          </button>
-        </div>
-      </header>
+      {/* ───────── Faixa + cabeçalho com menus: ver `CabecalhoVitrine` ───────── */}
+      <CabecalhoVitrine
+        logo={<VeloLogo />}
+        solido={headerSolido}
+        logado={logado}
+        aoComecar={() => comecar("cta_primary_click")}
+        aoEntrar={() => {
+          void registrarEvento("cta_header_login_click");
+          navigate("/login");
+        }}
+        irPara={irPara}
+      />
 
       <div className="relative">
-        {/*
-          ───────── Hero: medidas tiradas da referência a 1440px ─────────
-          título em y=112 (72 do topo + 40), coluna de texto 618px, campo 464×56,
-          imagem 511×397 colada na margem direita. Celular: margem 16px, título 36px.
-        */}
-        <section id="top" className="relative pb-10 pt-[104px] lg:pb-12 lg:pt-[112px]">
-          {/* Trama de linho da landing anterior, só atrás do hero; some aos poucos no pé. */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,black_80%,transparent)]"
-            style={{ backgroundImage: "url(/landing/textura-fundo.webp?v=2)", backgroundSize: "238px 238px" }}
-          />
-          <div className="relative mx-auto max-w-[1440px] px-4 sm:px-8 lg:flex lg:items-start lg:justify-between lg:gap-10 lg:px-[90px]">
-            <div className="lg:w-[618px] lg:shrink-0">
-              <h1 style={atraso(80)} className={`velo-entra ${FONTE_TITULO} text-[36px] font-[330] leading-[1.12] tracking-[-0.01em] text-black sm:text-[48px] lg:text-[56px] lg:leading-[1.08]`}>
-                Venda no Mercado Livre sem ter estoque
-              </h1>
-              <p style={atraso(200)} className="velo-entra pt-2 text-[18px] leading-[1.4] text-black/60 lg:pt-4 lg:text-[20px] lg:leading-[28px]">
-                A Velo encontra produtos em alta e publica o anúncio no Mercado Livre para você. Feito para quem está começando do zero.
-              </p>
-              <div style={atraso(320)} className="velo-entra mt-6 lg:mt-8">
-                <FormularioEmail rotulo="Começar" aoEnviar={(email) => enviarEmail("cta_hero_signup_click", email)} />
-              </div>
-            </div>
+        {/* ───────── Hero: ver `TopoVitrine` ───────── */}
+        <TopoVitrine
+          largo={ehDesktop}
+          rotuloDoBotao={logado ? "Ir para o painel" : "Começar agora"}
+          lojistasAtivos={lojistasAtivos}
+          vendasMes={VENDAS_MES_LOJISTAS}
+          aoComecar={() => comecar("cta_hero_signup_click")}
+        />
 
-            {!ehDesktop ? (
-              <section aria-labelledby="prova-social" className="mt-10">
-                {tituloDaProva}
-                <div className="-mx-4 sm:-mx-8">{esteiraDaProva}</div>
-              </section>
-            ) : null}
+        {/* ───────── Faixa fina + três passos + cartão com foto: ver `TresPassos` ───────── */}
+        <FaixaDaVelo />
+        <TresPassos
+          revela={revela}
+          rotuloDoBotao={logado ? "Ir para o painel" : "Começar agora"}
+          aoComecar={() => comecar("cta_primary_click")}
+        />
 
-            <div style={atraso(260)} className="velo-entra-imagem mt-12 lg:mt-4 lg:w-[511px] lg:shrink">
-              <ComposicaoDoHero />
-            </div>
-          </div>
-        </section>
+        {/* ───────── Pesquisa de produtos: ver `PesquisaDeProdutos` ───────── */}
+        <PesquisaDeProdutos
+          revela={revela}
+          rotuloDoBotao={logado ? "Ir para o painel" : "Começar agora"}
+          aoComecar={() => comecar("cta_primary_click")}
+        />
 
-        {/*
-          ───────── Prova social: frase + esteira em loop ─────────
-          Sem o "revela ao rolar": a esteira já aparece e roda na abertura da página
-          (pedido do dono, 15/12/2026). No desktop fica logo abaixo do hero; no celular
-          e tablet ela sobe para dentro do hero, entre o campo de e-mail e a imagem,
-          para caber na primeira tela.
-        */}
-        {ehDesktop ? (
-          <section aria-labelledby="prova-social" className="pb-28 pt-4">
-            <div className="mx-auto max-w-[1440px] px-[90px]">{tituloDaProva}</div>
-            {esteiraDaProva}
-          </section>
-        ) : null}
+        {/* ───────── Avaliações de clientes (ver `Avaliacoes`) ───────── */}
+        <Avaliacoes revela={revela} avaliacoes={AVALIACOES} />
 
-        {/* ───────── Como funciona: três cards, no molde da seção de cards da referência (versão clara) ───────── */}
-        <section id="como-funciona" className="scroll-mt-20 rounded-t-[24px] bg-white pb-20 pt-20 lg:rounded-t-[48px] lg:pb-32 lg:pt-32">
-          <div className="mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-[90px]">
-            <h2 {...revela()} className={`${FONTE_TITULO} max-w-[832px] text-[36px] font-[330] leading-[1.12] tracking-[-0.01em] text-black lg:text-[56px] lg:leading-[1.08]`}>
-              Do zero ao primeiro anúncio
-            </h2>
-            <ul className="mt-10 grid gap-8 lg:mt-16 lg:grid-cols-3 lg:gap-6">
-              {CARDS_COMO_FUNCIONA.map((card, i) => (
-                <li key={card.titulo} {...revela(i * 110)} className="group flex flex-col gap-4 rounded-[12px] bg-[#F3F3F1] p-6 lg:min-h-[474px] lg:gap-6 lg:rounded-[16px] lg:p-8">
-                  <img
-                    src={card.imagem}
-                    alt={card.alt}
-                    width={680}
-                    height={404}
-                    loading="lazy"
-                    decoding="async"
-                    className="block h-[175px] w-full object-contain transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] lg:h-[202px] [@media(hover:hover)]:group-hover:scale-[1.03]"
-                  />
-                  <div className="lg:mt-auto">
-                    <h3 className={`${FONTE_TITULO} text-[22px] font-normal leading-[26px] tracking-[-0.01em] text-black lg:text-[28px] lg:font-[360] lg:leading-[1.2]`}>
-                      {card.titulo}
-                    </h3>
-                    <p className="pt-2 text-[16px] leading-[1.4] text-black/60 lg:text-[18px]">{card.texto}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        {/* ───────── Depoimento real ───────── */}
-        {DEPOIMENTOS.length > 0 && (
-          <section className="px-5 py-16 sm:px-8 sm:py-24">
-            {DEPOIMENTOS.slice(0, 1).map((dep) => (
-              <figure key={dep.nome} {...revela()} className="mx-auto max-w-[980px]">
-                <blockquote className={`${TITULO} text-[clamp(28px,3.6vw,48px)] leading-[1.15]`}>“{dep.frase}”</blockquote>
-                <figcaption className="mt-8 flex items-center gap-3">
-                  {dep.foto && <img src={dep.foto} alt="" width={48} height={48} loading="lazy" className="h-12 w-12 rounded-full object-cover" />}
-                  <span>
-                    <span className="block text-[15px] font-medium">{dep.nome}</span>
-                    <span className="block text-[14px] text-[#5B5F68]">{dep.detalhe}</span>
-                  </span>
-                </figcaption>
-              </figure>
-            ))}
-          </section>
-        )}
-
-        {/* ───────── Números + apoio: as duas seções brancas da referência (números em cards, ajuda com ícones) ───────── */}
-        <section aria-labelledby="velo-em-numeros" className="rounded-t-[24px] bg-white pb-10 pt-20 lg:rounded-t-[48px] lg:pb-16 lg:pt-32">
-          <div className="mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-[90px]">
-            <h2 id="velo-em-numeros" {...revela()} className={`${FONTE_TITULO} max-w-[832px] text-[36px] font-[330] leading-[1.12] tracking-[-0.01em] text-black lg:text-[56px] lg:leading-[1.08]`}>
-              Feita para quem vende no Mercado Livre
-            </h2>
-            <ul className="mt-10 grid gap-8 lg:mt-16 lg:grid-cols-2 lg:gap-6">
-              {[
-                { numero: `${lojistasAtivos.toLocaleString("pt-BR")}+ lojistas`, texto: "Assinantes vendendo com a Velo." },
-                { numero: `${VENDAS_MES_LOJISTAS} por mês`, texto: "Vendidos pelos lojistas no Mercado Livre." },
-              ].map((item, i) => (
-                <li key={item.texto} {...revela(i * 110)} className="rounded-[12px] bg-[#F2F2F0] p-6 lg:rounded-[16px] lg:p-8">
-                  <p className={`${FONTE_TITULO} text-[30px] font-[330] leading-[1.14] tracking-[-0.01em] text-black lg:text-[44px] lg:leading-[1.1]`}>{item.numero}</p>
-                  <p className="mt-2 text-[16px] leading-[1.4] text-black/60 lg:text-[18px]">{item.texto}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-        <section aria-labelledby="apoio" className="bg-white pb-20 pt-10 lg:pb-32 lg:pt-16">
-          <div className="mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-[90px]">
-            <h2 id="apoio" {...revela()} className={`${FONTE_TITULO} max-w-[832px] text-[36px] font-[330] leading-[1.12] tracking-[-0.01em] text-black lg:text-[56px] lg:leading-[1.08]`}>
-              Você não começa sozinho
-            </h2>
-            <ul className="mt-10 grid gap-8 lg:mt-16 lg:grid-cols-4 lg:gap-6">
-              {APOIO.map(({ titulo, texto, Icone }, i) => (
-                <li key={titulo} {...revela(i * 90)}>
-                  <Icone aria-hidden="true" className="h-11 w-11 text-black" strokeWidth={1.25} />
-                  <h3 className={`${FONTE_TITULO} mt-4 text-[22px] font-normal leading-[26px] tracking-[-0.01em] text-black lg:mt-6 lg:text-[28px] lg:font-[360] lg:leading-[1.2]`}>
-                    {titulo}
-                  </h3>
-                  <p className="pt-2 text-[16px] leading-[1.4] text-black/60 lg:text-[18px]">{texto}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        {/* ───────── Perguntas frequentes ───────── */}
-        <section id="perguntas-frequentes" className="scroll-mt-20 px-5 py-16 sm:px-8 sm:py-24">
-          <div className="mx-auto grid max-w-[1260px] gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16">
-            <div {...revela()} className="flex items-end justify-between gap-6 lg:block">
-              <h2 className={`${TITULO} text-[clamp(38px,4.6vw,64px)] leading-[1.02]`}>Perguntas frequentes</h2>
-              <Tilo src={tiloTimido} largura={291} altura={440} sombra className="h-[88px] shrink-0 lg:mt-10 lg:h-[150px]" />
-            </div>
-            <ul {...revela(120)} className="border-t border-black/10">
-              {FAQ.map((item, indice) => {
-                const aberta = faqAberta === indice;
-                return (
-                  <li key={item.pergunta} className="border-b border-black/10">
-                    <button
-                      type="button"
-                      aria-expanded={aberta}
-                      onClick={() => setFaqAberta(aberta ? -1 : indice)}
-                      className="flex w-full items-center justify-between gap-6 py-5 text-left"
-                    >
-                      <span className="text-[17px] font-medium leading-[1.35] tracking-[-0.01em] sm:text-[18px]">{item.pergunta}</span>
-                      <IconeMais aberto={aberta} />
-                    </button>
-                    {aberta && <p className="velo-abre -mt-1 max-w-[640px] pb-6 pr-10 text-[15px] leading-[1.65] text-[#5B5F68] sm:text-[16px]">{item.resposta}</p>}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </section>
+        {/* ───────── IA (ver `ConversaComTilo`) ───────── */}
+        <ConversaComTilo revela={revela} />
 
         {/* ───────── Chamada final com o mesmo campo de e-mail ───────── */}
         <section className="px-5 pb-20 pt-16 sm:px-8 sm:pb-28 sm:pt-24">
@@ -528,9 +341,7 @@ export default function Index() {
             <nav aria-label="Rodapé" className="grid grid-cols-2 gap-x-10 gap-y-1 text-[14px]">
               <Link to="/ajuda" className="inline-flex min-h-[36px] items-center hover:text-black/60">Central de Ajuda</Link>
               <Link to="/termos-de-servico" className="inline-flex min-h-[36px] items-center hover:text-black/60">Termos de serviço</Link>
-              <button type="button" onClick={() => irPara("perguntas-frequentes")} className="inline-flex min-h-[36px] items-center text-left hover:text-black/60">
-                Perguntas frequentes
-              </button>
+              <Link to="/ajuda/primeiros-passos" className="inline-flex min-h-[36px] items-center hover:text-black/60">Primeiros passos</Link>
               <Link to="/politica-de-privacidade" className="inline-flex min-h-[36px] items-center hover:text-black/60">Política de privacidade</Link>
               <button
                 type="button"
@@ -553,52 +364,8 @@ export default function Index() {
 }
 
 /*
-  Imagem do hero (15/12/2026, mandada pelo dono): cartão de produto + frasco saindo da
-  caixa. PNG com fundo transparente (sombra mantida), pedido do dono, para a trama do
-  hero aparecer por trás sem retângulo. Fonte em `public/hero-produto-caixa-transparente.png`
-  (1152×864); servidas as versões de 1022 e 686 px em `public/landing/`.
-*/
-function ComposicaoDoHero() {
-  return (
-    <img
-      src="/landing/hero-produto-caixa-v3-1022.png"
-      srcSet="/landing/hero-produto-caixa-v3-686.png 686w, /landing/hero-produto-caixa-v3-1022.png 1022w"
-      sizes="(min-width: 1024px) 511px, 100vw"
-      alt="Produto do catálogo saindo da caixa, pronto para ser vendido"
-      width={1022}
-      height={766}
-      loading="eager"
-      decoding="async"
-      className="mx-auto block h-auto w-full max-w-[511px]"
-    />
-  );
-}
-
-/*
-  O Tilo (urso de boina) desenhado como ícone de traço, no mesmo estilo dos ícones
-  lucide da fileira "Você não começa sozinho" (24×24, traço currentColor). O
-  preenchimento branco das peças esconde as linhas que ficam por trás (orelha atrás
-  da cabeça, cabeça atrás da boina).
-*/
-function IconeTilo({ className = "", strokeWidth = 1.25 }: { className?: string; strokeWidth?: number; "aria-hidden"?: "true" }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="5.4" cy="10.2" r="2.3" fill="#fff" />
-      <ellipse cx="12" cy="14.6" rx="7.2" ry="6.6" fill="#fff" />
-      <path d="M7 9.7C7.2 6.5 10.4 4.6 14.2 4.7c3.9.1 6.5 1.9 6.1 3.9-.4 1.8-3.8 2.6-7.6 2.4-2.9-.1-5.3-.5-5.7-1.3Z" fill="#fff" />
-      <path d="M14.4 4.7l.4-1.5" />
-      <circle cx="9.4" cy="13.6" r=".55" fill="currentColor" stroke="none" />
-      <circle cx="14.6" cy="13.6" r=".55" fill="currentColor" stroke="none" />
-      <ellipse cx="12" cy="16.6" rx="2.3" ry="1.7" />
-      <ellipse cx="12" cy="16" rx=".75" ry=".5" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-/*
   Tilo, o mascote da Velo, nos pontos da landing que pedem um rosto (15/12/2026):
-  em ícone de traço (`IconeTilo`) em "Você não começa sozinho", tímido ao lado das
-  perguntas e pulando na chamada final. Só a imagem (WebP sem fundo, ~18 KB): o
+  pulando na chamada final (o rosto dele nos cartões é o `RostoDoTilo`). Só a imagem (WebP sem fundo, ~18 KB): o
   `MascoteVelo` puxa o framer-motion, pesado demais para a landing no 4G.
 */
 function Tilo({ src, largura, altura, className = "", sombra = false }: { src: string; largura: number; altura: number; className?: string; sombra?: boolean }) {
@@ -609,77 +376,6 @@ function Tilo({ src, largura, altura, className = "", sombra = false }: { src: s
         <span className="absolute -bottom-[4%] left-1/2 h-[8%] w-[70%] -translate-x-1/2 rounded-[50%] bg-[radial-gradient(closest-side,rgba(30,58,138,0.2),rgba(30,58,138,0.06)_60%,transparent)]" />
       )}
     </span>
-  );
-}
-
-/*
-  Esteira da prova social, no ritmo da faixa de logos da referência: caixas de 210×90
-  (160×72 no celular), 24px entre elas, passando em loop a 29,4 s por volta. A lista é
-  repetida até passar da largura da tela; a segunda metade é cópia (aria-hidden) para o
-  loop não ter emenda. Para quem pede menos movimento, fica parada e quebra em linhas.
-*/
-type ItemDaEsteira = { icone: ReactNode; destaque: string; legenda: string; numero?: boolean };
-
-/* Bandeira do Brasil pequena, para o item "100% Brasil" da esteira. */
-function BandeiraDoBrasil() {
-  return (
-    <svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true" className="rounded-[3px]">
-      <rect width="28" height="20" fill="#009C3B" />
-      <path d="M14 2.6 25.4 10 14 17.4 2.6 10Z" fill="#FFDF00" />
-      <circle cx="14" cy="10" r="4.6" fill="#002776" />
-      <path d="M9.6 9.1c2.9-.5 6.1.1 8.7 1.6" stroke="#fff" strokeWidth="0.9" fill="none" />
-    </svg>
-  );
-}
-
-/*
-  Esteira de provas (no lugar das logos da referência): cada item é um ícone num
-  círculo cinza-claro + destaque + legenda, em linha. Roda sempre, da esquerda para
-  a direita, a ~55px por segundo; para quando o mouse passa por cima e fica parada
-  para quem pede menos movimento. As pontas somem num degradê branco.
-  Só fatos reais da Velo: números do banco/da operação e o que a plataforma faz.
-*/
-function EsteiraDeProvas({ itens }: { itens: ItemDaEsteira[] }) {
-  const volta = [...itens, ...itens];
-  const lista = (copia: boolean) => (
-    <ul
-      aria-hidden={copia || undefined}
-      className="flex shrink-0 items-center gap-10 pr-10 motion-reduce:flex-wrap motion-reduce:justify-center lg:gap-14 lg:pr-14"
-    >
-      {volta.map((item, i) => (
-        <li
-          key={i}
-          aria-hidden={(!copia && i >= itens.length) || undefined}
-          className={`flex shrink-0 items-center gap-3.5 text-black ${!copia && i >= itens.length ? "motion-reduce:hidden" : ""} ${
-            copia ? "motion-reduce:hidden" : ""
-          }`}
-        >
-          <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-[#F3F3F1] text-black lg:size-14">
-            {item.icone}
-          </span>
-          <span className="flex flex-col">
-            <span
-              className={
-                item.numero
-                  ? `${FONTE_TITULO} whitespace-nowrap text-[24px] font-[360] leading-none tracking-[-0.02em] lg:text-[30px]`
-                  : "whitespace-nowrap text-[17px] font-semibold leading-none tracking-[-0.015em] lg:text-[20px]"
-              }
-            >
-              {item.destaque}
-            </span>
-            <span className="mt-1.5 whitespace-nowrap text-[13px] leading-none text-black/55 lg:text-[14px]">{item.legenda}</span>
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-  return (
-    <div className="group relative mt-8 flex overflow-hidden py-2 [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)] lg:mt-12">
-      <div className="flex shrink-0 animate-[velo-logo-marquee_70s_linear_infinite_reverse] group-hover:[animation-play-state:paused] motion-reduce:w-full motion-reduce:animate-none">
-        {lista(false)}
-        {lista(true)}
-      </div>
-    </div>
   );
 }
 
@@ -947,7 +643,7 @@ function useEhCelular() {
   return ehCelular;
 }
 
-/* Largura do desktop da landing (breakpoint `lg` do Tailwind). Decide onde a esteira fica. */
+/* Largura do desktop da landing (breakpoint `lg` do Tailwind). */
 function useEhDesktop() {
   const consulta = "(min-width: 1024px)";
   const [ehDesktop, setEhDesktop] = useState(() => typeof window !== "undefined" && window.matchMedia(consulta).matches);

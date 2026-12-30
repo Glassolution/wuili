@@ -16,6 +16,9 @@ export const DEPOIMENTO_EM_AUDIO = {
   endereco: "/vender/depoimento-rafaela.m4a",
   nome: "Rafaela",
   foto: "/vender/rafaela.jpg",
+  segundos: 15,
+  // Volume do áudio em 64 pedaços (0 a 100), tirado do arquivo: é a onda desenhada na landing.
+  onda: [10, 11, 59, 100, 41, 33, 41, 54, 46, 30, 23, 26, 36, 38, 44, 66, 30, 49, 69, 29, 38, 64, 52, 31, 57, 32, 37, 47, 39, 61, 44, 40, 14, 63, 92, 46, 51, 44, 41, 83, 34, 48, 40, 59, 34, 47, 68, 50, 13, 70, 72, 54, 42, 37, 38, 54, 50, 38, 60, 58, 51, 31, 16, 10],
 };
 
 export const temDepoimentoEmAudio = () => Boolean(DEPOIMENTO_EM_AUDIO.endereco && DEPOIMENTO_EM_AUDIO.nome);

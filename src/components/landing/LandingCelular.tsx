@@ -329,7 +329,7 @@ export default function LandingCelular({ logado, lojistasAtivos, vendasMes, perg
                 Venda no Mercado Livre sem ter estoque
               </h1>
               <p className="text-[16px] leading-5 text-black/60">
-                Anúncio pronto com IA e produtos de fornecedores brasileiros por <span className="whitespace-nowrap text-black">R$ 49,90/mês</span>.
+                Anúncio pronto com IA e produtos de fornecedores brasileiros por <span className="whitespace-nowrap text-black">R$ 39,90/mês</span>.
                 <br />
                 Além disso, você tem{" "}
                 <button

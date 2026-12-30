@@ -51,6 +51,35 @@ gerar "prova-atlas.png" prova-atlas "$QUALIDADE_PRINT" 640 960 1360
 # Aparece com ~284px (324px no desktop); 720 cobre tela retina.
 gerar "hero-painel-catalogo.png" hero-painel-catalogo "$QUALIDADE_PRINT" 480 720
 
+# Telas reais do painel no topo da landing (30/12/2026, `TopoVitrine`), capturadas com
+# produtos públicos do catálogo. A do centro aparece com ~690px; 1440 cobre tela retina.
+# A "longa" é só o miolo do catálogo, que rola dentro da moldura.
+echo "→ telas do topo"
+for tela in catalogo produto publicar conexao chat caixa; do
+  gerar "tela-$tela.png" "tela-$tela" "$QUALIDADE_PRINT" 800 1440
+done
+gerar "tela-catalogo-longo.png" tela-catalogo-longo "$QUALIDADE_PRINT" 640 1080
+
+# Rostos do selo do topo (30/12/2026, `TopoVitrine`): aparecem com 22px, 96 sobra para retina.
+# O 1º é a Rafaela, cliente real; os outros são recortes das fotos de campanha (ilustração).
+echo "→ rostos do selo"
+rosto() { # arquivo, número, x, y, lado do recorte
+  cwebp -quiet -q 86 -sharp_yuv -crop "$3" "$4" "$5" "$5" -resize 96 96 "$ORIG/$1" -o "$SAIDA/rosto-$2.webp"
+}
+rosto "vender/rafaela.jpg" 1 0 0 192
+rosto "pessoa 05.webp" 2 605 160 390
+rosto "pessoa 02.png" 3 972 222 260
+rosto "pessoa 04.webp" 4 350 30 530
+
+# Foto do cartão "Você vende. O fornecedor envia." (30/12/2026, `CartaoDeVenda`). O original já é
+# o recorte da foto do login (`login-fundo.webp`) com a parede clareada e esfriada.
+echo "→ foto do cartão de venda"
+gerar "venda-celular.webp" venda-celular 84 800 1512
+
+# passo-destaque.webp e passo-produto-01..24.webp (30/12/2026, `TresPassos`) não saem daqui:
+# são fotos públicas do catálogo C7Drop, encolhidas uma vez para 240 e 120px em fundo branco.
+# O mesmo vale para pesquisa-*.webp (`PesquisaDeProdutos`), em 96 e 200px.
+
 # As duas barras da seção "Do produto ao anúncio pronto". São prints de tela
 # (texto fino), por isso a qualidade alta. No desktop cada uma ocupa metade de
 # 1200px; no celular, a largura toda. 1280 cobre os dois casos com folga.
