@@ -1,16 +1,19 @@
 import { ArrowDown, ArrowRight, Check, Loader2 } from "lucide-react";
 import { formatPlanPriceBRL, VELO_PLAN_PRICES, type VeloPaidPlanId } from "@/lib/planPricing";
 import { DESTAQUE, MEDIDORES, ORDEM, PLANOS, preenchimento, valorDoLimite } from "./dadosDaTela";
+import "./CartoesDePlano.css";
+
+const POPPINS = "[font-family:'Poppins',ui-sans-serif,system-ui,sans-serif]";
 
 export const CORES: Record<VeloPaidPlanId, { barra: string; texto: string; check: string }> = {
-  base: { barra: "bg-[#64748B]", texto: "text-[#0B1B3F]", check: "text-[#64748B]" },
-  pro: { barra: "bg-[linear-gradient(90deg,#1D4ED8,#3B82F6)]", texto: "text-[#1D4ED8]", check: "text-[#2563EB]" },
-  business: { barra: "bg-[linear-gradient(90deg,#0B1B3F,#1E3A8A)]", texto: "text-[#1E3A8A]", check: "text-[#1E3A8A]" },
+  base: { barra: "bg-[#586E8D]", texto: "text-[#04204F]", check: "text-[#586E8D]" },
+  pro: { barra: "bg-[linear-gradient(90deg,#0066E6,#048AD4)]", texto: "text-[#0B57D0]", check: "text-[#0B66E4]" },
+  business: { barra: "bg-[linear-gradient(90deg,#00807B,#00A39C)]", texto: "text-[#00706B]", check: "text-[#00807B]" },
 };
 
 export const Barra = ({ id, campo }: { id: VeloPaidPlanId; campo: (typeof MEDIDORES)[number]["campo"] }) => (
-  <span aria-hidden="true" className="mt-2 block h-[6px] w-full overflow-hidden rounded-full bg-[#E6ECF5]">
-    <span className={`block h-full rounded-full ${CORES[id].barra}`} style={{ width: `${preenchimento(campo, id)}%` }} />
+  <span aria-hidden="true" className="plano-trilho mt-[9px] block h-[6px] w-full overflow-hidden rounded-full">
+    <span className={`plano-barra block h-full rounded-full ${CORES[id].barra}`} style={{ width: `${preenchimento(campo, id)}%` }} />
   </span>
 );
 
@@ -29,12 +32,9 @@ export const BotaoAssinar = ({ id, escolhendo, aoEscolher, compacto = false }: B
       onClick={() => aoEscolher(id)}
       disabled={escolhendo !== null}
       aria-label={`Assinar o plano ${PLANOS[id].nome}`}
-      className={`flex w-full items-center justify-center gap-2 rounded-xl font-semibold transition-[background-color,border-color,transform] active:scale-[0.99] disabled:cursor-wait focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 ${
-        compacto ? "h-11 text-[14px]" : "h-[54px] text-[16px]"
-      } ${
-        destaque
-          ? "bg-[#2563EB] text-white shadow-[0_10px_24px_-8px_rgba(37,99,235,0.55)] hover:bg-[#1D4ED8]"
-          : "border border-[#CBD5E5] bg-white text-[#0B1B3F] hover:border-[#94A3B8] hover:bg-[#F8FAFD]"
+      data-destaque={destaque}
+      className={`plano-botao flex w-full items-center justify-center gap-2 rounded-[8px] font-semibold disabled:cursor-wait focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B66E4] ${
+        compacto ? "h-11 text-[14px]" : "h-12 text-[16px]"
       } ${escolhendo !== null && escolhendo !== id ? "opacity-60" : ""}`}
     >
       {escolhendo === id ? (
@@ -45,7 +45,7 @@ export const BotaoAssinar = ({ id, escolhendo, aoEscolher, compacto = false }: B
       ) : (
         <>
           Assinar {PLANOS[id].nome}
-          {destaque && !compacto && <ArrowRight size={18} aria-hidden="true" />}
+          {destaque && !compacto && <ArrowRight size={16} strokeWidth={2.25} aria-hidden="true" />}
         </>
       )}
     </button>
@@ -58,36 +58,35 @@ const CartaoDePlano = ({ id, escolhendo, aoEscolher }: Omit<BotaoProps, "compact
   return (
     <article
       aria-labelledby={`plano-${id}`}
-      className={`flex rounded-[28px] p-[9px] ${
-        destaque
-          ? "bg-[linear-gradient(160deg,#93C5FD_0%,#BFDBFE_35%,#60A5FA_100%)] shadow-[0_24px_60px_-20px_rgba(37,99,235,0.45)]"
-          : "bg-[linear-gradient(160deg,#DCE9FD_0%,#EDF3FE_50%,#D9E6FC_100%)] shadow-[0_20px_50px_-26px_rgba(30,58,138,0.35)]"
-      }`}
+      data-destaque={destaque}
+      className="plano-moldura flex rounded-[23px] p-[9px]"
     >
-      <div className="relative flex w-full flex-col rounded-[20px] bg-white px-5 pb-7 pt-8 sm:px-7">
+      <div className="plano-miolo relative flex w-full flex-col rounded-[14px] bg-white px-5 pb-6 pt-[30px] sm:px-6">
         {destaque && (
-          <span className="absolute right-0 top-0 rounded-bl-[14px] rounded-tr-[20px] bg-[#E4EEFF] px-4 py-2 text-[12px] font-semibold text-[#1D4ED8]">
+          <span className="plano-etiqueta absolute right-0 top-0 rounded-bl-[11px] rounded-tr-[13px] px-3.5 py-[5px] text-[11px] font-bold uppercase leading-[15px] tracking-[0.08em] text-[#0B4FC4]">
             Mais escolhido
           </span>
         )}
-        <h2 id={`plano-${id}`} className="text-[26px] font-semibold leading-none tracking-[-0.02em] text-[#0B1B3F]">{plano.nome}</h2>
-        <p className="mt-3 text-[15px] leading-[1.45] text-[#52627C] lg:min-h-[44px]">{plano.frase}</p>
-        <p className="mt-6 flex flex-wrap items-baseline gap-x-2 text-[#0B1B3F]">
-          <span className="text-[40px] font-semibold leading-none tracking-[-0.035em] tabular-nums lg:text-[36px] xl:text-[42px]">
+        <h2 id={`plano-${id}`} className={`${POPPINS} text-[24px] font-semibold leading-none tracking-[-0.02em] text-[#04204F]`}>{plano.nome}</h2>
+        <p className="mt-3 text-[15px] leading-[21px] text-[#4A5C7A] lg:min-h-[63px] xl:min-h-[42px]">{plano.frase}</p>
+        <p className="mt-4 flex flex-wrap items-baseline gap-x-1.5 text-[#04204F]">
+          <span className={`${POPPINS} whitespace-nowrap text-[39px] font-semibold leading-[1.15] tracking-[-0.035em] lg:text-[33px] xl:text-[39px]`}>
             {formatPlanPriceBRL(VELO_PLAN_PRICES[id].monthly)}
           </span>
-          <span className="text-[15px] text-[#52627C]">/mês</span>
+          <span className="text-[15px] text-[#4A5C7A]">/mês</span>
         </p>
-        <p className="mt-2 text-[14px] text-[#52627C]">Cobrado todo mês, sem fidelidade</p>
+        <p className="mt-1.5 text-[14px] leading-5 text-[#4A5C7A]">
+          Cobrado todo mês, <strong className="font-semibold text-[#04204F]">sem fidelidade</strong>
+        </p>
         <div className="mt-6">
           <BotaoAssinar id={id} escolhendo={escolhendo} aoEscolher={aoEscolher} />
         </div>
 
-        <dl className="mt-7 space-y-[18px] border-t border-[#E6ECF5] pt-6">
+        <dl className="mt-5 space-y-[15px] border-t border-[#E3E9F1] pt-5">
           {MEDIDORES.map((medidor) => (
             <div key={medidor.campo}>
-              <div className="flex items-baseline justify-between gap-3 text-[15px]">
-                <dt className="text-[#41506A]">{medidor.rotulo}</dt>
+              <div className="flex items-baseline justify-between gap-3 text-[15px] leading-[21px]">
+                <dt className="text-[#33476A]">{medidor.rotulo}</dt>
                 <dd className={`whitespace-nowrap font-semibold ${CORES[id].texto}`}>{valorDoLimite(medidor.campo, id, medidor.unidade)}</dd>
               </div>
               <Barra id={id} campo={medidor.campo} />
@@ -95,18 +94,18 @@ const CartaoDePlano = ({ id, escolhendo, aoEscolher }: Omit<BotaoProps, "compact
           ))}
         </dl>
 
-        <h3 className="mt-7 border-t border-[#E6ECF5] pt-6 text-[14px] font-semibold text-[#0B1B3F]">{plano.tituloDaLista}</h3>
-        <ul className="mt-4 space-y-3">
+        <h3 className="mt-[22px] border-t border-[#E3E9F1] pt-[18px] text-[12px] font-semibold uppercase leading-4 tracking-[0.06em] text-[#4A5C7A]">{plano.tituloDaLista}</h3>
+        <ul className="mt-3 space-y-2.5">
           {plano.itens.map((item) => (
-            <li key={item} className="flex gap-3 text-[15px] leading-[1.45] text-[#41506A]">
-              <Check size={18} strokeWidth={2.4} aria-hidden="true" className={`mt-[2px] shrink-0 ${CORES[id].check}`} />
+            <li key={item} className="flex gap-3 text-[15px] leading-[21px] text-[#33476A]">
+              <Check size={16} strokeWidth={2.5} aria-hidden="true" className={`mt-[3px] shrink-0 ${CORES[id].check}`} />
               {item}
             </li>
           ))}
         </ul>
         <a
           href="#comparar"
-          className="mt-auto inline-flex min-h-[44px] items-center gap-1.5 self-start pt-6 text-[15px] font-semibold text-[#1D4ED8] hover:underline"
+          className="mt-auto inline-flex min-h-[44px] items-center gap-1.5 self-start pt-5 text-[15px] font-semibold text-[#0B57D0] hover:underline"
         >
           Comparar todos os recursos
           <ArrowDown size={16} aria-hidden="true" />
@@ -117,7 +116,7 @@ const CartaoDePlano = ({ id, escolhendo, aoEscolher }: Omit<BotaoProps, "compact
 };
 
 const CartoesDePlano = (props: Omit<BotaoProps, "compacto" | "id">) => (
-  <div className="grid gap-6 lg:grid-cols-3 lg:gap-5 xl:gap-7">
+  <div className="grid gap-6 lg:grid-cols-3 lg:gap-5 xl:gap-[22px]">
     {ORDEM.map((id) => (
       <CartaoDePlano key={id} id={id} {...props} />
     ))}

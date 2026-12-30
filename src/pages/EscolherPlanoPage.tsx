@@ -11,14 +11,15 @@
 
   Admin também abre esta tela (prévia); cliente com plano é levado ao painel.
 */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, Info, LogOut, PackageOpen, Plus, ShieldCheck, Truck, Unlock } from "lucide-react";
+import { Info, PackageOpen, Plus, Store, Truck, Unlock } from "lucide-react";
 import { isFreshSignup, markOnboardingPending } from "@/components/onboarding/OnboardingModal";
-import { VeloLogo } from "@/components/VeloLogo";
 import IconeWhatsApp from "@/components/IconeWhatsApp";
 import CartoesDePlano from "@/components/planos/tela/CartoesDePlano";
+import FaixaDaGarantia from "@/components/planos/tela/FaixaDaGarantia";
 import TabelaDeComparacao from "@/components/planos/tela/TabelaDeComparacao";
+import TopoDosPlanos from "@/components/planos/tela/TopoDosPlanos";
 import { PERGUNTAS } from "@/components/planos/tela/dadosDaTela";
 import { VeloLoadingScreen } from "@/components/ui/velo-loading-screen";
 import { veloToast } from "@/components/ui/velo-toast";
@@ -48,123 +49,33 @@ const VANTAGENS = [
   { Icone: Unlock, titulo: "Sem fidelidade", texto: "Cancele a renovação quando quiser e use até o fim do período pago." },
 ];
 
-/* Conta logada, com a saída: sem ela, quem entrou no e-mail errado ficaria preso aqui. */
-const MenuDaConta = ({ email }: { email: string }) => {
-  const { signOut } = useAuth();
-  const [aberto, setAberto] = useState(false);
-  const raiz = useRef<HTMLDivElement>(null);
+/* Letra dos títulos deste topo: a mesma da página inicial nova e da referência. */
+const POPPINS = "[font-family:'Poppins',ui-sans-serif,system-ui,sans-serif]";
 
-  useEffect(() => {
-    if (!aberto) return;
-    const fora = (evento: PointerEvent) => {
-      if (!raiz.current?.contains(evento.target as Node)) setAberto(false);
-    };
-    const esc = (evento: KeyboardEvent) => {
-      if (evento.key === "Escape") setAberto(false);
-    };
-    document.addEventListener("pointerdown", fora);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("pointerdown", fora);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [aberto]);
-
-  const sair = async () => {
-    try {
-      await signOut();
-    } catch {
-      // Sessão já inválida no servidor: segue para o login do mesmo jeito.
-    }
-    window.location.replace("/login");
-  };
-
-  return (
-    <div ref={raiz} className="absolute right-4 sm:right-6">
-      <button
-        type="button"
-        onClick={() => setAberto((valor) => !valor)}
-        aria-expanded={aberto}
-        aria-label="Sua conta"
-        className="flex h-11 items-center gap-1.5 rounded-xl px-1.5 text-[#0B1B3F] hover:bg-[#F1F5FB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
-      >
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1E3A8A] text-[13px] font-semibold text-white">
-          {(email.slice(0, 2) || "V").toUpperCase()}
-        </span>
-        <ChevronDown size={16} aria-hidden="true" />
-      </button>
-      {aberto && (
-        <div className="absolute right-0 top-[52px] w-[260px] rounded-2xl border border-[#D5DEEC] bg-white p-2 shadow-[0_20px_50px_-20px_rgba(11,27,63,0.4)]">
-          <p className="truncate px-3 py-2 text-[13px] text-[#52627C]">{email}</p>
-          <button
-            type="button"
-            onClick={() => void sair()}
-            className="flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[15px] font-medium text-[#0B1B3F] hover:bg-[#F1F5FB]"
-          >
-            <LogOut size={17} aria-hidden="true" />
-            Sair da conta
-          </button>
-        </div>
-      )}
-    </div>
-  );
-};
-
-/* Faixa escura: os 7 dias da garantia desenhados em blocos. */
-const FaixaDaGarantia = () => (
-  <section
-    aria-label="Garantia de 7 dias"
-    className="grid items-center gap-8 rounded-[24px] bg-[radial-gradient(120%_160%_at_88%_10%,#2563EB_0%,#1E3A8A_38%,#0B1B3F_78%)] px-6 py-8 text-white sm:px-10 sm:py-10 lg:grid-cols-[1.25fr_1fr]"
-  >
-    <div>
-      <h2 className="max-w-[520px] text-[26px] font-semibold leading-[1.18] tracking-[-0.02em] sm:text-[32px]">
-        7 dias para conhecer a Velo por dentro e decidir
-      </h2>
-      <p className="mt-3 max-w-[520px] text-[16px] leading-[1.55] text-[#D3E1FB]">
-        Assine, use o painel completo e, se não for para você, peça o reembolso da assinatura nesse prazo.
-      </p>
-      <a
-        href="#planos"
-        className="mt-6 inline-flex h-12 items-center rounded-xl bg-white px-6 text-[16px] font-semibold text-[#0B1B3F] hover:bg-[#E8F0FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#1E3A8A]"
-      >
-        Escolher meu plano
-      </a>
-    </div>
-    <div aria-hidden="true" className="hidden sm:block lg:justify-self-end">
-      <div className="flex items-center gap-3">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#7DB4FF] px-3.5 py-1.5 text-[14px] font-semibold text-[#0B1B3F]">
-          <ShieldCheck size={16} />
-          Garantia
-        </span>
-        <span className="h-0 flex-1 border-t-2 border-dashed border-[#7DB4FF]/60" />
-      </div>
-      <div className="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2">
-        {[1, 2, 3, 4, 5, 6, 7].map((dia) => (
-          <span
-            key={dia}
-            className="flex aspect-square w-full items-center justify-center rounded-[10px] bg-[linear-gradient(160deg,#60A5FA,#2563EB)] text-[15px] font-semibold text-white sm:w-[48px]"
-          >
-            {dia}
-          </span>
-        ))}
-      </div>
-      <p className="mt-3 text-[14px] text-[#D3E1FB]">dias a partir do pagamento</p>
-    </div>
-  </section>
-);
-
-/* Só números do banco; sem resposta, a linha não aparece. */
+/*
+  Selo no lugar da nota "4,7 / 5" da referência: a Velo não tem nota de avaliação, então
+  entram só números do banco. A altura fica reservada para o título não pular.
+*/
 const NumerosReais = () => {
   const { produtos, assinantesAtivos } = useLandingStats();
-  const partes = [
-    assinantesAtivos && `${assinantesAtivos.toLocaleString("pt-BR")} lojistas com plano ativo`,
-    produtos && `${produtos.toLocaleString("pt-BR")} produtos no catálogo`,
-  ].filter(Boolean);
-  if (!partes.length) return null;
+  const lojistas = assinantesAtivos ? `${assinantesAtivos.toLocaleString("pt-BR")} lojistas ativos` : "";
+  const catalogo = produtos ? `${produtos.toLocaleString("pt-BR")} produtos` : "";
   return (
-    <p className="mx-auto mb-5 w-fit rounded-2xl border border-[#D5DEEC] bg-white px-4 py-1.5 text-[14px] text-[#41506A]">
-      {partes.join(" e ")}
-    </p>
+    <div className="flex min-h-[28px] justify-center">
+      {(lojistas || catalogo) && (
+        <p className="flex h-[28px] items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E4EAF2] bg-white px-3 text-[12px] text-[#4A5C7A] shadow-[0_1px_3px_rgba(4,32,79,0.07)] sm:gap-2 sm:px-3.5 sm:text-[14px]">
+          <Store size={15} strokeWidth={2.25} aria-hidden="true" className="shrink-0 text-[#F59E0B]" />
+          {lojistas && <span className="font-semibold text-[#04204F]">{lojistas}</span>}
+          {lojistas && catalogo && <span aria-hidden="true" className="size-1 shrink-0 rounded-full bg-[#A9B8CE]" />}
+          {catalogo && (
+            <span>
+              {catalogo}
+              <span className="max-[359px]:hidden"> no catálogo</span>
+            </span>
+          )}
+        </p>
+      )}
+    </div>
   );
 };
 
@@ -246,16 +157,16 @@ const EscolherPlanoPage = () => {
 
   return (
     <div className="min-h-[100dvh] bg-white text-[#0B1B3F]">
-      <header className="sticky top-0 z-30 border-b border-[#E6ECF5] bg-white">
-        <div className="relative mx-auto flex h-16 max-w-[1440px] items-center px-4 sm:justify-center sm:px-6">
-          <VeloLogo size="sm" />
-          <MenuDaConta email={user.email ?? ""} />
-        </div>
-      </header>
+      <TopoDosPlanos email={user.email ?? ""} />
 
       <main>
-        <div className="bg-[linear-gradient(180deg,#FFFFFF_0%,#F3F7FF_28%,#DCE8FE_62%,#FFFFFF_100%)]">
-          <div className="mx-auto max-w-[1240px] px-4 pb-14 pt-10 sm:px-6 sm:pt-14">
+        <div className="relative isolate bg-[linear-gradient(180deg,#FBFCFF_0%,#F3F7FF_28%,#DCE8FE_62%,#FFFFFF_100%)]">
+          {/* Listras finas nas laterais do topo, como na referência. */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px] bg-[repeating-linear-gradient(90deg,rgba(120,170,225,0.16)_0_1px,transparent_1px_37px)] [mask-composite:intersect] [mask-image:linear-gradient(90deg,#000,transparent_30%,transparent_70%,#000),linear-gradient(180deg,#000_35%,transparent)]"
+          />
+          <div className="mx-auto max-w-[1280px] px-4 pb-14 pt-8 sm:px-6 sm:pt-11">
             {previa && (
               <p className="mx-auto mb-6 flex w-fit items-center gap-2 rounded-xl bg-[#FFF6D3] px-4 py-2 text-[14px] text-[#6B5714]">
                 Prévia: sua conta entra no painel sem assinar.
@@ -264,11 +175,11 @@ const EscolherPlanoPage = () => {
             )}
             <div className="text-center">
               <NumerosReais />
-              <h1 className="mx-auto max-w-[900px] text-balance text-[38px] font-semibold leading-[1.06] tracking-[-0.035em] sm:text-[56px] lg:text-[64px]">
-                Escolha seu plano e comece a vender
+              <h1 className={`${POPPINS} mx-auto mt-4 text-balance text-[34px] font-semibold leading-[1.12] tracking-[-0.025em] text-[#04204F] sm:text-[46px] lg:text-[56px]`}>
+                Um plano para cada fase da sua loja
               </h1>
-              <p className="mx-auto mt-4 max-w-[560px] text-[17px] leading-[1.5] text-[#41506A] sm:text-[19px]">
-                O painel abre assim que o pagamento é confirmado.
+              <p className="mx-auto mt-3 max-w-[560px] text-balance text-[16px] leading-[1.5] text-[#3D4F6E] sm:text-[18px]">
+                Garantia de 7 dias e acesso assim que o pagamento cair
               </p>
             </div>
 
@@ -279,7 +190,7 @@ const EscolherPlanoPage = () => {
               </p>
             )}
 
-            <div className="mt-9">
+            <div className="mt-7">
               <FaixaDaGarantia />
             </div>
 

@@ -66,7 +66,7 @@ const TabelaDeComparacao = ({ escolhendo, aoEscolher }: Props) => {
         </div>
 
         <div role="table" aria-label="Comparação dos planos da Velo" className="mt-8">
-          <div role="rowgroup" className="sticky top-16 z-20 bg-white shadow-[0_14px_18px_-18px_rgba(11,27,63,0.45)]">
+          <div role="rowgroup" className="sticky top-12 z-20 bg-white shadow-[0_14px_18px_-18px_rgba(11,27,63,0.45)]">
             <div role="row" className={`${COLUNAS} border-b border-[#D5DEEC]`}>
               <span role="columnheader" className="hidden items-end pb-5 text-[14px] font-medium text-[#52627C] md:flex">Recursos</span>
               {ORDEM.map((id) => (
