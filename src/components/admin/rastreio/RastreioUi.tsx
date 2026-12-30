@@ -1,10 +1,8 @@
 import type { ReactNode } from "react";
 import { AlertTriangle, Info, type LucideIcon, RotateCw } from "lucide-react";
 import { AtShimmer } from "@/components/admin/AdminAtelier";
-import { int } from "@/lib/adminRastreioAcessos";
 
-/* Peças comuns das abas do Rastreio (admin novo). */
-
+/* Peças da tela de Trackeamento (Números). As abas do Rastreio usam RasUi.tsx. */
 
 /** Barra de resumo: número principal à esquerda, controles à direita. */
 export const TrkToolbar = ({
@@ -92,22 +90,6 @@ export const TrkStats = ({ items, loading }: { items: TrkStatItem[]; loading?: b
   </div>
 );
 
-/** Variação contra o período anterior: "↑ 12% vs ontem até esta hora". */
-export const TrkDelta = ({ now, before, comparedTo }: { now: number; before: number; comparedTo: string }) => {
-  const diff = now - before;
-  if (diff === 0) return <span>o mesmo que {comparedTo}</span>;
-  const up = diff > 0;
-  const pct = before > 0 ? `${Math.round((Math.abs(diff) / before) * 100)}%` : int(Math.abs(diff));
-  return (
-    <span title={`Agora: ${int(now)} · Antes: ${int(before)}`}>
-      <span className={up ? "trk-up" : "trk-down"}>
-        {up ? "↑" : "↓"} {pct}
-      </span>{" "}
-      · {int(before)} {comparedTo}
-    </span>
-  );
-};
-
 export const TrkMessage = ({
   tone = "info",
   children,
@@ -128,36 +110,3 @@ export const TrkMessage = ({
     ) : null}
   </div>
 );
-
-/** Lista com barra proporcional (páginas, saídas, motivos). */
-export const TrkBarList = ({
-  rows,
-  empty,
-  color,
-}: {
-  rows: Array<{ key: string; name: ReactNode; sub?: ReactNode; value: number; extra?: ReactNode }>;
-  empty: string;
-  color?: string;
-}) => {
-  if (!rows.length) return <p className="trk-empty">{empty}</p>;
-  const max = Math.max(1, ...rows.map((row) => row.value));
-  return (
-    <ol className="trk-rows">
-      {rows.map((row) => (
-        <li key={row.key} className="trk-row">
-          <div className="min-w-0">
-            <p className="trk-row-name">{row.name}</p>
-            {row.sub ? <p className="trk-row-sub">{row.sub}</p> : null}
-          </div>
-          <p className="trk-row-value">
-            {int(row.value)}
-            {row.extra ? <small>{row.extra}</small> : null}
-          </p>
-          <div className="trk-row-bar" aria-hidden="true">
-            <span style={{ width: `${Math.max((row.value / max) * 100, 2)}%`, background: color }} />
-          </div>
-        </li>
-      ))}
-    </ol>
-  );
-};

@@ -1,7 +1,7 @@
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, MousePointerClick, X } from "lucide-react";
 import { int, isTimeout } from "@/lib/adminRastreioAcessos";
+import { FUNIL_VENDER_ATIVO } from "@/lib/entradaDoFunil";
 import {
   type Aparelho,
   type Gravidade,
@@ -15,11 +15,12 @@ import {
   montarFluxo,
   recomendacaoDoPasso,
 } from "@/lib/fluxoDoVender";
-import { TrkCard, TrkMessage, TrkStats, TrkToolbar } from "./RastreioUi";
+import { RasAviso, RasCabeca, RasCorpo, RasInfo, RasLinhasCarregando, RasNome, RasNumeros, RasSelect } from "./RasUi";
 
 /*
   Aba "Página de vendas" do Rastreio: o /vender tela por tela, com a foto de
-  cada tela, quantas pessoas chegam, quantas saem e o que fazer com ela.
+  cada tela, quantas pessoas chegam, quantas saem e, na tela escolhida, o que
+  fazer com ela.
   Regras e números em src/lib/fluxoDoVender.ts.
 */
 
@@ -30,7 +31,7 @@ const PERIODOS = [
   { value: "30", label: "Últimos 30 dias" },
 ];
 
-const APARELHOS = [
+const APARELHOS: Array<{ value: Aparelho; label: string }> = [
   { value: "", label: "Todos" },
   { value: "mobile", label: "Celular" },
   { value: "desktop", label: "Computador" },
@@ -45,27 +46,14 @@ const ROTULO: Record<Gravidade, string> = {
 
 const pct = (a: number, base: number) => (base ? `${Math.round((a / base) * 100)}%` : "—");
 
-const Select = ({ label, value, options, onChange }: { label: string; value: string; options: Array<{ value: string; label: string }>; onChange: (v: string) => void }) => (
-  <label className="at-select">
-    {label}
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  </label>
-);
-
 const Selo = ({ g }: { g: Gravidade }) => (
-  <span className="vf-selo" data-g={g}>
+  <span className="ras-selo" data-g={g}>
     {ROTULO[g]}
   </span>
 );
 
 const Tela = ({ id, nome }: { id: string; nome: string }) => (
-  <img className="vf-tela" src={imagemDaEtapa(id)} alt={`Tela "${nome}" no celular`} loading="lazy" decoding="async" width={390} height={844} />
+  <img className="ras-tela" src={imagemDaEtapa(id)} alt={`Tela "${nome}" no celular`} loading="lazy" decoding="async" width={390} height={844} />
 );
 
 const VenderFluxoTab = () => {
@@ -95,202 +83,167 @@ const VenderFluxoTab = () => {
     passos.find((p) => p.etapa.id === escolhida) ?? atritos[0] ?? passos[0];
 
   const chegaramAosPlanos = passos.find((p) => p.etapa.id === "planos")?.chegaram ?? 0;
+  const noVideo = passos.find((p) => p.etapa.id === "video")?.chegaram ?? 0;
+  const abriram = fluxo?.abriram ?? 0;
+  const numero = (n: number) => ({
+    valor: fluxo ? int(n) : "—",
+    fatia: abriram ? pct(n, abriram) : undefined,
+    parte: abriram ? n / abriram : 0,
+  });
+  const planos = Object.entries(fluxo?.planos ?? {})
+    .map(([plano, n]) => `${plano === "pro" ? "Pro" : plano === "base" ? "Base" : plano} ${int(n)}`)
+    .join(" · ");
 
   return (
-    <div className="trk-stack">
-      <TrkToolbar
-        icon={MousePointerClick}
-        value={fluxo ? int(fluxo.abriram) : "—"}
-        label="pessoas abriram a página de vendas"
-        loading={carregando}
-      >
-        <div className="trk-filters">
-          <Select label="Período" value={dias} options={PERIODOS} onChange={setDias} />
-          <Select label="Aparelho" value={aparelho} options={APARELHOS} onChange={(v) => setAparelho(v as Aparelho)} />
-        </div>
-      </TrkToolbar>
+    <>
+      <RasCabeca titulo="Onde as pessoas param no /vender" apoio="A página de vendas, tela por tela">
+        <RasSelect periodo rotulo="Período" valor={dias} opcoes={PERIODOS} onChange={setDias} />
+      </RasCabeca>
 
-      {consulta.error ? (
-        <TrkMessage tone="error" onRetry={() => void consulta.refetch()}>
-          {isTimeout(consulta.error)
-            ? "O banco demorou demais para responder. Tente um período menor."
-            : "Não deu para carregar o fluxo da página de vendas."}
-        </TrkMessage>
-      ) : null}
-
-      {semDados ? (
-        <TrkMessage>
-          Ainda não há passos medidos neste período. A medição tela por tela começou em 03/12/2026: os números
-          aparecem aqui assim que as pessoas passarem pelo /vender com a versão nova no ar. Enquanto isso, as fotos
-          abaixo mostram o fluxo como ele está hoje.
-        </TrkMessage>
-      ) : null}
-
-      <TrkStats
-        loading={carregando}
-        items={[
+      <RasNumeros
+        carregando={carregando}
+        itens={[
+          { rotulo: "Abriram", valor: fluxo ? int(abriram) : "—", parte: abriram ? 1 : 0, info: "Pessoas que viram a primeira tela." },
           {
-            label: "Abriram",
-            color: "var(--trk-visit)",
-            value: fluxo ? int(fluxo.abriram) : "—",
-            foot: "viram a primeira tela",
-          },
-          {
-            label: "Chegaram aos planos",
-            value: fluxo ? int(chegaramAosPlanos) : "—",
-            foot: fluxo ? `${pct(chegaramAosPlanos, fluxo.abriram)} de quem abriu` : null,
+            ...numero(chegaramAosPlanos),
+            rotulo: "Viram os planos",
             info: "Pessoas que passaram por todas as telas até a escolha do plano.",
           },
           {
-            label: "Escolheram um plano",
-            color: "var(--trk-login)",
-            value: fluxo ? int(fluxo.escolheramPlano) : "—",
-            foot: fluxo
-              ? Object.entries(fluxo.planos)
-                  .map(([plano, n]) => `${plano === "pro" ? "Pro" : plano === "base" ? "Base" : plano} ${int(n)}`)
-                  .join(" · ") || "nenhum ainda"
-              : null,
+            ...numero(fluxo?.escolheramPlano ?? 0),
+            rotulo: "Escolheram plano",
+            info: planos ? `Por plano: ${planos}.` : "Ninguém escolheu um plano neste período.",
           },
           {
-            label: "Criaram a conta",
-            color: "var(--trk-signup)",
-            value: fluxo ? int(fluxo.criaramConta) : "—",
-            foot: fluxo ? `${pct(fluxo.criaramConta, fluxo.abriram)} de quem abriu` : null,
+            ...numero(fluxo?.criaramConta ?? 0),
+            rotulo: "Criaram a conta",
             info: "Cadastro concluído no mesmo aparelho depois de abrir a página de vendas.",
           },
         ]}
       />
 
-      <TrkCard
-        title="O fluxo, tela por tela"
-        hint="Toque numa tela para ver o detalhe. Entre uma tela e outra, quantos saíram."
-        info={`Cada pessoa conta uma vez por tela. Com menos de ${BASE_MINIMA_DO_VENDER} pessoas numa tela, a perda ainda não é confiável.`}
-      >
-        <div className="vf-trilha" role="list">
-          {passos.map((passo, i) => {
-            const g = gravidadeDoPasso(passo);
-            const ultima = i === passos.length - 1;
-            return (
-              <Fragment key={passo.etapa.id}>
-                <button
-                  type="button"
-                  role="listitem"
-                  className="vf-passo"
-                  data-ativo={selecionado?.etapa.id === passo.etapa.id || undefined}
-                  onClick={() => setEscolhida(passo.etapa.id)}
-                >
-                  <span className="vf-passo-n">{i + 1}</span>
-                  <Tela id={passo.etapa.id} nome={passo.etapa.nome} />
-                  <span className="vf-passo-nome">{passo.etapa.nome}</span>
-                  <span className="vf-passo-num">
-                    <strong>{int(passo.chegaram)}</strong> {pct(passo.chegaram, fluxo?.abriram ?? 0)}
-                  </span>
-                  <span className="vf-barra" aria-hidden="true">
-                    <span style={{ width: `${fluxo?.abriram ? (passo.chegaram / fluxo.abriram) * 100 : 0}%` }} />
-                  </span>
-                </button>
-                <div className="vf-ligacao" data-g={g} aria-label={ultima ? `${int(passo.sairam)} saíram sem escolher plano` : `${int(passo.sairam)} saíram nesta tela`}>
-                  {ultima ? <X aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
-                  <span>{passo.chegaram ? `−${int(passo.sairam)}` : ""}</span>
-                  <small>{passo.chegaram ? `${Math.round(passo.perda * 100)}%` : ""}</small>
-                </div>
-              </Fragment>
-            );
-          })}
-          {fluxo?.passos.length ? (
-            <div className="vf-fim">
-              <span>Escolheram plano</span>
-              <strong>{int(fluxo?.escolheramPlano ?? 0)}</strong>
-              <span>Criaram conta</span>
-              <strong>{int(fluxo?.criaramConta ?? 0)}</strong>
-            </div>
+      <RasCorpo>
+        <div className="ras-linha">
+          <RasSelect<Aparelho> rotulo="Aparelho" valor={aparelho} opcoes={APARELHOS} onChange={setAparelho} />
+        </div>
+
+        {consulta.error ? (
+          <RasAviso erro onRetry={() => void consulta.refetch()}>
+            {isTimeout(consulta.error)
+              ? "O banco demorou demais para responder. Tente um período menor."
+              : "Não deu para carregar o fluxo da página de vendas."}
+          </RasAviso>
+        ) : null}
+
+        {semDados ? (
+          <RasAviso>
+            Ninguém passou pelo /vender neste período.
+            {FUNIL_VENDER_ATIVO ? " A medição tela por tela começou em 03/12/2026." : " A página está suspensa: os visitantes não são mais levados até ela."}
+          </RasAviso>
+        ) : null}
+
+        <div className="ras-lado-a-lado">
+          <div className="ras-tabela-caixa">
+            <table className="ras-tabela">
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <span className="ras-junto">
+                      Tela
+                      <RasInfo rotulo="Como ler">
+                        Cada pessoa conta uma vez por tela. Com menos de {BASE_MINIMA_DO_VENDER} pessoas numa tela, a perda ainda não é
+                        confiável. Escolha uma tela para ver o detalhe.
+                      </RasInfo>
+                    </span>
+                  </th>
+                  <th scope="col" className="num">
+                    Chegaram
+                  </th>
+                  <th scope="col" className="num">
+                    Saíram
+                  </th>
+                  <th scope="col" className="num ras-so-largo">
+                    Tempo típico
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {carregando ? (
+                  <RasLinhasCarregando colunas={4} linhas={8} />
+                ) : (
+                  passos.map((passo, i) => {
+                    const g = gravidadeDoPasso(passo);
+                    const ativo = selecionado?.etapa.id === passo.etapa.id;
+                    return (
+                      <tr key={passo.etapa.id} data-ativo={ativo || undefined}>
+                        <td>
+                          <button type="button" className="ras-passo" aria-pressed={ativo} onClick={() => setEscolhida(passo.etapa.id)}>
+                            <img src={imagemDaEtapa(passo.etapa.id)} alt="" loading="lazy" decoding="async" width={390} height={844} />
+                            <RasNome
+                              nome={`${i + 1}. ${passo.etapa.nome}`}
+                              sub={g === "alta" || g === "atencao" ? recomendacaoDoPasso(passo).titulo : undefined}
+                            />
+                          </button>
+                        </td>
+                        <td className="num">
+                          {int(passo.chegaram)}
+                          {abriram ? <small>{pct(passo.chegaram, abriram)}</small> : null}
+                        </td>
+                        <td className="num" data-g={g}>
+                          {int(passo.sairam)}
+                          {passo.chegaram ? <small>{pct(passo.sairam, passo.chegaram)}</small> : null}
+                        </td>
+                        <td className="num ras-so-largo">{formatarTempo(passo.tempoMediano)}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {selecionado ? (
+            <aside className="ras-detalhe" aria-live="polite">
+              <div className="ras-detalhe-topo">
+                <h2>{selecionado.etapa.nome}</h2>
+                <Selo g={gravidadeDoPasso(selecionado)} />
+              </div>
+              <Tela id={selecionado.etapa.id} nome={selecionado.etapa.nome} />
+              <dl>
+                <dt>O que mostra</dt>
+                <dd>{selecionado.etapa.resumo}</dd>
+                <dt>O que pede da pessoa</dt>
+                <dd>{selecionado.etapa.esforco}</dd>
+                <dt>{selecionado.etapa.id === "planos" ? "Escolheram plano" : "Seguiram"}</dt>
+                <dd>
+                  {int(selecionado.seguiram)} de {int(selecionado.chegaram)}
+                  {selecionado.tempoMediano !== null ? `, em ${formatarTempo(selecionado.tempoMediano)}` : ""}
+                </dd>
+                <dt>{recomendacaoDoPasso(selecionado).titulo}</dt>
+                <dd>{recomendacaoDoPasso(selecionado).texto}</dd>
+              </dl>
+            </aside>
           ) : null}
         </div>
-      </TrkCard>
 
-      {selecionado ? (
-        <div className="trk-grid-2">
-          <TrkCard title={`${passos.indexOf(selecionado) + 1}. ${selecionado.etapa.nome}`} aside={<Selo g={gravidadeDoPasso(selecionado)} />}>
-            <div className="vf-detalhe">
-              <Tela id={selecionado.etapa.id} nome={selecionado.etapa.nome} />
-              <div className="min-w-0">
-                <p className="vf-resumo">{selecionado.etapa.resumo}</p>
-                <dl className="vf-numeros">
-                  <div>
-                    <dt>Chegaram</dt>
-                    <dd>{int(selecionado.chegaram)}</dd>
-                  </div>
-                  <div>
-                    <dt>{selecionado.etapa.id === "planos" ? "Escolheram plano" : "Seguiram"}</dt>
-                    <dd>{int(selecionado.seguiram)}</dd>
-                  </div>
-                  <div>
-                    <dt>Saíram aqui</dt>
-                    <dd data-g={gravidadeDoPasso(selecionado)}>
-                      {int(selecionado.sairam)} <small>{pct(selecionado.sairam, selecionado.chegaram)}</small>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Tempo típico</dt>
-                    <dd>{formatarTempo(selecionado.tempoMediano)}</dd>
-                  </div>
-                </dl>
-                <p className="vf-rotulo">O que ela pede da pessoa</p>
-                <p className="vf-texto">{selecionado.etapa.esforco}</p>
-                <div className="vf-reco" data-g={gravidadeDoPasso(selecionado)}>
-                  <p className="vf-rotulo">{recomendacaoDoPasso(selecionado).titulo}</p>
-                  <p className="vf-texto">{recomendacaoDoPasso(selecionado).texto}</p>
-                </div>
-              </div>
-            </div>
-          </TrkCard>
-
-          <div className="trk-stack">
-            <TrkCard title="Onde as pessoas param" hint="Telas que mais perdem gente, da maior saída para a menor.">
-              {atritos.length ? (
-                <ol className="vf-atritos">
-                  {atritos.map((p) => (
-                    <li key={p.etapa.id}>
-                      <button type="button" onClick={() => setEscolhida(p.etapa.id)}>
-                        <span className="vf-atrito-nome">
-                          {p.etapa.nome}
-                          <small>{recomendacaoDoPasso(p).titulo}</small>
-                        </span>
-                        <span className="vf-atrito-num" data-g={gravidadeDoPasso(p)}>
-                          −{int(p.sairam)} <small>{Math.round(p.perda * 100)}%</small>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="trk-empty">
-                  {passos.some((p) => gravidadeDoPasso(p) === "pouco")
-                    ? `Ainda sem telas com ${BASE_MINIMA_DO_VENDER}+ pessoas para apontar atrito.`
-                    : "Nenhuma tela perde 20% ou mais. O fluxo está segurando bem."}
-                </p>
-              )}
-            </TrkCard>
-
-            {fluxo?.vsl ? (
-              <TrkCard title="Quanto do vídeo assistem" hint="De quem chegou à tela do vídeo.">
-                <ol className="vf-vsl">
-                  {fluxo.vsl.map((m) => (
-                    <li key={m.marco}>
-                      <span>{m.marco === 0 ? "Deu play" : `${m.marco}%`}</span>
-                      <span className="vf-barra" aria-hidden="true">
-                        <span style={{ width: `${(m.pessoas / Math.max(1, passos.find((p) => p.etapa.id === "video")?.chegaram ?? 1)) * 100}%` }} />
-                      </span>
-                      <strong>{int(m.pessoas)}</strong>
-                    </li>
-                  ))}
-                </ol>
-              </TrkCard>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-    </div>
+        {fluxo?.vsl ? (
+          <section className="ras-caixa">
+            <h2>Quanto do vídeo assistem</h2>
+            <ol className="ras-video">
+              {fluxo.vsl.map((m) => (
+                <li key={m.marco}>
+                  <span>{m.marco === 0 ? "Deu play" : `${m.marco}%`}</span>
+                  <span className="ras-barra" aria-hidden="true">
+                    <i style={{ width: `${(m.pessoas / Math.max(1, noVideo)) * 100}%` }} />
+                  </span>
+                  <b>{int(m.pessoas)}</b>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ) : null}
+      </RasCorpo>
+    </>
   );
 };
 

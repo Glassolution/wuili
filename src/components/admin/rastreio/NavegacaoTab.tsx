@@ -1,10 +1,9 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Compass } from "lucide-react";
-import { AtSegmented, AtShimmer } from "@/components/admin/AdminAtelier";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { AtShimmer } from "@/components/admin/AdminAtelier";
 import { supabase } from "@/integrations/supabase/client";
-import { TrkBarList, TrkCard, TrkMessage, TrkStats, TrkToolbar } from "./RastreioUi";
+import { RasAviso, RasCabeca, RasCorpo, RasLegenda, RasNome, RasNumeros, RasSelect, RasTabela, RasTroca } from "./RasUi";
 import { int } from "@/lib/adminRastreioAcessos";
 
 type TrafficRow = { dia: string; sessoes: number; usuarios: number; mobile_usuarios: number; desktop_usuarios: number; page_views: number };
@@ -16,10 +15,10 @@ type SignupRow = { evento: string; detalhe: string | null; total: number; visita
 
 type Dias = "7" | "14" | "30" | "90";
 const PERIODOS: Array<{ value: Dias; label: string }> = [
-  { value: "7", label: "7 dias" },
-  { value: "14", label: "14 dias" },
-  { value: "30", label: "30 dias" },
-  { value: "90", label: "90 dias" },
+  { value: "7", label: "Últimos 7 dias" },
+  { value: "14", label: "Últimos 14 dias" },
+  { value: "30", label: "Últimos 30 dias" },
+  { value: "90", label: "Últimos 90 dias" },
 ];
 
 const ROTULO_EVENTO: Record<string, string> = {
@@ -56,9 +55,27 @@ const NOME_TELA: Array<[RegExp, string]> = [
 ];
 const nomeTela = (path: string) => NOME_TELA.find(([re]) => re.test(path))?.[1] ?? null;
 
-const COR = { azul: "#3b82f6", cinza: "#8b8b93", verde: "#22c55e", vermelho: "#ef4444", laranja: "#f59e0b" };
-const GRID = "rgba(140,140,150,0.16)";
-const TICK = { fontSize: 11.5, fill: "#8b8b93" };
+const GRID = "var(--ras-traco)";
+const TICK = { fontSize: 11.5, fill: "var(--ras-tinta-3)" };
+const EIXO = { tick: TICK, axisLine: false, tickLine: false } as const;
+const MARGEM = { top: 6, right: 4, left: -18, bottom: 0 };
+
+/** Um gráfico por vez: o nome de cada série é também a legenda. */
+const GRAFICOS = {
+  pessoas: { label: "Pessoas por dia", series: [{ key: "usuarios", label: "Pessoas", color: "var(--ras-1)" }, { key: "sessoes", label: "Sessões", color: "var(--ras-2)" }] },
+  aparelhos: { label: "Aparelho", series: [{ key: "mobile_usuarios", label: "Celular", color: "var(--ras-1)" }, { key: "desktop_usuarios", label: "Computador", color: "var(--ras-2)" }] },
+  assinantes: { label: "Assinantes", series: [{ key: "novos_pagantes", label: "Novos", color: "var(--ras-1)" }, { key: "cancelamentos", label: "Cancelamentos", color: "var(--ras-2)" }, { key: "reembolsos", label: "Reembolsos", color: "var(--ras-4)" }] },
+} as const;
+type Grafico = keyof typeof GRAFICOS;
+const OPCOES_GRAFICO = (Object.keys(GRAFICOS) as Grafico[]).map((value) => ({ value, label: GRAFICOS[value].label }));
+
+type Lista = "telas" | "saidas" | "cadastro" | "reembolso";
+const OPCOES_LISTA: Array<{ value: Lista; label: string }> = [
+  { value: "telas", label: "Telas mais vistas" },
+  { value: "saidas", label: "Onde saem" },
+  { value: "cadastro", label: "Cadastro e login" },
+  { value: "reembolso", label: "Motivos de reembolso" },
+];
 
 const fmtDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 
@@ -72,31 +89,22 @@ const rpc = async <T,>(name: string, args: Record<string, unknown>): Promise<T[]
 
 const tooltipProps = {
   contentStyle: {
-    background: "var(--at-card)",
-    border: "1px solid var(--at-card-line)",
+    background: "var(--ras-cartao)",
+    border: "1px solid var(--ras-traco)",
     borderRadius: 12,
     fontSize: 12.5,
-    color: "var(--at-text)",
-    boxShadow: "0 14px 30px -12px rgba(0,0,0,0.45)",
+    color: "var(--ras-tinta)",
+    boxShadow: "0 12px 28px -14px rgba(0,0,0,0.35)",
   },
-  labelStyle: { color: "var(--at-text)", fontWeight: 500, marginBottom: 4 },
+  labelStyle: { color: "var(--ras-tinta)", fontWeight: 500, marginBottom: 4 },
   itemStyle: { padding: 0 },
-  cursor: { stroke: "var(--at-text-4)", strokeDasharray: "3 3" },
+  cursor: { stroke: "var(--ras-tinta-3)", strokeDasharray: "3 3" },
 };
-
-const Legend = ({ items }: { items: Array<{ label: string; color: string }> }) => (
-  <ul className="trk-legend">
-    {items.map((item) => (
-      <li key={item.label}>
-        <span className="h-[3px] w-4 rounded-full" style={{ background: item.color }} aria-hidden="true" />
-        {item.label}
-      </li>
-    ))}
-  </ul>
-);
 
 const NavegacaoTab = () => {
   const [dias, setDias] = useState<Dias>("30");
+  const [grafico, setGrafico] = useState<Grafico>("pessoas");
+  const [lista, setLista] = useState<Lista>("telas");
   const days = Number(dias);
 
   const traffic = useQuery({ queryKey: ["admin-traffic", days], queryFn: () => rpc<TrafficRow>("rpc_admin_traffic_daily", { p_days: days }) });
@@ -134,198 +142,151 @@ const NavegacaoTab = () => {
       .sort((a, b) => b.pessoas - a.pessoas);
   }, [signup.data]);
 
+  const tela = (path: string) => <RasNome nome={nomeTela(path) ?? path} sub={nomeTela(path) ? path : undefined} />;
   const erro = [traffic, paying, topPages, exits, signup, reasons].find((q) => q.isError);
-  const chartLoading = (q: { isLoading: boolean }) => (q.isLoading ? <AtShimmer className="h-[240px] w-full opacity-60" /> : null);
+  const { series } = GRAFICOS[grafico];
+  const carregandoGrafico = grafico === "assinantes" ? paying.isLoading : traffic.isLoading;
+  const n = (valor: number | undefined, consulta: { isError: boolean }) => (consulta.isError ? "—" : int(Number(valor ?? 0)));
 
   return (
     <>
-      <TrkToolbar
-        icon={Compass}
-        value={int(Number(hoje?.usuarios ?? 0))}
-        label={`pessoas usaram a Velo hoje · ${int(Number(hoje?.sessoes ?? 0))} sessões`}
-        loading={traffic.isLoading}
-      >
-        <AtSegmented<Dias> label="Período" value={dias} onChange={setDias} options={PERIODOS} />
-      </TrkToolbar>
+      <RasCabeca titulo="Como as pessoas usam a Velo" apoio="Quem entrou, por onde navegou e onde parou">
+        <RasSelect<Dias> periodo rotulo="Período" valor={dias} opcoes={PERIODOS} onChange={setDias} />
+      </RasCabeca>
 
-      <div className="trk-stack">
+      <RasNumeros
+        carregando={traffic.isLoading || paying.isLoading}
+        itens={[
+          { rotulo: "Pessoas hoje", valor: n(hoje?.usuarios, traffic), nota: `${n(hoje?.sessoes, traffic)} sessões` },
+          {
+            rotulo: "Assinantes",
+            valor: n(hojePaying?.ativos_no_dia, paying),
+            nota: `${n(hojePaying?.novos_pagantes, paying)} ${Number(hojePaying?.novos_pagantes) === 1 ? "novo" : "novos"} hoje`,
+            info: "Assinantes pagantes ativos hoje.",
+          },
+          {
+            rotulo: "Pelo celular",
+            valor: share(celular),
+            parte: aparelhos ? celular / aparelhos : 0,
+            info: `No período: ${int(celular)} acessos pelo celular e ${int(computador)} pelo computador (${share(computador)}).`,
+          },
+          {
+            rotulo: "Páginas vistas",
+            valor: n(paginasVistas, traffic),
+            nota: `em ${days} dias`,
+            info: "Quantas telas foram abertas no período, somando todas as pessoas.",
+          },
+        ]}
+      />
+
+      <RasCorpo>
         {erro ? (
-          <TrkMessage tone="error" onRetry={() => void erro.refetch()}>
+          <RasAviso erro onRetry={() => void erro.refetch()}>
             Parte dos números não carregou.
-          </TrkMessage>
+          </RasAviso>
         ) : null}
 
-        <TrkStats
-          loading={traffic.isLoading || paying.isLoading}
-          items={[
-            {
-              label: "Assinantes pagantes",
-              value: int(Number(hojePaying?.ativos_no_dia ?? 0)),
-              foot: `${int(Number(hojePaying?.novos_pagantes ?? 0))} novos hoje`,
-            },
-            { label: "Pelo celular", color: COR.azul, value: share(celular), foot: `${int(celular)} acessos no período` },
-            { label: "Pelo computador", color: COR.cinza, value: share(computador), foot: `${int(computador)} acessos no período` },
-            {
-              label: "Páginas vistas",
-              value: int(paginasVistas),
-              foot: `nos últimos ${days} dias`,
-              info: "Quantas telas foram abertas no período, somando todas as pessoas.",
-            },
-          ]}
-        />
-
-        <TrkCard
-          title="Pessoas por dia"
-          info="Pessoas diferentes que entraram na Velo em cada dia, e quantas sessões abriram."
-          aside={<Legend items={[{ label: "Pessoas", color: COR.azul }, { label: "Sessões", color: COR.verde }]} />}
-        >
-          {chartLoading(traffic) ?? (
+        <div className="ras-linha">
+          <RasTroca<Grafico> rotulo="Gráfico" valor={grafico} opcoes={OPCOES_GRAFICO} onChange={setGrafico} />
+          <div className="ras-linha-fim">
+            <RasLegenda itens={series} />
+          </div>
+        </div>
+        <div className="ras-caixa">
+          {carregandoGrafico ? (
+            <AtShimmer className="h-[240px] w-full opacity-60" />
+          ) : (
             <div className="h-[240px]">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={trafficData} margin={{ top: 6, right: 4, left: -18, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="trk-nav-fill" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor={COR.azul} stopOpacity={0.25} />
-                      <stop offset="100%" stopColor={COR.azul} stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="4 4" />
-                  <XAxis dataKey="label" tick={TICK} axisLine={false} tickLine={false} minTickGap={24} />
-                  <YAxis tick={TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-                  <Tooltip {...tooltipProps} />
-                  <Area type="monotone" dataKey="sessoes" name="Sessões" stroke={COR.verde} strokeWidth={2} fill="transparent" />
-                  <Area type="monotone" dataKey="usuarios" name="Pessoas" stroke={COR.azul} strokeWidth={2} fill="url(#trk-nav-fill)" />
-                </AreaChart>
+                {grafico === "aparelhos" ? (
+                  <BarChart data={trafficData} margin={MARGEM}>
+                    <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="4 4" />
+                    <XAxis dataKey="label" {...EIXO} minTickGap={24} />
+                    <YAxis {...EIXO} allowDecimals={false} />
+                    <Tooltip {...tooltipProps} cursor={{ fill: "rgba(140,140,150,0.08)" }} />
+                    {series.map((s, i) => (
+                      <Bar
+                        key={s.key}
+                        dataKey={s.key}
+                        name={s.label}
+                        stackId="a"
+                        fill={s.color}
+                        stroke="var(--ras-cartao)"
+                        strokeWidth={1}
+                        maxBarSize={28}
+                        radius={i === series.length - 1 ? [4, 4, 0, 0] : 0}
+                      />
+                    ))}
+                  </BarChart>
+                ) : (
+                  <LineChart key={grafico} data={grafico === "assinantes" ? payingData : trafficData} margin={MARGEM}>
+                    <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="4 4" />
+                    <XAxis dataKey="label" {...EIXO} minTickGap={24} />
+                    <YAxis {...EIXO} allowDecimals={false} />
+                    <Tooltip {...tooltipProps} />
+                    {series.map((s) => (
+                      <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={false} />
+                    ))}
+                  </LineChart>
+                )}
               </ResponsiveContainer>
             </div>
           )}
-        </TrkCard>
-
-        <div className="trk-grid-2">
-          <TrkCard
-            title="Celular × computador"
-            aside={<Legend items={[{ label: "Celular", color: COR.azul }, { label: "Computador", color: COR.cinza }]} />}
-          >
-            {chartLoading(traffic) ?? (
-              <div className="h-[220px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={trafficData} margin={{ top: 6, right: 4, left: -18, bottom: 0 }}>
-                    <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="4 4" />
-                    <XAxis dataKey="label" tick={TICK} axisLine={false} tickLine={false} minTickGap={24} />
-                    <YAxis tick={TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-                    <Tooltip {...tooltipProps} cursor={{ fill: "rgba(140,140,150,0.08)" }} />
-                    <Bar dataKey="mobile_usuarios" name="Celular" stackId="a" fill={COR.azul} />
-                    <Bar dataKey="desktop_usuarios" name="Computador" stackId="a" fill={COR.cinza} radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </TrkCard>
-
-          <TrkCard
-            title="Assinantes"
-            aside={
-              <Legend
-                items={[
-                  { label: "Novos", color: COR.azul },
-                  { label: "Cancelamentos", color: COR.laranja },
-                  { label: "Reembolsos", color: COR.vermelho },
-                ]}
-              />
-            }
-          >
-            {chartLoading(paying) ?? (
-              <div className="h-[220px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={payingData} margin={{ top: 6, right: 4, left: -18, bottom: 0 }}>
-                    <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="4 4" />
-                    <XAxis dataKey="label" tick={TICK} axisLine={false} tickLine={false} minTickGap={24} />
-                    <YAxis tick={TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-                    <Tooltip {...tooltipProps} />
-                    <Line type="monotone" dataKey="novos_pagantes" name="Novos" stroke={COR.azul} strokeWidth={2} dot={false} />
-                    <Line type="monotone" dataKey="cancelamentos" name="Cancelamentos" stroke={COR.laranja} strokeWidth={2} dot={false} />
-                    <Line type="monotone" dataKey="reembolsos" name="Reembolsos" stroke={COR.vermelho} strokeWidth={2} dot={false} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </TrkCard>
         </div>
 
-        <div className="trk-grid-2">
-          <TrkCard title="Telas mais acessadas" hint="Visitas no período e quantas pessoas abriram cada tela.">
-            {topPages.isLoading ? (
-              <AtShimmer className="h-60 w-full" />
-            ) : (
-              <TrkBarList
-                empty="Sem dados ainda."
-                rows={(topPages.data ?? []).map((p) => ({
-                  key: p.path,
-                  name: nomeTela(p.path) ?? p.path,
-                  sub: nomeTela(p.path) ? p.path : undefined,
-                  value: Number(p.views),
-                  extra: `${int(Number(p.usuarios))} pessoas`,
-                }))}
-              />
-            )}
-          </TrkCard>
-
-          <TrkCard title="Onde as pessoas saem" hint="Última tela vista antes de fechar a Velo.">
-            {exits.isLoading ? (
-              <AtShimmer className="h-60 w-full" />
-            ) : (
-              <TrkBarList
-                color="var(--at-bad)"
-                empty="Sem dados ainda."
-                rows={(exits.data ?? []).map((p) => ({
-                  key: p.path,
-                  name: nomeTela(p.path) ?? p.path,
-                  sub: nomeTela(p.path) ? p.path : undefined,
-                  value: Number(p.saidas),
-                  extra: `${String(p.percentual).replace(".", ",")}% das saídas`,
-                }))}
-              />
-            )}
-          </TrkCard>
+        <div className="ras-linha">
+          <RasTroca<Lista> rotulo="Lista" valor={lista} opcoes={OPCOES_LISTA} onChange={setLista} />
         </div>
-
-        <div className="trk-grid-2">
-          <TrkCard title="Cadastro e login" hint="Pessoas diferentes em cada passo da tela de entrar e criar conta.">
-            {signup.isLoading ? (
-              <AtShimmer className="h-60 w-full" />
-            ) : (
-              <TrkBarList
-                empty="Sem dados ainda."
-                rows={eventos.map((e) => ({
-                  key: e.evento,
-                  name: ROTULO_EVENTO[e.evento] ?? e.evento,
-                  sub: e.detalhes.length ? e.detalhes.slice(0, 3).join(" · ") : undefined,
-                  value: e.pessoas,
-                  extra: `${int(e.total)} vezes`,
-                }))}
-              />
-            )}
-          </TrkCard>
-
-          <TrkCard title="Motivos de reembolso" hint="Últimos 90 dias (ou mais), com a última tela vista antes do pedido.">
-            {reasons.isLoading ? (
-              <AtShimmer className="h-60 w-full" />
-            ) : (
-              <TrkBarList
-                color={COR.laranja}
-                empty="Nenhum pedido de reembolso no período."
-                rows={(reasons.data ?? []).map((r) => ({
-                  key: r.motivo,
-                  name: r.motivo,
-                  sub: r.ultima_pagina ? `última tela: ${nomeTela(r.ultima_pagina) ?? r.ultima_pagina}` : undefined,
-                  value: Number(r.total),
-                  extra: Number(r.total) === 1 ? "pedido" : "pedidos",
-                }))}
-              />
-            )}
-          </TrkCard>
-        </div>
-      </div>
+        {lista === "telas" ? (
+          <RasTabela
+            carregando={topPages.isLoading}
+            vazio="Sem dados ainda."
+            colunas={[{ titulo: "Tela" }, { titulo: "Visitas", num: true }, { titulo: "Pessoas", num: true }]}
+            linhas={(topPages.data ?? []).map((p) => ({ key: p.path, celulas: [tela(p.path), int(Number(p.views)), int(Number(p.usuarios))] }))}
+          />
+        ) : lista === "saidas" ? (
+          <RasTabela
+            carregando={exits.isLoading}
+            vazio="Sem dados ainda."
+            colunas={[{ titulo: "Última tela antes de sair" }, { titulo: "Saídas", num: true }, { titulo: "Do total", num: true }]}
+            linhas={(exits.data ?? []).map((p) => ({
+              key: p.path,
+              celulas: [tela(p.path), int(Number(p.saidas)), `${String(p.percentual).replace(".", ",")}%`],
+            }))}
+          />
+        ) : lista === "cadastro" ? (
+          <RasTabela
+            carregando={signup.isLoading}
+            vazio="Sem dados ainda."
+            colunas={[{ titulo: "Passo" }, { titulo: "Pessoas", num: true }, { titulo: "Vezes", num: true }]}
+            linhas={eventos.map((e) => ({
+              key: e.evento,
+              celulas: [
+                <RasNome key="n" nome={ROTULO_EVENTO[e.evento] ?? e.evento} sub={e.detalhes.slice(0, 3).join(" · ") || undefined} />,
+                int(e.pessoas),
+                int(e.total),
+              ],
+            }))}
+          />
+        ) : (
+          <RasTabela
+            carregando={reasons.isLoading}
+            vazio="Nenhum pedido de reembolso no período."
+            colunas={[{ titulo: "Motivo, nos últimos 90 dias" }, { titulo: "Pedidos", num: true }]}
+            linhas={(reasons.data ?? []).map((r) => ({
+              key: r.motivo,
+              celulas: [
+                <RasNome
+                  key="n"
+                  nome={r.motivo}
+                  sub={r.ultima_pagina ? `última tela: ${nomeTela(r.ultima_pagina) ?? r.ultima_pagina}` : undefined}
+                />,
+                int(Number(r.total)),
+              ],
+            }))}
+          />
+        )}
+      </RasCorpo>
     </>
   );
 };

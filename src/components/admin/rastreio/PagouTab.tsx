@@ -1,10 +1,9 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MagnifyingGlassIcon } from "@heroicons/react/20/solid";
-import { ArrowDownToLine, CreditCard, RefreshCw } from "lucide-react";
-import { AtAvatar, AtSegmented, AtShimmer } from "@/components/admin/AdminAtelier";
+import { ArrowsClockwise, DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react";
+import { AtAvatar } from "@/components/admin/AdminAtelier";
 import { supabase } from "@/integrations/supabase/client";
-import { TrkCard, TrkMessage, TrkToolbar } from "./RastreioUi";
+import { RasAviso, RasCabeca, RasCorpo, RasLinhasCarregando, RasNome, RasNumeros, RasSelect } from "./RasUi";
 import { int } from "@/lib/adminRastreioAcessos";
 
 /*
@@ -25,26 +24,29 @@ type Linha = {
 };
 type Resumo = { categoria: string; pessoas: number; mediana_dias: number | null };
 
-const MOTIVOS: Record<string, { rotulo: string; cor: string; acao: string }> = {
+/** `curto` é o nome que cabe no cartão do topo. */
+const MOTIVOS: Record<string, { rotulo: string; curto?: string; cor: string; acao: string }> = {
   conexao_expirada: { rotulo: "Conexão expirada", cor: "#ef4444", acao: "Pedir para reconectar o Mercado Livre." },
   erro_ao_publicar: { rotulo: "Erro ao publicar", cor: "#f97316", acao: "Ver o erro e ajudar a corrigir o anúncio." },
-  ml_nao_conectado: { rotulo: "Mercado Livre não conectado", cor: "#eab308", acao: "Ajudar a conectar a conta do Mercado Livre." },
-  sem_perfil_vendedor: { rotulo: "Sem perfil de vendedor", cor: "#a855f7", acao: "Orientar a completar o cadastro de vendedor no Mercado Livre." },
-  apto_nunca_tentou: { rotulo: "Apto, nunca tentou", cor: "#3b82f6", acao: "Mostrar como publicar o primeiro produto." },
-  desconhecido: { rotulo: "Motivo desconhecido", cor: "#8b8b93", acao: "Entrar em contato para entender o que travou." },
+  ml_nao_conectado: { rotulo: "Mercado Livre não conectado", curto: "ML não ligado", cor: "#eab308", acao: "Ajudar a conectar a conta do Mercado Livre." },
+  sem_perfil_vendedor: { rotulo: "Sem perfil de vendedor", curto: "Sem perfil", cor: "#a855f7", acao: "Orientar a completar o cadastro de vendedor no Mercado Livre." },
+  apto_nunca_tentou: { rotulo: "Apto, nunca tentou", curto: "Nunca tentou", cor: "#3b82f6", acao: "Mostrar como publicar o primeiro produto." },
+  desconhecido: { rotulo: "Motivo desconhecido", curto: "Desconhecido", cor: "#8b8b93", acao: "Entrar em contato para entender o que travou." },
 };
 const ORDEM = Object.keys(MOTIVOS);
-const motivo = (categoria: string) => MOTIVOS[categoria] ?? { ...MOTIVOS.desconhecido, rotulo: categoria };
+const motivo = (categoria: string) => MOTIVOS[categoria] ?? { ...MOTIVOS.desconhecido, curto: undefined, rotulo: categoria };
 
 type Dias = "7" | "30" | "90";
 const PERIODOS: Array<{ value: Dias; label: string }> = [
-  { value: "7", label: "7 dias" },
-  { value: "30", label: "30 dias" },
-  { value: "90", label: "90 dias" },
+  { value: "7", label: "Últimos 7 dias" },
+  { value: "30", label: "Últimos 30 dias" },
+  { value: "90", label: "Últimos 90 dias" },
 ];
 
 const dataCurta = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(".", "");
 const diasTexto = (n: number) => (Math.round(n) === 1 ? "1 dia" : `${int(n)} dias`);
+/** Parado a partir daqui aparece em vermelho e entra no número do topo. */
+const DIAS_DE_ALERTA = 7;
 const PLANOS: Record<string, string> = { base: "Velo Base", pro: "Velo Pro", vitalicio: "Vitalício" };
 
 /** Link do WhatsApp: números brasileiros sem DDI ganham o 55. */
@@ -129,177 +131,156 @@ const PagouTab = () => {
     URL.revokeObjectURL(url);
   };
 
-  const filtroAtual = filtro ? motivo(filtro) : null;
+  const resumoAtual = categorias.find((r) => r.categoria === filtro);
+  const linhas = dados.data?.linhas ?? [];
+  const alerta = linhas.filter((l) => Math.round(l.dias_parado) >= DIAS_DE_ALERTA).length;
+  const maisComuns = categorias.slice().sort((a, b) => Number(b.pessoas) - Number(a.pessoas)).slice(0, 2);
+  const parteDe = (n: number, base: number) => (base ? { fatia: `${Math.round((n / base) * 100)}%`, parte: n / base } : { parte: 0 });
+  const semDados = dados.isError && !dados.data;
 
   return (
     <>
-      <TrkToolbar
-        icon={CreditCard}
-        value={int(total)}
-        label={`${total === 1 ? "pessoa pagou" : "pessoas pagaram"} nos últimos ${days} dias e ainda não publicou`}
-        loading={dados.isLoading}
-      >
-        <AtSegmented<Dias> label="Período" value={dias} onChange={setDias} options={PERIODOS} />
-        <button
-          type="button"
-          className="trk-button"
-          onClick={() => void verificarAgora()}
-          disabled={verificando}
-          title="Consulta no Mercado Livre se cada pessoa já pode anunciar, usando a conexão que ela autorizou."
-        >
-          <RefreshCw aria-hidden="true" className={verificando ? "animate-spin" : ""} />
-          {verificando ? "Verificando…" : "Verificar contas"}
-        </button>
-      </TrkToolbar>
+      <RasCabeca titulo="Pagaram e ainda não publicaram" apoio="O motivo provável, há quanto tempo e como falar com cada pessoa">
+        <RasSelect<Dias> periodo rotulo="Período" valor={dias} opcoes={PERIODOS} onChange={setDias} />
+      </RasCabeca>
 
-      <div className="trk-stack">
-        {aviso ? <TrkMessage tone={aviso.tone}>{aviso.text}</TrkMessage> : null}
-        {dados.isError ? (
-          <TrkMessage tone="error" onRetry={() => void dados.refetch()}>
-            Não foi possível carregar a lista.
-          </TrkMessage>
-        ) : null}
+      <RasNumeros
+        carregando={dados.isLoading}
+        itens={[
+          { rotulo: total === 1 ? "Pessoa" : "Pessoas", valor: semDados ? "—" : int(total), parte: total ? 1 : 0 },
+          {
+            rotulo: `Há ${DIAS_DE_ALERTA}+ dias`,
+            valor: semDados ? "—" : int(alerta),
+            ...parteDe(alerta, linhas.length),
+            info: `Pessoas paradas há ${DIAS_DE_ALERTA} dias ou mais. Na lista, aparecem em vermelho.`,
+          },
+          ...maisComuns.map((r) => ({
+            rotulo: motivo(r.categoria).curto ?? motivo(r.categoria).rotulo,
+            valor: int(Number(r.pessoas)),
+            ...parteDe(Number(r.pessoas), total),
+          })),
+        ]}
+      />
 
-        {categorias.length ? (
-          <div>
-            <div className="trk-chips" role="group" aria-label="Filtrar por motivo">
-              <button type="button" className="trk-chip" aria-pressed={!filtro} onClick={() => setFiltro(null)}>
-                Todos <b>{int(total)}</b>
-              </button>
-              {categorias.map((r) => {
-                const m = motivo(r.categoria);
-                const ativo = filtro === r.categoria;
-                return (
-                  <button
-                    key={r.categoria}
-                    type="button"
-                    className="trk-chip"
-                    aria-pressed={ativo}
-                    style={{ ["--trk-chip-color" as string]: m.cor }}
-                    onClick={() => setFiltro(ativo ? null : r.categoria)}
-                    title={r.mediana_dias != null ? `Parados há ${diasTexto(Number(r.mediana_dias))}, em geral` : undefined}
-                  >
-                    <span className="trk-dot" style={{ background: m.cor }} aria-hidden="true" />
-                    {m.rotulo}
-                    <b>{int(Number(r.pessoas))}</b>
-                  </button>
-                );
-              })}
-            </div>
-            {filtroAtual ? (
-              <p className="mt-3 text-[13px] text-[color:var(--at-text-3)]">
-                <span className="font-medium text-[color:var(--at-text)]">O que fazer:</span> {filtroAtual.acao}
-              </p>
-            ) : null}
+      <RasCorpo>
+        <div className="ras-linha">
+          <label className="ras-busca">
+            <MagnifyingGlass aria-hidden="true" weight="bold" />
+            <span className="sr-only">Buscar por nome, e-mail ou WhatsApp</span>
+            <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nome, e-mail ou WhatsApp" />
+          </label>
+          <RasSelect
+            rotulo="Motivo"
+            valor={filtro ?? ""}
+            onChange={(v) => setFiltro(v || null)}
+            opcoes={[
+              { value: "", label: `Todos (${int(total)})` },
+              ...categorias.map((r) => ({ value: r.categoria, label: `${motivo(r.categoria).rotulo} (${int(Number(r.pessoas))})` })),
+              // o motivo escolhido pode não existir no novo período
+              ...(filtro && !resumoAtual ? [{ value: filtro, label: `${motivo(filtro).rotulo} (0)` }] : []),
+            ]}
+          />
+          <div className="ras-linha-fim">
+            <button
+              type="button"
+              className="ras-botao"
+              onClick={() => void verificarAgora()}
+              disabled={verificando}
+              title="Consulta no Mercado Livre se cada pessoa já pode anunciar, usando a conexão que ela autorizou."
+            >
+              <ArrowsClockwise aria-hidden="true" weight="bold" className={verificando ? "animate-spin" : ""} />
+              {verificando ? "Verificando…" : "Verificar contas"}
+            </button>
+            <button type="button" className="ras-botao" onClick={exportar} disabled={!visiveis.length} title="Baixar lista em CSV">
+              <DownloadSimple aria-hidden="true" weight="bold" />
+              Baixar CSV
+            </button>
           </div>
+        </div>
+
+        {aviso ? <RasAviso erro={aviso.tone === "error"}>{aviso.text}</RasAviso> : null}
+        {dados.isError ? (
+          <RasAviso erro onRetry={() => void dados.refetch()}>
+            Não foi possível carregar a lista.
+          </RasAviso>
+        ) : null}
+        {filtro ? (
+          <p className="ras-dizer">
+            <b>O que fazer:</b> {motivo(filtro).acao}
+            {resumoAtual?.mediana_dias != null ? ` Parados há ${diasTexto(Number(resumoAtual.mediana_dias))}, em geral.` : ""}
+          </p>
         ) : null}
 
-        <TrkCard
-          title={
-            <>
-              {dados.isLoading ? "Pessoas" : `${int(visiveis.length)} ${visiveis.length === 1 ? "pessoa" : "pessoas"}`}
-              <span className="text-[13px] font-normal text-[color:var(--at-text-3)]">parado há mais tempo primeiro</span>
-            </>
-          }
-          aside={
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="at-table-search !h-9 !min-w-[220px]">
-                <MagnifyingGlassIcon aria-hidden="true" />
-                <span className="sr-only">Buscar por nome, e-mail ou WhatsApp</span>
-                <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nome, e-mail…" />
-              </label>
-              <button type="button" onClick={exportar} disabled={!visiveis.length} className="at-icon-btn !h-9 !w-9" aria-label="Baixar lista em CSV" title="Baixar lista em CSV">
-                <ArrowDownToLine aria-hidden="true" strokeWidth={1.8} />
-              </button>
-            </div>
-          }
-        >
-          <div className="overflow-x-auto">
-            <table className="trk-table min-w-[820px]">
-              <thead>
-                <tr>
-                  <th>Pessoa</th>
-                  <th>WhatsApp</th>
-                  <th>Plano</th>
-                  <th>Pagou em</th>
-                  <th className="num">Parado há</th>
-                  <th>Motivo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dados.isLoading ? (
-                  Array.from({ length: 5 }, (_, i) => (
-                    <tr key={i}>
-                      <td colSpan={6}>
-                        <AtShimmer className="h-6 w-full" />
+        <div className="ras-tabela-caixa">
+          <table className="ras-tabela" data-empilha>
+            <thead>
+              <tr>
+                <th scope="col" className="ras-col-pessoa">Pessoa</th>
+                <th scope="col">Motivo</th>
+                <th scope="col">WhatsApp</th>
+                <th scope="col">Plano</th>
+                <th scope="col">Pagou em</th>
+                <th scope="col" className="num">
+                  Parado há
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {dados.isLoading ? (
+                <RasLinhasCarregando colunas={6} />
+              ) : visiveis.length ? (
+                visiveis.map((l) => {
+                  const wa = l.whatsapp ? linkWhatsapp(l.whatsapp) : null;
+                  const parado = Math.round(l.dias_parado);
+                  const m = motivo(l.categoria);
+                  return (
+                    <tr key={l.user_id}>
+                      <td>
+                        <span className="ras-pessoa">
+                          <AtAvatar name={l.nome || l.email || "?"} />
+                          <RasNome nome={l.nome || "Sem nome"} sub={l.email || "sem e-mail"} />
+                        </span>
+                      </td>
+                      <td data-rotulo="Motivo">
+                        <span className="ras-motivo" title={l.detalhe ?? undefined}>
+                          <i className="ras-ponto" style={{ background: m.cor }} aria-hidden="true" />
+                          <RasNome nome={m.rotulo} sub={l.detalhe} />
+                        </span>
+                      </td>
+                      <td data-rotulo="WhatsApp">
+                        {wa ? (
+                          <a href={wa} target="_blank" rel="noreferrer" title="Abrir conversa no WhatsApp">
+                            {l.whatsapp}
+                          </a>
+                        ) : (
+                          l.whatsapp || "—"
+                        )}
+                      </td>
+                      <td data-rotulo="Plano">{l.plano ? (PLANOS[l.plano] ?? l.plano) : "—"}</td>
+                      <td data-rotulo="Pagou em">{dataCurta(l.pago_em)}</td>
+                      <td data-rotulo="Parado há" className="num" data-alerta={parado >= DIAS_DE_ALERTA || undefined}>
+                        {diasTexto(parado)}
                       </td>
                     </tr>
-                  ))
-                ) : visiveis.length ? (
-                  visiveis.map((l) => {
-                    const wa = l.whatsapp ? linkWhatsapp(l.whatsapp) : null;
-                    const parado = Math.round(l.dias_parado);
-                    const m = motivo(l.categoria);
-                    return (
-                      <tr key={l.user_id}>
-                        <td className="max-w-[280px]">
-                          <div className="flex items-center gap-3">
-                            <AtAvatar name={l.nome || l.email || "?"} />
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-[color:var(--at-text)]">{l.nome || "Sem nome"}</p>
-                              <p className="truncate text-[12.5px] text-[color:var(--at-text-3)]">{l.email || "sem e-mail"}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="whitespace-nowrap">
-                          {l.whatsapp ? (
-                            wa ? (
-                              <a href={wa} target="_blank" rel="noreferrer" className="trk-link" title="Abrir conversa no WhatsApp">
-                                {l.whatsapp}
-                              </a>
-                            ) : (
-                              l.whatsapp
-                            )
-                          ) : (
-                            <span className="text-[color:var(--at-text-4)]">—</span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap">{l.plano ? (PLANOS[l.plano] ?? l.plano) : "—"}</td>
-                        <td className="whitespace-nowrap tabular-nums">{dataCurta(l.pago_em)}</td>
-                        <td className="num whitespace-nowrap">
-                          <span className={parado >= 7 ? "font-medium text-[color:var(--at-bad)]" : ""}>{diasTexto(parado)}</span>
-                        </td>
-                        <td>
-                          <span className="trk-pill" style={{ color: m.cor, background: `color-mix(in srgb, ${m.cor} 14%, transparent)` }}>
-                            <span className="trk-dot" style={{ background: m.cor }} aria-hidden="true" />
-                            {m.rotulo}
-                          </span>
-                          {l.detalhe ? (
-                            <p className="mt-1 max-w-[300px] truncate text-[12px] text-[color:var(--at-text-4)]" title={l.detalhe}>
-                              {l.detalhe}
-                            </p>
-                          ) : null}
-                        </td>
-                      </tr>
-                    );
-                  })
-                ) : (
-                  <tr>
-                    <td colSpan={6} className="trk-empty">
-                      {busca.trim()
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={6} className="ras-vazio">
+                    {semDados
+                      ? "A lista não carregou."
+                      : busca.trim()
                         ? "Ninguém encontrado com essa busca."
                         : total === 0
                           ? "Ninguém pagou e ficou sem publicar neste período."
                           : "Nenhuma pessoa com esse motivo."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </TrkCard>
-        <p className="px-1 text-[12px] text-[color:var(--at-text-4)]">Em vermelho, quem está parado há 7 dias ou mais. Uso interno do suporte.</p>
-      </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </RasCorpo>
     </>
   );
 };

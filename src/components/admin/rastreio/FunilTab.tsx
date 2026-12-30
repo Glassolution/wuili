@@ -1,9 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Filter } from "lucide-react";
-import { AtSegmented, AtShimmer } from "@/components/admin/AdminAtelier";
+import { AtShimmer } from "@/components/admin/AdminAtelier";
 import { supabase } from "@/integrations/supabase/client";
-import { TrkBarList, TrkCard, TrkInfo, TrkMessage, TrkStats, TrkToolbar } from "./RastreioUi";
+import { RasAviso, RasCabeca, RasCorpo, RasInfo, RasLinhasCarregando, RasNome, RasNumeros, RasSelect, RasTabela } from "./RasUi";
 import { int, isTimeout } from "@/lib/adminRastreioAcessos";
 
 /*
@@ -21,11 +20,11 @@ type ErroRow = { tipo: string; motivo: string; ocorrencias: number; pessoas: num
 // 30 e 90 dias voltaram em 03/12/2026, depois que as RPCs de coorte foram otimizadas (90 d ≈ 1 s).
 type Dias = "1" | "3" | "7" | "30" | "90";
 const PERIODOS: Array<{ value: Dias; label: string }> = [
-  { value: "1", label: "24 horas" },
-  { value: "3", label: "3 dias" },
-  { value: "7", label: "7 dias" },
-  { value: "30", label: "30 dias" },
-  { value: "90", label: "90 dias" },
+  { value: "1", label: "Últimas 24 horas" },
+  { value: "3", label: "Últimos 3 dias" },
+  { value: "7", label: "Últimos 7 dias" },
+  { value: "30", label: "Últimos 30 dias" },
+  { value: "90", label: "Últimos 90 dias" },
 ];
 const BASE_MINIMA = 30; // abaixo disso não mostramos porcentagem
 
@@ -60,19 +59,6 @@ const pctOuNada = (a: number, base: number) => (base >= BASE_MINIMA ? pct(a, bas
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- RPCs do rastreio ainda não estão nos tipos gerados
 const rpc = (name: string, args: Record<string, unknown>) => (supabase as any).rpc(name, args);
-
-const Select = ({ label, value, options, onChange }: { label: string; value: string; options: Array<{ value: string; label: string }>; onChange: (v: string) => void }) => (
-  <label className="at-select">
-    {label}
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  </label>
-);
 
 const FunilTab = () => {
   const [dias, setDias] = useState<Dias>("7");
@@ -172,8 +158,22 @@ const FunilTab = () => {
   const viaLanding = Number(entrada.data?.via_landing ?? 0);
   const direto = Number(entrada.data?.direto ?? 0);
   const totalEntrada = Number(entrada.data?.total ?? 0);
-  const daCoorte = (n: number) => (baseCoorte >= BASE_MINIMA ? `${pct(n, baseCoorte, 1)} das contas novas` : "base pequena para porcentagem");
+  // com base pequena a porcentagem engana: a barrinha e a fatia somem juntas
+  const daCoorte = (n: number) =>
+    baseCoorte >= BASE_MINIMA ? { fatia: pct(n, baseCoorte, 1), parte: n / baseCoorte } : { nota: "base pequena" };
+  const explicaFatia = (n: number) =>
+    baseCoorte >= BASE_MINIMA
+      ? `${pct(n, baseCoorte, 1)} das contas novas do período.`
+      : `Com menos de ${BASE_MINIMA} contas novas, a porcentagem não é confiável.`;
+  const taxaDeConta =
+    semFiltros && totalEntrada && visitantes >= BASE_MINIMA ? `${pct(viaLanding, visitantes, 1)} criaram conta` : undefined;
+  const numero = (ordem: number) => {
+    const l = etapa(ordem);
+    if (!l) return { valor: "—" };
+    return { valor: int(l.pessoas), comparacao: comparar && l.comparado !== null ? { agora: l.pessoas, antes: l.comparado } : undefined };
+  };
   const lacunas = linhas.filter((l) => l.lacuna).length;
+  const comAntes = comparar && !!anterior.data;
   const loading = atual.isLoading;
 
   const fases = FASES.map((f) => ({ ...f, linhas: linhas.filter((l) => l.ordem >= f.de && l.ordem <= f.ate) })).filter(
@@ -184,189 +184,202 @@ const FunilTab = () => {
 
   return (
     <>
-      <TrkToolbar
-        icon={Filter}
-        value={int(baseCoorte)}
-        label={`contas novas ${days === 1 ? "nas últimas 24 horas" : `nos últimos ${days} dias`}`}
-        loading={loading}
-      >
-        <AtSegmented<Dias> label="Período" value={dias} onChange={setDias} options={PERIODOS} />
-      </TrkToolbar>
+      <RasCabeca titulo="Da visita ao anúncio publicado" apoio="Quem criou conta no período e ainda não assinava antes">
+        <RasSelect<Dias> periodo rotulo="Período" valor={dias} opcoes={PERIODOS} onChange={setDias} />
+      </RasCabeca>
 
-      <div className="trk-stack">
-        <div className="trk-filters">
-          <Select label="Origem" value={origem} options={ORIGENS} onChange={setOrigem} />
-          <Select label="Aparelho" value={aparelho} options={APARELHOS} onChange={setAparelho} />
-          <Select label="Navegador" value={navegador} options={NAVEGADORES} onChange={setNavegador} />
+      <RasNumeros
+        carregando={loading}
+        itens={[
+          {
+            ...numero(1),
+            rotulo: "Visitantes",
+            // ao comparar, a variação ocupa este lugar e a taxa fica na explicação
+            nota: comparar ? undefined : taxaDeConta,
+            info: `Pessoas diferentes que visitaram a página inicial.${taxaDeConta ? ` ${taxaDeConta} por ela.` : ""}`,
+          },
+          { ...numero(3), rotulo: "Contas novas", parte: baseCoorte > 0 ? 1 : 0 },
+          { ...numero(13), ...daCoorte(pagaram), rotulo: "Pagaram", info: explicaFatia(pagaram) },
+          { ...numero(15), ...daCoorte(publicaram), rotulo: "Publicaram", info: explicaFatia(publicaram) },
+        ]}
+      />
+
+      <RasCorpo>
+        <div className="ras-linha">
+          <RasSelect rotulo="Origem" valor={origem} opcoes={ORIGENS} onChange={setOrigem} />
+          <RasSelect rotulo="Aparelho" valor={aparelho} opcoes={APARELHOS} onChange={setAparelho} />
+          <RasSelect rotulo="Navegador" valor={navegador} opcoes={NAVEGADORES} onChange={setNavegador} />
           {!semFiltros ? (
             <button
               type="button"
-              className="trk-text-button"
+              className="ras-limpar"
               onClick={() => {
                 setOrigem("");
                 setAparelho("");
                 setNavegador("");
               }}
             >
-              Limpar filtros
+              Limpar
             </button>
           ) : null}
-          <button type="button" role="switch" aria-checked={comparar} className="trk-switch ml-auto" onClick={() => setComparar((v) => !v)}>
-            <span className="trk-switch-track" aria-hidden="true" />
-            Comparar com o período anterior
-          </button>
+          <div className="ras-linha-fim">
+            <button type="button" className="ras-botao" aria-pressed={comparar} onClick={() => setComparar((v) => !v)}>
+              Comparar com o período anterior
+            </button>
+          </div>
         </div>
 
         {atual.isError ? (
-          <TrkMessage tone="error" onRetry={() => void atual.refetch()}>
+          <RasAviso erro onRetry={() => void atual.refetch()}>
             {isTimeout(atual.error)
               ? "O banco demorou demais para montar o funil deste período. Escolha um período menor ou tente de novo."
               : "Não foi possível carregar o funil."}
-          </TrkMessage>
+          </RasAviso>
+        ) : null}
+        {comparar && anterior.isError ? (
+          <RasAviso erro onRetry={() => void anterior.refetch()}>
+            Não foi possível carregar o período anterior.
+          </RasAviso>
         ) : null}
 
-        <TrkStats
-          loading={loading}
-          items={[
-            {
-              label: "Visitaram a página inicial",
-              value: int(visitantes),
-              foot:
-                semFiltros && totalEntrada && visitantes >= BASE_MINIMA
-                  ? `${pct(viaLanding, visitantes, 1)} criaram conta`
-                  : "pessoas diferentes",
-            },
-            {
-              label: "Criaram conta",
-              value: int(baseCoorte),
-              foot: totalEntrada ? `${int(viaLanding)} pela página inicial · ${int(direto)} direto` : "contas novas no período",
-            },
-            { label: "Pagaram", value: int(pagaram), foot: daCoorte(pagaram) },
-            { label: "Publicaram anúncio", value: int(publicaram), foot: daCoorte(publicaram) },
-          ]}
-        />
-
-        <TrkCard
-          title="Etapa por etapa"
-          hint="A barra mostra quanta gente chegou até ali. Em vermelho, onde mais gente desiste."
-          aside={
-            lacunas ? (
-              <span className="trk-pill" style={{ color: "#d4922c", background: "color-mix(in srgb, #e5a13a 14%, transparent)" }}>
-                {lacunas} {lacunas === 1 ? "etapa com registro incompleto" : "etapas com registro incompleto"}
-              </span>
-            ) : null
-          }
-        >
-          {loading ? (
-            <div className="space-y-2">
-              {Array.from({ length: 8 }, (_, i) => (
-                <AtShimmer key={i} className="h-10 w-full" />
-              ))}
-            </div>
-          ) : !linhas.length ? (
-            <p className="trk-empty">Sem dados para este período.</p>
-          ) : (
-            fases.map((fase) => (
-              <div key={fase.titulo} className="trk-phase">
-                <p className="trk-phase-title">{fase.titulo}</p>
-                {fase.linhas.map((l) => {
-                  const primeira = l.ordem === linhas[0]?.ordem;
-                  const cor = l.lacuna ? "#d4922c" : l.destaque ? "var(--at-bad)" : "var(--at-line-accent)";
-                  const diff = l.comparado !== null ? l.pessoas - l.comparado : null;
-                  return (
-                    <div key={l.ordem} className="trk-step" data-drop={(l.destaque && !l.lacuna) || undefined}>
-                      <span className="trk-step-n">{l.ordem}</span>
-                      <span className="trk-step-name">
-                        <span>{l.etapa}</span>
-                        <TrkInfo
-                          text={
-                            l.lacuna
-                              ? `${l.definicao} — Registro incompleto: aparece menos gente do que na etapa seguinte.`
-                              : l.definicao
-                          }
-                        />
-                      </span>
-                      <span className="trk-step-bar" aria-hidden="true">
-                        <span style={{ width: `${Math.max((l.avancaram / maxPessoas) * 100, 1.5)}%`, background: cor }} />
-                      </span>
-                      <span className="trk-step-people">
-                        {int(l.pessoas)}
-                        {l.naoPrecisava > 0 ? (
-                          <span className="block text-[11px] font-normal text-[color:var(--at-text-4)]" title="Já tinham feito isso antes do período">
-                            +{int(l.naoPrecisava)} já tinham
+        <div className="ras-tabela-caixa">
+          <table className="ras-tabela ras-funil">
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span className="ras-junto">
+                    Etapa
+                    <RasInfo rotulo="Como ler o funil">
+                      A barra mostra quanta gente chegou até ali. Em laranja, onde mais gente desiste.
+                      {lacunas
+                        ? ` Em cinza, ${lacunas === 1 ? "1 etapa com registro incompleto" : `${lacunas} etapas com registro incompleto`}: aparece menos gente do que na etapa seguinte.`
+                        : ""}
+                    </RasInfo>
+                  </span>
+                </th>
+                <th scope="col">Pessoas</th>
+                {comAntes ? (
+                  <th scope="col" className="num">
+                    Antes
+                  </th>
+                ) : null}
+                <th scope="col" className="num">
+                  Avançaram
+                </th>
+                <th scope="col" className="num">
+                  Saíram
+                </th>
+              </tr>
+            </thead>
+            {loading ? (
+              <tbody>
+                <RasLinhasCarregando colunas={4} linhas={10} />
+              </tbody>
+            ) : !linhas.length ? (
+              <tbody>
+                <tr>
+                  <td colSpan={4} className="ras-vazio">
+                    {atual.isError ? "O funil não carregou." : "Sem dados para este período."}
+                  </td>
+                </tr>
+              </tbody>
+            ) : (
+              fases.map((fase) => (
+                <tbody key={fase.titulo}>
+                  <tr className="ras-fase">
+                    <th scope="colgroup" colSpan={comAntes ? 5 : 4}>
+                      {fase.titulo}
+                    </th>
+                  </tr>
+                  {fase.linhas.map((l) => {
+                    const semTaxa = l.ordem === linhas[0]?.ordem || l.lacuna || l.avancaram > l.anteriorQtd;
+                    return (
+                      <tr key={l.ordem} data-tom={l.lacuna ? "lacuna" : l.destaque ? "queda" : undefined}>
+                        <td>
+                          <span className="ras-junto">
+                            <span className="ras-ordem">{l.ordem}</span>
+                            <b>{l.etapa}</b>
+                            <RasInfo rotulo={`O que conta em ${l.etapa}`}>
+                              {l.definicao}
+                              {l.lacuna ? " Registro incompleto: aparece menos gente do que na etapa seguinte." : ""}
+                            </RasInfo>
                           </span>
-                        ) : null}
-                        {comparar && diff !== null ? (
-                          <span className="block text-[11px] font-normal text-[color:var(--at-text-4)]">
-                            antes {int(l.comparado ?? 0)}{" "}
-                            {diff !== 0 ? <span className={diff > 0 ? "trk-up" : "trk-down"}>{diff > 0 ? "↑" : "↓"}</span> : null}
+                        </td>
+                        <td>
+                          <span className="ras-medida">
+                            <b>{int(l.pessoas)}</b>
+                            <span className="ras-barra" aria-hidden="true">
+                              <i style={{ width: `${Math.max((l.avancaram / maxPessoas) * 100, 1.5)}%` }} />
+                            </span>
+                            {l.naoPrecisava > 0 ? <small title="Já tinham feito isso antes do período">+{int(l.naoPrecisava)} já tinham</small> : null}
                           </span>
-                        ) : null}
-                      </span>
-                      <span className="trk-step-rate">
-                        {primeira
-                          ? "início"
-                          : l.lacuna || l.avancaram > l.anteriorQtd
-                            ? "—"
-                            : `${l.avanco ?? "—"}${l.perda > 0 ? ` · ${int(l.perda)} ${l.perda === 1 ? "saiu" : "saíram"}` : ""}`}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ))
-          )}
-        </TrkCard>
+                        </td>
+                        {comAntes ? <td className="num">{l.comparado !== null ? int(l.comparado) : "—"}</td> : null}
+                        <td className="num">{semTaxa ? "—" : (l.avanco ?? "—")}</td>
+                        <td className="num ras-saida">{semTaxa ? "—" : l.perda > 0 ? int(l.perda) : "0"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              ))
+            )}
+          </table>
+        </div>
 
-        <div className="trk-grid-2">
-          <TrkCard title="Por onde as contas novas entraram" info="Quem vem de anúncio pode cair direto no cadastro, sem passar pela página inicial.">
+        <div className="ras-dupla">
+          <section className="ras-caixa">
+            <h2 className="ras-junto">
+              Por onde as contas novas entraram
+              <RasInfo rotulo="Sobre a entrada">Quem vem de anúncio pode cair direto no cadastro, sem passar pela página inicial.</RasInfo>
+            </h2>
             {entrada.isError ? (
-              <TrkMessage tone="error" onRetry={() => void entrada.refetch()}>
+              <RasAviso erro onRetry={() => void entrada.refetch()}>
                 Não foi possível calcular a origem das contas.
-              </TrkMessage>
+              </RasAviso>
             ) : entrada.isLoading ? (
               <AtShimmer className="h-16 w-full" />
             ) : (
               <>
-                <div className="flex h-2.5 overflow-hidden rounded-full bg-[color:var(--at-tray)]" aria-hidden="true">
-                  {totalEntrada > 0 ? (
-                    <>
-                      <div style={{ width: `${(viaLanding / totalEntrada) * 100}%`, background: "var(--trk-visit)" }} />
-                      <div style={{ width: `${(direto / totalEntrada) * 100}%`, background: "var(--trk-login)" }} />
-                    </>
-                  ) : null}
-                </div>
-                <dl className="mt-4 grid grid-cols-3 gap-3">
+                <dl className="ras-pares">
                   {[
-                    { label: "Contas novas", v: totalEntrada, cor: null },
-                    { label: "Pela página inicial", v: viaLanding, cor: "var(--trk-visit)" },
-                    { label: "Direto no cadastro", v: direto, cor: "var(--trk-login)" },
+                    { label: "Pela página inicial", v: viaLanding, cor: "var(--ras-1)" },
+                    { label: "Direto no cadastro", v: direto, cor: "var(--ras-2)" },
                   ].map((k) => (
                     <div key={k.label}>
-                      <dt className="flex items-center gap-1.5 text-[12.5px] text-[color:var(--at-text-3)]">
-                        {k.cor ? <span className="trk-dot" style={{ background: k.cor }} /> : null}
+                      <dt>
+                        <i className="ras-ponto" style={{ background: k.cor }} aria-hidden="true" />
                         {k.label}
                       </dt>
-                      <dd className="mt-1 text-[20px] font-medium tabular-nums text-[color:var(--at-text)]">
+                      <dd>
                         {int(k.v)}
-                        {k.cor && totalEntrada > 0 ? (
-                          <span className="ml-1.5 text-[12.5px] font-normal text-[color:var(--at-text-4)]">{pct(k.v, totalEntrada)}</span>
-                        ) : null}
+                        {totalEntrada > 0 ? <small>{pct(k.v, totalEntrada)}</small> : null}
                       </dd>
                     </div>
                   ))}
                 </dl>
+                <div className="ras-partes" aria-hidden="true">
+                  {viaLanding > 0 ? <i style={{ flexGrow: viaLanding, background: "var(--ras-1)" }} /> : null}
+                  {direto > 0 ? <i style={{ flexGrow: direto, background: "var(--ras-2)" }} /> : null}
+                </div>
               </>
             )}
-          </TrkCard>
+          </section>
 
-          <TrkCard title="Pagou antes de ligar o Mercado Livre" info="Contas novas que assinaram sem a conta do Mercado Livre ligada.">
-            {pagou.isLoading ? (
+          <section className="ras-caixa">
+            <h2 className="ras-junto">
+              Pagou antes de ligar o Mercado Livre
+              <RasInfo rotulo="Sobre este número">Contas novas que assinaram sem a conta do Mercado Livre ligada.</RasInfo>
+            </h2>
+            {pagou.isError ? (
+              <RasAviso erro onRetry={() => void pagou.refetch()}>
+                Não foi possível carregar.
+              </RasAviso>
+            ) : pagou.isLoading ? (
               <AtShimmer className="h-16 w-full" />
             ) : (
-              <dl className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4">
+              <dl className="ras-pares">
                 {[
-                  { label: "Pagaram sem conta ligada", v: int(Number(pagou.data?.pagaram ?? 0)) },
+                  { label: "Pagaram sem ligar", v: int(Number(pagou.data?.pagaram ?? 0)) },
                   { label: "Ligaram depois", v: int(Number(pagou.data?.ativaram ?? 0)) },
                   {
                     label: "Tempo até ligar",
@@ -375,33 +388,32 @@ const FunilTab = () => {
                   { label: "Pediram reembolso", v: int(Number(pagou.data?.reembolsos ?? 0)) },
                 ].map((k) => (
                   <div key={k.label}>
-                    <dt className="text-[12.5px] leading-4 text-[color:var(--at-text-3)]">{k.label}</dt>
-                    <dd className="mt-1.5 text-[20px] font-medium tabular-nums text-[color:var(--at-text)]">{k.v}</dd>
+                    <dt>{k.label}</dt>
+                    <dd>{k.v}</dd>
                   </div>
                 ))}
               </dl>
             )}
-          </TrkCard>
+          </section>
         </div>
 
-        <TrkCard title="Erros que travam as pessoas" hint="Do mais frequente ao menos frequente, no período.">
-          {erros.isLoading ? (
-            <AtShimmer className="h-40 w-full" />
-          ) : (
-            <TrkBarList
-              color="var(--at-bad)"
-              empty="Nenhum erro registrado no período."
-              rows={(erros.data ?? []).slice(0, 12).map((e, i) => ({
-                key: `${e.tipo}-${e.motivo}-${i}`,
-                name: e.motivo,
-                sub: e.tipo,
-                value: Number(e.ocorrencias),
-                extra: `${int(Number(e.pessoas))} ${Number(e.pessoas) === 1 ? "pessoa" : "pessoas"}`,
-              }))}
-            />
-          )}
-        </TrkCard>
-      </div>
+        <h2 className="ras-secao">Erros que travam as pessoas</h2>
+        {erros.isError ? (
+          <RasAviso erro onRetry={() => void erros.refetch()}>
+            Não foi possível carregar os erros.
+          </RasAviso>
+        ) : (
+          <RasTabela
+            carregando={erros.isLoading}
+            vazio="Nenhum erro registrado no período."
+            colunas={[{ titulo: "Erro" }, { titulo: "Vezes", num: true }, { titulo: "Pessoas", num: true }]}
+            linhas={(erros.data ?? []).slice(0, 12).map((e, i) => ({
+              key: `${e.tipo}-${e.motivo}-${i}`,
+              celulas: [<RasNome key="n" nome={e.motivo} sub={e.tipo} />, int(Number(e.ocorrencias)), int(Number(e.pessoas))],
+            }))}
+          />
+        )}
+      </RasCorpo>
     </>
   );
 };
