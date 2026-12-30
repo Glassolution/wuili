@@ -8350,6 +8350,10 @@ export type Database = {
         Args: { p_seen: string; p_ticket_id: string }
         Returns: boolean
       }
+      tenho_acesso_ao_painel: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       unaccent: { Args: { "": string }; Returns: string }
       user_has_active_paid_plan: {
         Args: { target_user: string }

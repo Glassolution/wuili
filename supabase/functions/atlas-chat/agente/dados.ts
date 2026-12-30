@@ -7,7 +7,7 @@
  * agora"), nunca um valor inventado. cost_price e contato de fornecedor não saem daqui.
  */
 import { getPlanLimits, normalizePlanKey, type PlanKey } from "../../_shared/plan-limits.ts";
-import { readAccessPlan } from "../../_shared/subscriptionAccess.ts";
+import { readPanelPlan } from "../../_shared/panelAccessPlan.ts";
 import { utcUsageMonth } from "../../_shared/usagePeriods.ts";
 
 // deno-lint-ignore no-explicit-any -- client do supabase-js com tabelas sem tipos gerados aqui
@@ -48,7 +48,7 @@ export type PlanoEUso = {
 
 export const lerPlanoEUso = async (db: Db, userId: string): Promise<PlanoEUso | null> => {
   try {
-    const plano = normalizePlanKey(await readAccessPlan(db, userId));
+    const plano = normalizePlanKey(await readPanelPlan(db, userId));
     const mes = utcUsageMonth();
     const [{ count: noMes, error: e1 }, { count: naVida, error: e2 }, { count: imagens, error: e3 }] = await Promise.all([
       db.from("user_publications").select("id", { count: "exact", head: true }).eq("user_id", userId).gte("created_at", mes.start),

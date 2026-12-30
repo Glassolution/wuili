@@ -1,3 +1,4 @@
+import { exigirPlano, readPanelPlan } from "../_shared/exigirPlano.ts";
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4'
 import { PLAN_LIMITS } from '../_shared/plan-limits.ts'
 import { readAccessPlan } from '../_shared/subscriptionAccess.ts'
@@ -864,6 +865,8 @@ Deno.serve(async (req) => {
         return json({ error: 'Token invalido.' }, 401)
       }
       user_id = userData.user.id
+      const acesso = await exigirPlano(createClient(supabaseUrl, serviceRoleKey), user_id)
+      if (acesso) return acesso
     }
 
     // === VALIDATION ===
@@ -927,7 +930,7 @@ Deno.serve(async (req) => {
     // cobrança recriada, migração). Pegar só a mais recente rebaixava quem
     // tinha Pro ativo mas uma linha Base criada depois. Vale sempre o MAIOR
     // plano ativo.
-    const userPlan = normalizePlanName(await readAccessPlan(supabase, user_id))
+    const userPlan = normalizePlanName(await (isInternalRepair ? readAccessPlan(supabase, user_id) : readPanelPlan(supabase, user_id)))
     const productLimit = PRODUCT_LIMITS[userPlan]
 
     // Modo teste (só validação, nada é publicado) liberado para admins.

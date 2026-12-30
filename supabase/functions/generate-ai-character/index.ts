@@ -1,8 +1,8 @@
+import { exigirPlano, readPanelPlan } from "../_shared/exigirPlano.ts";
 // Gera a imagem de um personagem/influencer de IA e salva na biblioteca do
 // usuário (tabela ai_characters + bucket privado ai-characters).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { PLAN_LIMITS, normalizePlanKey } from "../_shared/plan-limits.ts";
-import { readAccessPlan } from "../_shared/subscriptionAccess.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -143,11 +143,13 @@ Deno.serve(async (req) => {
     const { data: userData, error: userErr } = await userClient.auth.getUser();
     if (userErr || !userData.user) return json({ error: "unauthorized" }, 401);
     const userId = userData.user.id;
+    const acesso = await exigirPlano(admin, userId);
+    if (acesso) return acesso;
 
     // Limite de influencers por plano
     // Limites vindos da matriz única de planos (inclusive teto no Business:
     // cada personagem custa geração de imagem).
-    const planKey = await readAccessPlan(admin, userId);
+    const planKey = await readPanelPlan(admin, userId);
     const characterLimit = PLAN_LIMITS[normalizePlanKey(planKey)].aiCharacters;
     if (characterLimit !== null) {
       const { count } = await admin

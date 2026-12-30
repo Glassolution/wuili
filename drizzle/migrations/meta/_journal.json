@@ -862,6 +862,13 @@
       "when": 1798598182927,
       "tag": "0122_0121_medidas_faixas_estoque_e_mercado_envios",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1798645732764,
+      "tag": "0123_0123_acesso_ao_painel",
+      "breakpoints": true
     }
   ]
 }

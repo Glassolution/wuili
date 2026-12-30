@@ -13,14 +13,11 @@
  * Só precisamos do `from()` do client. Tipar estruturalmente evita amarrar este
  * módulo à versão do SDK usada por quem chama.
  */
-type Client = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- superfície mínima do client Supabase
-  from: (table: string) => any;
-} | null;
+type Client = PanelClient | null;
 
 import { PLAN_LIMITS, normalizePlanKey } from "./plan-limits.ts";
 import { ATLAS_ETAPA_MEMORIA } from "./atlas-memoria.ts";
-import { readAccessPlan } from "./subscriptionAccess.ts";
+import { readPanelPlan, type PanelClient } from "./panelAccessPlan.ts";
 import { brasiliaUsageDay } from "./usagePeriods.ts";
 
 export const ATLAS_ETAPA_RESUMO = "resumo_contexto";
@@ -73,13 +70,13 @@ export const checarQuotaAtlas = async (supabase: Client, userId: string): Promis
     limite: ATLAS_QUOTAS[plano] ?? null,
     usadas: 0,
     restantes: ATLAS_QUOTAS[plano] ?? null,
-    permitido: true,
+    permitido: (ATLAS_QUOTAS[plano] ?? null) !== 0,
   });
 
   if (!supabase) return liberado();
 
   try {
-    const plano = normalizarPlano(await readAccessPlan(supabase, userId));
+    const plano = normalizarPlano(await readPanelPlan(supabase, userId));
     const limite = ATLAS_QUOTAS[plano] ?? null;
 
     const { count, error } = await contarUsoDoTilo(supabase, userId, brasiliaUsageDay().start);
@@ -113,5 +110,5 @@ export const checarQuotaAtlas = async (supabase: Client, userId: string): Promis
 
 export const mensagemDeQuotaEsgotada = (quota: AtlasQuota) =>
   quota.plano === "gratis"
-    ? `Você usou as ${quota.limite} mensagens de hoje com o Tilo. Elas voltam amanhã. Os planos pagos liberam mais mensagens por dia.`
+    ? "Escolha um plano para usar a Velo."
     : `Você chegou ao limite de ${quota.limite} mensagens de hoje no plano ${quota.plano}. Elas voltam amanhã. Enquanto isso, você pode seguir usando o restante do painel.`;

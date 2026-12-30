@@ -1,3 +1,5 @@
+import type { PanelClient } from "../_shared/exigirPlano.ts";
+import { exigirPlano, readPanelPlan } from "../_shared/exigirPlano.ts";
 // Gera UMA imagem de produto com IA para a tela "Imagens com IA".
 //
 // Diferente de generate-ai-character, esta função não persiste nada: devolve a
@@ -6,7 +8,6 @@
 // guardar histórico, é só adicionar o upload aqui.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { PLAN_LIMITS, normalizePlanKey } from "../_shared/plan-limits.ts";
-import { readAccessPlan, type SubscriptionReadClient } from "../_shared/subscriptionAccess.ts";
 import { utcUsageMonth } from "../_shared/usagePeriods.ts";
 import { emailEhDescartavel, MENSAGEM_EMAIL_DESCARTAVEL } from "../_shared/disposableEmail.ts";
 
@@ -107,8 +108,8 @@ export const LIMITE_MENSAL_GRATUITO = PLAN_LIMITS.gratis.aiImagesPerMonth ?? 3;
  * inserir nem apagar linhas de consumo, então o número não é contornável pelo
  * navegador.
  */
-async function lerCota(admin: SubscriptionReadClient, userId: string) {
-  const plano = normalizePlanKey(await readAccessPlan(admin, userId));
+async function lerCota(admin: PanelClient, userId: string) {
+  const plano = normalizePlanKey(await readPanelPlan(admin, userId));
   const limite = PLAN_LIMITS[plano].aiImagesPerMonth;
 
   const { count } = await admin
@@ -144,6 +145,9 @@ Deno.serve(async (req) => {
     });
     const { data: userData, error: userErr } = await userClient.auth.getUser();
     if (userErr || !userData.user) return json({ error: "unauthorized" }, 401);
+    const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const acesso = await exigirPlano(admin, userData.user.id);
+    if (acesso) return acesso;
 
     // Contas de e-mail temporário não usam IA paga (defesa contra abuso em massa).
     if (emailEhDescartavel(userData.user.email)) {
@@ -154,7 +158,6 @@ Deno.serve(async (req) => {
 
     // Cota antes de qualquer chamada paga: sem isso o gratuito consome crédito
     // de IA mesmo depois de estourar o teto.
-    const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const cota = await lerCota(admin, userData.user.id);
     if (!cota.ilimitado && cota.restantes !== null && cota.restantes <= 0) {
       return json(

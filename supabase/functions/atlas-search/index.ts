@@ -1,9 +1,10 @@
+import { exigirPlano } from "../_shared/exigirPlano.ts";
 // Tilo/Aquas — assistente conversacional real:
 // - Classifica cada turno como "search" (buscar novo produto) ou "chat" (analisar/discutir o atual).
 // - Em "search", retorna produto + análise estruturada.
 // - Em "chat", responde perguntas do usuário sobre o produto em contexto (nicho, facilidade de venda, alternativas etc.).
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -85,7 +86,6 @@ type SearchProductRow = {
   margin_percent: number | null;
 };
 
-type SupabaseClient = ReturnType<typeof createClient>;
 
 const ROUTE_MAP = [
   {
@@ -375,7 +375,7 @@ Responda APENAS JSON:
   };
 }
 
-async function loadProductFull(supabase: ReturnType<typeof createClient>, id: string) {
+async function loadProductFull(supabase: SupabaseClient, id: string) {
   const { data } = await supabase
     .from("catalog_products")
     .select("id, title, category, description, cost_price, suggested_price, margin_percent, orders_count, images, product_url, stock_quantity")
@@ -601,6 +601,8 @@ serve(async (req) => {
 
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
       { auth: { persistSession: false } });
+    const acesso = await exigirPlano(supabase, authenticatedUserId);
+    if (acesso) return acesso;
     const apiKey = Deno.env.get("LOVABLE_API_KEY");
 
     // --- Roteamento por intenção ---

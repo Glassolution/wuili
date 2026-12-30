@@ -78,9 +78,10 @@ Deno.test("ferramentas de ação não rodam quando desligadas", async () => {
 
 Deno.test("planos do Tilo saem do código: sem publicação incluída e preços mensais atuais", () => {
   const t = textoDosPlanos();
-  assert(t.includes("sem publicações no Mercado Livre"));
-  assert(t.includes("Base (R$ 49,90 por mês)"));
-  assert(t.includes("Pro (R$ 89,90 por mês)"));
+  assert(!t.includes("Conta sem plano"));
+  assert(!t.includes("publicação incluída"));
+  assert(t.includes("Base (R$ 39,90 por mês)"));
+  assert(t.includes("Pro (R$ 79,90 por mês)"));
   assert(t.includes("Business (R$ 189,90 por mês)"));
   assert(!/gr[aá]tis/i.test(t));
   assert(!/anual/i.test(t));

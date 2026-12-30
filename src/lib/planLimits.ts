@@ -56,7 +56,7 @@ export const PLAN_LIMITS: Record<PlanName, OperationalPlanLimits> = {
     products: 0, productsPerMonth: 0, bulkPublish: false, mlVariations: false, mlAutoSync: false,
     marketplaces: 1, aiAgents: 0, automations: 0,
     salesPages: 0, stores: 0,
-    aiImagesPerMonth: 3, aiVideosPerMonth: 0, aiCharacters: 1, atlasMessagesPerDay: 10,
+    aiImagesPerMonth: 0, aiVideosPerMonth: 0, aiCharacters: 0, atlasMessagesPerDay: 0,
     analytics: "none", monitoring: "none", autoReplies: "none",
     advancedReports: false, prioritySupport: false, dedicatedSupport: false, apiAccess: false,
   },

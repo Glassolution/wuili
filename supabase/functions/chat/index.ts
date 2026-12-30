@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { autenticarPainel } from "../_shared/exigirPlano.ts";
 import { REGRA_MARCA_NO_TITULO } from "../_shared/tituloMarca.ts";
 
 const corsHeaders = {
@@ -24,6 +25,8 @@ serve(async (req) => {
   }
 
   try {
+    const acesso = await autenticarPainel(req);
+    if (acesso instanceof Response) return acesso;
     const { messages, mode } = await req.json();
 
     // Preferimos o Gemini direto (GEMINI_API_KEY) — não depende dos créditos do

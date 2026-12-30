@@ -1,3 +1,9 @@
+## Acesso pago no servidor — 30/12/2026
+- [x] Aplicar a migration de consulta do acesso, sem mudar RLS.
+- [x] Proteger 13 funções, zerar cotas grátis e remover publicação incluída do Tilo, preservando reparos internos e recursos excluídos.
+- [x] 43 testes do site e 25 do servidor passaram; revisão sem achados críticos/altos, verificação Deno e build OK; 13 funções publicadas, 401 sem login e três entradas autenticadas validadas sem gastar IA.
+- [ ] Exercitar 402, tolerância e os três papéis em contas reais específicas: depende de contas de teste autorizadas; todos esses casos já passaram com clientes simulados.
+
 ## Pagar antes de conectar ao publicar — 23/12/2026
 - [x] Contas gratuitas abrem os planos antes da conexão no catálogo e no Tilo; depois do pagamento, o produto é retomado e a conexão é exigida para publicar.
 - [x] Acesso do Go legado preservado, sem mudar preços nem limites; 15 testes passaram, sem cobrança, OAuth ou anúncio real.

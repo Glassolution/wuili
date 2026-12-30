@@ -19,7 +19,7 @@ export const nomeDoPlano = (plano: PlanKey) => NOMES[plano];
 export const descreverPlano = (plano: PlanKey): string => {
   const l = PLAN_LIMITS[plano];
   if (plano === "gratis") {
-    return `${NOMES.gratis}: sem publicações no Mercado Livre (é preciso um plano pago para publicar), ${teto(l.aiImagesPerMonth, "imagens com IA por mês")} e ${teto(l.atlasMessagesPerDay, "mensagens do Tilo por dia")}.`;
+    return "Escolha um plano para usar a Velo.";
   }
   const preco = VELO_PLAN_PRICES[plano].monthly;
   const recursos = [
@@ -36,7 +36,7 @@ export const descreverPlano = (plano: PlanKey): string => {
 
 export const textoDosPlanos = (): string =>
   [
-    ...(["gratis", "base", "pro", "business"] as PlanKey[]).map(descreverPlano),
+    ...(["base", "pro", "business"] as PlanKey[]).map(descreverPlano),
     LIFETIME_PLAN_ENABLED ? "Também há o plano vitalício, com pagamento único." : "O plano vitalício não está à venda agora.",
     "Todos os planos pagos são mensais.",
   ].join("\n");

@@ -1,3 +1,4 @@
+import { exigirPlano } from "../_shared/exigirPlano.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
@@ -46,6 +47,8 @@ serve(async (req) => {
   const dbUrl = Deno.env.get("DB_URL") ?? supabaseUrl;
   const dbKey = Deno.env.get("DB_SERVICE_ROLE_KEY") ?? serviceRoleKey;
   const adminClient = createClient(dbUrl, dbKey);
+  const acesso = await exigirPlano(adminClient, userData.user.id);
+  if (acesso) return acesso;
   const state = crypto.randomUUID();
   // 60 min: no celular o usuário costuma parar no meio do fluxo do ML
   // (login, completar cadastro, código por SMS). Com 10 min o state expirava

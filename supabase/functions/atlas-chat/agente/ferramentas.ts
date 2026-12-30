@@ -103,7 +103,7 @@ export const DEFINICOES_LEITURA: Definicao[] = [
     limite: { type: "integer", minimum: 1, maximum: 10 },
   }),
   def("ver_pedido", "Detalhe de um pedido ou rastreio.", { pedido_id: { type: "string" } }, ["pedido_id"]),
-  def("resumo_da_conta", "Plano, limites, uso do mês e se a publicação incluída já foi usada. Use em meu plano, quanto falta, o que consigo fazer."),
+  def("resumo_da_conta", "Plano, limites e uso do mês. Use em meu plano, quanto falta, o que consigo fazer."),
   def("status_mercado_livre", "Confere se a conta do Mercado Livre está conectada, se a autorização vale e se há pendência. Use antes de publicar, quando a pessoa diz que conectou ou quando há erro de conexão."),
   def("consultar_ajuda", "Busca na base de ajuda da Velo: uso do app, regras, reembolso, cancelamento.", {
     pergunta: { type: "string" },
@@ -377,8 +377,7 @@ const leitura: Record<string, (args: Record<string, unknown>, ctx: ContextoDaFer
       plano: nomeDoPlano(plano.plano),
       o_que_inclui: descreverPlano(plano.plano),
       publicacoes_neste_mes: plano.publicacoesNoMes,
-      limite_de_publicacoes_no_mes: plano.plano === "gratis" ? null : plano.limites.mlPublicationsPerMonth,
-      publicacao_incluida_ja_usada: plano.plano === "gratis" && plano.publicacoesNaVida !== null ? plano.publicacoesNaVida > 0 : null,
+      limite_de_publicacoes_no_mes: plano.limites.mlPublicationsPerMonth,
       mensagens_do_tilo_restantes_hoje: ctx.quotaRestante,
     };
   },
@@ -578,8 +577,8 @@ const acao: Record<string, (args: Record<string, unknown>, ctx: ContextoDaFerram
     if (!data) return { erro: "produto não encontrado ou sem estoque" };
     const plano = await lerPlanoEUso(ctx.db, ctx.userId);
     if (!plano || plano.publicacoesNaVida === null || plano.publicacoesNoMes === null) return { erro: "não consegui conferir o limite de publicação agora" };
-    if (plano.plano === "gratis" && plano.publicacoesNaVida >= 1) return { erro: "a publicação incluída já foi usada; para publicar outra, precisa escolher um plano" };
-    if (plano.plano !== "gratis" && plano.limites.mlPublicationsPerMonth !== null && plano.publicacoesNoMes >= plano.limites.mlPublicationsPerMonth) return { erro: "o plano chegou ao limite de publicações deste mês" };
+    if (plano.plano === "gratis") return { erro: "Escolha um plano para usar a Velo." };
+    if (plano.limites.mlPublicationsPerMonth !== null && plano.publicacoesNoMes >= plano.limites.mlPublicationsPerMonth) return { erro: "o plano chegou ao limite de publicações deste mês" };
     ctx.acoes.push({ type: "ml_listing", label: "Publicar", product_id: id });
     return { ok: true, observacao: "O anúncio pronto apareceu na conversa. A pessoa revisa e aperta Publicar." };
   },

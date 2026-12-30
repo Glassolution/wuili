@@ -1,3 +1,4 @@
+import { exigirPlano } from "../_shared/exigirPlano.ts";
 // Cria uma página de produto com IA via PagePilot e registra em ai_product_pages.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
@@ -41,6 +42,8 @@ Deno.serve(async (req) => {
     const { data: userData, error: userErr } = await userClient.auth.getUser();
     if (userErr || !userData.user) return json({ error: "unauthorized" }, 401);
     const userId = userData.user.id;
+    const acesso = await exigirPlano(admin, userId);
+    if (acesso) return acesso;
 
     const body = (await req.json().catch(() => ({}))) as {
       product_url?: string;

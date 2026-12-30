@@ -1,3 +1,4 @@
+import { exigirPlano } from "../_shared/exigirPlano.ts";
 // ml-update-listing
 // -----------------
 // Sincroniza as edições da tela /dashboard/publicacoes/:id com o anúncio real
@@ -45,6 +46,8 @@ Deno.serve(async (req) => {
     const { data: userRes } = await supabase.auth.getUser(jwt);
     const user = userRes?.user;
     if (!user) return json({ error: "Não autenticado." }, 401);
+    const acesso = await exigirPlano(supabase, user.id);
+    if (acesso) return acesso;
 
     const body = await req.json().catch(() => ({}));
     const publicationId = typeof body?.publication_id === "string" ? body.publication_id : null;

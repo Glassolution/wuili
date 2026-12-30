@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { autenticarPainel } from "../_shared/exigirPlano.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -35,6 +36,17 @@ serve(async (req) => {
   }
 
   try {
+    const acesso = await autenticarPainel(req);
+    if (acesso instanceof Response) return acesso;
+    // Existing business constraint: remaining AliExpress references are admin-only.
+    const admin = await acesso.client.from("user_roles").select("role")
+      .eq("user_id", acesso.userId).eq("role", "admin").maybeSingle();
+    if (admin.error) return new Response(JSON.stringify({ error: "Tente novamente em instantes." }), {
+      status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+    if (!admin.data) return new Response(JSON.stringify({ error: "Acesso restrito a administradores." }), {
+      status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
     const body = await req.json();
     const nicho: string = body.nicho || body.keywords || "";
     if (!nicho) {

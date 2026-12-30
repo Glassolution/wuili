@@ -89,15 +89,7 @@ export const montarContextoDoLojista = async (opcoes: {
     linhas.push(`Plano: ${INDISPONIVEL}`);
   } else {
     linhas.push(`Plano atual: ${nomeDoPlano(plano.plano)}. ${descreverPlano(plano.plano)}`);
-    if (plano.plano === "gratis") {
-      linhas.push(
-        plano.publicacoesNaVida === null
-          ? `Publicação incluída: ${INDISPONIVEL}`
-          : plano.publicacoesNaVida > 0
-            ? "Publicação incluída: já foi usada. Para publicar mais, precisa de um plano."
-            : "Publicação incluída: ainda não usada, a pessoa pode publicar 1 anúncio agora.",
-      );
-    } else {
+    if (plano.plano !== "gratis") {
       const teto = plano.limites.mlPublicationsPerMonth;
       linhas.push(
         plano.publicacoesNoMes === null

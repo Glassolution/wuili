@@ -1,3 +1,4 @@
+import { exigirPlano } from "../_shared/exigirPlano.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { GatewayError, generateChatCompletion } from "npm:@lovable.dev/ai-gateway@0.1.11";
@@ -41,6 +42,8 @@ serve(async (req) => {
     const storage = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: auth, error: authError } = await storage.auth.getUser(token);
     if (authError || !auth.user) return unauthorized();
+    const acesso = await exigirPlano(storage, auth.user.id);
+    if (acesso) return acesso;
 
     const parsed = BodySchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return new Response(JSON.stringify({ error: "Dados da capa inválidos." }), {

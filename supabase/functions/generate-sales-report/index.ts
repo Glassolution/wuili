@@ -1,3 +1,4 @@
+import { exigirPlano } from "../_shared/exigirPlano.ts";
 // generate-sales-report — Gera relatório de vendas analítico via Lovable AI (Gemini)
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
@@ -31,6 +32,8 @@ serve(async (req) => {
     }
 
     const admin = createClient(SUPABASE_URL, SERVICE_KEY);
+    const acesso = await exigirPlano(admin, user.id);
+    if (acesso) return acesso;
 
     const [ordersRes, pubsRes, integrationsRes, profileRes] = await Promise.all([
       admin.from("orders")

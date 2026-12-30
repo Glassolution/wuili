@@ -1,3 +1,4 @@
+import { exigirPlano } from "../_shared/exigirPlano.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -44,6 +45,9 @@ serve(async (req) => {
     const { data: userData, error: userErr } = await userClient.auth.getUser();
     if (userErr || !userData.user) return json({ error: "Não autenticado" }, 401);
     const userId = userData.user.id;
+    const admin = createClient(supabaseUrl, serviceKey);
+    const acesso = await exigirPlano(admin, userId);
+    if (acesso) return acesso;
 
     const url = new URL(req.url);
     let shop = url.searchParams.get("shop") ?? "";
@@ -65,7 +69,6 @@ serve(async (req) => {
     const state = Array.from(stateBytes).map((b) => b.toString(16).padStart(2, "0")).join("");
 
     // Persist state → user_id + shop
-    const admin = createClient(supabaseUrl, serviceKey);
     const { error: insertErr } = await admin
       .from("shopify_oauth_states")
       .insert({ state, user_id: userId, shop_domain: shop });

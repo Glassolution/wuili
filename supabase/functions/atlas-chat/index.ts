@@ -1,3 +1,4 @@
+import { exigirPlano } from "../_shared/exigirPlano.ts";
 // Tilo Chat — assistente conversacional da Velo via Lovable AI Gateway (Gemini)
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -1920,6 +1921,8 @@ serve(async (req) => {
       return jsonResponse({ error: "Não autorizado" }, 401);
     }
     const authenticatedUserId = usuario.id;
+    const acesso = await exigirPlano(createServiceClient(), authenticatedUserId);
+    if (acesso) return acesso;
 
     const input = z.object({
       messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(12000), product_data: z.unknown().optional() })).max(500).optional(),
@@ -2298,9 +2301,7 @@ serve(async (req) => {
       registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: "quota_esgotada" });
       return responder({
         message: mensagemDeQuotaEsgotada(quota),
-        actions: quota.plano === "gratis"
-          ? [{ type: "navigation", label: "Ver Planos", route: "/dashboard/planos", variant: "primary" }]
-          : [],
+        actions: [],
         quotaExcedida: true,
       });
     }
