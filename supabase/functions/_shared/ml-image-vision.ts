@@ -8,7 +8,7 @@ import { checkPrimarySize } from './ml-primary-size.ts';
 import { savedPublicationRoles, type SavedImageRow } from './saved-publication-images.ts';
 import { imageCallAllowed, isTerminalImageFailure, recordImageFailure, recordImageSuccess, recordImageUsage } from './publication-image-state.ts';
 import { requestImageVision, IMAGE_VISION_MODELS, isCreditImageFailure } from './ml-vision-request.ts';
-import { imageInput } from './ml-image-input.ts';
+import { FotoInexistente, imageInput } from './ml-image-input.ts';
 import { sequentialVision } from './ml-vision-policy.ts';
 import { imageFailureRetry } from './image-retry-policy.ts';
 import { imageClaimFailure } from './publication-recovery.ts';
@@ -27,6 +27,16 @@ export type VisionFilterResult = {
 
 /** A failure writing review state/evidence: our bug, never the photo's fault. */
 export class ImageReviewInternalError extends Error {}
+
+/**
+ * 400/404 numa foto enviada só pelo endereço: a IA não conseguiu abrir aquela
+ * foto. O serviço está de pé; não pode pausar a fila de todo mundo. Com a foto
+ * enviada em bytes, um 404 é do modelo e continua sendo falha geral.
+ */
+export function falhaSoDestaFoto(input: string | undefined, error: unknown): boolean {
+  const e = error as { httpStatus?: number; status?: number } | undefined;
+  return input !== undefined && !input.startsWith('data:') && [400, 404].includes(e?.httpStatus ?? e?.status ?? 0);
+}
 
 /** Quanto tempo um veredito continua valendo na auditoria legada (desativada). */
 const VALIDADE_DIAS = 60;
@@ -205,6 +215,15 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
     if (dryRun) return { clean: null, reason: 'Foto ainda sem veredito; validação sem IA' };
     if (halted || !await imageCallAllowed(db, opts.background === true)) { halted = true; return { clean: null, reason: 'Conferência de fotos temporariamente indisponível' }; }
 
+    // Foto apagada na origem sai da lista e a publicação segue com as outras.
+    let input: string | undefined;
+    let downloadError: unknown;
+    try { input = await imageInput(url); }
+    catch (cause) {
+      if (cause instanceof FotoInexistente) return { clean: false, reason: cause.message };
+      downloadError = cause;
+    }
+
     const owner = crypto.randomUUID();
     let { data: claimData, error: claimError } = await db.rpc('claim_publication_image_analysis_v2', { p_url: url, p_owner: owner, p_observed_reason: observedReasons.get(url) ?? null });
     if (claimError) throw new ImageReviewInternalError(`Falha ao reservar análise: ${claimError.message}`);
@@ -252,7 +271,7 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
       if (finishError) throw new ImageReviewInternalError(`Falha ao gravar tentativa: ${finishError.message}`);
     };
     try {
-      const input = await imageInput(url);
+      if (input === undefined) throw downloadError;
       stage = 'ai';
       const response = await requestImageVision(input, runId, false, IMAGE_VISION_MODELS[0]);
       try { await recordImageUsage(db, response.creditCost, response.provider === 'gemini_direct'); }
@@ -313,8 +332,9 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
       try { await fail(cause); }
       catch (failError) { internalErrors.push({ url, error: failError instanceof Error ? failError.message : String(failError) }); }
       if (isCreditImageFailure(cause)) creditUnavailable = true;
-      if (isTerminalImageFailure(cause)) await recordImageFailure(db, cause);
-      if (stage === 'ai') halted = true;
+      const soDestaFoto = falhaSoDestaFoto(input, cause);
+      if (!soDestaFoto && isTerminalImageFailure(cause)) await recordImageFailure(db, cause);
+      if (stage === 'ai' && !soDestaFoto) halted = true;
       return { clean: null, ...detail };
     }
   }
@@ -325,11 +345,14 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
     if (dryRun) return { clean: null, reason: 'Foto ainda sem análise como principal; validação sem IA' };
     if (halted || !await imageCallAllowed(db, opts.background === true)) { halted = true; return { clean: null, reason: 'Conferência de fotos temporariamente indisponível' }; }
     const primaryRun = crypto.randomUUID();
+    let input: string | undefined;
     try {
-      const input = await imageInput(url);
+      input = await imageInput(url);
       const response = await requestImageVision(input, primaryRun, true, IMAGE_VISION_MODELS[0]);
       try { await recordImageUsage(db, response.creditCost, response.provider === 'gemini_direct'); }
       catch (usageError) { console.warn('[ml-image-vision] alerta de consumo não registrado:', String(usageError)); }
+      try { await recordImageSuccess(db); }
+      catch (resumeError) { console.warn('[ml-image-vision] pausa de IA não liberada:', String(resumeError)); }
       const parsed = parseImageVerdict(response.raw, true);
       if (parsed.clean === null) return { clean: null, reason: parsed.reason };
       const row: SavedImageRow = {
@@ -353,14 +376,17 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
       const detail = imageFailureDetails(cause, primaryRun, 'lovable_gateway');
       console.error('[image-review-primary]', JSON.stringify({ url, product_id: opts.productId, ...detail }));
       if (isCreditImageFailure(cause)) creditUnavailable = true;
-      if (isTerminalImageFailure(cause)) await recordImageFailure(db, cause);
-      halted = true;
+      const soDestaFoto = falhaSoDestaFoto(input, cause);
+      if (!soDestaFoto && isTerminalImageFailure(cause)) await recordImageFailure(db, cause);
+      if (input !== undefined && !soDestaFoto) halted = true;
       return { clean: null, reason: detail.reason };
     }
   }
 
   const approved: string[] = [];
   let primaryUrl: string | undefined;
+  // Aprovada na conferência, mas sem dar para medir: só vale se nenhuma outra servir.
+  let primarySemMedida: string | undefined;
   for (const url of candidates) {
     const secondary = await check(url);
     if (secondary.clean === null) { inconclusive.push({ url, reason: secondary.reason, ...('code' in secondary ? { code: secondary.code, provider: secondary.provider, call_id: secondary.call_id } : {}) }); continue; }
@@ -376,7 +402,7 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
         const size = await checkPrimarySize(url);
         if (size === 'eligible') primaryUrl = url;
         else if (size === 'too_small') primaryRejected.push({ url, reason: 'Foto principal menor que 500x500 pixels' });
-        else inconclusive.push({ url, reason: 'Falha técnica ao verificar resolução da principal' });
+        else primarySemMedida ??= url;
       } else {
         // Secondary codes such as SOBREPOSICAO_TEXTO may be physical print on
         // the product: only an explicit primary-role review decides.
@@ -385,12 +411,14 @@ async function filterPublicationImages(db: SupabaseClient, urls: string[], opts:
           const size = await checkPrimarySize(url);
           if (size === 'eligible') primaryUrl = url;
           else if (size === 'too_small') primaryRejected.push({ url, reason: 'Foto principal menor que 500x500 pixels', code: 'RESOLUCAO_INSUFICIENTE', explicit: true });
-          else inconclusive.push({ url, reason: 'Falha técnica ao verificar resolução da principal' });
+          else primarySemMedida ??= url;
         } else if (primary.clean === false) primaryRejected.push({ url, reason: primary.reason, code: primary.code, explicit: true });
         else inconclusive.push({ url, reason: primary.reason });
       }
     }
   }
+  // Não conseguir medir é falha nossa: quem confere o tamanho no fim é o ML.
+  primaryUrl ??= primarySemMedida;
   // All URLs must have a conclusive verdict; no early stop after three approvals.
   const clean = primaryUrl && approved.length >= 3 && inconclusive.length === 0
     ? [primaryUrl, ...approved.filter(url => url !== primaryUrl)].slice(0, 6)

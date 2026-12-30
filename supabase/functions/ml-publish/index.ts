@@ -31,10 +31,25 @@ import {
   type OpcaoEscolhida,
 } from '../_shared/supplierOptions.ts'
 import {
+  atributosCitados,
+  barradoPelaEmbalagem,
+  barradoPeloPreco,
+  causasQueBarram,
+  MENSAGEM_EMBALAGEM,
+  MENSAGEM_PRECO,
+  precoEmReais,
+} from '../_shared/mlErroPublicacao.ts'
+import {
+  atributosDaEmbalagem,
+  IDS_EMBALAGEM,
+  semEmbalagem,
+  tentativasDeEmbalagem,
   montarPesoMedidas,
   garantirMedidasNoAnuncio,
   pausarAnuncio,
 } from '../_shared/mlPackage.ts'
+import { voltagemDaLista, voltagensDaVariacao } from '../_shared/mlVoltagem.ts'
+import { anuncioSemMercadoEnvios, MENSAGEM_SEM_MERCADO_ENVIOS, TITULO_SEM_MERCADO_ENVIOS, mensagemContaBloqueada } from '../_shared/mensagensVendedorML.ts'
 import { isDeadRefreshError, markRefreshTokenDead } from '../_shared/mlSellerToken.ts'
 import { clearRefundCooldownAfterRepurchase } from '../_shared/refundCooldown.ts'
 
@@ -178,52 +193,8 @@ function collectSellerStatusCodes(...values: unknown[]): string[] {
   return Array.from(codes)
 }
 
-function describeSellerStatusCodes(codes: string[]): string {
-  if (codes.length === 0) return 'bloqueio não especificado pelo Mercado Livre'
-
-  const normalized = codes.map((code) => normalizeText(code))
-  const reasons: string[] = []
-
-  const addReason = (condition: boolean, reason: string) => {
-    if (condition && !reasons.includes(reason)) reasons.push(reason)
-  }
-
-  addReason(
-    normalized.some((code) => code.includes('regulation') || code.includes('regul') || code.includes('kyc')),
-    'cadastro regulatório/documentos pendentes no Mercado Livre',
-  )
-  addReason(
-    normalized.some((code) => code.includes('identity') || code.includes('identification') || code.includes('identidade')),
-    'validação de identidade pendente',
-  )
-  addReason(
-    normalized.some((code) => code.includes('address') || code.includes('endereco')),
-    'endereço de venda pendente ou incompleto',
-  )
-  addReason(
-    normalized.some((code) => code.includes('phone') || code.includes('telefone')),
-    'telefone pendente de confirmação',
-  )
-  addReason(
-    normalized.some((code) => code.includes('billing') || code.includes('fiscal') || code.includes('tax')),
-    'dados fiscais/de faturamento pendentes',
-  )
-  addReason(
-    normalized.some((code) => code.includes('payment') || code.includes('mercadopago')),
-    'configuração do Mercado Pago/pagamento pendente',
-  )
-  addReason(
-    normalized.some((code) => code.includes('suspend') || code.includes('disabled') || code.includes('blocked')),
-    'restrição ou bloqueio ativo na conta',
-  )
-
-  return reasons.length > 0 ? reasons.join(', ') : codes.join(', ')
-}
-
 function buildSellerBlockedMessage(codes: string[]): string {
-  const reason = describeSellerStatusCodes(codes)
-  const codeText = codes.length > 0 ? ` Códigos do Mercado Livre: ${codes.join(', ')}.` : ''
-  return `O Mercado Livre bloqueou a criação do anúncio para esta conta: ${reason}.${codeText} Faça uma publicação manual de teste dentro do Mercado Livre com esta mesma conta para ver o aviso oficial e, depois de resolver, reconecte a integração na Velo.`
+  return mensagemContaBloqueada(codes)
 }
 
 // Conta sem Mercado Envios aceito (status.mercadoenvios = 'not_accepted'):
@@ -448,6 +419,8 @@ function buildMlVariations(
     const st = Number(r.stock ?? 0)
     if (r.value && st > 0) stockPorValor.set(String(r.value), Math.max(stockPorValor.get(String(r.value)) ?? 0, st))
   }
+  const valoresDoAtributo = (categoryAttrs.find((a) => cleanText(a.id as string | undefined) === matched.id)?.values as Array<{ id?: string; name?: string }> | undefined) ?? []
+  const voltagens = matched.id === 'VOLTAGE' ? voltagensDaVariacao(guarda.values, valoresDoAtributo) : null
   return combos.map((attribute_combinations, indice) => {
     const skuRow = rows.find((r) => r.sku && attribute_combinations.some((c) => c.value_name === r.value))
     const estoqueDaVariacao = attribute_combinations
@@ -459,7 +432,7 @@ function buildMlVariations(
       ...shippingAttrs,
     ]
     const variation: Record<string, unknown> = {
-      attribute_combinations,
+      attribute_combinations: voltagens ? [{ id: matched.id, ...voltagens[indice] }] : attribute_combinations,
       price,
       available_quantity: Math.max(1, Math.floor(estoqueDaVariacao ?? perVariation)),
       ...(fotos.length > 0 ? { picture_ids: fotos } : {}),
@@ -752,7 +725,9 @@ async function logPrediction(
 // Map ML API errors to user-friendly messages
 function mapMLError(mlData: Record<string, unknown>): { message: string; code?: string; seller_codes?: string[] } {
   const msg = (mlData?.message as string) || ''
-  const causeArr = arrayFromUnknown(mlData?.cause)
+  // Avisos (type warning) não barram nada: ler todos fazia a pessoa ver
+  // "peso/medidas" quando o problema era o título ou o preço.
+  const causeArr = causasQueBarram(mlData?.cause) as unknown[]
   const causeStr = JSON.stringify(causeArr).toLowerCase()
   const msgLower = msg.toLowerCase()
 
@@ -784,12 +759,8 @@ function mapMLError(mlData: Record<string, unknown>): { message: string; code?: 
   // Atributos recusados dentro da variação (ex.: peso/medidas por variação).
   // O ML cita "category_id" nesses erros, então isso precisa vir ANTES do
   // catch-all de categoria — senão o usuário recebe uma mensagem errada.
-  if (causeStr.includes('seller_package_weight') || causeStr.includes('seller_package_dimensions')) {
-    return {
-      message: 'O Mercado Livre recusou o peso/medidas da embalagem para esta categoria. Já tentamos publicar sem esses dados; se persistir, tente novamente em alguns minutos.',
-      code: 'INVALID_PACKAGE_ATTRIBUTES',
-    }
-  }
+  if (barradoPelaEmbalagem(mlData)) return { message: MENSAGEM_EMBALAGEM, code: 'INVALID_PACKAGE_ATTRIBUTES' }
+  if (barradoPeloPreco(mlData)) return { message: MENSAGEM_PRECO, code: 'INVALID_PRICE' }
   if (causeStr.includes('category_id') || msgLower.includes('category')) return { message: 'Não conseguimos identificar a categoria automaticamente para este produto. Edite o título para deixá-lo mais descritivo ou selecione a categoria manualmente antes de publicar.', code: 'INVALID_CATEGORY' }
   // Repassa a mensagem/atributo real da API do ML, sem mascarar como
   // "Atributos obrigatórios faltando" (isso dificultava diagnóstico).
@@ -897,6 +868,7 @@ Deno.serve(async (req) => {
     if (!product) return json({ error: 'Dados do produto ausentes.' }, 400)
     if (!product.title?.trim()) return json({ error: 'Título do produto é obrigatório.' }, 400)
     if (!product.price || product.price <= 0) return json({ error: 'Preço do produto é obrigatório e deve ser maior que zero.' }, 400)
+    product.price = precoEmReais(Number(product.price)) || product.price
 
     // Validate images - must be public URLs
     const rawImages: string[] = (() => {
@@ -1080,7 +1052,7 @@ Deno.serve(async (req) => {
             console.log('[ml-publish] foto principal gerada e conferida como principal:', JSON.stringify({
               product_id: product.id ?? null, round, reused: generated.reused, review_only: generated.reviewOnly === true,
               verdict: verdict ? (verdict.approved ? 'approved' : verdict.code) : 'inconclusive',
-              credits_used: generated.creditsUsed, model: 'openai/gpt-image-2.5-sunburst',
+              credits_used: generated.creditsUsed, model: generated.model ?? null,
             }))
             if (!verdict || verdict.approved || filtered.clean.length >= 3) break
             primaryAttemptExhausted = round === 1
@@ -1181,7 +1153,7 @@ Deno.serve(async (req) => {
       .single()
 
     if (error || !integration?.access_token) {
-      return json({ error: 'Conecte sua conta do Mercado Livre para publicar.' }, 400)
+      return json({ error: 'Conecte sua conta do Mercado Livre para publicar.', code: 'ML_NOT_CONNECTED' }, 400)
     }
 
     let accessToken = integration.access_token
@@ -1477,6 +1449,11 @@ Deno.serve(async (req) => {
       userValue: { value_id?: string; value_name?: string },
     ): { value_id?: string; value_name?: string } => {
       const values = (attrDef?.values as Array<{ id?: string; name?: string }> | undefined) ?? []
+      // "110v" → "127V": só o formato da lista do ML é aceito.
+      if (cleanText(attrDef?.id) === 'VOLTAGE' && !userValue.value_id) {
+        const voltagem = voltagemDaLista(userValue.value_name, values)
+        if (voltagem) return voltagem
+      }
       if (values.length === 0) return userValue
       if (userValue.value_id) {
         const byId = values.find(v => v.id === userValue.value_id)
@@ -1649,7 +1626,6 @@ Deno.serve(async (req) => {
     // Regra única compartilhada com a correção em massa (ml-fix-dimensions).
     const pacote = montarPesoMedidas(rawWeight, productRecord.category as string | null)
     const weightGrams = pacote.weightGrams
-    const weightValName = pacote.weightValName
     const dimsValName = pacote.dimsValName
     const shippingDimensions = pacote.shippingDimensions
 
@@ -1663,14 +1639,12 @@ Deno.serve(async (req) => {
 
     // Sempre enviados: em anúncios Mercado Envios (me2) o frete é calculado
     // por estes atributos — `shipping.dimensions` nem sequer é editável depois.
-    mergeAttribute(allAttrs, {
-      id: 'SELLER_PACKAGE_WEIGHT',
-      value_name: weightValName,
-    })
-    mergeAttribute(allAttrs, {
-      id: 'SELLER_PACKAGE_DIMENSIONS',
-      value_name: dimsValName,
-    })
+    // Altura, largura, comprimento e peso vão em atributos SEPARADOS: o ML
+    // descarta o antigo SELLER_PACKAGE_DIMENSIONS e, em conta nova, recusa o
+    // anúncio sem os três (item.attribute.missing.seller.package.dimensions).
+    const attrsEmbalagem = atributosDaEmbalagem(pacote)
+    allAttrs.splice(0, allAttrs.length, ...semEmbalagem(allAttrs))
+    for (const attr of attrsEmbalagem) mergeAttribute(allAttrs, attr)
     // Em anúncios COM variação, algumas categorias calculam o frete pelas
     // medidas da variação. MAS só podemos repetir esses atributos na variação
     // quando a própria categoria os marca com `tags.allow_variations`; nas
@@ -1683,14 +1657,9 @@ Deno.serve(async (req) => {
       const tags = (def?.tags as Record<string, unknown> | undefined) ?? {}
       return Boolean(tags.allow_variations)
     }
-    const shippingAttrsVariacao: MLAttribute[] = [
-      ...(permiteAtributoNaVariacao('SELLER_PACKAGE_WEIGHT')
-        ? [{ id: 'SELLER_PACKAGE_WEIGHT', value_name: weightValName }]
-        : []),
-      ...(permiteAtributoNaVariacao('SELLER_PACKAGE_DIMENSIONS')
-        ? [{ id: 'SELLER_PACKAGE_DIMENSIONS', value_name: dimsValName }]
-        : []),
-    ]
+    // Os quatro juntos ou nenhum: o ML exige o conjunto no mesmo lugar.
+    const shippingAttrsVariacao: MLAttribute[] =
+      IDS_EMBALAGEM.every(permiteAtributoNaVariacao) ? attrsEmbalagem : []
     console.log(
       `[ml-publish] Dimensões da embalagem: ${dimsValName} / shipping.dimensions=${shippingDimensions} (peso ${rawWeight}kg); na variação: ${shippingAttrsVariacao.map((a) => a.id).join(',') || 'nenhum'}`,
     )
@@ -1860,7 +1829,7 @@ Deno.serve(async (req) => {
       const lista = Array.isArray(escolhasBrutas) ? escolhasBrutas.slice(0, 50) : []
       const escolhidas: OpcaoEscolhida[] = lista
         .filter((e): e is Record<string, unknown> => Boolean(e) && typeof e === 'object')
-        .map((e) => ({ chave: cleanText(e.chave as string | undefined), preco: Number(e.preco) }))
+        .map((e) => ({ chave: cleanText(e.chave as string | undefined), preco: precoEmReais(Number(e.preco)) }))
       let variantsDoBanco: unknown = null
       let custoDoBanco = 0
       if (productRecordId) {
@@ -2226,7 +2195,7 @@ Deno.serve(async (req) => {
     // do item.
     if (!itemResponse.ok && mlVariations.length > 0 && shippingAttrsVariacao.length > 0) {
       const msgPeso = causeMessages(itemData)
-      if (msgPeso.includes('seller_package_weight') || msgPeso.includes('seller_package_dimensions')) {
+      if (msgPeso.includes('seller_package')) {
         console.warn('[ml-publish] Categoria não aceita peso/medidas por variação — reenviando sem esses atributos.')
         const idsEnvio = new Set(shippingAttrsVariacao.map((a) => String(a.id)))
         for (const v of mlVariations) {
@@ -2235,6 +2204,8 @@ Deno.serve(async (req) => {
           if (limpos.length > 0) v.attributes = limpos
           else delete v.attributes
         }
+        // Saíram da variação: voltam para o item, onde o ML também os exige.
+        for (const attr of attrsEmbalagem) mergeAttribute(allAttrs, attr)
         const payloadSemEnvio = {
           ...(mlPayload as Record<string, unknown>),
           variations: mlVariations.map(semMetadadosVelo),
@@ -2400,6 +2371,39 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Medidas da embalagem recusadas: tenta os outros formatos no item e, por
+    // último, sem os atributos. Nunca desistimos do anúncio só por isso.
+    if (!itemResponse.ok && barradoPelaEmbalagem(itemData)) {
+      const variacoes = (effectivePayload as Record<string, unknown>).variations as Array<Record<string, unknown>> | undefined
+      const tinhaNaVariacao = (variacoes ?? []).some((v) => {
+        const attrs = (v.attributes as MLAttribute[] | undefined) ?? []
+        return semEmbalagem(attrs).length < attrs.length
+      })
+      for (const attrs of tentativasDeEmbalagem(pacote, tinhaNaVariacao)) {
+        const payloadEmbalagem = {
+          ...(effectivePayload as Record<string, unknown>),
+          attributes: [...semEmbalagem(effectivePayload.attributes as MLAttribute[]), ...attrs],
+          ...(variacoes
+            ? { variations: variacoes.map((v) => ({ ...v, ...(v.attributes ? { attributes: semEmbalagem(v.attributes as MLAttribute[]) } : {}) })) }
+            : {}),
+        }
+        console.warn('[ml-publish] Embalagem recusada — reenviando com:', attrs.map((a) => `${a.id}=${a.value_name}`).join(', ') || 'nenhum atributo')
+        const respEmbalagem = await fetch('https://api.mercadolibre.com/items', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(payloadEmbalagem),
+        })
+        const dataEmbalagem = await respEmbalagem.json()
+        console.log('Item criado (retry embalagem):', JSON.stringify(dataEmbalagem).substring(0, 800))
+        itemResponse = respEmbalagem
+        itemData = dataEmbalagem
+        if (respEmbalagem.ok || !barradoPelaEmbalagem(dataEmbalagem)) {
+          effectivePayload = payloadEmbalagem as unknown as typeof mlPayload
+          break
+        }
+      }
+    }
+
     // Rede de segurança para atributos exigidos pelo CATÁLOGO do ML
     // (missing_catalog_required) e por regras CONDICIONAIS
     // (missing_conditional_required — ex.: GTIN para certas categorias).
@@ -2426,14 +2430,8 @@ Deno.serve(async (req) => {
         ) {
           if (attrId) missingAttrIds.add(attrId)
           // Alguns causes trazem apenas message "The attributes [X] are required..."
-          const bracketMatches = msgStr.match(/\[([A-Z0-9_,\s]+)\]/g) || []
-          for (const bm of bracketMatches) {
-            const inner = bm.slice(1, -1)
-            for (const raw of inner.split(',')) {
-              const id = raw.trim().toUpperCase()
-              if (id && /^[A-Z][A-Z0-9_]*$/.test(id)) missingAttrIds.add(id)
-            }
-          }
+          // (e citam a categoria no mesmo formato, que não é atributo).
+          for (const id of atributosCitados(msgStr)) missingAttrIds.add(id)
           // Detecta "campo Cor" no texto em pt-BR
           if (/\bcor\b/i.test(msgStr)) missingAttrIds.add('COLOR')
           if (/\bgtin\b/i.test(msgStr) || /c[oó]digo universal/i.test(msgStr)) missingAttrIds.add('GTIN')
@@ -2513,6 +2511,7 @@ Deno.serve(async (req) => {
         })
         itemData = await itemResponse.json()
         console.log('Item criado (retry catálogo/condicional):', JSON.stringify(itemData).substring(0, 800))
+        if (itemResponse.ok) effectivePayload = retryPayload as typeof mlPayload
       }
     }
 
@@ -2638,7 +2637,7 @@ Deno.serve(async (req) => {
           ml_response: itemData,
         },
       })
-      return json({ error: mapped.message, code: mapped.code, seller_codes: mapped.seller_codes ?? null, details: itemData }, 400)
+      return json({ error: mapped.message, code: mapped.code, seller_codes: mapped.seller_codes ?? null, details: itemData }, itemResponse.status >= 500 || itemResponse.status === 429 ? 503 : 400)
     }
 
 
@@ -2920,15 +2919,16 @@ Deno.serve(async (req) => {
 
     console.log('=== ml-publish SUCCESS ===', itemId)
 
-    // Registro pós-publicação (não bloqueia e NÃO avisa o vendedor): o censo
-    // mostrou que logistic_type=drop_off é comum e gera etiqueta normalmente,
-    // então não há sinal confiável para alertar. Só registramos o caso em
-    // ml_publish_errors para análise interna.
+    // Depois de publicado (nunca bloqueia): se o ML gravou o anúncio sem
+    // Mercado Envios ("Entrega a combinar"), a pessoa fica sabendo como ativar,
+    // no máximo uma notificação por semana.
+    let semMercadoEnvios = false
     try {
       const ship = (itemData?.shipping ?? {}) as Record<string, unknown>
       const logistic = String(ship.logistic_type ?? '')
-      const semMe2Real = logistic !== 'xd_drop_off'
-      if (semMe2Real) {
+      // drop_off (postar nos Correios) é Mercado Envios normal, com etiqueta.
+      semMercadoEnvios = anuncioSemMercadoEnvios(ship)
+      if (semMercadoEnvios) {
         console.warn('[ml-publish] Anúncio sem ME2 real:', JSON.stringify({
           user_id, item_id: itemId, logistic_type: logistic,
           free_shipping: ship.free_shipping ?? null,
@@ -2941,6 +2941,16 @@ Deno.serve(async (req) => {
           product_title: title,
           category_id: categoryId ?? null,
         }).then(() => {}, () => {})
+        if (!(isInternalRepair && body.suppress_notifications === true)) {
+          const { data: recentes } = await supabase.from('notifications').select('id')
+            .eq('user_id', user_id).eq('title', TITULO_SEM_MERCADO_ENVIOS)
+            .gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString()).limit(1)
+          if (!recentes?.length) await notifyUser(supabase, {
+            user_id, type: 'publication_error', title: TITULO_SEM_MERCADO_ENVIOS,
+            message: `${title}: ${MENSAGEM_SEM_MERCADO_ENVIOS}`,
+            action_url: '/dashboard/produtos', metadata: { ml_item_id: itemId, code: 'SHIPPING_WITHOUT_ME2' },
+          })
+        }
       }
     } catch (shipErr) {
       console.warn('[ml-publish] Falha ao avaliar frete do anúncio:', shipErr)
@@ -2956,6 +2966,7 @@ Deno.serve(async (req) => {
       success: true,
       permalink: itemData.permalink,
       item_id: itemId,
+      ...(semMercadoEnvios ? { aviso_envio: MENSAGEM_SEM_MERCADO_ENVIOS } : {}),
       ...(totalVariacoes > 0
         ? {
           partial: parcial,

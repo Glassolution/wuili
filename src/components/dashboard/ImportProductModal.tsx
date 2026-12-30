@@ -596,7 +596,8 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
         onClose();
         return;
       }
-      setMlMissingCodes(null);
+      // Publicou, mas o ML deixou sem Mercado Envios: mostra como ativar.
+      setMlMissingCodes(data.aviso_envio ? ["mercadoenvios"] : null);
       setPublishResult({ permalink: data.permalink, item_id: data.item_id });
       trackMobileHomeEvent(user.id, "publish_result", { productId: product.id, detail: data.parcial ? "partial" : "success" });
       trackMobileHomeEvent(user.id, "import_flow_complete", { productId: product.id, detail: data.parcial ? "partial" : "success", elapsedMs: Date.now() - flowOpenedAt.current });
@@ -614,7 +615,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
         action: data.permalink ? { label: "Ver", onClick: () => window.open(data.permalink, "_blank", "noopener,noreferrer") } : undefined,
       });
       void planLimits.refreshUsage();
-      if (data.permalink) window.open(data.permalink, "_blank", "noopener,noreferrer");
+      if (data.permalink && !data.aviso_envio) window.open(data.permalink, "_blank", "noopener,noreferrer");
     } catch (err) {
       trackError("publish:unexpected");
       veloToast.error(err instanceof Error ? err.message : "Não foi possível publicar agora. Tente novamente.", { id: toastId });

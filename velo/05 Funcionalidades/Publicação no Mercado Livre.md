@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-28
+atualizado: 2026-12-29
 fontes: [roadmap.md, AGENTS.md]
 ---
 # Publicação no Mercado Livre
@@ -10,14 +10,14 @@ Fluxo mobile: **detalhes → conexão → revisão → publicação**; quem já 
 - Descrição gerada automaticamente com prévia editável → [[IA e modelos]].
 - Plano grátis inclui 1 publicação vitalícia; depois abre o modal de planos. O servidor conta todos os anúncios, inclusive pausados/encerrados, devolve `FREE_PUBLICATION_USED` na segunda tentativa e falha fechado se não conseguir contar. Limites dos pagos por plano (anúncios, variações, em massa) → [[Planos e preços]].
 - Conta ML ainda sem permissão de vender → rascunho vai para `pending_publications` e `auto-publish-pending` publica quando liberar → [[Pagamento antes da conta de vendedor]].
-- Mercado Envios: só registra `SHIPPING_WITHOUT_ME2`, não bloqueia → [[ME2 não bloqueia publicação]]. `MlMissingInfoModal` tem "Já fiz, verificar de novo".
+- Mercado Envios: se o ML gravar o anúncio como "a combinar", registra `SHIPPING_WITHOUT_ME2` e explica como ativar; não bloqueia → [[ME2 não bloqueia publicação]]. `MlMissingInfoModal` tem "Já fiz, verificar de novo".
 - Cooldown após reembolso bloqueia publicar até nova assinatura paga → [[Cooldown de reembolso]].
 - Medição: avanço, saída, erros e duração do fluxo.
 - Fotos: somente Gemini 3.8 em novas análises; vereditos explícitos são globais por URL e nunca reanalisados, inclusive entre clientes/produtos. Todas as fotos são avaliadas na solicitação, sem parada após três aprovadas.
 - Inconclusiva/erro: no máximo duas tentativas e depois 24h; falta de crédito não conta tentativa. Sem teto de gasto ou limite diário; admin recebe notificação quando o uso de IA de fotos passa de 5 créditos/dia.
 - Instabilidade de IA: pedido durável na mesma fila e publicação automática quando a IA voltar; fotos reprovadas/sem veredito nunca são enviadas. Produto inteiro com vereditos suficientes publica sem chamar IA.
 - Crédito Lovable esgotado usa Gemini direto pela `GEMINI_API_KEY` do suporte. Em 16/11 a reserva também estava sem saldo pré-pago; nenhuma publicação real foi testada.
-- **Foto principal gerada na publicação (09/12/2026):** quando não existe principal elegível, `ml-publish` chama `_shared/publication-image-generation.ts` e cria uma foto quadrada com fundo branco a partir da foto real, usando `openai/gpt-image-2.5-sunburst` pela AI Gateway. Não gera em `validate_only`, quando a conferência está inconclusiva ou quando já existe principal e faltam apenas secundárias. Cada tentativa fica em `publication_image_generations` (service role, RLS sem acesso direto do cliente) com chave por lojista/produto/referência; `processing` e `uncertain` não geram outra cobrança, e uma foto concluída é reutilizada. O arquivo fica em `product-images/<user_id>/publicacoes/`, entra na mesma conferência visual antes do ML e conta na cota mensal `ai_image_generations` e no uso diário de IA. Falha incerta nunca é reenviada automaticamente; regras de reprovação e nova tentativa: ver "Foto principal gerada sem loop" abaixo.
+- **Foto principal gerada na publicação (09/12/2026):** quando não existe principal elegível, `ml-publish` chama `_shared/publication-image-generation.ts` e cria uma foto quadrada com fundo branco a partir da foto real, usando Gemini (→ [[IA e modelos]]). Não gera em `validate_only`, quando a conferência está inconclusiva ou quando já existe principal e faltam apenas secundárias. Cada tentativa fica em `publication_image_generations` (service role, RLS sem acesso direto do cliente) com chave por lojista/produto/referência; `processing` e `uncertain` não geram outra cobrança, e uma foto concluída é reutilizada. O arquivo fica em `product-images/<user_id>/publicacoes/`, entra na mesma conferência visual antes do ML e conta na cota mensal `ai_image_generations` e no uso diário de IA. Falha incerta nunca é reenviada automaticamente; regras de reprovação e nova tentativa: ver "Foto principal gerada sem loop" abaixo.
 - **Variedade por lojista:** a principal aprovada continua primeiro; `varyPublicationPhotos` muda deterministicamente a seleção/ordem das demais (3–6, sem duplicar). Nas duas telas de publicação, `gerarTituloVariadoComIa` pede ao `chat` (`mode: product_title`, Gemini já existente) uma formulação diferente sem inventar fatos; a sugestão vai ao campo editável, não sobrescreve rascunho/título editado e, se falhar, mantém o original.
 - Notificação após publicação e ticket de suporte após 24h; rotina gerenciada a cada 5 minutos. Crons de auditoria, geração, conformidade e correção de imagens em lote estão pausados; correções manuais não reanalisam fotos.
 - Completar opções de anúncios antigos: `ml-variation-completion-preview` é admin e somente leitura, limitada a 10 IDs explícitos, sem renovar tokens e sem aceitar `apply`. Compara opções da fornecedora, estoque, preço sugerido custo × 2, variações atuais, vendas e `family_name`. Na amostra de 29/11, 10/10 eram itens simples com `family_name` e zero vendas, com 40 opções ausentes; nenhum era elegível para acréscimo direto por PUT e nenhum foi alterado.
@@ -43,3 +43,13 @@ Ver também: [[Mercado Livre]], [[Tabelas - Publicações ML]].
 - Vale no título que já vem preenchido, na sugestão da IA (que é descartada se citar marca que não é do produto), na tradução, no `chat` e no Tilo. O que a pessoa digita não é alterado.
 - Ficha técnica: `inferProductBrand` e `detectBrand` punham **Apple** em produto "para iPhone". Agora marca famosa só entra se for a do produto.
 - Catálogo em 28/12: 590 visíveis, 7 ajustados pela regra (3 com a marca logo no começo).
+
+## Publicação que falhava e fila que repetia (29/12/2026)
+- **Embalagem:** quatro atributos separados, `SELLER_PACKAGE_HEIGHT/WIDTH/LENGTH` (cm) e `WEIGHT` (g). O antigo `SELLER_PACKAGE_DIMENSIONS` não existe no ML. Se o ML recusar: tenta só o número e, por fim, sem medidas (`_shared/mlPackage.ts`).
+- **Erros do ML:** `_shared/mlErroPublicacao.ts` ignora avisos (`type: warning`) e não confunde o id da categoria ("[MLB456045]") com atributo. Preço sempre com 2 casas.
+- **Voltagem:** `_shared/mlVoltagem.ts` manda o valor da lista do ML ("110v" → `127V`, bivolt → `127/220V`), no anúncio e nas variações.
+- **Fotos:** `fotoBaixavel` (`ml-image-input.ts`) baixa também o nosso Storage, `arquivos.c7integra.com.br` e `c7drop.com.br`. Foto apagada na origem (404/410) sai da lista. Não conseguir medir a foto não segura a publicação.
+- **Pausa da IA** (`job_locks` › `publication-image-circuit`): 404 de uma foto enviada por endereço não pausa mais tudo; a fila testa sozinha a cada 5 min e um sucesso limpa a pausa. O admin é avisado (um aviso por dia) da pausa e da fila com mais de 24 h (0120).
+- **Fila** (`_shared/filaPublicacao.ts`): instabilidade repete; conta, conexão e plano esperam 24 h (`retomar_em`); recusa que não muda sozinha vira `needs_fix` ou `needs_photo` e a pessoa é avisada uma vez. Publicar pela tela é sempre livre.
+- **Conta bloqueada:** textos em `_shared/mensagensVendedorML.ts` e `src/lib/mlSellerBlocked.ts`. `unable_to_list` vem em todo bloqueio e não identifica o motivo.
+- `logistic_type = drop_off` é Mercado Envios normal (postar nos Correios), não é erro.

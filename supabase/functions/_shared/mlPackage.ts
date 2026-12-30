@@ -6,7 +6,7 @@
 export type PesoMedidas = {
   weightGrams: number;
   dimsCm: [number, number, number];
-  /** "AxBxC,cm" — formato dos atributos SELLER_PACKAGE_DIMENSIONS */
+  /** "AxBxC,cm" — só para leitura humana e anúncios antigos; o ML não tem mais SELLER_PACKAGE_DIMENSIONS */
   dimsValName: string;
   /** "AxBxC,gramas" — formato de shipping.dimensions */
   shippingDimensions: string;
@@ -55,6 +55,47 @@ export function montarPesoMedidas(
     weightValName: `${weightGrams} g`,
     estimado,
   };
+}
+
+export type AtributoML = { id: string; value_id?: string; value_name?: string };
+
+export const IDS_EMBALAGEM = [
+  "SELLER_PACKAGE_HEIGHT",
+  "SELLER_PACKAGE_WIDTH",
+  "SELLER_PACKAGE_LENGTH",
+  "SELLER_PACKAGE_WEIGHT",
+] as const;
+
+/**
+ * Os quatro atributos de embalagem que o ML pede, em cm e gramas inteiras.
+ * A ficha das categorias usa valor com unidade ("20 cm"); a documentação também
+ * fala em número puro ("20"), por isso as duas formas.
+ */
+export function atributosDaEmbalagem(pacote: PesoMedidas, comUnidade = true): AtributoML[] {
+  const [comprimento, largura, altura] = pacote.dimsCm;
+  const cm = comUnidade ? " cm" : "";
+  return [
+    { id: "SELLER_PACKAGE_HEIGHT", value_name: `${altura}${cm}` },
+    { id: "SELLER_PACKAGE_WIDTH", value_name: `${largura}${cm}` },
+    { id: "SELLER_PACKAGE_LENGTH", value_name: `${comprimento}${cm}` },
+    { id: "SELLER_PACKAGE_WEIGHT", value_name: `${pacote.weightGrams}${comUnidade ? " g" : ""}` },
+  ];
+}
+
+export const semEmbalagem = <T extends { id?: unknown }>(attrs: T[]): T[] =>
+  attrs.filter((a) => !String(a?.id ?? "").toUpperCase().startsWith("SELLER_PACKAGE_"));
+
+/**
+ * Formatos para tentar, em ordem, quando o ML recusa a embalagem. Todos vão no
+ * item (nunca na variação). O último não manda atributo nenhum: o anúncio ainda
+ * leva shipping.dimensions, então a recusa das medidas não impede publicar.
+ */
+export function tentativasDeEmbalagem(pacote: PesoMedidas, tinhaNaVariacao: boolean): AtributoML[][] {
+  return [
+    ...(tinhaNaVariacao ? [atributosDaEmbalagem(pacote)] : []),
+    atributosDaEmbalagem(pacote, false),
+    [],
+  ];
 }
 
 type ItemML = {

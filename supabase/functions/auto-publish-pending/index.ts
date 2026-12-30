@@ -10,6 +10,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0'
 import { authenticateCronRequest } from '../_shared/cron-auth.ts'
 import { attemptsAfterPublishFailure } from '../_shared/catalogVisionReview.ts'
+import { destinoNaFila } from '../_shared/filaPublicacao.ts'
 import { fulfilledPublication, publicationCatalogKeys } from '../_shared/publication-recovery.ts'
 
 const corsHeaders = {
@@ -37,6 +38,7 @@ type Pendente = {
   reminder_3d_at: string | null
   reason: string
   support_notified_at: string | null
+  last_error: string | null
 }
 
 Deno.serve(async (req) => {
@@ -87,16 +89,23 @@ Deno.serve(async (req) => {
   if (lockError) return json({ error: lockError.message }, 500)
   if (!locked) return json({ ok: true, busy: true })
   try {
+  // Fila de fotos parada há mais de um dia: aviso ao admin, no máximo um por dia.
+  if (!escopoUsuario) {
+    const { error: avisoError } = await admin.rpc('avisar_fila_de_fotos_parada')
+    if (avisoError) console.warn('[auto-publish-pending] aviso ao admin falhou:', avisoError.message)
+  }
   // Two lanes so hundreds of old "seller not ready" items never starve the
   // photo queue; each lane rotates by last attempt (seller_ready_at).
   const lista = (reason: 'image' | 'seller') => {
     let q = admin
       .from('pending_publications')
-      .select('id,user_id,product_id,title,payload,attempts,created_at,reminder_1d_at,reminder_3d_at,reason,support_notified_at')
+      .select('id,user_id,product_id,title,payload,attempts,created_at,reminder_1d_at,reminder_3d_at,reason,support_notified_at,last_error')
       .eq('status', 'pending')
     q = reason === 'image' ? q.eq('reason', 'image_compliance_unavailable') : q.neq('reason', 'image_compliance_unavailable')
     if (escopoUsuario) q = q.eq('user_id', escopoUsuario)
     if (requestedIds.length) q = q.in('id', requestedIds)
+    // Só a repetição automática espera; quem pede agora é atendido agora.
+    if (!escopoUsuario && !requestedIds.length) q = q.or(`retomar_em.is.null,retomar_em.lte.${new Date().toISOString()}`)
     return q.order('seller_ready_at', { ascending: true, nullsFirst: true }).order('created_at', { ascending: true }).limit(5)
   }
   const [imagens, vendedores] = await Promise.all([lista('image'), lista('seller')])
@@ -188,6 +197,8 @@ Deno.serve(async (req) => {
     }
 
     // 2. Conta apta → publica com a mesma rotina do app.
+    // A mesma recusa não vira uma notificação nova a cada tentativa automática.
+    const semAviso = silent || Boolean(item.last_error)
     const res = await fetch(`${supabaseUrl}/functions/v1/ml-publish`, {
       method: 'POST',
       headers: {
@@ -196,7 +207,7 @@ Deno.serve(async (req) => {
         apikey: serviceKey,
         Authorization: `Bearer ${serviceKey}`,
       },
-      body: JSON.stringify({ user_id: item.user_id, product: { ...(item.payload?.product ?? item.payload), ...(item.product_id ? { id: item.product_id } : {}), ...(catalog?.external_id ? { catalog_product_id: catalog.external_id } : {}) }, suppress_notifications: silent }),
+      body: JSON.stringify({ user_id: item.user_id, product: { ...(item.payload?.product ?? item.payload), ...(item.product_id ? { id: item.product_id } : {}), ...(catalog?.external_id ? { catalog_product_id: catalog.external_id } : {}) }, suppress_notifications: semAviso }),
     })
     const corpo = await res.json().catch(() => ({}))
 
@@ -206,22 +217,37 @@ Deno.serve(async (req) => {
       if(error) return json({error:error.message},500)
     } else {
       // Instabilidade (503/429/5xx) não consome as 25 tentativas.
-      // Sem foto principal elegível e sem nova geração permitida: sai da fila
-      // automática com motivo claro, em vez de repetir a cada rodada.
-      if (corpo?.code === 'PRIMARY_PHOTO_UNAVAILABLE' || corpo?.code === 'NO_ELIGIBLE_PRIMARY_IMAGE') {
+      // Erro que não muda sozinho sai da fila automática com motivo claro, em
+      // vez de repetir a cada rodada. Publicar pela tela continua liberado.
+      const motivo = String(corpo?.error ?? `HTTP ${res.status}`).slice(0, 400)
+      const destino = destinoNaFila(res.status, corpo?.code)
+      if (destino.acao === 'parar' || destino.acao === 'encerrar') {
         const { error } = await admin.from('pending_publications').update({
-          status: 'needs_photo',
+          status: destino.status,
+          attempts: item.attempts + 1,
           seller_ready_at: new Date().toISOString(),
-          last_error: 'Aguardando foto principal: o produto não tem foto principal aceita e a geração automática já foi usada.',
+          last_error: motivo,
         }).eq('id', item.id).eq('status', 'pending')
         if (error) return json({ error: error.message }, 500)
+        // Quando a recusa veio do ML (details), o ml-publish já avisou.
+        if (destino.acao === 'parar' && !silent && (semAviso || !corpo?.details)) {
+          await admin.from('notifications').insert({
+            user_id: item.user_id,
+            type: 'publication_error',
+            title: 'Seu anúncio precisa de um ajuste para publicar',
+            message: `${item.title ?? 'Produto'}: ${motivo}`,
+            action_url: '/dashboard/catalogo',
+            metadata: { pending_publication_id: item.id, code: corpo?.code ?? null },
+          })
+        }
         continue
       }
       const { attempts, unavailable } = attemptsAfterPublishFailure(item.attempts, res.status, corpo?.code)
       const { error } = await admin.from('pending_publications').update({
         attempts: recovery?.preserve_attempts ? item.attempts : attempts,
         seller_ready_at: new Date().toISOString(),
-        last_error: String(corpo?.error ?? `HTTP ${res.status}`).slice(0, 400),
+        retomar_em: destino.acao === 'esperar' ? new Date(Date.now() + destino.horas * 36e5).toISOString() : null,
+        last_error: motivo,
         ...(recovery ? { payload: { ...item.payload, _image_recovery: { ...recovery, processed_at: new Date().toISOString(), outcome: corpo?.code ?? `HTTP_${res.status}` } } } : {}),
       }).eq('id', item.id)
       if(error) return json({error:error.message},500)

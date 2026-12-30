@@ -3,7 +3,6 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4
 import {
   ensurePublicationPrimaryImage,
   PublicationImageGenerationError,
-  publicationImageCreditCost,
   publicationImagePrompt,
   generatedPrimaryVerdict,
   planPrimaryGeneration,
@@ -11,6 +10,7 @@ import {
   shouldGeneratePrimary,
   varyPublicationPhotos,
 } from './publication-image-generation.ts';
+import { criarFotoNoGemini, custoGemini, FalhaDoGemini, MODELOS_FOTO_PUBLICACAO } from './geminiFotoPublicacao.ts';
 
 Deno.test('só gera principal quando ela falta ou foi reprovada, nunca em validação sem publicação', () => {
   assertEquals(shouldGeneratePrimary('no_primary', false), true);
@@ -53,13 +53,51 @@ Deno.test('com só três fotos aprovadas mantém as três e a principal', () => 
   assertEquals(new Set(result), new Set(['principal', 'a', 'b']));
 });
 
-Deno.test('créditos da imagem usam as tarifas de entrada e saída do modelo', () => {
-  const cost = publicationImageCreditCost({
-    input_tokens_details: { text_tokens: 100, image_tokens: 50 },
-    output_tokens_details: { image_tokens: 1000, text_tokens: 0 },
-  });
-  assertEquals(cost, 0.1236);
-  assertEquals(publicationImageCreditCost(undefined), 0);
+Deno.test('custo da imagem usa as tarifas do modelo Gemini', () => {
+  assertEquals(custoGemini('google/gemini-3-pro-image', { prompt_tokens: 1000, completion_tokens: 1000 }), 0.122);
+  assertEquals(custoGemini('google/gemini-3-pro-image'), 0);
+});
+
+const foto = { image: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' }), prompt: 'edite' };
+const geminiFalso = (status: (model: string, corpo: Record<string, unknown>) => number) => {
+  const pedidos: string[] = [];
+  const fetchFn = ((_url: string, init: RequestInit) => {
+    const corpo = JSON.parse(String(init.body));
+    pedidos.push(corpo.model + (corpo.image_config ? ' 1:1' : ''));
+    assertEquals(corpo.messages[0].content[1].image_url.url, 'data:image/webp;base64,AQID');
+    const s = status(corpo.model, corpo);
+    return Promise.resolve(new Response(JSON.stringify(s === 200 ? { data: [{ b64_json: 'AQID' }] } : { type: 'erro' }), { status: s }));
+  }) as unknown as typeof fetch;
+  return { pedidos, fetchFn };
+};
+
+Deno.test('só modelos Gemini; aposentado (404) cai para o próximo', async () => {
+  assert(MODELOS_FOTO_PUBLICACAO.every(m => m.startsWith('google/gemini-')));
+  const g = geminiFalso(m => m === 'google/gemini-3-pro-image' ? 404 : 200);
+  assertEquals((await criarFotoNoGemini(foto, g.fetchFn, 'x')).model, 'google/gemini-3.1-flash-image');
+  assertEquals(g.pedidos, ['google/gemini-3-pro-image 1:1', 'google/gemini-3.1-flash-image']);
+});
+
+Deno.test('sem crédito ou resposta incerta não tenta outro modelo (não cobra duas vezes)', async () => {
+  for (const s of [402, 429, 500]) {
+    const g = geminiFalso(() => s);
+    assertEquals((await assertRejects(() => criarFotoNoGemini(foto, g.fetchFn, 'x'), FalhaDoGemini)).httpStatus, s);
+    assertEquals(g.pedidos.length, 1);
+  }
+  const caiu = await assertRejects(() => criarFotoNoGemini(foto, () => Promise.reject(new Error('rede')), 'x'), FalhaDoGemini);
+  assertEquals(caiu.httpStatus, 0);
+});
+
+Deno.test('formato 1:1 recusado tenta o mesmo modelo sem ele', async () => {
+  const g = geminiFalso((_m, c) => c.image_config ? 400 : 200);
+  assertEquals((await criarFotoNoGemini(foto, g.fetchFn, 'x')).model, 'google/gemini-3-pro-image');
+  assertEquals(g.pedidos.length, 2);
+});
+
+Deno.test('falha do serviço não gasta as tentativas do produto', () => {
+  const f = (last_error: string) => row({ status: 'failed', image_url: null, last_error });
+  assertEquals(planPrimaryGeneration([f('[serviço] a'), f('[serviço] b'), f('[serviço] c')]).action, 'generate');
+  assertEquals(planPrimaryGeneration([f('a'), f('b'), f('c')]).action, 'exhausted');
 });
 
 function dbWithHistory(rows: unknown[]): SupabaseClient {

@@ -1,11 +1,11 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { editImage, GatewayError } from 'npm:@lovable.dev/ai-gateway';
-import type {} from './ai-gateway/models.d.ts';
+import { criarFotoNoGemini, custoGemini, FalhaDoGemini, MODELOS_FOTO_PUBLICACAO } from './geminiFotoPublicacao.ts';
 import { PLAN_LIMITS, type PlanKey } from './plan-limits.ts';
 import { utcUsageMonth } from './usagePeriods.ts';
 import { imageCallAllowed, recordImageFailure, recordImageUsage } from './publication-image-state.ts';
 
-export const PUBLICATION_IMAGE_MODEL = 'openai/gpt-image-2.5-sunburst' as const;
+/** Regra da Velo: fotos só com Gemini. A lista de reservas está em geminiFotoPublicacao.ts. */
+export const PUBLICATION_IMAGE_MODEL = MODELOS_FOTO_PUBLICACAO[0];
 const BUCKET = 'product-images';
 const MAX_REFERENCE_BYTES = 15 * 1024 * 1024;
 const GENERATION_LEASE_MS = 15 * 60 * 1000;
@@ -67,17 +67,6 @@ Não acrescente texto, preço, selo, logotipo, marca d'água, borda ou elemento 
 Fotografia realista de catálogo, nunca ilustração ou aparência de render 3D.${retry ? `\n${publicationRetryInstruction(retry.code, retry.reason)}` : ''}`;
 }
 
-export function publicationImageCreditCost(usage?: {
-  input_tokens_details?: { image_tokens?: number; text_tokens?: number };
-  output_tokens_details?: { image_tokens?: number; text_tokens?: number };
-}): number {
-  if (!usage) return 0;
-  const inputText = Math.max(0, usage.input_tokens_details?.text_tokens ?? 0);
-  const inputImage = Math.max(0, usage.input_tokens_details?.image_tokens ?? 0);
-  const outputImage = Math.max(0, usage.output_tokens_details?.image_tokens ?? 0);
-  return Math.round((inputText * 0.00002 + inputImage * 0.000032 + outputImage * 0.00012) * 1e6) / 1e6;
-}
-
 function stableHash(value: string): number {
   let hash = 2166136261;
   for (let index = 0; index < value.length; index++) {
@@ -111,11 +100,7 @@ async function referenceHash(url: string): Promise<string> {
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-type ImageUsage = Parameters<typeof publicationImageCreditCost>[0];
-type EditResult = {
-  data?: Array<{ b64_json?: string; url?: string }>;
-  usage?: ImageUsage;
-};
+type EditResult = Partial<Awaited<ReturnType<typeof criarFotoNoGemini>>>;
 type EditInput = { image: Blob; prompt: string; runId: string };
 type EditImageFn = (input: EditInput) => Promise<EditResult>;
 
@@ -134,15 +119,19 @@ export class PublicationImageGenerationError extends Error {
 
 function generationError(error: unknown): PublicationImageGenerationError {
   if (error instanceof PublicationImageGenerationError) return error;
-  const gateway = error instanceof GatewayError ? error : undefined;
-  const status = gateway?.httpStatus ?? 500;
-  const uncertain = gateway?.outcome === 'unknown' || status >= 500 || !gateway;
+  const status = error instanceof FalhaDoGemini ? error.httpStatus : 500;
+  const uncertain = status >= 500 || status === 0;
   if (uncertain) {
     return new PublicationImageGenerationError(
       'Não consegui confirmar a criação da foto principal. Nenhum anúncio foi enviado e não vou repetir uma cobrança incerta automaticamente.',
       'IMAGE_GENERATION_UNCERTAIN', 502, false,
     );
   }
+  // Nenhum modelo da lista existe mais: o pedido espera e o admin é avisado.
+  if (status === 404 || status === 401) return new PublicationImageGenerationError(
+    'A criação de fotos está fora do ar agora. Seu pedido ficou salvo e continua sozinho quando ela voltar.',
+    'IMAGE_COMPLIANCE_UNAVAILABLE', 503, true, 'temporary',
+  );
   const message = status === 429
     ? 'O serviço de imagens está ocupado. Seu pedido ficou salvo para continuar depois.'
     : status === 402 || status === 403
@@ -182,13 +171,20 @@ async function downloadImage(url: string, fetchFn: typeof fetch): Promise<Blob> 
   return new Blob([bytes], { type });
 }
 
+/** O Gemini devolve PNG ou JPEG; o tipo vem dos primeiros bytes. */
+function tipoDaImagem(bytes: Uint8Array): 'image/png' | 'image/jpeg' | 'image/webp' {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+  if (bytes[0] === 0x52 && bytes[8] === 0x57) return 'image/webp';
+  return 'image/png';
+}
+
 function base64Bytes(value: string): Uint8Array {
   return Uint8Array.from(atob(value), character => character.charCodeAt(0));
 }
 
 export type GenerationRow = {
   id: string; status: string; image_url: string | null; credits_used?: number | string | null;
-  primary_review_code: string | null; primary_review_reason?: string | null; retry_of: string | null; created_at: string;
+  last_error?: string | null; primary_review_code: string | null; primary_review_reason?: string | null; retry_of: string | null; created_at: string;
 };
 export type GenerationPlan =
   | { action: 'reuse'; row: GenerationRow }
@@ -197,6 +193,8 @@ export type GenerationPlan =
   | { action: 'generate'; retryOf: GenerationRow | null };
 
 const MAX_FAILED_BEFORE_MODEL = 3;
+/** Marca a falha que é do serviço: não gasta as tentativas do produto. */
+const FALHA_DO_SERVICO = '[serviço] ';
 
 /**
  * Decide, por lojista e produto, sem nunca usar o estado como gatilho de
@@ -214,7 +212,7 @@ export function planPrimaryGeneration(rows: GenerationRow[]): GenerationPlan {
   if (unreviewed) return { action: 'review', row: unreviewed };
   const explicit = latest.find(row => ['primary_ineligible', 'rejected'].includes(row.status) && row.primary_review_code);
   if (explicit) return latest.some(row => row.retry_of) ? { action: 'exhausted' } : { action: 'generate', retryOf: explicit };
-  if (latest.filter(row => row.status === 'failed').length >= MAX_FAILED_BEFORE_MODEL) return { action: 'exhausted' };
+  if (latest.filter(row => row.status === 'failed' && !row.last_error?.startsWith(FALHA_DO_SERVICO)).length >= MAX_FAILED_BEFORE_MODEL) return { action: 'exhausted' };
   return { action: 'generate', retryOf: null };
 }
 
@@ -223,6 +221,7 @@ export type GeneratedPrimary = {
   generationId: string;
   reused: boolean;
   creditsUsed: number;
+  model?: string;
   /** true quando nenhuma chamada paga foi feita nesta solicitação. */
   reviewOnly?: boolean;
 };
@@ -245,7 +244,7 @@ export async function ensurePublicationPrimaryImage(
 ): Promise<GeneratedPrimary> {
   const hash = await referenceHash(input.referenceUrl);
   const { data: history, error: historyError } = await db.from('publication_image_generations')
-    .select('id,status,image_url,credits_used,primary_review_code,primary_review_reason,retry_of,created_at')
+    .select('id,status,image_url,credits_used,last_error,primary_review_code,primary_review_reason,retry_of,created_at')
     .eq('user_id', input.userId).eq('product_key', input.productKey)
     .order('created_at', { ascending: false }).limit(200);
   if (historyError) throw new Error(historyError.message);
@@ -318,38 +317,25 @@ export async function ensurePublicationPrimaryImage(
   let generationStarted = false;
   try {
     const reference = await downloadImage(input.referenceUrl, deps.fetchFn ?? fetch);
-    const edit = deps.editImageFn ?? ((editInput: EditInput) => editImage({
-      model: PUBLICATION_IMAGE_MODEL,
-      image: editInput.image,
-      prompt: editInput.prompt,
-      size: '1024x1024',
-      quality: 'high',
-      background: 'opaque',
-      output_format: 'png',
-      n: 1,
-    }, { maxRetries: 0, runId: editInput.runId }));
+    const edit: EditImageFn = deps.editImageFn ?? criarFotoNoGemini;
     generationStarted = true;
     const result = await edit({ image: reference, prompt: publicationImagePrompt(input.title, variation, retryOf ? { code: retryOf.primary_review_code, reason: retryOf.primary_review_reason } : undefined), runId });
 
-    let bytes: Uint8Array | undefined;
-    const output = result.data?.[0];
-    if (output?.b64_json) bytes = base64Bytes(output.b64_json);
-    else if (output?.url) {
-      const download = await (deps.fetchFn ?? fetch)(output.url, { signal: AbortSignal.timeout(30000) });
-      if (download.ok) bytes = new Uint8Array(await download.arrayBuffer());
-    }
+    const bytes = result.b64 ? base64Bytes(result.b64) : undefined;
     if (!bytes?.byteLength) throw new Error('A IA concluiu a chamada, mas não devolveu uma imagem utilizável');
 
-    const path = `${input.userId}/publicacoes/${hash}-${attempt}.png`;
+    const mime = tipoDaImagem(bytes);
+    const path = `${input.userId}/publicacoes/${hash}-${attempt}.${mime.split('/')[1]}`;
     const { error: uploadError } = await db.storage.from(BUCKET).upload(path, bytes, {
-      contentType: 'image/png', cacheControl: '31536000', upsert: false,
+      contentType: mime, cacheControl: '31536000', upsert: false,
     });
     if (uploadError) throw new Error(`Falha ao guardar a foto gerada: ${uploadError.message}`);
     const imageUrl = db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
     if (!imageUrl) throw new Error('Falha ao obter o endereço público da foto gerada');
-    const creditsUsed = publicationImageCreditCost(result.usage);
+    const creditsUsed = custoGemini(result.model, result.usage);
     await updateGeneration(db, generation.id, owner, {
       status: 'completed', image_url: imageUrl, credits_used: creditsUsed,
+      ...(result.model ? { model: result.model } : {}),
       completed_at: new Date().toISOString(), lease_expires_at: null, last_error: null,
     });
 
@@ -361,7 +347,7 @@ export async function ensurePublicationPrimaryImage(
     if (quotaError) console.warn('[publication-image] cota mensal não registrada:', quotaError.message);
     // Não liberamos aqui uma pausa da revisão Gemini: a geração usa outro
     // modelo, então seu sucesso não prova que a análise visual voltou.
-    return { imageUrl, generationId: generation.id, reused: false, creditsUsed };
+    return { imageUrl, generationId: generation.id, reused: false, creditsUsed, model: result.model };
   } catch (cause) {
     // Antes de chamar o modelo, uma falha de rede é só download da referência:
     // não houve geração nem cobrança, então não deve virar um bloqueio incerto.
@@ -370,15 +356,10 @@ export async function ensurePublicationPrimaryImage(
       : cause;
     const mapped = generationError(safeCause);
     const status = mapped.code === 'IMAGE_GENERATION_UNCERTAIN' ? 'uncertain' : 'failed';
-    try { await updateGeneration(db, generation.id, owner, { status, last_error: mapped.message.slice(0, 500), lease_expires_at: null }); }
+    try { await updateGeneration(db, generation.id, owner, { status, last_error: `${mapped.queue ? FALHA_DO_SERVICO : ''}${mapped.message}`.slice(0, 500), lease_expires_at: null }); }
     catch (writeError) { console.error('[publication-image] falha ao marcar resultado:', String(writeError)); }
-    const gateway = cause instanceof GatewayError ? cause : undefined;
-    if (gateway && [402, 403, 429].includes(gateway.httpStatus ?? 0)) {
-      try { await recordImageFailure(db, {
-        status: gateway.httpStatus,
-        type: gateway.remote?.type,
-        message: gateway.message,
-      }); }
+    if (cause instanceof FalhaDoGemini && [401, 402, 403, 404, 429].includes(cause.httpStatus)) {
+      try { await recordImageFailure(db, cause); }
       catch (pauseError) { console.error('[publication-image] falha ao pausar geração:', String(pauseError)); }
     }
     throw mapped;

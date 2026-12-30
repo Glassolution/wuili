@@ -304,6 +304,8 @@ const AtlasAnuncioPronto = ({ produtoId, compacto = false }: Props) => {
         setMensagemPendente(dados.mensagem ?? "Seu anúncio entrou na fila e sai assim que o Mercado Livre liberar a sua conta.");
         return;
       }
+      // Publicou, mas o ML deixou sem Mercado Envios: mostra como ativar.
+      if (dados.aviso_envio) setMlMissingCodes(["mercadoenvios"]);
       setResultado({ permalink: dados.permalink });
       void planLimits.refreshUsage();
       veloToast.success(dados.mensagem ?? "Anúncio publicado no Mercado Livre");

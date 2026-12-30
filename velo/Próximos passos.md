@@ -5,6 +5,10 @@ atualizado: 2026-12-29
 > **01/12/2026: Velo v2 publicada na `main`** (merge `e48529605`, pedido do dono). A v2 ficou como base, então a volta da main para `d3129bb` (Lucas, 29/11) **não** vale mais; por cima entraram tudo o que a main ganhou depois (Utmify, `visitor_origins`/origem entre navegadores, conferência de anúncios, prévia de variações, 1ª compra no webhook) e as escolhas da volta (contato nos reembolsos, opções da fornecedora, guia pós-venda, Ver tutorial). Falta no Supabase: publicar as functions da v2 (`validapay-checkout`, `funil-numeros --no-verify-jwt`, `atlas-search`, `atlas-chat`, `support-chat`, `support-assistant`, `generate-product-image`, `generate-store-banner`, `ml-publish`, `admin-sandbox-subscription`), conferir os preços da ValidaPay (`VALIDAPAY_PRICE_BASE` = R$ 49,90, `VALIDAPAY_PRICE_PRO` = R$ 89,90; o voucher de 44,4939% só dá R$ 49,90 em cima de R$ 89,90) e as URLs de retorno do Auth.
 # Próximos passos
 
+## Publicação no ML (29/12) → [[Publicação no Mercado Livre]]
+- [ ] Aplicar a 0120 e publicar `ml-publish` e `auto-publish-pending`; em 1 dia conferir se a fila de fotos esvaziou e se `IMAGE_COMPLIANCE_UNAVAILABLE` caiu.
+- [ ] Confirmar numa publicação real (vendedor `0d8d13ae`) as medidas separadas e uma foto criada com Gemini.
+
 ## Catálogo pela API da C7 (18/12) → [[C7Drop]]
 - [ ] (29/12) Conferir em Admin › Ligação C7 as 12 ligações com aumento >60% e os produtos com variações no mesmo item da C7 (29 com estoque): até lá não compram pela API → [[Ligação suspeita não compra pela API]].
 - [ ] (29/12) Depois de publicar a `c7-ligacao-admin`: conferir as sugestões reais (aqui só houve ensaio com a lista pública da C7) e perguntar à C7 se a WS-887 vai em cor sortida ou só preta.

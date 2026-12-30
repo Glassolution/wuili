@@ -62,16 +62,15 @@ export function infoFaltanteDoVendedor(codes: string[] | undefined | null): Info
     return {
       titulo: "Seu Mercado Envios ainda não está ativo",
       explicacao:
-        "Sem o Mercado Envios ativo, seus anúncios ficam como “Entrega a combinar”, sem etiqueta de envio — e a etiqueta é o coração do fluxo da Velo. Por isso bloqueamos a publicação até o Mercado Livre ativar o envio na sua conta.",
+        "Seu anúncio foi publicado, mas o Mercado Livre deixou a entrega como “a combinar”. Assim a etiqueta não é gerada quando você vende.",
       passos: [
         "Acesse mercadolivre.com.br e entre na sua conta.",
-        "Clique em “Vender” e crie um anúncio de teste com qualquer produto.",
-        "Na parte de envio, escolha a opção Mercado Envios e conclua a ativação.",
-        "Pode pausar ou apagar o anúncio de teste depois.",
-        "Volte aqui e toque em “Já fiz, verificar de novo”.",
+        "Abra “Meus anúncios” e edite o anúncio que você acabou de publicar.",
+        "Na parte de Entrega, escolha Mercado Envios e salve.",
+        "Se a opção não aparecer, complete seu endereço em “Minha conta” e tente de novo.",
       ],
-      url: ML_VENDER_URL,
-      botao: "Criar anúncio de teste no Mercado Livre",
+      url: "https://www.mercadolivre.com.br/anuncios/lista",
+      botao: "Abrir meus anúncios no Mercado Livre",
     };
   }
 
@@ -112,16 +111,16 @@ export function infoFaltanteDoVendedor(codes: string[] | undefined | null): Info
   // "restrictions_coliving" é a trava de convivência/reputação do Mercado Livre:
   // a conta aparece como liberada em /users/me, mas o POST /items é recusado.
   // Não adianta mandar o usuário preencher endereço — é revisão da conta lá.
-  if (has("coliving", "convivencia", "unable_to_list")) {
+  // "unable_to_list" vem junto de qualquer bloqueio, então não identifica nada.
+  if (has("coliving", "convivencia")) {
     return {
       titulo: "Sua conta do Mercado Livre está com restrição para anunciar",
       explicacao:
-        "O Mercado Livre bloqueou a criação de novos anúncios nesta conta por uma restrição interna de convivência (código restrictions_coliving). Não é algo que a Velo consiga liberar — precisa ser resolvido direto com o Mercado Livre.",
+        "O Mercado Livre bloqueou a criação de novos anúncios nesta conta normalmente porque encontrou outra conta ligada a ela (mesmo CPF, endereço, telefone ou aparelho). Só o Mercado Livre pode liberar.",
       passos: [
         "Acesse mercadolivre.com.br e entre na sua conta.",
-        "Tente criar um anúncio manualmente em “Vender” — o Mercado Livre mostrará o aviso oficial do bloqueio.",
-        "Siga a verificação pedida na tela (validação de identidade, documentos ou aceite de termos).",
-        "Se não aparecer nenhum aviso, fale com o atendimento do Mercado Livre citando o código restrictions_coliving.",
+        "Abra a Ajuda e procure por restrições da sua conta.",
+        "Peça a revisão e diga se você tem ou já teve outra conta.",
         "Assim que o bloqueio for liberado, volte aqui e publique novamente.",
       ],
       url: ML_VENDER_URL,
@@ -129,20 +128,20 @@ export function infoFaltanteDoVendedor(codes: string[] | undefined | null): Info
     };
   }
 
-  if (has("identity", "identification", "identidade", "kyc", "regulation", "regul")) {
+  if (has("identity", "identification", "identidade", "kyc", "regulation", "regul", "document")) {
     return {
-      titulo: "Falta validar sua identidade",
+      titulo: "Documentos pendentes no Mercado Livre",
       explicacao:
-        "O Mercado Livre exige a validação de identidade (documento com foto) para liberar a publicação de anúncios.",
+        "O Mercado Livre ainda não liberou sua conta para vender: falta confirmar dados ou documentos. Ele não informa para a Velo qual é a pendência, mas mostra na sua conta.",
       passos: [
         "Acesse mercadolivre.com.br e entre na sua conta.",
         "Clique no seu nome no canto superior direito e vá em “Minha conta”.",
-        "Abra “Dados pessoais” e siga a validação de identidade.",
-        "Envie a foto do documento e aguarde a confirmação.",
+        "Abra “Dados pessoais” e envie o que estiver marcado como pendente.",
+        "Não achou nada? Comece um anúncio em “Vender”: o aviso do que falta aparece ali.",
         "Volte aqui e publique o produto novamente.",
       ],
       url: ML_CONTA_URL,
-      botao: "Validar identidade no Mercado Livre",
+      botao: "Ver pendências no Mercado Livre",
     };
   }
 

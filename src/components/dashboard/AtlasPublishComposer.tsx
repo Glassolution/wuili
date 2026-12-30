@@ -328,7 +328,8 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
         setMensagemPendente(dados.mensagem ?? 'Seu anúncio entrou na fila de publicação.');
         return;
       }
-      setMlMissingCodes(null);
+      // Publicou, mas o ML deixou sem Mercado Envios: mostra como ativar.
+      setMlMissingCodes(dados.aviso_envio ? ["mercadoenvios"] : null);
       setResultado(dados);
       setEtapa("publicado");
       if (loja) incrementStorePublishedCount(loja.id);
@@ -411,6 +412,7 @@ const AtlasPublishComposer = ({ produtoId, label, compacto = false }: Props) => 
             <ExternalLink className="h-3 w-3" strokeWidth={2.4} />
           </a>
         )}
+        <MlMissingInfoModal open={mlMissingCodes !== null} sellerCodes={mlMissingCodes ?? []} onClose={() => setMlMissingCodes(null)} />
       </div>
     );
   }

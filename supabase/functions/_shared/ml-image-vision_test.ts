@@ -1,9 +1,9 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { imageEvidencePrefix } from './ml-image-criterion.ts';
-import { imageInput, isInconclusiveImageReason, parseImageVerdict, reclassifySavedEvidence } from './ml-image-input.ts';
+import { fotoBaixavel, imageInput, isInconclusiveImageReason, parseImageVerdict, reclassifySavedEvidence } from './ml-image-input.ts';
 import { IMAGE_CRITERION_VERSION } from './ml-image-criterion.ts';
 import { primarySizeDecision } from './ml-primary-size.ts';
-import { filterCleanImagesCached } from './ml-image-vision.ts';
+import { falhaSoDestaFoto, filterCleanImagesCached } from './ml-image-vision.ts';
 import { imageProductDecision, sequentialVision } from './ml-vision-policy.ts';
 import { IMAGE_VISION_MODELS, requestImageVision, shouldUseDirectGemini, visionCreditCost } from './ml-vision-request.ts';
 import { IMAGE_VISION_PIPELINES } from './ml-image-criterion.ts';
@@ -441,4 +441,52 @@ Deno.test('reprovação antiga por inserção circular é reanalisada, nunca apr
     assertEquals(result.clean.length, 0);
     assertEquals(result.rejected.length, 1);
   } finally { globalThis.fetch = original; }
+});
+
+Deno.test('foto do nosso Storage é baixada; caminho privado e outros sites não', () => {
+  const nosso = 'https://projeto.supabase.co';
+  assertEquals(fotoBaixavel(new URL(nosso + '/storage/v1/object/public/product-images/a.png'), nosso), true);
+  assertEquals(fotoBaixavel(new URL(nosso + '/rest/v1/profiles'), nosso), false);
+  assertEquals(fotoBaixavel(new URL('https://outro.supabase.co/storage/v1/object/public/a.png'), nosso), false);
+  assertEquals(fotoBaixavel(new URL('https://arquivos.c7integra.com.br/a.png'), ''), true);
+});
+Deno.test('404 de foto enviada por endereço não derruba a fila; em bytes é falha do modelo', () => {
+  assertEquals(falhaSoDestaFoto('https://x/a.jpg', { httpStatus: 404 }), true);
+  assertEquals(falhaSoDestaFoto('data:image/png;base64,AQ', { httpStatus: 404 }), false);
+  assertEquals(falhaSoDestaFoto('https://x/a.jpg', { httpStatus: 402 }), false);
+});
+
+/** Banco falso da publicação: vereditos salvos e nenhuma chamada de IA. */
+function bancoComVereditos(urls: string[], chamadas: string[]) {
+  const linhas = urls.map(image_url => ({
+    image_url, image_role: 'secondary', verdict: 'aprovada', reason_code: 'OK', evidence_location: 'FUNDO_LIMPO', justification: 'ok',
+    criterion_version: 'two-level-v6-2026-11-14', model: 'google/gemini-3.8-flash', analyzed_at: '2026-12-29T00:00:00Z', run_id: image_url,
+  }));
+  const q = (data: unknown[]) => { const o: Record<string, unknown> = {}; for (const n of ['select', 'in', 'like', 'order']) o[n] = () => o; o.limit = () => Promise.resolve({ data, error: null }); o.then = (f: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(f); return o; };
+  return { from: (t: string) => q(t === 'catalog_image_analysis_results' ? linhas : []), rpc: (n: string) => { chamadas.push(n); return Promise.resolve({ data: true, error: null }); } } as unknown as SupabaseClient;
+}
+Deno.test('foto criada pela Velo com tamanho bom vira principal; foto apagada na origem só sai da lista', async () => {
+  Deno.env.set('SUPABASE_URL', 'https://projeto.supabase.co');
+  const gerada = 'https://projeto.supabase.co/storage/v1/object/public/product-images/u/publicacoes/a.png';
+  const outras = ['https://arquivos.c7drop.com.br/1.jpg', 'https://arquivos.c7drop.com.br/2.jpg'];
+  const apagada = 'https://c7drop.com.br/wp-content/x.png';
+  const png = new Uint8Array(33); png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 4, 0, 0, 0, 4, 0]);
+  const original = globalThis.fetch;
+  globalThis.fetch = ((u: string) => Promise.resolve(
+    u === apagada ? new Response(null, { status: 302, headers: { location: 'https://www.c7drop.com.br/wp-content/x.png' } })
+    : u.startsWith('https://www.c7drop') ? new Response('', { status: 404 })
+    : new Response(png, { headers: { 'content-type': 'image/png' } }))) as unknown as typeof fetch;
+  const chamadas: string[] = [];
+  try {
+    const r = await filterCleanImagesCached(bancoComVereditos([gerada, ...outras], chamadas), [gerada, ...outras, apagada], { publication: { background: true } });
+    assertEquals(r.clean, [gerada, ...outras]);
+    assertEquals(r.inconclusive, []);
+    assertEquals(r.rejected.map(x => x.url), [apagada]);
+    assertEquals(chamadas.includes('publication_image_pause'), false);
+  } finally { globalThis.fetch = original; Deno.env.delete('SUPABASE_URL'); }
+});
+Deno.test('não conseguir medir a foto não segura a publicação', async () => {
+  const urls = ['https://site.exemplo/1.jpg', 'https://site.exemplo/2.jpg', 'https://site.exemplo/3.jpg'];
+  const r = await filterCleanImagesCached(bancoComVereditos(urls, []), urls, { publication: {} });
+  assertEquals(r.clean, urls);
 });
