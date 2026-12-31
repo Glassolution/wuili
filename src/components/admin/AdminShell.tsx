@@ -283,7 +283,7 @@ export const AdminShell = ({ children, active, fullBleed = false, title, subtitl
 
   if (panelStyle === "old") {
     return (
-      <OldAdminShell active={active === "work" ? "dashboard" : active} userId="admin" fullBleed={fullBleed} title={title} subtitle={subtitle} actions={actions}>
+      <OldAdminShell paginaNova work={active === "work"} active={active === "work" ? "dashboard" : active} userId="admin" fullBleed={fullBleed} title={title} subtitle={subtitle} actions={actions}>
         {children}
       </OldAdminShell>
     );

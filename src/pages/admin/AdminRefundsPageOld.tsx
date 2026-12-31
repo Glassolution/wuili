@@ -6,7 +6,7 @@ import BotaoContatoCliente from "@/components/admin/BotaoContatoCliente";
 import { veloToast as toast } from "@/components/ui/velo-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { AdminShell } from "@/components/admin/AdminShell";
+import { OldAdminShell } from "@/components/admin/OldAdminShell";
 import { VeloLoadingScreen } from "@/components/ui/velo-loading-screen";
 
 type RefundRow = {
@@ -283,7 +283,7 @@ const AdminRefundsPage = () => {
   ];
 
   return (
-    <AdminShell
+    <OldAdminShell
       active="refunds"
       userId={user.id}
       title="Reembolsos"
@@ -360,7 +360,7 @@ const AdminRefundsPage = () => {
           </div>
         </div>
       </div>
-    </AdminShell>
+    </OldAdminShell>
   );
 };
 

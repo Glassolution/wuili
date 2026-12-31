@@ -7,7 +7,10 @@ export const Foto = ({ image }: { image: string | null }) => {
   const [falhou, setFalhou] = useState<string | null>(null);
   return (
     <span className="cx-foto">
-      {image && image !== falhou ? <img src={image} alt="" onError={() => setFalhou(image)} /> : <IconePessoa aria-hidden="true" />}
+      {/* tamanho no próprio elemento: sem o CSS, a foto não passa do tamanho do círculo */}
+      {image && image !== falhou ? (
+        <img src={image} alt="" width={40} height={40} style={{ maxWidth: "100%", aspectRatio: "1 / 1", objectFit: "cover" }} onError={() => setFalhou(image)} />
+      ) : <IconePessoa aria-hidden="true" />}
     </span>
   );
 };

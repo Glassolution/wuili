@@ -5,7 +5,7 @@ import { veloToast as toast } from "@/components/ui/velo-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Navigate } from "react-router-dom";
-import { AdminShell } from "@/components/admin/AdminShell";
+import { OldAdminShell } from "@/components/admin/OldAdminShell";
 
 type SaleRow = {
   id: string;
@@ -105,7 +105,7 @@ export default function AdminSalesPage() {
   if (!user) return <Navigate to="/login" replace />;
 
   return (
-    <AdminShell active="sales" userId={user.id} title="Vendas" subtitle="Pedidos pagos com a chave Pix de cada vendedor">
+    <OldAdminShell active="sales" userId={user.id} title="Vendas" subtitle="Pedidos pagos com a chave Pix de cada vendedor">
       <div className="space-y-5">
         <section className="overflow-hidden rounded-[18px] border border-[#E3E8F4] bg-[#F7FAFF] shadow-[0_18px_45px_rgba(15,23,42,0.05)]">
           <div className="flex flex-col gap-4 border-b border-[#E3E8F4] bg-white px-5 py-4 md:flex-row md:items-center md:justify-between">
@@ -236,7 +236,7 @@ export default function AdminSalesPage() {
           </div>
         )}
       </div>
-    </AdminShell>
+    </OldAdminShell>
   );
 }
 

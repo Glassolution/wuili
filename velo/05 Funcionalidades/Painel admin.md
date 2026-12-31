@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-30
+atualizado: 2026-12-31
 fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx, src/components/admin/AdminVisaoGeral.tsx, src/styles/admin-painel.css, src/pages/admin/AdminBlankPageOld.tsx, supabase/functions/admin-wallet-finance/index.ts]
 ---
 # Painel admin
@@ -66,6 +66,7 @@ fontes: [src/App.tsx, AGENTS.md, roadmap.md, src/components/admin/AdminShell.tsx
 
 ## Visual da versão nova (desenho "atelier", dez/2026)
 - **Escolha antigo × atual na conta (29/12/2026):** tabela `admin_preferencias` (0119), uma linha por admin; padrão `current`, vale em qualquer aparelho e nunca volta sozinha. `src/lib/adminPanelStyle.ts`; o navegador guarda só uma cópia por conta para quando o banco falha.
+- **Painel antigo (31/12/2026):** as páginas que servem aos dois estilos só têm CSS dentro de `.velo-admin-root.admin-frame`; no estilo antigo o `OldAdminShell` (`paginaNova`, passado pelo `AdminShell`) envolve só o conteúdo delas num contêiner `contents` com essas classes e o tema claro. A barra lateral antiga e as páginas `*Old` ficam de fora (exceção: `AdminTrackingPageOld`, que usa as variáveis `--ov-*`). **Suporte:** a pedido do dono, o painel antigo usa o desenho anterior a 30/12 (`AdminSupportPageOld`, escolhido por `AdminSupportRoutePage`); o atual segue com a caixa nova. Mudou regra de atendimento? Mexa nos dois arquivos.
 - Duas versões: escolha `old` → `OldAdminShell` + páginas `*Old` (intocadas); senão a nova (`AdminFrame` em `AdminShell.tsx`). Troca em Configurações ou no cartão "Painel clássico" da sidebar.
 - Nova: sem barra escura no topo; tema **preto (noturno) é o padrão**, `velo:admin-theme=light` liga o claro.
 - `AdminNewSidebar` (desenho limpo, ícones `hugeicons-react`, fonte Inter): painel com margem e borda fina. Topo: marca "Velo Admin" (clique abre menu: Voltar à Velo, Abrir painel clássico) e botão de recolher para trilho de ícones (`velo:admin-nav-rail`). Busca com ⌘K ou `/`. Três grupos sem divisórias, rótulo em maiúsculas: MENU PRINCIPAL (Visão geral, Vendas, Financeiro → Afiliados/Reembolsos, Usuários, Suporte), FERRAMENTAS (Assistente IA, Rastreio, Evidências, Consulta, AliExpress) e GERAL (Central de ajuda, Aparência, Sair). Contadores: Suporte = tickets não lidos (bolinha laranja); Usuários = contas criadas hoje em `profiles` (número discreto). O sino fica no canto superior direito da área principal.

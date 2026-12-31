@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banknote, CheckCircle2, CreditCard, ExternalLink, Loader2, MousePointerClick, Trash2, UserPlus, UsersRound, X } from "lucide-react";
-import { AdminShell } from "@/components/admin/AdminShell";
+import { OldAdminShell } from "@/components/admin/OldAdminShell";
 import { AdminAffiliateApplicationsPanel } from "@/components/admin/AdminAffiliateApplicationsPanel";
 import { AdminWithdrawalsPanel } from "@/components/admin/AdminWithdrawalsPanel";
 import AffiliateApplicationCard from "@/components/admin/AffiliateApplicationCard";
@@ -393,7 +393,7 @@ const AdminCommissionsPage = () => {
   if (!isAdmin) return <Navigate to="/dashboard" replace />;
 
   return (
-    <AdminShell
+    <OldAdminShell
       active="commissions"
       userId={user.id}
       title="Afiliados"
@@ -749,7 +749,7 @@ const AdminCommissionsPage = () => {
           </div>
         ) : null}
       </div>
-    </AdminShell>
+    </OldAdminShell>
   );
 };
 

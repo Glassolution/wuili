@@ -19,7 +19,7 @@ import {
 } from "recharts";
 import { Activity, CreditCard, LogOut, Monitor, Smartphone, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { AdminShell } from "@/components/admin/AdminShell";
+import { OldAdminShell } from "@/components/admin/OldAdminShell";
 import { supabase } from "@/integrations/supabase/client";
 
 type TrafficRow = {
@@ -177,7 +177,8 @@ const AdminTrackingPage = () => {
   const semDados = !traffic.isLoading && trafficData.length === 0;
 
   return (
-    <AdminShell
+    <OldAdminShell
+      paginaNova
       active="tracking"
       userId="admin"
       title="Rastreio"
@@ -376,7 +377,7 @@ const AdminTrackingPage = () => {
         </Card>
         </div>
       </div>
-    </AdminShell>
+    </OldAdminShell>
   );
 };
 
