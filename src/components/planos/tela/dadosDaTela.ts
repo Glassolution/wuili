@@ -6,33 +6,13 @@ import type { VeloPaidPlanId } from "@/lib/planPricing";
 export const ORDEM: VeloPaidPlanId[] = ["base", "pro", "business"];
 export const DESTAQUE: VeloPaidPlanId = "pro";
 
-export const PLANOS: Record<VeloPaidPlanId, { nome: string; frase: string; tituloDaLista: string; itens: string[] }> = {
-  base: {
-    nome: "Base",
-    frase: "Para começar a vender no Mercado Livre sem comprar estoque.",
-    tituloDaLista: "Incluído",
-    itens: [
-      "Catálogo de fornecedores brasileiros",
-      "Título e descrição dos anúncios feitos pela IA",
-      "Pedidos com o envio acompanhado até a entrega",
-    ],
-  },
-  pro: {
-    nome: "Pro",
-    frase: "Para quem já fez as primeiras vendas e quer mais produtos no ar.",
-    tituloDaLista: "Tudo do Base, e mais",
-    itens: [
-      "Publicação de vários anúncios de uma vez",
-      "Anúncios com variação de cor e tamanho",
-      "Estoque atualizado sozinho e suporte prioritário",
-    ],
-  },
-  business: {
-    nome: "Business",
-    frase: "Para quem vive de vender e não quer limite de anúncios.",
-    tituloDaLista: "Tudo do Pro, e mais",
-    itens: ["Anúncios e publicações sem limite", "O maior volume de imagens e mensagens com IA", "Suporte dedicado"],
-  },
+/* Letra dos títulos da tela: a mesma da página inicial. */
+export const POPPINS = "[font-family:'Poppins',ui-sans-serif,system-ui,sans-serif]";
+
+export const PLANOS: Record<VeloPaidPlanId, { nome: string; chamada: string }> = {
+  base: { nome: "Base", chamada: "Para começar" },
+  pro: { nome: "Pro", chamada: "Mais escolhido" },
+  business: { nome: "Business", chamada: "Anúncios sem limite" },
 };
 
 type CampoNumerico = "products" | "productsPerMonth" | "aiImagesPerMonth" | "atlasMessagesPerDay";
@@ -54,11 +34,23 @@ export const preenchimento = (campo: CampoNumerico, id: VeloPaidPlanId): number 
   return Math.min(100, Math.max(8, Math.round((valor / escala) * 100)));
 };
 
-export const MEDIDORES: { campo: CampoNumerico; rotulo: string; unidade: string }[] = [
-  { campo: "products", rotulo: "Anúncios ativos", unidade: "" },
-  { campo: "productsPerMonth", rotulo: "Publicações novas", unidade: " / mês" },
-  { campo: "aiImagesPerMonth", rotulo: "Imagens com IA", unidade: " / mês" },
-  { campo: "atlasMessagesPerDay", rotulo: "Mensagens com o Tilo", unidade: " / dia" },
+/** Lista de cada plano no painel. Sem `campo`, vale para todos. */
+export const RECURSOS: { rotulo: string; campo?: CampoSimNao }[] = [
+  { rotulo: "Catálogo brasileiro" },
+  { rotulo: "Anúncios feitos com IA" },
+  { rotulo: "Envio acompanhado" },
+  { rotulo: "Publicação em lote", campo: "bulkPublish" },
+  { rotulo: "Cores e tamanhos", campo: "mlVariations" },
+  { rotulo: "Estoque automático", campo: "mlAutoSync" },
+  { rotulo: "Suporte prioritário", campo: "prioritySupport" },
+  { rotulo: "Suporte dedicado", campo: "dedicatedSupport" },
+];
+
+export const MEDIDORES: { campo: CampoNumerico; noCartao: string }[] = [
+  { campo: "products", noCartao: "anúncios ativos" },
+  { campo: "productsPerMonth", noCartao: "publicações por mês" },
+  { campo: "aiImagesPerMonth", noCartao: "imagens com IA por mês" },
+  { campo: "atlasMessagesPerDay", noCartao: "mensagens ao Tilo por dia" },
 ];
 
 export type LinhaDaTabela =

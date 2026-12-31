@@ -1,0 +1,69 @@
+/*
+  Paywall (/planos), 31/12/2026: três planos num painel claro e, saindo de trás dele, o
+  painel escuro da garantia. Os botões usam classe própria, e não bg-[#1…], para escapar
+  da regra global de relevo do index.css.
+*/
+.paywall-divisa::before {
+  content: "";
+  position: absolute;
+  background: linear-gradient(90deg, transparent, #d9d9d9 20% 80%, transparent);
+  inset: 0 20px auto;
+  height: 1px;
+}
+@media (min-width: 768px) {
+  .paywall-divisa::before {
+    background: linear-gradient(180deg, transparent, #d9d9d9 35% 70%, transparent);
+    inset: 0 auto 0 0;
+    width: 1px;
+    height: auto;
+  }
+}
+
+/* No computador o fundo escuro passa por trás do claro; no celular ele sobe por baixo. */
+.paywall-escuro::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -32px 0 0;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #262626, #0d0d0d);
+}
+@media (min-width: 1024px) {
+  .paywall-escuro::before {
+    inset: 0 0 0 -159%;
+  }
+}
+
+.paywall-botao {
+  color: #111;
+  background: #fff;
+  border: 1px solid #cfcfcf;
+  transition: background-color 160ms ease-out, border-color 160ms ease-out;
+}
+.paywall-botao:hover:not(:disabled) {
+  border-color: #111;
+}
+.paywall-botao[data-destaque="true"] {
+  color: #fff;
+  background: #2563eb;
+  border-color: #2563eb;
+}
+.paywall-botao[data-destaque="true"]:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+/* Um movimento só: o painel escuro desliza de trás do claro ao abrir a tela. */
+@media (prefers-reduced-motion: no-preference) {
+  .paywall-escuro {
+    animation: paywall-sai 760ms cubic-bezier(0.16, 1, 0.3, 1) 120ms backwards;
+  }
+  @keyframes paywall-sai {
+    from { transform: translateY(-48px); }
+  }
+  @media (min-width: 1024px) {
+    @keyframes paywall-sai {
+      from { transform: translateX(-72px); }
+    }
+  }
+}
