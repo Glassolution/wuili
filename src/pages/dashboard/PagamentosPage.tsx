@@ -81,7 +81,7 @@ const PagamentosPage = () => {
     enabled: !!user,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("orders")
+        .from("ml_orders_view") // só vendas da Velo (0132)
         .select("id, external_order_id, product_title, cost_price, status, fulfillment_status, ordered_at, created_at")
         .eq("user_id", user!.id)
         .order("ordered_at", { ascending: false })
@@ -93,7 +93,7 @@ const PagamentosPage = () => {
 
   // Map DB rows → display rows
   const orders: OrderRow[] = (rawOrders ?? []).map((row, idx) => ({
-    id: row.id,
+    id: row.id ?? `venda-${idx}`,
     pedido: row.external_order_id ?? `VL-${String(idx + 1).padStart(5, "0")}`,
     produto: row.product_title ?? "Produto",
     frete: Number(row.cost_price ?? 0),

@@ -4,7 +4,11 @@ import { dispatchOrderToBot, retryShippingLabel } from "../_shared/c7dropBotDisp
 import { healPublicationLink, resolveCatalogLink } from "../_shared/catalogLink.ts";
 import { isDeadRefreshError, markRefreshTokenDead } from "../_shared/mlSellerToken.ts";
 import { camposDeRastreio } from "../_shared/mlShipmentTracking.ts";
+import { ligacoesDasVendas, pedidoJaDaVelo, vendaDaVelo } from "../_shared/vendaDaVelo.ts";
 
+// deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
+type Supa = any;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -117,7 +121,7 @@ async function fetchOrdersCreatedYesterdayAndToday(params: {
 }
 
 async function notifyUser(
-  client: ReturnType<typeof createClient>,
+  client: Supa,
   row: {
     user_id: string;
     type: string;
@@ -139,7 +143,7 @@ async function notifyUser(
 }
 
 async function syncUserOrders(
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: Supa,
   userId: string,
   daysBack = 1,
 ): Promise<Response> {
@@ -228,7 +232,21 @@ async function syncUserOrders(
     );
 
     let newOrdersCount = 0;
+    let deFora = 0;
+    let semResposta = 0;
     const syncedOrders = [];
+
+    // Vendas de outros negócios do vendedor saem já pela lista, sem abrir o pedido nem o envio.
+    // Se a conferência em lote falhar, cada venda é conferida sozinha mais abaixo.
+    const foraDaVelo = new Set<string>();
+    try {
+      const ligacoes = await ligacoesDasVendas(adminClient, mlOrders, accessToken, fetch);
+      mlOrders.forEach((o, i) => {
+        if (ligacoes[i].length > 0 && ligacoes[i].every((l) => !l)) foraDaVelo.add(String(o.id));
+      });
+    } catch (e) {
+      console.warn("[ml-sync-orders] conferência em lote falhou:", (e as Error).message);
+    }
 
     for (const mlOrder of mlOrders) {
       const mlOrderId = String(mlOrder.id);
@@ -236,9 +254,17 @@ async function syncUserOrders(
       // Check if already synchronized
       const { data: existing } = await adminClient
         .from("orders")
-        .select("id, status, tracking_code")
+        .select("id, status, tracking_code, catalog_product_id")
         .eq("external_order_id", mlOrderId)
         .maybeSingle();
+
+      if (foraDaVelo.has(mlOrderId)) {
+        const continua = await pedidoJaDaVelo(adminClient, mlOrderId, existing).catch(() => true);
+        if (!existing || !continua) {
+          deFora++;
+          continue;
+        }
+      }
 
       // Fetch full order for complete details (needed for both insert and status update)
       const orderRes = await fetch(`https://api.mercadolibre.com/orders/${mlOrderId}`, {
@@ -248,7 +274,24 @@ async function syncUserOrders(
         console.warn(`[ml-sync-orders] Failed to fetch details for order ${mlOrderId}`);
         continue;
       }
-      const fullOrder = await orderRes.json();
+      let fullOrder = await orderRes.json();
+
+      // Só venda da Velo é guardada, e só com os itens da Velo. Sem resposta agora: fica para a
+      // próxima sincronização (o webhook também tenta de novo).
+      let produtoDaVenda: string | null = null;
+      try {
+        const daVelo = await vendaDaVelo(adminClient, { venda: fullOrder, mlOrderId, existente: existing, token: accessToken, buscar: fetch });
+        if (!daVelo) {
+          deFora++;
+          continue;
+        }
+        fullOrder = daVelo.venda;
+        produtoDaVenda = daVelo.catalogProductId;
+      } catch (e) {
+        semResposta++;
+        console.warn(`[ml-sync-orders] venda ${mlOrderId} fica para a próxima:`, (e as Error).message);
+        continue;
+      }
 
       // Derive normalized status considering refunds/cancellations
       const rawStatus = String(fullOrder.status ?? "").toLowerCase();
@@ -310,6 +353,7 @@ async function syncUserOrders(
           status: normalizedStatus,
           tracking_code: resolvedTrackingCode,
           raw: { ...fullOrder, shipping },
+          da_velo: true,
           updated_at: new Date().toISOString(),
           ...camposDeRastreio(shipping),
         };
@@ -476,6 +520,15 @@ async function syncUserOrders(
         }
       }
 
+      // Anúncio feito fora da Velo, mas com SKU, código de barras ou título de um produto da C7.
+      if (!catalogProductId && !supplierUrl && produtoDaVenda) {
+        const { data: cp } = await adminClient.from("catalog_products").select("id, product_url").eq("id", produtoDaVenda).maybeSingle();
+        if (cp?.id) {
+          catalogProductId = cp.id;
+          supplierUrl = cp.product_url ?? null;
+        }
+      }
+
       // Anúncio sem vínculo com o catálogo: descobre pelo título/foto e
       // corrige o anúncio para as próximas vendas.
       if (!catalogProductId && !supplierUrl) {
@@ -525,6 +578,7 @@ async function syncUserOrders(
           ordered_at: fullOrder.date_created,
           catalog_product_id: catalogProductId,
           supplier_url: supplierUrl,
+          da_velo: true,
           raw: fullOrder,
         })
         .select()
@@ -569,6 +623,8 @@ async function syncUserOrders(
         success: true,
         message: `Sincronização concluída. ${newOrdersCount} novos pedidos inseridos.`,
         synced_count: newOrdersCount,
+        fora_da_velo: deFora,
+        sem_resposta: semResposta,
       }),
       { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
     );

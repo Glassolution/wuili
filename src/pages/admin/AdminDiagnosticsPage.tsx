@@ -16,6 +16,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import ContasSemPlanoCard from "@/components/admin/ContasSemPlanoCard";
+import PedidosForaVeloCard from "@/components/admin/PedidosForaVeloCard";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { veloToast as toast } from "@/components/ui/velo-toast";
@@ -260,6 +261,7 @@ const AdminDiagnosticsPage = () => {
           </Card>
         </div>
       ) : null}
+      <PedidosForaVeloCard />
       <ContasSemPlanoCard />
     </AdminShell>
   );

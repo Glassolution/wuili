@@ -65,6 +65,7 @@ Deno.serve(async (req) => {
         .from("orders")
         .select("id,sale_price,product_title,platform,created_at,status")
         .eq("user_id", targetId)
+        .not("da_velo", "is", false)
         .order("created_at", { ascending: false })
         .limit(20),
       admin

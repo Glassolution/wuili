@@ -142,7 +142,7 @@ Deno.serve(async (req) => {
       fetchChunked((ids) =>
         adminClient.from("user_integrations").select("user_id,platform").in("user_id", ids).eq("platform", "mercadolivre")
       ),
-      fetchChunked((ids) => adminClient.from("orders").select("user_id").in("user_id", ids)),
+      fetchChunked((ids) => adminClient.from("orders").select("user_id").in("user_id", ids).not("da_velo", "is", false)),
     ]);
 
     const profilesRes = { data: profilesRows };

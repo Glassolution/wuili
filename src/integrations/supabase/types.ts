@@ -1226,6 +1226,7 @@ export type Database = {
           dropship_order_ids: string[]
           erro: Json | null
           espera_saldo_desde: string | null
+          escolhas: Json | null
           estado: string
           feita_em: string | null
           flex: boolean
@@ -1267,6 +1268,7 @@ export type Database = {
           dropship_order_ids?: string[]
           erro?: Json | null
           espera_saldo_desde?: string | null
+          escolhas?: Json | null
           estado?: string
           feita_em?: string | null
           flex?: boolean
@@ -1306,6 +1308,7 @@ export type Database = {
           dropship_order_ids?: string[]
           erro?: Json | null
           espera_saldo_desde?: string | null
+          escolhas?: Json | null
           estado?: string
           feita_em?: string | null
           flex?: boolean
@@ -4257,6 +4260,7 @@ export type Database = {
           cj_variant_id: string | null
           cost_price: number | null
           created_at: string | null
+          da_velo: boolean | null
           date_delivered: string | null
           date_ready_to_ship: string | null
           date_shipped: string | null
@@ -4310,6 +4314,7 @@ export type Database = {
           cj_variant_id?: string | null
           cost_price?: number | null
           created_at?: string | null
+          da_velo?: boolean | null
           date_delivered?: string | null
           date_ready_to_ship?: string | null
           date_shipped?: string | null
@@ -4362,6 +4367,7 @@ export type Database = {
           cj_variant_id?: string | null
           cost_price?: number | null
           created_at?: string | null
+          da_velo?: boolean | null
           date_delivered?: string | null
           date_ready_to_ship?: string | null
           date_shipped?: string | null

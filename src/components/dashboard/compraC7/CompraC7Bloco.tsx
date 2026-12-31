@@ -1,14 +1,15 @@
 // Bloco "Compra na C7" da tela do pedido (desktop e celular separados):
 // botão Pagar, estado da compra, rastreio, Saldo Velo e devolução pelo WhatsApp
 // da C7. Só aparece quando o envio todo está ligado à C7 e o pagamento pela Velo
-// está liberado; senão a tela segue com o "Comprar no fornecedor".
+// está liberado. O "Comprar no fornecedor" fica em "Outras opções" até a compra começar.
 import { useState } from "react";
 import { Archive, Clock, MessageCircle, Truck, Wallet } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import PixKeyModal from "@/components/dashboard/PixKeyModal";
 import { veloToast } from "@/components/ui/velo-toast";
+import { OutrasOpcoesC7 } from "./OutrasOpcoesC7";
 import PagarC7Janela from "./PagarC7Janela";
-import { chamarC7, diaMes, esperandoLote, emConferenciaC7, formatBRL, linkDevolucaoC7, MOTIVOS_C7, rotuloDaCompra, textoDoLote, useListaC7 } from "./compraC7";
+import { chamarC7, diaMes, esperandoLote, formatBRL, linkDevolucaoC7, MOTIVOS_C7, rotuloDaCompra, textoDoLote, useListaC7 } from "./compraC7";
 
 /** Situação da venda para a C7 (a mesma consulta da lista; o React Query junta as duas). */
 export function useVendaC7(mlOrderId: string | null | undefined) {
@@ -18,7 +19,6 @@ export function useVendaC7(mlOrderId: string | null | undefined) {
     carregando: q.isLoading,
     ativo: q.data?.ativo === true,
     pelaApi: q.data?.ativo === true && venda?.pela_api === true,
-    emConferencia: emConferenciaC7(q.data, venda),
     venda,
     saldo: Number(q.data?.saldo ?? 0),
     devolucao: q.data?.devolucao ?? null,
@@ -35,11 +35,13 @@ export default function CompraC7Bloco({
   variante,
   abrirAoCarregar = false,
   produto,
+  fornecedor = null,
 }: {
   mlOrderId: string;
   variante: "desktop" | "mobile";
   abrirAoCarregar?: boolean;
   produto: string;
+  fornecedor?: string | null;
 }) {
   const { pelaApi, venda, saldo, devolucao, recarregar } = useVendaC7(mlOrderId);
   const queryClient = useQueryClient();
@@ -173,6 +175,11 @@ export default function CompraC7Bloco({
     </div>
   );
 
+  // Compra andando ou feita: comprar no site duplicaria o pedido.
+  const outras = feita || emAndamento || compra?.estado === "ja_paga_fora" || compra?.estado === "cancelada"
+    ? null
+    : <OutrasOpcoesC7 fornecedor={fornecedor} variante={variante} />;
+
   const janela = (
     <PagarC7Janela aberto={aberta} mlOrderId={mlOrderId} variante={variante} onFechar={() => { setAberta(false); atualizar(); }} onMudou={atualizar} />
   );
@@ -183,6 +190,7 @@ export default function CompraC7Bloco({
         {botaoPrincipal}
         {dicaPagar}
         {detalhes}
+        {outras}
         {devolucaoC7}
         {janela}
         <PixKeyModal open={chavePix} onClose={() => setChavePix(false)} />
@@ -198,6 +206,7 @@ export default function CompraC7Bloco({
         </div>
         {botaoPrincipal && <div className="shrink-0">{botaoPrincipal}{dicaPagar}</div>}
       </div>
+      {outras}
       {devolucaoC7}
       {janela}
       <PixKeyModal open={chavePix} onClose={() => setChavePix(false)} />

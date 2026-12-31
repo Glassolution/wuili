@@ -131,9 +131,10 @@ Deno.serve(async (req) => {
 
     const { data: orderRow } = await admin
       .from("orders")
-      .select("raw, user_id")
+      .select("raw, user_id, da_velo")
       .eq("ml_order_id", mlOrderId)
       .maybeSingle();
+    if (orderRow?.da_velo === false) continue; // venda de fora: não baixa a etiqueta
 
     // deno-lint-ignore no-explicit-any -- payload cru do Mercado Livre
     const raw = (orderRow?.raw ?? null) as any;

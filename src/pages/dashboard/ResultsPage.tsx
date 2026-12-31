@@ -76,7 +76,7 @@ const formatTrend = (current: number, previous: number) => {
 const loadCollectionKpis = async (userId: string): Promise<CollectionKpis> => {
   const [ordersResult, catalogResult, publicationsResult] = await Promise.allSettled([
     supabase
-      .from("orders")
+      .from("ml_orders_view") // só vendas da Velo (0132)
       .select("total_amount,sale_price,quantity,status,fulfillment_status,buyer_email,created_at,ordered_at")
       .eq("user_id", userId),
     supabase
@@ -283,7 +283,7 @@ const formatShortDate = (dateValue: string | null) => {
 
 const loadSoldProducts = async (userId: string): Promise<SoldProductSummary[]> => {
   const { data, error } = await supabase
-    .from("orders")
+    .from("ml_orders_view") // só vendas da Velo (0132)
     .select("id,product_title,product_image,quantity,sale_price,total_amount,ordered_at,created_at,status")
     .eq("user_id", userId)
     .order("ordered_at", { ascending: false, nullsFirst: false })

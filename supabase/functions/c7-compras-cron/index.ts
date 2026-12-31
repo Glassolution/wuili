@@ -63,12 +63,14 @@ import {
   C7SemChave,
   consultarPedidoC7,
   consultarRecargaC7,
+  cotarPedidoC7,
   criarPedidoC7,
   criarRecargaC7,
   lerCarteiraC7,
 } from "../_shared/c7Api.ts";
 import { lerChave } from "../_shared/c7Chaves.ts";
 import { desfechoDoErro } from "../_shared/c7Compra.ts";
+import { c7ForaDoAr } from "../_shared/c7Escolha.ts";
 import { carregarEnvios, conferirNoMl, filtroDono, sellersDoUsuario } from "../_shared/c7Envio.ts";
 import { avisarAdmins, COLUNAS_COMPRA, type Compra, entrarNoLote, lerModoCompra, lerSaldo } from "../_shared/c7CompraBanco.ts";
 import { gravarCotacao } from "../_shared/c7CompraFluxo.ts";
@@ -226,7 +228,7 @@ async function automaticos(supa: Supa, resumo: Record<string, number>, inicio: n
     if (!noPublico.get(userId)) continue;
     const sellers = await sellersDoUsuario(supa, userId);
     const desde = new Date(Date.now() - 3 * 86_400_000).toISOString();
-    const { data: vendas } = await supa.from("orders").select("ml_order_id").eq("platform", "mercadolivre").or(filtroDono(userId, sellers))
+    const { data: vendas } = await supa.from("orders").select("ml_order_id").eq("platform", "mercadolivre").not("da_velo", "is", false).or(filtroDono(userId, sellers))
       .not("ml_order_id", "is", null).gte("created_at", desde).order("created_at", { ascending: true }).limit(60);
     const ids = ((vendas ?? []) as Array<{ ml_order_id: string }>).map((v) => String(v.ml_order_id));
     if (ids.length === 0) continue;
@@ -245,7 +247,8 @@ async function automaticos(supa: Supa, resumo: Record<string, number>, inicio: n
       if (atual?.espera_saldo_desde && atual.total !== null && saldo + 0.009 < Number(atual.total)) continue;
       if (cotacoes >= MAX_COTACOES_AUTO || Date.now() - inicio > ORCAMENTO_MS / 2) return;
       const ml = await conferirNoMl(supa, envio);
-      if (!ml.conferido || !ml.ativa) continue;
+      // Pacote com produto de fora da Velo ou com venda ainda chegando: quem paga é o vendedor, na tela.
+      if (!ml.conferido || !ml.ativa || ml.faltam?.length || Number(ml.fora ?? 0) > 0) continue;
       cotacoes++;
       const g = await gravarCotacao(supa, userId, envio, ml.flex, true);
       if (!g.ok) {
@@ -282,7 +285,7 @@ async function automaticos(supa: Supa, resumo: Record<string, number>, inicio: n
 type Desfecho = "seguir" | "parar";
 
 async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: Record<string, number>): Promise<Desfecho> {
-  const total = Number(c.total ?? 0);
+  let total = Number(c.total ?? 0);
   if (!(total > 0) || !c.corpo_pedido) {
     await atualizar(supa, c.id, { estado: "cotada", erro: { mensagem: "Compra sem cotação. Pague de novo." } }, c.estado);
     return "seguir";
@@ -293,17 +296,34 @@ async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: 
     const envio = (await carregarEnvios(supa, c.user_id, c.ml_order_ids)).get(c.ml_order_ids[0]);
     if (envio?.motivo === "ligacao_em_conferencia") {
       // Paga antes de a ligação ficar suspeita: não compra o produto errado; o valor volta ao disponível.
-      const msg = "A Velo está conferindo este produto com a fornecedora. O valor voltou para o seu Saldo Velo; compre no fornecedor.";
+      const msg = "A Velo está conferindo este produto com a fornecedora. O valor voltou para o seu Saldo Velo; assim que ela liberar, pague de novo.";
       await soltarReserva(supa, c, "cotada", msg);
       await avisarVendedor(supa, c.user_id, "Pedido não foi para a C7", `Venda ${c.ml_order_ids.join(", ")}: ${msg}`, { compra_id: c.id });
       resumo.em_conferencia = (resumo.em_conferencia ?? 0) + 1;
       return "seguir";
     }
-    if (!envio || envio.chave !== c.chave_envio || envio.motivo === "item_nao_ligado") {
-      await soltarReserva(supa, c, "cotada", "O envio mudou. O valor voltou para o seu Saldo Velo; abra o pedido e pague de novo.");
+    if (envio?.motivo === "escolher_variacao") {
+      // A ligação mudou depois do pagamento e a variação deixou de ser certa: nunca compra no chute.
+      const msg = "A variação deste produto precisa ser escolhida de novo. O valor voltou para o seu Saldo Velo; abra o pedido, escolha e pague.";
+      await soltarReserva(supa, c, "cotada", msg);
+      await avisarVendedor(supa, c.user_id, "Pedido não foi para a C7", `Venda ${c.ml_order_ids.join(", ")}: ${msg}`, { compra_id: c.id });
+      resumo.a_escolher = (resumo.a_escolher ?? 0) + 1;
+      return "seguir";
+    }
+    // Venda do mesmo pacote que chegou depois do pagamento: a compra paga não tem o produto dela.
+    const cresceu = !!envio && envio.mlOrderIds.some((id) => !c.ml_order_ids.includes(id));
+    if (!envio || envio.chave !== c.chave_envio || envio.motivo === "item_nao_ligado" || cresceu) {
+      const msg = "O envio mudou. O valor voltou para o seu Saldo Velo; abra o pedido e pague de novo.";
+      await soltarReserva(supa, c, "cotada", msg);
+      if (cresceu) await avisarVendedor(supa, c.user_id, "Pedido não foi para a C7", `Venda ${c.ml_order_ids.join(", ")}: chegou outro produto do mesmo pacote. ${msg}`, { compra_id: c.id });
       return "seguir";
     }
     const ml = await conferirNoMl(supa, envio);
+    // Falta uma venda da Velo do mesmo pacote: ela já foi para a fila de entrada; a próxima rodada vê o pacote inteiro.
+    if (ml.conferido && ml.faltam?.length) {
+      resumo.pacote_incompleto = (resumo.pacote_incompleto ?? 0) + 1;
+      return "seguir";
+    }
     if (!ml.conferido) {
       resumo.ml_sem_resposta++;
       if (Date.now() - Date.parse(c.updated_at) > 30 * 60_000) {
@@ -326,6 +346,28 @@ async function processar(supa: Supa, c: Compra & { reserva_n: number }, resumo: 
     if (!cart.ok) {
       resumo.carteira_sem_resposta++;
       return "parar";
+    }
+    // Paga com a C7 fora do ar (total estimado): a C7 voltou, então o preço de verdade é conferido agora.
+    if (c.cotacao?.estimada === true) {
+      const q = await cotarPedidoC7(c.corpo_pedido);
+      if (!q.ok && c7ForaDoAr(q)) {
+        resumo.c7_fora = (resumo.c7_fora ?? 0) + 1;
+        return "parar";
+      }
+      const real = q.ok ? Number(q.dados.total) : 0;
+      if (!q.ok || !(real > 0) || real > total + 0.009) {
+        const msg = q.ok
+          ? `A C7 voltou e o total é ${brl(real)}, acima dos ${brl(total)} que você pagou. O valor voltou para o seu Saldo Velo; abra o pedido e pague de novo.`
+          : `A C7 voltou, mas não aceitou este pedido (${q.erro.mensagem}). O valor voltou para o seu Saldo Velo.`;
+        await soltarReserva(supa, c, "cotada", msg);
+        await avisarVendedor(supa, c.user_id, "Pedido não foi para a C7", `Venda ${c.ml_order_ids.join(", ")}: ${msg}`, { compra_id: c.id });
+        resumo.estimativa_nao_fechou = (resumo.estimativa_nao_fechou ?? 0) + 1;
+        return "seguir";
+      }
+      // Igual ou mais barato: compra; o que sobrar da reserva volta depois que a C7 cobrar.
+      if (!(await atualizar(supa, c.id, { cotacao: q.dados, total: real }, "na_fila"))) return "seguir";
+      c = { ...c, cotacao: q.dados, total: real };
+      total = real;
     }
     const [{ data: soma }, { data: reservada }, { data: emSaque }] = await Promise.all([
       supa.rpc("c7_soma_saldos"), supa.rpc("c7_soma_reservada"), supa.rpc("c7_soma_em_saque"),

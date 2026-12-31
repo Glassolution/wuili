@@ -181,7 +181,7 @@ const supplierHref = (url: string | null | undefined) => {
 };
 
 
-/** "Comprar no fornecedor": link para o site da C7 (produto não ligado, pedido misto, loja própria, API fora). */
+/** "Comprar no fornecedor": link para o site da C7 (loja própria ou pagamento pela Velo desligado). */
 const SupplierButton = ({
   url,
   compact = false,
@@ -240,8 +240,27 @@ const SupplierButton = ({
   );
 };
 
-/** Lista: "Pagar" pela C7 no lugar do "Comprar no fornecedor" (envio todo ligado e pagamento pela Velo liberado). */
-const BotaoPagarC7 = ({ venda, onPagar }: { venda: VendaC7; onPagar: () => void }) => {
+/** Lista: "Pagar" pela C7 no lugar do "Comprar no fornecedor" (que fica em "Outras opções", dentro do pedido). */
+const BotaoPagarC7 = ({ venda, onPagar, onAbrir }: { venda: VendaC7 | undefined; onPagar: () => void; onAbrir: () => void }) => {
+  if (!venda?.pela_api) {
+    const botao = (
+      <button
+        type="button"
+        onClick={(event) => { event.stopPropagation(); onAbrir(); }}
+        className="inline-flex h-9 items-center whitespace-nowrap rounded-[10px] bg-[#F4F4F5] px-3.5 text-[13px] font-medium text-[#18181B] transition-colors hover:bg-[#E4E4E7]"
+      >
+        Ver pedido
+      </button>
+    );
+    const motivo = MOTIVOS_C7[venda?.motivo ?? ""];
+    if (!motivo) return botao;
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>{botao}</TooltipTrigger>
+        <TooltipContent className="max-w-[260px] border-black/10 bg-[#0A0A0A] text-xs text-white">{motivo}</TooltipContent>
+      </Tooltip>
+    );
+  }
   const compra = venda.compra;
   const emAndamento = compra && ["aguardando_pix", "na_fila", "enviando"].includes(compra.estado);
   const classes =
@@ -318,11 +337,13 @@ const OrderRow = ({
   order,
   onSelect,
   vendaC7,
+  c7Ativo,
   onPagarC7,
 }: {
   order: MlOrderRow;
   onSelect: () => void;
   vendaC7?: VendaC7;
+  c7Ativo: boolean;
   onPagarC7: () => void;
 }) => {
   const image = getOrderImage(order);
@@ -385,8 +406,8 @@ const OrderRow = ({
         </div>
 
         <div className="mt-4 border-t border-[#EFEFEB] pt-3">
-          {vendaC7?.pela_api ? (
-            <BotaoPagarC7 venda={vendaC7} onPagar={onPagarC7} />
+          {c7Ativo ? (
+            <BotaoPagarC7 venda={vendaC7} onPagar={onPagarC7} onAbrir={onSelect} />
           ) : (
             <SupplierButton url={order.supplier_url} compact />
           )}
@@ -444,8 +465,8 @@ const OrderRow = ({
         </div>
 
         <div className="flex items-center gap-2 md:justify-end">
-          {vendaC7?.pela_api ? (
-            <BotaoPagarC7 venda={vendaC7} onPagar={onPagarC7} />
+          {c7Ativo ? (
+            <BotaoPagarC7 venda={vendaC7} onPagar={onPagarC7} onAbrir={onSelect} />
           ) : (
             <SupplierButton url={order.supplier_url} compact />
           )}
@@ -830,6 +851,7 @@ const OrdersPage = () => {
 
   // Pagamento pela C7 (Etapa 2): desligado, `ativo` vem false e tudo fica como antes.
   const listaC7 = useListaC7(orders.map((o) => o.ml_order_id));
+  const c7Ativo = listaC7.data?.ativo === true;
   const vendasC7 = listaC7.data?.ativo ? listaC7.data.vendas : {};
   const abrirPagarC7 = (o: MlOrderRow) => {
     if (o.ml_order_id) navigate(`/dashboard/orders/${encodeURIComponent(o.ml_order_id)}?pagar=1`);
@@ -845,6 +867,7 @@ const OrdersPage = () => {
           orders={orders}
           isLoading={isLoading}
           vendasC7={vendasC7}
+          c7Ativo={c7Ativo}
           onPagarC7={abrirPagarC7}
           onSelect={(selectedOrder) => {
             const routeId = selectedOrder.ml_order_id ?? selectedOrder.id ?? selectedOrder.external_order_id;
@@ -932,6 +955,7 @@ const OrdersPage = () => {
                   else veloToast.error("Este pedido não possui um identificador válido.");
                 }}
                 vendaC7={order.ml_order_id ? vendasC7[order.ml_order_id] : undefined}
+                c7Ativo={c7Ativo}
                 onPagarC7={() => abrirPagarC7(order)}
               />
             ))}

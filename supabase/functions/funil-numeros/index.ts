@@ -92,7 +92,7 @@ async function vendasDeHoje(supabase: Banco) {
       supabase
         .from("orders")
         .select("user_id,total_amount,sale_price,ordered_at")
-        .eq("platform", "mercadolivre")
+        .eq("platform", "mercadolivre").not("da_velo", "is", false)
         .not("status", "in", STATUS_FORA_DO_BRUTO)
         .gte("ordered_at", inicioDeHojeNoBrasil())
         .order("id", { ascending: true })
@@ -163,7 +163,7 @@ Deno.serve(async (req) => {
         supabase
           .from("orders")
           .select("user_id,total_amount,sale_price,ordered_at")
-          .eq("platform", "mercadolivre")
+          .eq("platform", "mercadolivre").not("da_velo", "is", false)
           .not("status", "in", STATUS_QUE_NAO_SAO_VENDA)
           .gte("ordered_at", desde)
           .order("id", { ascending: true })
@@ -174,7 +174,7 @@ Deno.serve(async (req) => {
         supabase
           .from("orders")
           .select("user_id,ordered_at")
-          .eq("platform", "mercadolivre")
+          .eq("platform", "mercadolivre").not("da_velo", "is", false)
           .not("status", "in", STATUS_QUE_NAO_SAO_VENDA)
           .not("ordered_at", "is", null)
           .order("ordered_at", { ascending: true })
@@ -199,7 +199,7 @@ Deno.serve(async (req) => {
         supabase
           .from("orders")
           .select("user_id,total_amount,sale_price,ordered_at")
-          .eq("platform", "mercadolivre")
+          .eq("platform", "mercadolivre").not("da_velo", "is", false)
           .not("status", "in", STATUS_FORA_DO_BRUTO)
           .gte("ordered_at", desde)
           .order("id", { ascending: true })
@@ -209,7 +209,7 @@ Deno.serve(async (req) => {
         supabase
           .from("orders")
           .select("user_id,total_amount,sale_price,ordered_at")
-          .eq("platform", "mercadolivre")
+          .eq("platform", "mercadolivre").not("da_velo", "is", false)
           .not("status", "in", STATUS_FORA_DO_BRUTO)
           .not("ordered_at", "is", null)
           .order("id", { ascending: true })

@@ -222,9 +222,12 @@ export const MobileOrdersView = ({
   onSelect,
   onBuy,
   vendasC7 = {},
+  c7Ativo = false,
   onPagarC7,
 }: {
   vendasC7?: Record<string, VendaC7>;
+  /** Pagamento pela Velo ligado: o fornecedor sai do menu e fica em "Outras opções", dentro do pedido. */
+  c7Ativo?: boolean;
   onPagarC7?: (order: MlOrderRow) => void;
   orders: MlOrderRow[];
   isLoading: boolean;
@@ -567,7 +570,7 @@ export const MobileOrdersView = ({
                         >
                           {vendaC7?.compra && vendaC7.compra.estado !== "cotada" ? "Ver pagamento" : "Pagar pedido"}
                         </button>
-                      ) : (
+                      ) : ml && c7Ativo ? null : (
                       <button
                         type="button"
                         disabled={!podeComprar}

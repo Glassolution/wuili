@@ -259,7 +259,7 @@ Deno.serve(async (req) => {
         .select("id,user_id,plan,amount,status,created_at,updated_at,mp_payment_id")
         .in("status", ["active", "paid"])
         .order("updated_at", { ascending: true }),
-      adminClient.from("orders").select("id", { count: "exact", head: true }),
+      adminClient.from("ml_orders_view").select("id", { count: "exact", head: true }),
       adminClient
         .from("subscriptions")
         .select("id,user_id,plan,amount,status,created_at,updated_at,mp_payment_id")

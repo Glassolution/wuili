@@ -34,6 +34,7 @@ Deno.serve(async (req) => {
     .from("orders")
     .select("id, user_id, shipment_id")
     .eq("platform", "mercadolivre")
+    .not("da_velo", "is", false)
     .eq("status", "paid")
     .not("shipment_id", "is", null)
     .gte("ordered_at", desde)

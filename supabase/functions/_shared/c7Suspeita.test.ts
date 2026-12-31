@@ -5,6 +5,7 @@ import { itensParaC7, ligacaoDoItem } from "./c7Compra";
 import { compararLigacao, leituraDaComparacao } from "./c7Conferencia";
 import { carregarEnvios, corpoDoPedido } from "./c7Envio";
 import { variacoesNoMesmoItem } from "./c7EmConferencia";
+import type { EscolhaC7 } from "./c7Escolha";
 import { ligacaoSuspeita } from "./c7Suspeita";
 import { calcularAtualizacao, calcularAtualizacaoPorVariacao, podeLigarSozinho } from "./c7Sync";
 
@@ -33,8 +34,10 @@ function banco(produtos: Array<Record<string, unknown>>, itens: Array<{ venda: s
     user_publications: itens.map((i) => ({ ml_item_id: i.anuncio, catalog_product_id: i.anuncio.replace("MLB-", ""), variation_value: i.variacao ?? null, user_id: "u" })),
     catalog_products: produtos,
     dropship_orders: itens.map((i) => ({ id: `d${i.venda}`, ml_order_id: i.venda, etiqueta_ml_url: "https://etq" })),
+    c7_compras: [],
   };
   return {
+    rpc: () => Promise.resolve({ data: [], error: null }),
     from: (t: string) => ({
       select: (colunas: string) => {
         const linhas = tabelas[t].map((l) => Object.fromEntries(colunas.split(",").map((c) => [c.trim(), l[c.trim()]])));
@@ -82,19 +85,29 @@ describe("produto com ligação suspeita nunca é comprado pela API", () => {
   describe("variações da Velo no mesmo item da C7", () => {
     const v = (value: string, extra: object = {}) => ({ name: "Cor", value, ...extra });
     const mouse = produto("mouse", { variants: [v("Preto"), v("Branco")] });
-    const comprar = async (p: Record<string, unknown>, variacao?: string) => (await carregarEnvios(banco([p], [{ venda: "1", anuncio: "MLB-mouse", variacao }]), "u", ["1"])).get("1")!;
-    it("não compra nenhuma delas até o admin confirmar", async () => {
+    const comprar = async (p: Record<string, unknown>, variacao?: string, escolhas: Record<string, EscolhaC7> = {}) =>
+      (await carregarEnvios(banco([p], [{ venda: "1", anuncio: "MLB-mouse", variacao }]), "u", ["1"], escolhas)).get("1")!;
+    it("sem escolha do vendedor não compra nenhuma delas", async () => {
       for (const cor of ["Preto", "Branco", undefined]) {
         const e = await comprar(mouse, cor);
-        expect(e.motivo).toBe("ligacao_em_conferencia");
+        expect(e.motivo).toBe("escolher_variacao");
         expect(corpoDoPedido(e).itens).toEqual([]);
       }
+    });
+    it("a escolha do vendedor libera só aquela compra, e só para item do próprio produto", async () => {
+      const chave = "1:MLB-mouse:", escolha = (id: string): Record<string, EscolhaC7> => ({ [chave]: { c7_product_id: id, c7_variation_id: "V2", nome: "Branco", preco: 20 } });
+      const e = await comprar(mouse, "Branco", escolha("API-mouse"));
+      expect(e.motivo).toBeNull();
+      expect(e.itensC7).toEqual([{ produto_id: "API-mouse", variacao_id: "V2", quantidade: 1 }]);
+      expect(Object.keys(e.escolhas)).toEqual([chave]);
+      expect((await comprar(mouse, "Branco", escolha("DE-OUTRO"))).motivo).toBe("escolher_variacao");
+      expect((await comprar({ ...mouse, c7_preco_revisao: revisao(80) }, "Branco", escolha("API-mouse"))).motivo).toBe("ligacao_em_conferencia");
     });
     it("confirmado: volta a comprar; mudou a ligação ou entrou variação: barra de novo", async () => {
       const ok = variacoesNoMesmoItem(mouse);
       expect((await comprar({ ...mouse, c7_variacoes_ok: ok }, "Preto")).itensC7).toEqual([{ produto_id: "API-mouse", quantidade: 1 }]);
-      expect((await comprar({ ...mouse, c7_variacoes_ok: ok, c7_product_id: "OUTRO" }, "Preto")).motivo).toBe("ligacao_em_conferencia");
-      expect((await comprar({ ...mouse, c7_variacoes_ok: ok, variants: [v("Preto"), v("Branco"), v("Rosa")] }, "Preto")).motivo).toBe("ligacao_em_conferencia");
+      expect((await comprar({ ...mouse, c7_variacoes_ok: ok, c7_product_id: "OUTRO" }, "Preto")).motivo).toBe("escolher_variacao");
+      expect((await comprar({ ...mouse, c7_variacoes_ok: ok, variants: [v("Preto"), v("Branco"), v("Rosa")] }, "Preto")).motivo).toBe("escolher_variacao");
     });
     it("confirmar as variações não libera preço suspeito", async () => {
       expect((await comprar({ ...mouse, c7_variacoes_ok: variacoesNoMesmoItem(mouse), c7_preco_revisao: revisao(80) }, "Preto")).motivo).toBe("ligacao_em_conferencia");
@@ -109,9 +122,9 @@ describe("produto com ligação suspeita nunca é comprado pela API", () => {
       expect(r([v("Preto", { c7_product_id: "A" }), v("Branco", { c7_product_id: "A" }), v("Rosa", { c7_product_id: "B" })])).not.toBeNull();
       expect(r(JSON.stringify([v("Preto"), v("Branco")]))).toBe(r([v("Branco"), v("Preto")]));
     });
-    it("a ficha do produto mostra o fornecedor", () => {
-      expect(fichaPelaApi(true, mouse)).toBe(false);
-      expect(fichaPelaApi(true, { ...mouse, c7_variacoes_ok: variacoesNoMesmoItem(mouse) })).toBe(true);
+    it("a ficha do produto não manda para o fornecedor: a variação é escolhida ao pagar", () => {
+      expect(fichaPelaApi(true, mouse)).toBe(true);
+      expect(fichaPelaApi(true, { ...mouse, c7_preco_revisao: revisao(80) })).toBe(false);
       expect(fichaPelaApi(true, null)).toBe(false);
     });
   });
@@ -132,7 +145,10 @@ describe("produto com ligação suspeita nunca é comprado pela API", () => {
     expect(parte(cron, "async function automaticos(")).toContain("e.motivo === null");
     const p = parte(cron, "async function processar(");
     expect(p.indexOf('envio?.motivo === "ligacao_em_conferencia"')).toBeGreaterThan(0);
-    expect(p.indexOf('envio?.motivo === "ligacao_em_conferencia"')).toBeLessThan(p.indexOf("criarPedidoC7("));
+    for (const trava of ['envio?.motivo === "ligacao_em_conferencia"', 'envio?.motivo === "escolher_variacao"', "cresceu", "ml.faltam?.length", "c.cotacao?.estimada === true"]) {
+      expect(p.indexOf(trava)).toBeGreaterThan(0);
+      expect(p.indexOf(trava)).toBeLessThan(p.indexOf("criarPedidoC7("));
+    }
     expect(cron.split("criarPedidoC7(").length - 1).toBe(1);
   });
 });

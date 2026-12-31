@@ -93,9 +93,9 @@ const ClientesPage = () => {
     queryKey: ["clientes-orders", user?.id],
     enabled: !!user,
     queryFn: async () => {
-      const { data, error } = await (supabase.from("orders" as any) as any)
+      const { data, error } = await (supabase.from("ml_orders_view" as any) as any) // só vendas da Velo (0132)
         .select(
-          "id, external_order_id, platform, product_title, buyer_name, sale_price, ordered_at, tracking_code, status, fulfillment_status, fulfillment_error",
+          "id, external_order_id, product_title, buyer_name, sale_price, ordered_at, tracking_code, status, fulfillment_status, fulfillment_error",
         )
         .eq("user_id", user!.id)
         .order("ordered_at", { ascending: false });

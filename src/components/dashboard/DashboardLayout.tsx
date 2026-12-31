@@ -461,7 +461,7 @@ const MobileDashboardChrome = ({ children }: { children: ReactNode }) => {
 
     let active = true;
     void supabase
-      .from("orders")
+      .from("ml_orders_view") // só vendas da Velo (0132)
       .select("id", { count: "exact", head: true })
       .eq("user_id", user.id)
       .then(({ count }) => {

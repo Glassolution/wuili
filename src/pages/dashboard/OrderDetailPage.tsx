@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import CompraC7Bloco, { useVendaC7 } from "@/components/dashboard/compraC7/CompraC7Bloco";
-import { AVISO_EM_CONFERENCIA } from "@/components/dashboard/compraC7/compraC7";
+import { SemPagamentoC7 } from "@/components/dashboard/compraC7/OutrasOpcoesC7";
 import { veloToast } from "@/components/ui/velo-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -159,7 +159,8 @@ const OrderDetailPage = () => {
 
   const queryClient = useQueryClient();
   // Envio todo ligado à C7 e pagamento pela Velo liberado: "Pagar" no lugar do "Comprar no fornecedor".
-  const { pelaApi, emConferencia } = useVendaC7(order?.ml_order_id);
+  // Com o pagamento ligado, o fornecedor fica só em "Outras opções".
+  const { pelaApi, ativo: c7Ativo, carregando: c7Carregando, venda: vendaC7 } = useVendaC7(order?.ml_order_id);
 
   useEffect(() => {
     if (error) veloToast.error("Não foi possível carregar os detalhes do pedido.");
@@ -318,7 +319,11 @@ const OrderDetailPage = () => {
           {/* supplier CTA (ou o pagamento pela C7) */}
           <div className="mt-7">
             {pelaApi && order.ml_order_id ? (
-              <CompraC7Bloco mlOrderId={order.ml_order_id} variante="mobile" abrirAoCarregar={abrirPagar} produto={getProductName(order)} />
+              <CompraC7Bloco mlOrderId={order.ml_order_id} variante="mobile" abrirAoCarregar={abrirPagar} produto={getProductName(order)} fornecedor={supplier} />
+            ) : c7Carregando ? (
+              <Skeleton className="h-14 w-full rounded-2xl" />
+            ) : c7Ativo ? (
+              <SemPagamentoC7 venda={vendaC7} fornecedor={supplier} variante="mobile" />
             ) : supplier ? (
               <a
                 href={supplier}
@@ -340,7 +345,6 @@ const OrderDetailPage = () => {
                 Fornecedor indisponível
               </button>
             )}
-            {emConferencia ? <p className="mt-2 text-center text-[12px] leading-snug text-[#737373]">{AVISO_EM_CONFERENCIA}</p> : null}
           </div>
 
           {/* customer info */}
@@ -428,9 +432,8 @@ const OrderDetailPage = () => {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <h2 className="text-[16px] font-semibold text-[#0A0A0A]">Detalhes do pedido</h2>
-              {emConferencia ? <p className="mt-1 text-[13px] leading-snug text-[#737373]">{AVISO_EM_CONFERENCIA}</p> : null}
             </div>
-            {pelaApi ? null : supplier ? (
+            {c7Ativo || c7Carregando ? null : supplier ? (
               <a
                 href={supplier}
                 target="_blank"
@@ -477,9 +480,11 @@ const OrderDetailPage = () => {
           </div>
         </section>
 
-        {pelaApi && order.ml_order_id && (
-          <CompraC7Bloco mlOrderId={order.ml_order_id} variante="desktop" abrirAoCarregar={abrirPagar} produto={getProductName(order)} />
-        )}
+        {pelaApi && order.ml_order_id ? (
+          <CompraC7Bloco mlOrderId={order.ml_order_id} variante="desktop" abrirAoCarregar={abrirPagar} produto={getProductName(order)} fornecedor={supplier} />
+        ) : c7Ativo ? (
+          <SemPagamentoC7 venda={vendaC7} fornecedor={supplier} variante="desktop" />
+        ) : null}
 
         {/* Tracking */}
         <section className="mt-5 rounded-2xl border border-black/[0.08] bg-white p-6 sm:p-7">

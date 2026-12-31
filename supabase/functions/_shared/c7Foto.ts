@@ -69,7 +69,7 @@ export function imagensDaApi(produto: unknown): { urls: string[]; campos: string
   return { urls: [...urls], campos: [...campos].sort() };
 }
 
-function tokens(nome: unknown): Set<string> {
+export function tokens(nome: unknown): Set<string> {
   return new Set(normTexto(nome).split(" ").filter((t) => t.length >= 2 && !PALAVRAS_VAZIAS.has(t)));
 }
 

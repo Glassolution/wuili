@@ -1,6 +1,6 @@
 ---
 fontes: [drizzle/migrations/0099_0100_c7_carteira.sql, drizzle/migrations/0101_c7_compra_fila.sql, supabase/functions/c7-webhook, supabase/functions/c7-compra, supabase/functions/c7-compras-cron, supabase/functions/c7-carteira-admin, drizzle/migrations/0102_c7_carteira_admin.sql, src/pages/admin/AdminC7WalletPage.tsx, src/components/dashboard/compraC7, supabase/functions/_shared/c7Envio.ts, supabase/functions/_shared/c7CompraBanco.ts, supabase/functions/_shared/c7Compra.ts, supabase/functions/_shared/c7Webhook.ts, supabase/functions/_shared/c7Api.ts, supabase/functions/_shared/c7FluxoApi.ts, drizzle/rodada4/c7_faq_fluxo_api.sql, supabase/functions/_shared/c7Chaves.ts, supabase/functions/_shared/c7Lote.ts, drizzle/migrations/0105_c7_chaves_saque.sql, drizzle/migrations/0106_c7_saque_em_saque.sql, supabase/functions/_shared/chavePix.ts, drizzle/migrations/0107_c7_saque_manual.sql, supabase/functions/_shared/c7CreditoAuto.ts, drizzle/rodada4/consultas_lancamento.sql, drizzle/migrations/0108_c7_publico_reembolso.sql, supabase/functions/_shared/c7Publico.ts, supabase/functions/_shared/c7ReembolsoVenda.ts]
-atualizado: 2026-12-29
+atualizado: 2026-12-31
 ---
 # Compra pela API da C7 (Etapa 2)
 
@@ -11,7 +11,7 @@ atualizado: 2026-12-29
 **Regras:**
 - **Uma compra por envio do ML** (carrinho/pack = um envio, uma etiqueta, todos os itens). Chave `ml-envio-<shipment_id>` (sem envio: `ml-pack-<pack_id>`, senão `ml-pedido-<order_id>`); `Idempotency-Key` = `velo-<chave>`; `pedido_externo` = pack (ou a venda). A C7 recusa 2º pedido com o mesmo número (409 `pedido_ja_pago`): o carrinho conta como uma venda só para ela. Se o vendedor já comprou parte no site, a C7 pode não perceber: por isso a tela avisa "não compre no site da C7" e a compra confere o `dropship_orders` antes. 409 desconhecido = tratado como "já paga" (não cobra, não reembolsa sozinho; admin confere).
 - Envio com item ligado e item não ligado: **não** mostra "Pagar" e não divide o pedido.
-- Ligação em conferência (aumento acima de 60%, ou variações diferentes no mesmo item da C7) **não** compra pela API → [[Ligação suspeita não compra pela API]].
+- Ligação com aumento acima de 60% **não** compra pela API → [[Ligação suspeita não compra pela API]].
 - A carteira da C7 é uma só: livro-caixa por vendedor (`c7_movimentos`), débito atômico (`c7_lancar`, trava a linha do saldo), pedidos um de cada vez (`c7_pegar_fila`), e antes de cada pedido o `GET /carteira` tem que cobrir a soma dos saldos. Dinheiro de um vendedor nunca paga o pedido de outro.
 - FLEX pelo envio do ML (`self_service`), + R$ 15; depois do corte (14h seg–sex, 12h sáb) só avisa.
 - **Compra pelo clique** ou, por vendedor, **Pagar automaticamente** (rodada 5, padrão desligado).
@@ -22,7 +22,11 @@ atualizado: 2026-12-29
 - **`c7-compra`** (vendedor logado): `lista` (quais vendas mostram "Pagar"), `cotar` (cotação da C7, não cobra), `pagar` (confere a venda no ML, cota de novo; total mudou → mostra o novo; saldo cobre → fila; senão PIX de recarga do que falta, mínimo R$ 10, sobra vira Saldo Velo), `estado` (a janela consulta a cada 4 s; consulta a recarga na C7 se o webhook atrasar), `devolver_saldo` (pede o Saldo Velo de volta por PIX; fica pendente para o admin).
 - **`c7-compras-cron`** `fila` (1 min, um pedido de cada vez): confere a venda no ML → carteira da C7 ≥ soma dos Saldos Velo e dentro do limite → reserva o total no Saldo Velo do vendedor (ref `<compra>:<n>`, coluna `reserva_n` da 0101) → `POST /pedidos` com a chave fixa. Recusa sem estoque → a reserva volta e abre devolução por PIX. 409 de venda já paga → `ja_paga_fora` + aviso. Sem saldo/limite na C7 → a fila para e avisa. `acompanhar` (30 min): status, etiqueta e rastreio; cancelado/estornado na C7 → reembolso `pedido` pendente.
 - **Tela:** lista (desktop e celular) troca o "Comprar" por "Pagar" quando o envio todo está ligado; tela do pedido tem o bloco "Compra na C7" (Pagar, estado, rastreio, Saldo Velo, devolução pelo WhatsApp com mensagem pronta). Janela: modal no desktop, folha de baixo no celular. `?pagar=1` abre a janela.
-- **Fora do ar:** `compra_api = 'desligada'` ou a sync com 3 falhas seguidas (`reserva_ativa`) → volta o "Comprar no fornecedor" (compra já começada continua visível).
+- **Fora do ar (31/12/2026):** o vendedor paga mesmo assim, com o Saldo Velo: total estimado pelo custo que a Velo tem (`cotacao.estimada`), reserva e fila. Na volta, a `c7-compras-cron` cota de novo: igual ou menor compra e devolve a sobra; maior, solta a reserva e avisa. PIX não sai nessa hora (quem gera é a C7). O automático fica parado. `compra_api = 'desligada'` → volta o "Comprar no fornecedor".
+- **Escolha da variação (31/12/2026):** sem certeza da variação (várias no mesmo item da C7, ou produto achado só pelo título), o motivo é `escolher_variacao` e o vendedor escolhe na janela de pagar entre as opções da C7 (`_shared/c7Escolha.ts`). Fica em `c7_compras.escolhas`, vale só para aquela compra e nunca muda o catálogo.
+- **Pacote (31/12/2026):** antes de cotar, pagar e comprar, `conferirNoMl` lê `/packs/{id}`: falta venda da Velo → espera (vai para a fila de entrada); tem produto de fora → o vendedor confirma (`ciente_fora`). Venda do pacote que chega depois do pagamento solta a reserva.
+- Erro de leitura no banco em `carregarEnvios` interrompe; não vira "sem ligação" (soltaria a reserva).
+- **Loja própria:** `NovoPedido` da API exige `marketplace` (mercadolivre, shopee, magalu, amazon) e não tem endereço nem frete. Sem suporte até a C7 mudar.
 - **Endereço:** FAQ `endereco-cadastro` (0101) e a IA do suporte dizem o endereço da C7 com o nome do vendedor, envio e devolução; na Shopee, não marcar como padrão.
 
 ## Admin: Carteira C7 (rodada 3)

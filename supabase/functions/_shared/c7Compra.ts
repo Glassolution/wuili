@@ -33,6 +33,8 @@ export function chaveDaCompra(envio: { shipmentId?: string | number | null; pack
 }
 
 export type ItemDaVenda = {
+  /** Item da venda no envio: pedido, anúncio e variação do ML. A escolha do vendedor é guardada por ela. */
+  chave?: string;
   ml_order_id: string;
   titulo: string | null;
   quantidade: number;
@@ -42,11 +44,21 @@ export type ItemDaVenda = {
   c7_variation_id: string | null;
   /** Ligação suspeita (c7Suspeita.ts): não compra pela API até o admin conferir. */
   em_conferencia?: boolean;
+  /** Ligado à C7, mas sem certeza da variação: o vendedor escolhe na hora de pagar. */
+  escolher?: boolean;
+  /** A variação saiu da escolha do vendedor (vale só para esta compra). */
+  escolhido?: boolean;
+  /** Variação vendida, como veio do Mercado Livre. */
+  vendida?: string | null;
+  /** Produto do catálogo (external_id). */
+  produto?: string | null;
+  /** Custo unitário conhecido, só para estimar o total quando a C7 está fora do ar. */
+  custo?: number | null;
 };
 
 export type ItensParaC7 =
   | { ok: true; itens: Array<{ produto_id: string; variacao_id?: string; quantidade: number }> }
-  | { ok: false; motivo: "sem_itens" | "ligacao_em_conferencia" | "item_nao_ligado" | "quantidade_invalida" | "itens_demais"; titulos: string[] };
+  | { ok: false; motivo: "sem_itens" | "ligacao_em_conferencia" | "item_nao_ligado" | "escolher_variacao" | "quantidade_invalida" | "itens_demais"; titulos: string[] };
 
 /**
  * Monta os itens do pedido na C7. Se QUALQUER item do envio não estiver ligado
@@ -59,9 +71,13 @@ export function itensParaC7(itens: ItemDaVenda[]): ItensParaC7 {
   if (suspeitos.length > 0) {
     return { ok: false, motivo: "ligacao_em_conferencia", titulos: suspeitos.map((i) => i.titulo ?? i.ml_order_id) };
   }
-  const naoLigados = itens.filter((i) => !i.c7_product_id);
+  const naoLigados = itens.filter((i) => !i.c7_product_id && !i.escolher);
   if (naoLigados.length > 0) {
     return { ok: false, motivo: "item_nao_ligado", titulos: naoLigados.map((i) => i.titulo ?? i.ml_order_id) };
+  }
+  const aEscolher = itens.filter((i) => i.escolher);
+  if (aEscolher.length > 0) {
+    return { ok: false, motivo: "escolher_variacao", titulos: aEscolher.map((i) => i.titulo ?? i.ml_order_id) };
   }
   const somados = new Map<string, { produto_id: string; variacao_id?: string; quantidade: number }>();
   for (const i of itens) {

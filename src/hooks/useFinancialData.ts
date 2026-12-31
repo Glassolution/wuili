@@ -71,9 +71,9 @@ export function useFinancialData() {
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const { data, error } = await (supabase as any)
-        .from("orders")
+        .from("ml_orders_view") // só vendas da Velo (0132)
         .select(
-          "id, sale_price, cost_price, profit, status, created_at, platform, product_title, ordered_at"
+          "id, sale_price, cost_price, profit, status, created_at, product_title, ordered_at"
         )
         .eq("user_id", userId)
         .in("status", [
@@ -87,7 +87,8 @@ export function useFinancialData() {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      return ((data ?? []) as DbOrderRow[]).map(mapDbOrderToFinancialOrder);
+      return ((data ?? []) as Omit<DbOrderRow, "platform">[]).map((o) =>
+        mapDbOrderToFinancialOrder({ ...o, platform: "mercadolivre" } as DbOrderRow));
     },
   });
 

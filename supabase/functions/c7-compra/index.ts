@@ -7,16 +7,23 @@
 // Body { acao }:
 //  • "lista"   { ml_order_ids }  → para cada venda: se dá para pagar pela API (envio
 //                todo ligado e venda ativa), a compra que já existe e o Saldo Velo.
-//  • "cotar"   { ml_order_id }   → cotação na C7 (não cobra) do envio inteiro
+//  • "cotar"   { ml_order_id, escolhas?, refazer_escolha? } → sem certeza da variação,
+//                devolve as opções da C7 (motivo escolher_variacao); com `escolhas`
+//                ({ chave: id da opção }), guarda na compra e segue. A ligação do
+//                catálogo não muda. Senão, cotação na C7 (não cobra) do envio inteiro
 //                (carrinho = uma compra), grava/atualiza c7_compras e devolve total,
 //                Saldo Velo e quanto falta.
-//  • "pagar"   { compra_id, total_visto } → confere a venda no ML, cota de novo
+//  • "pagar"   { compra_id, total_visto, ciente_fora? } → confere a venda no ML, cota de novo
 //                (se o total mudou, devolve o novo para o vendedor ver) e:
 //                saldo cobre → vai para a fila; não cobre → PIX de recarga da
 //                carteira C7 no valor que falta (mínimo R$ 10; sobra = troco).
 //  • "estado"  { compra_id }     → estado da compra e do PIX (a janela consulta a
 //                cada poucos segundos); de reserva, consulta a recarga na C7 se o
 //                webhook não chegou.
+// C7 fora do ar (31/12/2026): o total é estimado com o custo que a Velo conhece, o Saldo Velo é
+// reservado e a compra espera na fila; a c7-compras-cron cota de novo antes de comprar. PIX não
+// sai nessa hora (quem gera é a C7).
+//
 // Antes do lançamento (21/12/2026): saque SEMANAL (pedido até quinta é pago na sexta;
 // "acesso" devolve saque.previsto_em e a devolução em andamento com previsto_em),
 // "reservado" no acesso, PIX de recarga em rodízio de chaves e um PIX aberto por vendedor.
@@ -53,6 +60,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { C7SemChave, consultarRecargaC7, cotarPedidoC7, valorDaRecarga } from "../_shared/c7Api.ts";
 import { quantoFalta } from "../_shared/c7Compra.ts";
+import { c7ForaDoAr, cotacaoEstimada, type EscolhaC7, escolhaDaOpcao, opcoesDoProduto } from "../_shared/c7Escolha.ts";
 import { carregarEnvios, conferirNoMl, corpoDoPedido, type Envio, filtroDono, sellersDoUsuario } from "../_shared/c7Envio.ts";
 import {
   atualizarRecarga,
@@ -113,8 +121,12 @@ type Recarga = {
 
 const ESTADOS_ATIVOS = new Set(["aguardando_pix", "na_fila", "enviando", "feita", "ja_paga_fora"]);
 const MOTIVOS: Record<string, string> = {
-  item_nao_ligado: "Um item deste envio não está ligado à C7. Compre no fornecedor.",
-  ligacao_em_conferencia: "A Velo está conferindo este produto com a fornecedora. Por enquanto, compre no fornecedor.",
+  item_nao_ligado: "Um produto deste envio ainda não está ligado à C7. A Velo vai conferir.",
+  ligacao_em_conferencia: "O preço deste produto mudou muito na C7 e a Velo está conferindo antes de liberar o pagamento.",
+  escolher_variacao: "Escolha qual variação da C7 vai para o comprador.",
+  pack_incompleto: "Outra venda deste mesmo pacote ainda está chegando do Mercado Livre. Tente de novo em um minuto para pagar tudo junto.",
+  itens_de_fora: "Este pacote tem produto que não é da Velo. Confirme que você vai enviar esse produto por conta própria.",
+  c7_fora_sem_custo: "A C7 está fora do ar e a Velo não tem o preço deste produto. Tente de novo mais tarde.",
   sem_itens: "Este pedido não tem itens.",
   quantidade_invalida: "Quantidade fora do que a C7 aceita (1 a 100 por item).",
   itens_demais: "Mais de 20 produtos diferentes no mesmo envio.",
@@ -147,6 +159,8 @@ function vistaDaCompra(c: Compra, recarga: Recarga | null) {
     ml_order_ids: c.ml_order_ids,
     c7_pedido_id: c.c7_pedido_id,
     etq: etqDaCompra(c),
+    // Total com o custo que a Velo conhece: a C7 estava fora do ar.
+    estimada: cot.estimada === true,
     lote_em: c.estado === "na_fila" ? c.lote_em ?? null : null,
     guardado_ate: c.guardado_ate ?? null,
     c7_status: c.c7_status,
@@ -215,8 +229,9 @@ async function lista(supa: Supa, userId: string, ids: unknown) {
     vendas[id] = {
       // Envio todo ligado à API: aparece "Pagar" (ou o estado da compra), não o "Comprar no fornecedor".
       // Ligação em conferência: só uma compra já paga (ou com PIX aberto) continua aparecendo.
-      pela_api: e.motivo === null || (c !== null && (e.motivo === "ligacao_em_conferencia" ? ESTADOS_ATIVOS.has(c.estado) : c.estado !== "cotada")),
-      pode_pagar: e.motivo === null && !!e.etiquetaUrl && (!c || !ESTADOS_ATIVOS.has(c.estado)),
+      // Variação a escolher também: a escolha é feita na janela de pagar.
+      pela_api: e.motivo === null || e.motivo === "escolher_variacao" || (c !== null && (e.motivo === "ligacao_em_conferencia" ? ESTADOS_ATIVOS.has(c.estado) : c.estado !== "cotada")),
+      pode_pagar: (e.motivo === null || e.motivo === "escolher_variacao") && !!e.etiquetaUrl && (!c || !ESTADOS_ATIVOS.has(c.estado)),
       motivo: e.motivo ?? (!e.etiquetaUrl ? "etiqueta_pendente" : null),
       envio_com: e.mlOrderIds.length,
       compra: c && c.user_id === userId ? vistaDaCompra(c, null) : c ? { id: c.id, estado: c.estado } : null,
@@ -229,13 +244,45 @@ async function lista(supa: Supa, userId: string, ids: unknown) {
 async function cotarEnvio(e: Envio, flex: boolean) {
   const corpo = corpoDoPedido({ ...e, flex });
   const r = await cotarPedidoC7(corpo);
-  return { corpo, r };
+  if (r.ok) return { ok: true as const, corpo, dados: r.dados, estimada: false };
+  if (!c7ForaDoAr(r)) return { ok: false as const, motivo: "cotacao_falhou", mensagem: `A C7 não cotou este pedido: ${r.erro.mensagem}`, codigo: r.erro.codigo };
+  // C7 fora do ar: segue com o custo que a Velo conhece; a fila cota de novo antes de comprar.
+  const dados = cotacaoEstimada(e.itens, flex);
+  return dados
+    ? { ok: true as const, corpo, dados, estimada: true }
+    : { ok: false as const, motivo: "c7_fora_sem_custo", mensagem: MOTIVOS.c7_fora_sem_custo, codigo: r.erro.codigo };
 }
 
-async function cotar(supa: Supa, userId: string, mlOrderId: string) {
-  const envio = (await carregarEnvios(supa, userId, [mlOrderId])).get(mlOrderId);
+/** Itens do envio cuja variação o vendedor escolhe (ou quer escolher de novo), com o que a C7 tem para cada um. */
+async function itensParaEscolher(e: Envio, refazer: boolean) {
+  const itens = e.itens.filter((i) => i.escolher || (refazer && i.escolhido));
+  return await Promise.all(itens.map(async (i) => {
+    const produto = i.produto ? e.produtos.get(i.produto) : undefined;
+    return { item: i, opcoes: produto ? await opcoesDoProduto(produto) : [] };
+  }));
+}
+type ItensParaEscolher = Awaited<ReturnType<typeof itensParaEscolher>>;
+
+const pedirEscolha = (itens: ItensParaEscolher, mensagem = MOTIVOS.escolher_variacao) => json({
+  ok: false, motivo: "escolher_variacao", mensagem,
+  itens: itens.map(({ item, opcoes }) => ({ chave: item.chave, titulo: item.titulo, vendida: item.vendida ?? null, quantidade: item.quantidade, opcoes })),
+});
+
+/** Só vale escolha de uma opção que a C7 tem para aquele item agora; qualquer outra volta para a lista. */
+function lerEscolhas(itens: ItensParaEscolher, pedidas: Record<string, unknown> | null): Record<string, EscolhaC7> {
+  const out: Record<string, EscolhaC7> = {};
+  if (!pedidas) return out;
+  for (const { item, opcoes } of itens) {
+    const id = pedidas[item.chave ?? ""];
+    const opcao = opcoes.find((o) => o.id === id && o.disponivel);
+    if (item.chave && opcao) out[item.chave] = escolhaDaOpcao(opcao);
+  }
+  return out;
+}
+
+async function cotar(supa: Supa, userId: string, mlOrderId: string, pedidas: unknown, refazer: boolean) {
+  let envio = (await carregarEnvios(supa, userId, [mlOrderId])).get(mlOrderId);
   if (!envio) return json({ ok: false, motivo: "nao_encontrado", mensagem: "Pedido não encontrado." }, 404);
-  if (envio.motivo) return json({ ok: false, motivo: envio.motivo, mensagem: MOTIVOS[envio.motivo] ?? envio.motivo, titulos: envio.titulosSemLigacao });
 
   const { data: existente } = await supa.from("c7_compras").select(COLUNAS_COMPRA).eq("chave_envio", envio.chave).maybeSingle();
   const atual = existente as Compra | null;
@@ -243,14 +290,26 @@ async function cotar(supa: Supa, userId: string, mlOrderId: string) {
   if (atual && ESTADOS_ATIVOS.has(atual.estado)) {
     return json({ ok: true, compra: vistaDaCompra(atual, await ultimaRecarga(supa, atual.id)), saldo: await lerSaldo(supa, userId) });
   }
+  if (envio.motivo === "escolher_variacao" || (refazer && !envio.motivo)) {
+    const itens = await itensParaEscolher(envio, refazer);
+    const marcadas = pedidas && typeof pedidas === "object" ? pedidas as Record<string, unknown> : null;
+    const novas = lerEscolhas(itens, marcadas);
+    // Item já escolhido antes e que não veio marcado agora fica como estava.
+    const falta = itens.some(({ item }) => {
+      const chave = item.chave ?? "";
+      return !novas[chave] && (item.escolher || !marcadas || chave in marcadas);
+    });
+    if (falta) return pedirEscolha(itens);
+    envio = (await carregarEnvios(supa, userId, [mlOrderId], novas)).get(mlOrderId)!;
+  }
+  if (envio.motivo) return json({ ok: false, motivo: envio.motivo, mensagem: MOTIVOS[envio.motivo] ?? envio.motivo, titulos: envio.titulosSemLigacao });
 
   const ml = await conferirNoMl(supa, envio);
   if (ml.conferido && !ml.ativa) return json({ ok: false, motivo: "venda_encerrada", mensagem: MOTIVOS.venda_encerrada });
+  if (ml.faltam?.length) return json({ ok: false, motivo: "pack_incompleto", mensagem: MOTIVOS.pack_incompleto });
   const flex = ml.conferido ? ml.flex : envio.flex;
-  const { corpo, r } = await cotarEnvio(envio, flex);
-  if (!r.ok) {
-    return json({ ok: false, motivo: "cotacao_falhou", mensagem: `A C7 não cotou este pedido: ${r.erro.mensagem}`, codigo: r.erro.codigo });
-  }
+  const q = await cotarEnvio(envio, flex);
+  if (!q.ok) return json(q);
   const linha = {
     user_id: userId,
     chave_envio: envio.chave,
@@ -259,10 +318,11 @@ async function cotar(supa: Supa, userId: string, mlOrderId: string) {
     ml_shipment_id: envio.envioId,
     dropship_order_ids: envio.dropshipIds,
     itens: envio.itens,
+    escolhas: envio.escolhas,
     flex,
-    cotacao: r.dados,
-    total: r.dados.total,
-    corpo_pedido: corpo,
+    cotacao: q.dados,
+    total: q.dados.total,
+    corpo_pedido: q.corpo,
     estado: "cotada",
     erro: null,
     updated_at: new Date().toISOString(),
@@ -288,11 +348,13 @@ async function cotar(supa: Supa, userId: string, mlOrderId: string) {
     falta,
     recarga_valor: falta > 0 ? valorDaRecarga(falta) : 0,
     etiqueta_pronta: !!envio.etiquetaUrl,
+    tem_escolha: Object.keys(envio.escolhas).length > 0,
+    itens_fora: ml.fora ?? envio.itensDeFora,
   });
 }
 
 // ── pagar ───────────────────────────────────────────────────────────────────
-async function pagar(supa: Supa, userId: string, compraId: string, totalVisto: number) {
+async function pagar(supa: Supa, userId: string, compraId: string, totalVisto: number, cienteFora: boolean) {
   const compra = await lerCompra(supa, compraId, userId);
   if (!compra) return json({ ok: false, mensagem: "Compra não encontrada." }, 404);
   if (!["cotada", "aguardando_pix"].includes(compra.estado)) {
@@ -312,13 +374,15 @@ async function pagar(supa: Supa, userId: string, compraId: string, totalVisto: n
   const ml = await conferirNoMl(supa, envio);
   if (!ml.conferido) return json({ ok: false, motivo: "ml_fora", mensagem: "Não deu para conferir a venda no Mercado Livre agora. Tente de novo em alguns minutos." });
   if (!ml.ativa) return json({ ok: false, motivo: "venda_encerrada", mensagem: MOTIVOS.venda_encerrada });
+  if (ml.faltam?.length) return json({ ok: false, motivo: "pack_incompleto", mensagem: MOTIVOS.pack_incompleto });
+  if (Number(ml.fora ?? 0) > 0 && !cienteFora) return json({ ok: false, motivo: "itens_de_fora", mensagem: MOTIVOS.itens_de_fora, itens_fora: ml.fora });
 
   // Cota de novo: preço e FLEX do momento. O corpo cotado é o que vai no POST /pedidos.
-  const { corpo, r } = await cotarEnvio(envio, ml.flex);
-  if (!r.ok) return json({ ok: false, motivo: "cotacao_falhou", mensagem: `A C7 não cotou este pedido: ${r.erro.mensagem}` });
-  const total = Number(r.dados.total);
+  const q = await cotarEnvio(envio, ml.flex);
+  if (!q.ok) return json(q);
+  const total = Number(q.dados.total);
   const { data: atualizada } = await supa.from("c7_compras").update({
-    cotacao: r.dados, total, corpo_pedido: corpo, flex: ml.flex, itens: envio.itens,
+    cotacao: q.dados, total, corpo_pedido: q.corpo, flex: ml.flex, itens: envio.itens,
     dropship_order_ids: envio.dropshipIds, prazo_despacho: ml.prazo, updated_at: new Date().toISOString(),
   }).eq("id", compra.id).in("estado", ["cotada", "aguardando_pix"]).select(COLUNAS_COMPRA).maybeSingle();
   const c = (atualizada as Compra | null) ?? compra;
@@ -336,6 +400,10 @@ async function pagar(supa: Supa, userId: string, compraId: string, totalVisto: n
     }
     const depois = (await lerCompra(supa, c.id, userId)) ?? c;
     return json({ ok: true, compra: vistaDaCompra(depois, null), saldo: await lerSaldo(supa, userId) });
+  }
+
+  if (q.estimada) {
+    return json({ ok: false, motivo: "c7_fora_sem_saldo", mensagem: `A C7 está fora do ar e não gera PIX agora. Faltam ${brlTexto(falta)} no seu Saldo Velo para deixar este pedido pago.`, compra: vistaDaCompra(c, null) });
   }
 
   // Um PIX aberto por vendedor: outro PIX ainda válido (de outro pedido ou de
@@ -395,16 +463,16 @@ async function estado(supa: Supa, userId: string, compraId: string) {
 }
 
 // ── acesso e livro ──────────────────────────────────────────────────────────
-async function acesso(supa: Supa, userId: string, liberadoNoModo: boolean, liberado: boolean) {
+async function acesso(supa: Supa, userId: string, liberadoNoModo: boolean, apiFora: boolean) {
   if (!liberadoNoModo) return { ok: true, ativo: false, liberado: false };
   const { data: perfil } = await supa.from("profiles").select("pix_key,pix_key_type").eq("user_id", userId).maybeSingle();
   const saldo = await lerSaldo(supa, userId);
   return {
     ok: true,
-    // ativo: o vendedor está no fluxo novo (Saldo Velo visível). liberado: e a API está no ar
-    // (com ela fora, "Comprar no fornecedor" volta e as telas mostram o link de novo).
+    // Com a C7 fora do ar o pagamento segue pela Velo (31/12/2026), então liberado = ativo.
     ativo: true,
-    liberado,
+    liberado: true,
+    api_fora: apiFora,
     saldo,
     a_entrar: await aEntrar(supa, userId),
     reservado: await reservado(supa, userId),
@@ -529,7 +597,7 @@ async function vendas(supa: Supa, userId: string, pagina: unknown) {
   const sellers = await sellersDoUsuario(supa, userId);
   const { data, count } = await supa.from("orders")
     .select("id,ml_order_id,status,product_title,product_image,catalog_product_id,quantity,sale_price,total_amount,ordered_at,created_at,raw", { count: "exact" })
-    .eq("platform", "mercadolivre").or(filtroDono(userId, sellers)).not("ml_order_id", "is", null)
+    .eq("platform", "mercadolivre").not("da_velo", "is", false).or(filtroDono(userId, sellers)).not("ml_order_id", "is", null)
     .order("ordered_at", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false })
     .range(p * POR_PAGINA_VENDAS, p * POR_PAGINA_VENDAS + POR_PAGINA_VENDAS - 1);
   const linhas = (data ?? []) as Array<Record<string, unknown> & { ml_order_id: string; raw: unknown; status: string }>;
@@ -659,10 +727,9 @@ Deno.serve(async (req) => {
   const quem = await usuario(req, supa);
   if (!quem) return json({ error: "Não autenticado" }, 401);
   const { publico, apiFora } = await lerModoCompra(supa);
-  // Público escolhido na Carteira C7 (grupos + vendedores, 0108). API da C7 fora (sync com
-  // 3 falhas seguidas): volta o "Comprar no fornecedor".
-  const liberadoNoModo = await liberadoPara(supa, quem.id, publico, quem.admin);
-  const liberado = liberadoNoModo && !apiFora;
+  // Público escolhido na Carteira C7 (grupos + vendedores, 0108). API da C7 fora: o vendedor
+  // paga mesmo assim, com o Saldo Velo, e a compra espera na fila.
+  const liberado = await liberadoPara(supa, quem.id, publico, quem.admin);
   const body = (await req.json().catch(() => ({}))) as {
     acao?: string;
     ml_order_ids?: unknown;
@@ -673,33 +740,30 @@ Deno.serve(async (req) => {
     valor?: number;
     id?: string;
     pagar_automatico?: boolean;
+    escolhas?: unknown;
+    refazer_escolha?: boolean;
+    ciente_fora?: boolean;
   };
   try {
-    if (body.acao === "acesso") return json(await acesso(supa, quem.id, liberadoNoModo, liberado));
+    if (body.acao === "acesso") return json(await acesso(supa, quem.id, liberado, apiFora));
     if (body.acao === "livro") {
-      if (!liberadoNoModo) return json({ ok: false, motivo: "desligado", mensagem: "O Saldo Velo ainda não está liberado." }, 403);
+      if (!liberado) return json({ ok: false, motivo: "desligado", mensagem: "O Saldo Velo ainda não está liberado." }, 403);
       return json(await livro(supa, quem.id, body.pagina));
     }
     // Desligado: a tela segue com o "Comprar no fornecedor" de sempre.
     if (body.acao === "lista" && !liberado) return json({ ok: true, ativo: false, vendas: {} });
-    // Compra já começada continua visível mesmo com a API fora (PIX, fila, rastreio).
-    if (liberadoNoModo && body.acao === "estado" && body.compra_id) return await estado(supa, quem.id, body.compra_id);
-    if (liberadoNoModo && body.acao === "devolver_saldo") return await devolverSaldo(supa, quem.id);
-    // Carteira: com a API fora, ainda dá para ver o PIX já gerado, as vendas e mudar a preferência.
-    if (liberadoNoModo && body.acao === "recarga_estado" && body.id) return await recargaEstado(supa, quem.id, String(body.id));
-    if (liberadoNoModo && body.acao === "preferencias") return await preferencias(supa, quem.id, body.pagar_automatico);
-    if (liberadoNoModo && body.acao === "vendas") return json(await vendas(supa, quem.id, body.pagina));
-    if (!liberado) {
-      return json({ ok: false, motivo: apiFora ? "api_fora" : "desligado", mensagem: apiFora ? "A C7 está fora agora. Compre no fornecedor." : "O pagamento pela Velo ainda não está liberado." }, 403);
-    }
+    if (!liberado) return json({ ok: false, motivo: "desligado", mensagem: "O pagamento pela Velo ainda não está liberado." }, 403);
+    if (body.acao === "recarga_estado" && body.id) return await recargaEstado(supa, quem.id, String(body.id));
+    if (body.acao === "preferencias") return await preferencias(supa, quem.id, body.pagar_automatico);
+    if (body.acao === "vendas") return json(await vendas(supa, quem.id, body.pagina));
     if (body.acao === "lista") return json(await lista(supa, quem.id, body.ml_order_ids));
     if (body.acao === "cotar") {
       if (!body.ml_order_id) return json({ ok: false, mensagem: "Informe o pedido." }, 400);
-      return await cotar(supa, quem.id, String(body.ml_order_id));
+      return await cotar(supa, quem.id, String(body.ml_order_id), body.escolhas, body.refazer_escolha === true);
     }
     if (body.acao === "pagar") {
       if (!body.compra_id) return json({ ok: false, mensagem: "Informe a compra." }, 400);
-      return await pagar(supa, quem.id, body.compra_id, Number(body.total_visto));
+      return await pagar(supa, quem.id, body.compra_id, Number(body.total_visto), body.ciente_fora === true);
     }
     if (body.acao === "estado") {
       if (!body.compra_id) return json({ ok: false, mensagem: "Informe a compra." }, 400);

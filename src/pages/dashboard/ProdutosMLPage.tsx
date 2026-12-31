@@ -75,7 +75,6 @@ export default function ProdutosMLPage() {
     const toastId = veloToast.loading("Sincronizando vendas com o Mercado Livre...");
 
     try {
-      // 1. Try to invoke the Edge Function first
       const { data, error } = await supabase.functions.invoke("ml-sync-orders");
 
       if (!error && data?.success) {
@@ -84,136 +83,8 @@ export default function ProdutosMLPage() {
         return;
       }
 
-      // If the function is not deployed or failed, try fallback client-side sync
-      console.warn("Edge Function ml-sync-orders not available or failed, using client-side fallback. Error:", error);
-
-      // Fetch user integration details
-      const { data: integration, error: integrationError } = await supabase
-        .from("user_integrations")
-        .select("*")
-        .eq("platform", "mercadolivre")
-        .maybeSingle();
-
-      if (integrationError) throw integrationError;
-
-      if (!integration || !integration.access_token) {
-        veloToast.error("Por favor, conecte sua conta do Mercado Livre em Integrações primeiro.", { id: toastId });
-        return;
-      }
-
-      // Check token expiration
-      const expiresAt = new Date(integration.expires_at || "");
-      if (expiresAt <= new Date()) {
-        veloToast.error("Sua sessão do Mercado Livre expirou. Por favor, reconecte sua conta em Integrações.", { id: toastId });
-        return;
-      }
-
-      const accessToken = integration.access_token;
-      const mlUserId = integration.ml_user_id;
-
-      // Fetch from Mercado Livre (using Vite proxy if local)
-      const baseUrl = window.location.origin.includes("localhost") ? "/api-meli" : "https://api.mercadolibre.com";
-      const searchRes = await fetch(
-        `${baseUrl}/orders/search?seller=${mlUserId}&limit=20&sort=date_desc`,
-        { headers: { Authorization: `Bearer ${accessToken}` } }
-      );
-
-      if (!searchRes.ok) {
-        throw new Error(`Erro API Mercado Livre: ${searchRes.status}`);
-      }
-
-      const searchData = await searchRes.json();
-      const mlOrders = searchData.results ?? [];
-
-      let newOrdersCount = 0;
-
-      for (const mlOrder of mlOrders) {
-        const mlOrderId = String(mlOrder.id);
-
-        // Check if exists
-        const { data: existing } = await supabase
-          .from("orders")
-          .select("id")
-          .eq("external_order_id", mlOrderId)
-          .maybeSingle();
-
-        if (existing) continue;
-
-        // Fetch details
-        const orderRes = await fetch(`${baseUrl}/orders/${mlOrderId}`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        if (!orderRes.ok) continue;
-        const fullOrder = await orderRes.json();
-
-        const item = fullOrder.order_items?.[0];
-        const mlItemId = item?.item?.id;
-        const buyer = fullOrder.buyer ?? {};
-        const shipping = fullOrder.shipping ?? {};
-        const addr = shipping.receiver_address ?? {};
-
-        const buyerName = buyer.nickname ?? buyer.first_name ?? "Comprador";
-        const buyerEmail = buyer.email ?? "";
-        const buyerPhone = buyer.phone?.number ?? buyer.alternative_phone?.number ?? "";
-        const streetName = addr.street_name ?? "";
-        const streetNumber = addr.street_number ?? "";
-        const buyerAddress = [streetName, streetNumber].filter(Boolean).join(", ");
-        const buyerNeighborhood = addr.neighborhood?.name ?? "";
-        const buyerCity = addr.city?.name ?? "";
-        const buyerState = addr.state?.name ?? "";
-        const buyerZip = addr.zip_code ?? "";
-
-        // Lookup publication
-        let costPrice = null;
-
-        if (mlItemId) {
-          const { data: pub } = await supabase
-            .from("user_publications")
-            .select("cost_price")
-            .eq("ml_item_id", mlItemId)
-            .maybeSingle();
-
-          if (pub) {
-            costPrice = pub.cost_price ?? null;
-          }
-        }
-
-        const salePrice = Number(item?.unit_price ?? 0) * Number(item?.quantity ?? 1);
-        const profit = costPrice ? salePrice - costPrice : null;
-
-        // Insert order
-        const { error: insertError } = await supabase
-          .from("orders")
-          .insert({
-            user_id: user.id,
-            external_order_id: mlOrderId,
-            platform: "mercadolivre",
-            product_title: item?.item?.title ?? "Produto Mercado Livre",
-            product_image: item?.item?.thumbnail_url ?? null,
-            buyer_name: buyerName,
-            buyer_email: buyerEmail,
-            buyer_phone: buyerPhone,
-            buyer_address: buyerAddress,
-            buyer_number: streetNumber,
-            buyer_neighborhood: buyerNeighborhood,
-            buyer_city: buyerCity,
-            buyer_state: buyerState,
-            buyer_zip: buyerZip,
-            sale_price: salePrice,
-            cost_price: costPrice,
-            profit: profit,
-            status: fullOrder.status === "paid" ? "paid" : (fullOrder.status === "cancelled" ? "cancelled" : "pending"),
-            tracking_code: fullOrder.shipping?.tracking_number ?? null,
-            ordered_at: fullOrder.date_created,
-          });
-
-        if (!insertError) {
-          newOrdersCount++;
-        }
-      }
-
-      veloToast.success(`Sincronização concluída. ${newOrdersCount} novos pedidos importados.`, { id: toastId });
-      refetch();
+      // Sem importação pelo navegador: só a função sabe conferir se a venda é da Velo.
+      throw new Error("o Mercado Livre não respondeu. Tente de novo em instantes.");
     } catch (err: any) {
       console.error("Erro na sincronização:", err);
       veloToast.error("Falha ao sincronizar pedidos: " + err.message, { id: toastId });
@@ -228,7 +99,7 @@ export default function ProdutosMLPage() {
     enabled: !!user?.id,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("orders")
+        .from("ml_orders_view") // só vendas da Velo (0132)
         .select("*")
         .eq("user_id", user!.id)
         .order("ordered_at", { ascending: false });

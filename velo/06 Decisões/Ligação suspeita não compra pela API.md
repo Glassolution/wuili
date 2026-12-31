@@ -1,10 +1,10 @@
 ---
 fontes: [supabase/functions/_shared/c7EmConferencia.ts, supabase/functions/_shared/c7Suspeita.ts, supabase/functions/_shared/c7Conferencia.ts, supabase/functions/_shared/c7Suspeita.test.ts, supabase/functions/_shared/c7Sugestao.ts, supabase/functions/c7-ligacao-admin, src/pages/admin/AdminC7LinkPage.tsx]
-atualizado: 2026-12-29
+atualizado: 2026-12-31
 ---
 # Ligação suspeita não compra pela API
 
-**Decisão (dono, 29/12/2026):** produto com `c7_preco_revisao` aberto e aumento **acima de 60%** não é comprado pela API, nem no automático. O pedido mostra "Comprar no fornecedor" com aviso curto. O produto continua ligado e o estoque segue sincronizando.
+**Decisão (dono, 29/12/2026):** produto com `c7_preco_revisao` aberto e aumento **acima de 60%** não é comprado pela API, nem no automático. O pedido explica o motivo e deixa o fornecedor em "Outras opções". O produto continua ligado e o estoque segue sincronizando.
 
 - Regra em `ligacaoSuspeita` (`_shared/c7Suspeita.ts`), usada em `ligacaoDoItem` e `itensParaC7`: motivo `ligacao_em_conferencia`. Um item suspeito segura o envio inteiro. A fila confere de novo antes do `POST /pedidos` e devolve a reserva.
 - **Exceção de propósito:** compra em `enviando` (repetição com a mesma chave) segue, porque o pedido pode já existir na C7.
@@ -24,7 +24,7 @@ atualizado: 2026-12-29
 - Regra em `_shared/c7EmConferencia.ts` (`ligacaoEmConferencia` junta os dois casos). Valor repetido, variação sem par e opções diferentes da C7 não contam.
 - "Ligação certa" grava em `catalog_products.c7_variacoes_ok` (0118) o **retrato** da ligação confirmada (variação → produto/opção). Mudou o produto da C7 ou entrou variação nova: o retrato não bate e volta a conferir.
 - Com preço suspeito junto, "Ligação certa (aprovar preço)" resolve os dois.
-- A ficha do produto mostra o link do fornecedor nesses casos. A lista de publicações e o Atlas só olham o preço; no pedido o botão certo sempre aparece.
+- **Mudou em 31/12/2026:** várias variações da Velo no mesmo item da C7 não barram mais; o vendedor escolhe ao pagar → [[Compra pela API da C7]]. Só o preço suspeito barra.
 
 ## Sugestão por variação (29/12/2026)
 Em "Ligações para conferir", cada variação ganha uma sugestão com certeza (alta, média, baixa). Cálculo puro em `_shared/c7Sugestao.ts`; lê a lista da API só com GET.

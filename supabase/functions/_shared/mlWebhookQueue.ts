@@ -18,6 +18,7 @@ import { mlFetch } from "./mlClient.ts";
 import { camposDeRastreio } from "./mlShipmentTracking.ts";
 import { dispatchOrderToBot, retryShippingLabel } from "./c7dropBotDispatch.ts";
 import { healPublicationLink, resolveCatalogLink } from "./catalogLink.ts";
+import { vendaDaVelo } from "./vendaDaVelo.ts";
 
 
 export const corsHeaders = {
@@ -222,7 +223,34 @@ async function handleOrdersTopic(
   });
   if (!orderRes.ok) return `ml_get_order_${orderRes.status}`;
 
-  const mlOrder = await orderRes.json();
+  let mlOrder = await orderRes.json();
+
+  const normalizedStatus = normalizeMlOrderStatus(mlOrder);
+  const encerrada = normalizedStatus === "cancelled" || normalizedStatus === "refunded";
+
+  const { data: existing, error: existingErr } = await supabase
+    .from("orders")
+    .select("id,status,tracking_code,catalog_product_id")
+    .eq("external_order_id", String(mlOrderId))
+    .maybeSingle();
+  if (existingErr) throw new Error(`orders: ${existingErr.message}`);
+
+  if (!encerrada && mlOrder.status !== "paid" && mlOrder.payment?.status !== "approved") {
+    return "skipped_not_paid";
+  }
+  // Encerrada que nunca entrou: nada a guardar, seja de quem for.
+  if (encerrada && !existing) {
+    await markDropshipMlCancellation(supabase, { mlOrderId, normalizedStatus, source: "ml-webhook-queue" });
+    return `skipped_${normalizedStatus}_without_local_order`;
+  }
+
+  // Venda de outro negócio do vendedor: nada é guardado (nem o comprador). Sem resposta do
+  // banco ou do ML, vendaDaVelo lança e a fila tenta de novo.
+  const daVelo = await vendaDaVelo(supabase, {
+    venda: mlOrder, mlOrderId: String(mlOrderId), existente: existing, token: accessToken, buscar: mlFetch,
+  });
+  if (!daVelo) return "skipped_fora_da_velo";
+  mlOrder = daVelo.venda;
 
   let donoDaVenda = contaDoToken;
   const itemVendido = mlOrder?.order_items?.[0]?.item?.id as string | undefined;
@@ -241,25 +269,16 @@ async function handleOrdersTopic(
   }
   const integration = { user_id: donoDaVenda };
 
-  const normalizedStatus = normalizeMlOrderStatus(mlOrder);
-
-  const { data: existing } = await supabase
-    .from("orders")
-    .select("id,status,tracking_code")
-    .eq("external_order_id", String(mlOrderId))
-    .maybeSingle();
-
-  if (normalizedStatus === "cancelled" || normalizedStatus === "refunded") {
-    if (existing) {
-      await supabase
-        .from("orders")
-        .update({
-          status: normalizedStatus,
-          raw: mlOrder,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", existing.id);
-    }
+  if (existing && encerrada) {
+    await supabase
+      .from("orders")
+      .update({
+        status: normalizedStatus,
+        raw: mlOrder,
+        da_velo: true,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", existing.id);
 
     await markDropshipMlCancellation(supabase, {
       mlOrderId,
@@ -267,11 +286,7 @@ async function handleOrdersTopic(
       source: "ml-webhook-queue",
     });
 
-    return existing ? `order_${normalizedStatus}_${existing.id}` : `skipped_${normalizedStatus}_without_local_order`;
-  }
-
-  if (mlOrder.status !== "paid" && mlOrder.payment?.status !== "approved") {
-    return "skipped_not_paid";
+    return `order_${normalizedStatus}_${existing.id}`;
   }
 
   const item = mlOrder.order_items?.[0];
@@ -321,6 +336,7 @@ async function handleOrdersTopic(
       .update({
         status: normalizedStatus,
         raw: { ...mlOrder, shipping: { ...shipping, receiver_address: shipmentAddr } },
+        da_velo: true,
         updated_at: new Date().toISOString(),
         ...rastreio,
       })
@@ -371,6 +387,9 @@ async function handleOrdersTopic(
       catalogProductId = pub.catalog_product_id ?? null;
     }
   }
+
+  // Anúncio feito fora da Velo, mas com SKU, código de barras ou título de um produto da C7.
+  if (!catalogProductId) catalogProductId = daVelo.catalogProductId;
 
   if (catalogProductId) {
     // catalog_product_id em user_publications pode ser UUID ou o slug (external_id)
@@ -494,6 +513,7 @@ async function handleOrdersTopic(
         : (legacyVariantId ? "manual_review" : "no_supplier_metadata"),
       fulfillment_error: stockIssue,
       ordered_at: mlOrder.date_created ?? new Date().toISOString(),
+      da_velo: true,
       raw: fullMlOrder,
       ...rastreio,
     })

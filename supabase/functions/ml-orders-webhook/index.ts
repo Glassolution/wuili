@@ -4,18 +4,14 @@
  * Receives ML order notifications (topic: orders_v2).
  * Flow:
  *   1. Parse ML notification → extract orderId + mlUserId
- *   2. Look up the Velo user that owns this ML account
- *   3. Fetch full order details from ML API
- *   4. Map ML item → user_publications to get legacy supplier cost fields
- *   5. INSERT into orders table
- *   6. Stop there. External supplier fulfillment is intentionally disabled.
+ *   2. Enqueue it in ml_webhook_queue (same path as ml-orders-webhook-v2): the processor
+ *      checks if the sale is from Velo before storing anything.
  *
  * Register this URL in ML via ml-setup-webhook.
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
-import { healPublicationLink, resolveCatalogLink } from "../_shared/catalogLink.ts";
-import { escolherDonoDaVenda, ordenarIntegracoes } from "../_shared/mlIntegrationOwner.ts";
+import { enqueue } from "../_shared/mlWebhookQueue.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -48,7 +44,9 @@ function notificationForPublicationStatus(status: string) {
 }
 
 async function notifyUser(
-  client: ReturnType<typeof createClient>,
+  // deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idem
+  client: any,
   row: {
     user_id: string;
     type: string;
@@ -217,307 +215,14 @@ Deno.serve(async (req) => {
       return ok();
     }
 
-    // ── 1. Find Velo user that owns this ML account ────────────────────────
-    // A mesma conta ML pode estar ligada a mais de uma conta Velo; maybeSingle()
-    // falhava nesse caso e a venda era descartada sem virar pedido.
-    const { data: integracoes, error: integracoesErr } = await adminClient
-      .from("user_integrations")
-      .select("user_id, access_token, refresh_token, expires_at, updated_at, refresh_failed_at")
-      .eq("platform", "mercadolivre")
-      .eq("ml_user_id", mlUserId);
-
-    if (integracoesErr) {
-      console.error("[ml-orders-webhook] falha ao ler user_integrations:", integracoesErr.message);
-      return new Response(JSON.stringify({ error: "integration lookup failed" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    // Uma porta só: a venda entra pela mesma fila do ml-orders-webhook-v2, que confere se é da
+    // Velo antes de guardar qualquer coisa e tenta de novo quando o ML não responde.
+    const fila = await enqueue(adminClient, body, "ml-orders-webhook");
+    if (!fila.queued) {
+      console.error("[ml-orders-webhook] falha ao enfileirar:", fila.error);
+      return err("Fila indisponível");
     }
-
-    if (!integracoes?.length) {
-      console.warn("[ml-orders-webhook] no integration found for ml_user_id:", mlUserId);
-      return ok(); // not a Velo user, ignore
-    }
-
-    const candidatas = ordenarIntegracoes(integracoes);
-    let integration = candidatas[0];
-    let accessToken = "";
-
-    // Usa a primeira conexão com token válido (renovando se preciso).
-    for (const candidata of candidatas) {
-      if (!candidata.access_token) continue;
-      if (new Date(candidata.expires_at) > new Date()) {
-        integration = candidata;
-        accessToken = candidata.access_token;
-        break;
-      }
-      if (candidata.refresh_failed_at) continue;
-      const refreshRes = await fetch("https://api.mercadolibre.com/oauth/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type:    "refresh_token",
-          client_id:     Deno.env.get("ML_CLIENT_ID")!,
-          client_secret: Deno.env.get("ML_CLIENT_SECRET")!,
-          refresh_token: candidata.refresh_token,
-        }),
-      });
-      const refreshData = await refreshRes.json().catch(() => ({}));
-      if (refreshData.access_token) {
-        await adminClient.from("user_integrations").update({
-          access_token:  refreshData.access_token,
-          refresh_token: refreshData.refresh_token ?? candidata.refresh_token,
-          expires_at:    new Date(Date.now() + (refreshData.expires_in ?? 21600) * 1000).toISOString(),
-          updated_at:    new Date().toISOString(),
-        }).eq("user_id", candidata.user_id).eq("platform", "mercadolivre");
-        integration = candidata;
-        accessToken = refreshData.access_token;
-        break;
-      }
-    }
-
-    if (!accessToken) {
-      console.error("[ml-orders-webhook] nenhuma conexão com token válido para ml_user_id:", mlUserId);
-      return ok();
-    }
-
-    // ── 2. Fetch full order from ML API ────────────────────────────────────
-    const orderRes = await fetch(`https://api.mercadolibre.com/orders/${mlOrderId}`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-
-    if (!orderRes.ok) {
-      console.error("[ml-orders-webhook] failed to fetch ML order:", mlOrderId, orderRes.status);
-      return ok(); // acknowledge to avoid ML retrying; we'll miss this one
-    }
-
-    const mlOrder = await orderRes.json();
-    console.log("[ml-orders-webhook] order status:", mlOrder.status, "id:", mlOrder.id);
-
-    // Only process paid orders
-    if (mlOrder.status !== "paid" && mlOrder.payment?.status !== "approved") {
-      console.log("[ml-orders-webhook] order not paid yet, skipping");
-      return ok();
-    }
-
-    // ── 3. Check if we already processed this order (idempotency) ──────────
-    const { data: existing } = await adminClient
-      .from("orders")
-      .select("id")
-      .eq("external_order_id", String(mlOrderId))
-      .maybeSingle();
-
-    if (existing) {
-      console.log("[ml-orders-webhook] order already exists:", existing.id);
-      return ok({ already_processed: true, order_id: existing.id });
-    }
-
-    // ── 4. Extract order details ───────────────────────────────────────────
-    const item      = mlOrder.order_items?.[0];
-    const mlItemId  = item?.item?.id as string | undefined;
-
-    // Com a conta ML em mais de uma conta Velo, a venda é de quem publicou o anúncio.
-    if (candidatas.length > 1 && mlItemId) {
-      const { data: anuncios } = await adminClient
-        .from("user_publications")
-        .select("user_id")
-        .eq("ml_item_id", mlItemId)
-        .in("user_id", candidatas.map((c) => c.user_id));
-      const dono = escolherDonoDaVenda(
-        candidatas,
-        (anuncios ?? []).map((a) => a.user_id as string),
-        integration.user_id,
-      );
-      integration = candidatas.find((c) => c.user_id === dono) ?? integration;
-    }
-
-    const buyer     = mlOrder.buyer ?? {};
-    const shipping  = mlOrder.shipping ?? {};
-    const shipmentId = shipping.id ? String(shipping.id) : null;
-
-    // ── 4b. Fetch full shipment details for complete receiver_address ─────
-    // The order payload's shipping.receiver_address is often partial (no
-    // complement, sometimes no phone). /shipments/{id} returns the full one.
-    let shipmentAddr: Record<string, any> = shipping.receiver_address ?? {};
-    let shipmentReceiverName: string | null = null;
-    let shipmentReceiverPhone: string | null = null;
-
-    if (shipmentId) {
-      try {
-        const shipRes = await fetch(`https://api.mercadolibre.com/shipments/${shipmentId}`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        if (shipRes.ok) {
-          const shipData = await shipRes.json();
-          if (shipData?.receiver_address) {
-            shipmentAddr = { ...shipmentAddr, ...shipData.receiver_address };
-          }
-          shipmentReceiverName = shipData?.receiver_address?.receiver_name
-            ?? shipData?.destination?.receiver_name
-            ?? null;
-          shipmentReceiverPhone = shipData?.receiver_address?.receiver_phone
-            ?? shipData?.destination?.receiver_phone
-            ?? null;
-        } else {
-          console.warn("[ml-orders-webhook] shipment fetch failed:", shipRes.status);
-        }
-      } catch (e) {
-        console.warn("[ml-orders-webhook] shipment fetch error:", (e as Error).message);
-      }
-    }
-
-    const addr = shipmentAddr;
-
-    const buyerName    = shipmentReceiverName ?? buyer.nickname ?? buyer.first_name ?? "Comprador";
-    const buyerEmail   = buyer.email ?? "";
-    const buyerPhone   = shipmentReceiverPhone
-      ?? buyer.phone?.number
-      ?? buyer.alternative_phone?.number
-      ?? "";
-    const streetName   = addr.street_name   ?? "";
-    const streetNumber = addr.street_number ?? "";
-    const buyerAddress = [streetName, streetNumber].filter(Boolean).join(", ");
-    const buyerComplement   = addr.comment ?? addr.complement ?? addr.between_streets ?? "";
-    const buyerNeighborhood = addr.neighborhood?.name ?? "";
-    const buyerCity    = addr.city?.name    ?? "";
-    const buyerState   = addr.state?.name   ?? "";
-    const buyerZip     = addr.zip_code      ?? "";
-
-    // ── 5. Look up publication cost metadata + catalog product link ───────
-    let legacyVariantId:  string | null = null;
-    let legacyProductId:  string | null = null;
-    let legacyProductUrl: string | null = null;
-    let costPrice:    number | null = null;
-    let catalogProductId: string | null = null;
-    let supplierUrl: string | null = null;
-
-    if (mlItemId) {
-      const { data: pub } = await adminClient
-        .from("user_publications")
-        .select("cj_variant_id, cj_product_id, cj_product_url, cost_price, catalog_product_id")
-        .eq("ml_item_id", mlItemId)
-        .eq("user_id", integration.user_id)
-        .maybeSingle();
-
-      if (pub) {
-        legacyVariantId = pub.cj_variant_id ?? null;
-        legacyProductId = pub.cj_product_id ?? null;
-        legacyProductUrl = pub.cj_product_url ?? null;
-        costPrice   = pub.cost_price    ?? null;
-        catalogProductId = pub.catalog_product_id ?? null;
-      }
-    }
-
-    if (catalogProductId) {
-      // catalog_product_id em user_publications pode ser UUID ou o slug (external_id)
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(catalogProductId);
-      const { data: cp } = await adminClient
-        .from("catalog_products")
-        .select("id, product_url")
-        .eq(isUuid ? "id" : "external_id", catalogProductId)
-        .maybeSingle();
-      supplierUrl = cp?.product_url ?? legacyProductUrl;
-      catalogProductId = cp?.id ?? null;
-    } else {
-      supplierUrl = legacyProductUrl;
-    }
-
-    // Anúncio sem vínculo com o catálogo: descobre pelo título/foto e
-    // corrige o anúncio para as próximas vendas.
-    if (!catalogProductId && !supplierUrl) {
-      const found = await resolveCatalogLink(adminClient, item?.item?.title ?? null, item?.item?.thumbnail_url ?? null, item?.item?.seller_sku ?? null);
-      // Produto criado pela API não tem product_url e mesmo assim precisa ficar ligado.
-      if (found?.id) {
-        supplierUrl = found.product_url;
-        catalogProductId = found.id;
-        if (mlItemId) await healPublicationLink(adminClient, integration.user_id, mlItemId, found.external_id);
-      }
-    }
-
-    const parsedQuantity = Number(item?.quantity ?? 1);
-    const quantity = Number.isFinite(parsedQuantity) && parsedQuantity > 0 ? parsedQuantity : 1;
-    const itemUnitPrice = Number(item?.unit_price ?? 0);
-    const mlTotalAmount = Number(mlOrder.total_amount ?? 0);
-    const fallbackTotalAmount = Number.isFinite(itemUnitPrice) && itemUnitPrice > 0
-      ? itemUnitPrice * quantity
-      : 0;
-    const totalAmount = Number.isFinite(mlTotalAmount) && mlTotalAmount > 0
-      ? mlTotalAmount
-      : fallbackTotalAmount;
-    const salePrice = Number.isFinite(itemUnitPrice) && itemUnitPrice > 0
-      ? itemUnitPrice
-      : totalAmount / quantity;
-    const profit    = costPrice !== null ? salePrice - costPrice : null;
-    let orderStatus = "paid";
-    let fulfillmentStatus = legacyVariantId ? "manual_review" : "no_supplier_metadata";
-    let fulfillmentError: string | null = null;
-
-    // ── 6. INSERT order ────────────────────────────────────────────────────
-    const { data: newOrder, error: insertError } = await adminClient
-      .from("orders")
-      .insert({
-        user_id:             integration.user_id,
-        external_order_id:   String(mlOrderId),
-        ml_order_id:         String(mlOrderId),
-        ml_user_id:          String(mlUserId),
-        shipment_id:         shipmentId,
-        platform:            "mercadolivre",
-        product_title:       item?.item?.title ?? "Produto ML",
-        product_image:       null,
-        buyer_name:          buyerName,
-        buyer_email:         buyerEmail      || null,
-        buyer_address:       buyerAddress   || null,
-        buyer_number:        streetNumber    || null,
-        buyer_complement:    buyerComplement || null,
-        buyer_neighborhood:  buyerNeighborhood || null,
-        buyer_city:          buyerCity       || null,
-        buyer_state:         buyerState      || null,
-        buyer_zip:           buyerZip        || null,
-        buyer_phone:         buyerPhone      || null,
-        sale_price:          salePrice,
-        total_amount:        totalAmount,
-        cost_price:          costPrice,
-        profit,
-        quantity,
-        catalog_product_id:  catalogProductId,
-        supplier_url:        supplierUrl,
-        cj_product_id:       legacyProductId,
-        cj_product_url:      legacyProductUrl,
-        cj_variant_id:       legacyVariantId,
-        status:              orderStatus,
-        fulfillment_status:  fulfillmentStatus,
-        fulfillment_error:   fulfillmentError,
-        ordered_at:          mlOrder.date_created ?? new Date().toISOString(),
-        raw:                 mlOrder,
-      })
-      .select("id")
-      .single();
-
-    if (insertError) {
-      console.error("[ml-orders-webhook] insert error:", insertError.message);
-      return err("Erro ao salvar pedido: " + insertError.message);
-    }
-
-    const internalOrderId = newOrder.id as string;
-    console.log("[ml-orders-webhook] order saved:", internalOrderId);
-
-    await notifyUser(adminClient, {
-      user_id: integration.user_id,
-      type: "new_sale",
-      title: "Nova venda",
-      message: `${item?.item?.title ?? "Produto Mercado Livre"} vendido por ${totalAmount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.`,
-      action_url: "/dashboard/pedidos",
-      metadata: {
-        order_id: internalOrderId,
-        ml_order_id: String(mlOrderId),
-        product_title: item?.item?.title ?? null,
-        total_amount: totalAmount,
-      },
-    });
-
-    console.log("[ml-orders-webhook] fulfillment intentionally disabled for:", internalOrderId);
-
-    return ok({ success: true, order_id: internalOrderId });
+    return ok({ queued: true });
 
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

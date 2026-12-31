@@ -39,6 +39,7 @@ serve(async (req) => {
       admin.from("orders")
         .select("platform, product_title, sale_price, cost_price, profit, status, ordered_at, created_at, quantity, buyer_state, fulfillment_status")
         .eq("user_id", user.id)
+        .not("da_velo", "is", false)
         .order("ordered_at", { ascending: false })
         .limit(1000),
       admin.from("user_publications")

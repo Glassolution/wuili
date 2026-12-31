@@ -146,7 +146,7 @@ Deno.serve(async (req) => {
       admin.from("user_integrations").select("platform,created_at,updated_at,expires_at,ml_user_id").eq("user_id", targetId),
       admin.from("user_publications").select("*").eq("user_id", targetId).order("created_at", { ascending: false }).limit(100),
       admin.from("user_projects").select("id,name,status,created_at,updated_at,last_edited_at").eq("user_id", targetId).order("created_at", { ascending: false }).limit(50),
-      admin.from("orders").select("id,product_title,sale_price,platform,status,created_at").eq("user_id", targetId).order("created_at", { ascending: false }).limit(50),
+      admin.from("orders").select("id,product_title,sale_price,platform,status,created_at").eq("user_id", targetId).not("da_velo", "is", false).order("created_at", { ascending: false }).limit(50),
       admin.from("user_sessions").select("id,started_at,last_seen_at,user_agent").eq("user_id", targetId).order("started_at", { ascending: false }).limit(200),
       admin.from("user_page_views").select("id,path,title,product_title,viewed_at").eq("user_id", targetId).order("viewed_at", { ascending: false }).limit(200),
       admin.from("refund_requests").select("id,status,refund_amount,reason,requested_at,processed_at,created_at").eq("user_id", targetId).order("created_at", { ascending: false }),

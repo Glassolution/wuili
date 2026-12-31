@@ -134,9 +134,10 @@ Deno.serve(async (req) => {
   for (const pedido of pendentes ?? []) {
     const { data: order } = await supabase
       .from("orders")
-      .select("raw, shipment_id")
+      .select("raw, shipment_id, da_velo")
       .eq("ml_order_id", String(pedido.ml_order_id))
       .maybeSingle();
+    if (order?.da_velo === false) continue; // venda de fora: não busca dado do comprador
 
     const details = await fetchBuyerDetails(supabase, {
       mlOrderId: String(pedido.ml_order_id),

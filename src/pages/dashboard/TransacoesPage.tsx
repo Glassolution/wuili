@@ -74,8 +74,8 @@ const TransacoesPage = () => {
     enabled: !!user,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("orders")
-        .select("id, external_order_id, product_title, sale_price, cost_price, status, fulfillment_status, ordered_at, created_at, platform")
+        .from("ml_orders_view") // só vendas da Velo (0132)
+        .select("id, external_order_id, product_title, sale_price, cost_price, status, fulfillment_status, ordered_at, created_at")
         .eq("user_id", user!.id)
         .order("ordered_at", { ascending: false })
         .limit(200);
@@ -91,13 +91,13 @@ const TransacoesPage = () => {
     const category = mapCategory(row.status ?? "pending", row.fulfillment_status ?? null);
     const isPositive = category === "frete_pago" || category === "enviado";
     return {
-      id: row.id,
+      id: row.id ?? `venda-${idx}`,
       date: formatDate(row.ordered_at ?? row.created_at),
       pedido: row.external_order_id ?? `VL-${String(idx + 1).padStart(5, "0")}`,
       produto: row.product_title ?? "Produto",
       category,
       method: "C7Drop",
-      canal: row.platform ?? "Mercado Livre",
+      canal: "Mercado Livre",
       amount: isPositive ? salePrice : costPrice,
       isPositive,
     };

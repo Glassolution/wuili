@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ligacaoSuspeita } from "../../../../supabase/functions/_shared/c7Suspeita";
-import { type ProdutoConferivel, variacoesParaConferir } from "../../../../supabase/functions/_shared/c7EmConferencia";
+import type { ProdutoConferivel } from "../../../../supabase/functions/_shared/c7EmConferencia";
 
 export type RecargaPix = { valor: number; copia_e_cola: string | null; qr_code_url: string | null; expira_em: string | null };
 
@@ -29,6 +29,8 @@ export type CompraC7 = {
   valor_pago: number | null;
   feita_em: string | null;
   erro: string | null;
+  /** A C7 estava fora do ar: total com o custo que a Velo conhece, conferido antes de comprar. */
+  estimada?: boolean;
   recarga: RecargaPix | null;
 };
 
@@ -49,6 +51,15 @@ export type ListaC7 = {
   vendas: Record<string, VendaC7>;
 };
 
+/** Item sem certeza da variação: o vendedor escolhe entre o que a C7 tem para o produto. */
+export type ItemParaEscolher = {
+  chave: string;
+  titulo: string | null;
+  vendida: string | null;
+  quantidade: number;
+  opcoes: Array<{ id: string; nome: string; preco: number | null; imagem: string | null; disponivel: boolean }>;
+};
+
 export type RespostaC7 = {
   ok: boolean;
   motivo?: string;
@@ -58,6 +69,12 @@ export type RespostaC7 = {
   falta?: number;
   recarga_valor?: number;
   etiqueta_pronta?: boolean;
+  /** motivo "escolher_variacao": o que escolher antes de pagar. */
+  itens?: ItemParaEscolher[];
+  /** A variação saiu de uma escolha do vendedor: dá para trocar antes de pagar. */
+  tem_escolha?: boolean;
+  /** Produtos do mesmo pacote que não são da Velo. */
+  itens_fora?: number;
   devolucao?: DevolucaoSaldo | null;
 };
 
@@ -138,7 +155,8 @@ export function rotuloDaCompra(c: { estado: CompraC7["estado"]; c7_status?: stri
 export const MOTIVOS_C7: Record<string, string> = {
   etiqueta_pendente: "Aguardando a etiqueta do Mercado Livre",
   venda_encerrada: "Venda cancelada ou já despachada",
-  item_nao_ligado: "Item sem ligação com a C7",
+  item_nao_ligado: "Um produto deste pedido ainda não está ligado à fornecedora. A Velo está conferindo.",
+  ligacao_em_conferencia: "O preço deste produto mudou muito na fornecedora. A Velo está conferindo antes de liberar o pagamento.",
 };
 
 /** WhatsApp de devoluções da C7, com a mensagem pronta. O número do pedido para a C7 é o ETQ da etiqueta. */
@@ -160,7 +178,7 @@ export type AcessoC7 = {
   ok: boolean;
   /** Vendedor no público da compra pela API (grupos + vendedores escolhidos, 0108): Saldo Velo visível. */
   ativo: boolean;
-  /** E a API da C7 está no ar: só aí as telas escondem os links do fornecedor. */
+  /** Paga pela Velo (vale também com a C7 fora do ar): as telas escondem os links do fornecedor. */
   liberado: boolean;
   /** Disponível: usa nos pedidos e saca por PIX. */
   saldo?: number;
@@ -258,14 +276,9 @@ export function useAcessoC7(userId: string | null | undefined) {
 export const produtoPelaApi = (liberado: boolean, c7LinkStatus: string | null | undefined, c7PrecoRevisao: unknown) =>
   liberado && c7LinkStatus === "ligado" && !ligacaoSuspeita(c7PrecoRevisao);
 
-/** Ficha do produto (linha inteira): também barra variações no mesmo item da C7 sem o ok do admin. */
+/** Ficha do produto (linha inteira). Variações no mesmo item da C7 não barram: o vendedor escolhe ao pagar. */
 export const fichaPelaApi = (liberado: boolean, p: ProdutoConferivel | null | undefined) =>
-  Boolean(p) && produtoPelaApi(liberado, p!.c7_link_status, p!.c7_preco_revisao) && variacoesParaConferir(p!) === null;
-
-/** Aviso curto no pedido cujo produto está em conferência (o botão é o do fornecedor). */
-export const AVISO_EM_CONFERENCIA = "Estamos conferindo este produto com a fornecedora. Por enquanto, compre direto no site dela.";
-export const emConferenciaC7 = (lista: Pick<ListaC7, "ativo"> | null | undefined, venda: VendaC7 | undefined) =>
-  lista?.ativo === true && venda?.pela_api !== true && venda?.motivo === "ligacao_em_conferencia";
+  Boolean(p) && produtoPelaApi(liberado, p!.c7_link_status, p!.c7_preco_revisao);
 
 export type MovimentoSaldo = { id: number; tipo: string; valor: number; saldo_depois: number; created_at: string };
 export type CreditoAEntrar = { id: string; valor: number; origem: string; status: "a_entrar" | "cancelado" | string; created_at: string; cancelado_motivo: string | null };
