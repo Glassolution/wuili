@@ -477,3 +477,9 @@
 - [x] 5. MP: token morto (401), 2 preapprovals exigem cheque manual; Stripe: 2 ativas cobrando sem sincronizar período
 - [x] 6. Lista das 94 duplicadas MP entregue em CSV (R$ 4.839,40)
 - [x] 7. Anúncios ML NÃO são pausados ao voltar ao grátis (só no reembolso); aviso não promete pausa
+
+## Pagar de novo com plano vencido (01/01/2027)
+- [x] Etapa 1: contagem só com leitura das assinaturas vencidas
+- [ ] Etapa 2 (aguardando aprovação do Felipe; as 23 sem número de contrato seguem bloqueadas por enquanto)
+- [ ] Ao liberar novo pagamento, cancelar a cobrança Pix antiga em aberto (proposta a aprovar)
+- [ ] Se a cobrança antiga for paga mesmo assim, mostrar no admin como cobrança dupla para devolução manual (proposta a aprovar)
