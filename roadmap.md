@@ -483,3 +483,4 @@
 - [ ] Etapa 2 (aguardando aprovação do Felipe; as 23 sem número de contrato seguem bloqueadas por enquanto)
 - [ ] Ao liberar novo pagamento, cancelar a cobrança Pix antiga em aberto (proposta a aprovar)
 - [ ] Se a cobrança antiga for paga mesmo assim, mostrar no admin como cobrança dupla para devolução manual (proposta a aprovar)
+- [x] Decidido: manter a devolução automática de mesmo plano e valor em até 36 horas; os demais casos vão para o admin
