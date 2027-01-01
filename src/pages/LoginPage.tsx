@@ -7,7 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { veloToast } from "@/components/ui/velo-toast";
 import { markOnboardingPending } from "@/components/onboarding/OnboardingModal";
 import { ROTA_DOS_PLANOS } from "@/lib/acessoPago";
-import { Check, Eye, EyeOff } from "lucide-react";
+import { ArrowRight, Check, Eye, EyeOff } from "lucide-react";
 import PainelDoLogin from "@/components/auth/PainelDoLogin";
 import {
   captureOrigin,
@@ -50,11 +50,9 @@ const slideDown = {
   transition: { duration: 0.38, ease },
 };
 
-/*
-  Inter em toda a tela, como no resto do site (index.css). Fica explícita aqui para
-  o título não herdar o peso 550 da regra global de h1.
-*/
+// Inter na tela e Poppins no título, como na landing do computador.
 const FONTE = "[font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe_UI',sans-serif] [font-feature-settings:normal]";
+const POPPINS = "[font-family:'Poppins',ui-sans-serif,system-ui,sans-serif]";
 
 const AVISO_ESTILO = {
   erro: "border-[#FBD5D5] bg-[#FEF3F2] text-[#B42318]",
@@ -106,30 +104,8 @@ const GoogleIcon = () => (
   </svg>
 );
 
-const getCopy = (step: "initial" | "login" | "signup", resetMode: boolean) => {
-  if (resetMode) {
-    return {
-      title: "Recupere seu acesso",
-      subtitle: "Enviamos um link para você criar uma nova senha.",
-    };
-  }
-  if (step === "signup") {
-    return {
-      title: "Crie sua conta Velo",
-      subtitle: "Leva menos de um minuto para começar.",
-    };
-  }
-  if (step === "login") {
-    return {
-      title: "Bem-vindo de volta",
-      subtitle: "Entre com o seu e-mail e senha.",
-    };
-  }
-  return {
-    title: "Comece a vender com a Velo",
-    subtitle: "Crie sua conta ou entre com o seu e-mail.",
-  };
-};
+const tituloDaTela = (step: "initial" | "login" | "signup", resetMode: boolean) =>
+  resetMode ? "Recupere seu acesso" : step === "login" ? "Entrar na Velo" : "Crie sua conta";
 
 /* ─── Page ────────────────────────────────────────────────────────────────── */
 const LoginPage = () => {
@@ -139,9 +115,8 @@ const LoginPage = () => {
 
   /*
     Quem chega por /cadastro (ou por ?modo=cadastro) veio do botão principal da
-    landing, que é dirigido a quem ainda NÃO tem conta. Abrir na etapa de e-mail,
-    sob o título "Entre na Velo", é pedir login a quem nunca se cadastrou — e era
-    aí que essa pessoa desistia. O e-mail fica destravado: ninguém o digitou ainda.
+    landing, que é dirigido a quem ainda NÃO tem conta. A tela abre em "Crie sua conta"
+    pedindo só o e-mail (31/12/2026, referência do dono); a senha vem depois do Continuar.
   */
   const location = useLocation();
   const entradaPeloCadastro =
@@ -155,8 +130,8 @@ const LoginPage = () => {
   ).trim();
 
   const [step, setStep]                   = useState<"initial" | "login" | "signup">(
-    // Só a landing (?novo=1) começa pelo e-mail; /login abre com e-mail e senha juntos.
-    entradaPeloCadastro ? "signup" : new URLSearchParams(location.search).get("novo") ? "initial" : "login",
+    // Criar conta (/cadastro e ?novo=1) começa pelo e-mail; /login abre com e-mail e senha juntos.
+    entradaPeloCadastro || new URLSearchParams(location.search).get("novo") ? "initial" : "login",
   );
   const [emailLocked, setEmailLocked]     = useState(false);
   const [email, setEmail]                 = useState(emailDaUrl);
@@ -201,6 +176,7 @@ const LoginPage = () => {
 
   const passwordRef = useRef<HTMLInputElement>(null);
   const nomeRef     = useRef<HTMLInputElement>(null);
+  const emailRef    = useRef<HTMLInputElement>(null);
 
   /* ── Auth ── */
   const handleGoogleLogin = async () => {
@@ -389,6 +365,7 @@ const LoginPage = () => {
     setCheckingEmail(true);
     const exists = await checkEmailExists(clean);
     setCheckingEmail(false);
+    if (exists === false && emailEhDescartavel(clean)) { setAviso({ tipo: "erro", texto: MENSAGEM_EMAIL_DESCARTAVEL }); return; }
     // Veio pela detecção de e-mail: o campo já está resolvido, então trava para não confundir.
     setEmailLocked(true);
     if (exists === null) {
@@ -396,7 +373,7 @@ const LoginPage = () => {
       // o próprio signUp devolve "User already registered" e leva para o login.
       setEmailLocked(false);
       setStep("signup");
-      setAviso({ tipo: "info", texto: "Não consegui confirmar o cadastro agora. Se você já tem conta, use \"Já tenho conta\"." });
+      setAviso({ tipo: "info", texto: "Não consegui confirmar o cadastro agora. Se você já tem conta, toque em \"Entrar\"." });
       return;
     }
     setStep(exists ? "login" : "signup");
@@ -425,8 +402,17 @@ const LoginPage = () => {
     setAviso(null);
     setEmailLocked(false);
     setPassword("");
-    setStep(etapa);
+    setStep(etapa === "signup" ? "initial" : "login");
     navigate({ pathname: etapa === "signup" ? "/cadastro" : "/login", search: busca.toString() }, { state: { email } });
+  };
+
+  // Corrigir o e-mail já conferido: volta ao primeiro passo sem perder o que foi digitado.
+  const trocarEmail = () => {
+    setAviso(null);
+    setEmailLocked(false);
+    setPassword("");
+    setStep(entradaPeloCadastro || step === "signup" ? "initial" : "login");
+    window.setTimeout(() => emailRef.current?.focus(), 60);
   };
 
   // A landing (?novo=1) também começa pelo e-mail: a checagem decide entre entrar e criar conta.
@@ -436,10 +422,11 @@ const LoginPage = () => {
     if (detectInAppBrowser()) trackSignup("signup_inapp_browser", detectInAppBrowser() ?? undefined);
   }, []);
 
-  // A etapa "Criar conta" abre na mesma página do e-mail: sem isto não dá para saber quem chegou nela.
+  // Uma vez por visita à tela "Criar conta": em /cadastro já conta no e-mail, como quando os dois campos vinham juntos.
+  const vendoCadastro = step === "signup" || (step === "initial" && entradaPeloCadastro);
   useEffect(() => {
-    if (step === "signup") trackSignup("signup_form_view");
-  }, [step]);
+    if (vendoCadastro) trackSignup("signup_form_view");
+  }, [vendoCadastro]);
 
   /*
     Fecha o funil da landing: sem este evento dá para saber quantas pessoas
@@ -450,28 +437,29 @@ const LoginPage = () => {
   }, [entradaPeloCadastro]);
 
   // Só quando o e-mail já veio resolvido: em /login a pessoa começa pelo e-mail.
-  useEffect(() => { if (step === "login" && emailLocked) setTimeout(() => passwordRef.current?.focus(), 320); }, [step, emailLocked]);
-
+  useEffect(() => {
+    if (emailLocked) setTimeout(() => (step === "signup" ? nomeRef : passwordRef).current?.focus(), 320);
+  }, [step, emailLocked]);
 
   if (!authLoading && user && !loading && !googleLoading) return <Navigate to={destinoPosLogin()} replace />;
 
-  const copy = getCopy(step, resetMode);
+  const titulo = tituloDaTela(step, resetMode);
   // E-mail já resolvido pela checagem: o Google só atrapalharia.
   const mostraSocial = !resetMode && !emailLocked;
 
   /*
-    Visual no molde da referência do dono (30/12/2026): metade branca com o formulário,
-    alinhado à esquerda, e metade com foto (PainelDoLogin). Google em cima, campos só com
-    a linha de baixo e botão escuro.
+    Visual no molde da referência do dono (31/12/2026): logo no meio do alto, título em
+    Poppins, Google, "ou", campo com contorno e botão azul da landing. Abaixo de 1024px é
+    uma coluna branca centralizada; no computador a foto (PainelDoLogin) segue ao lado.
   */
   // 16px no campo: abaixo disso o Safari do iPhone dá zoom na página ao focar.
   const inputCls =
-    "peer h-[52px] w-full rounded-none border-0 border-b border-[#CBD2DC] bg-transparent px-0 pb-1.5 pt-5 text-[16px] text-[#101828] caret-[#2563EB] outline-none transition-[border-color,box-shadow] placeholder:text-transparent hover:border-[#98A2B3] focus:border-[#101828] focus:shadow-[inset_0_-1px_0_#101828] read-only:text-[#475467] [&:-webkit-autofill]:shadow-[inset_0_0_0_100px_#fff]";
-  const rotuloCls =
-    "pointer-events-none absolute left-0 top-0 text-[13px] leading-5 text-[#475467] transition-all duration-150 peer-placeholder-shown:top-[18px] peer-placeholder-shown:text-[16px] peer-focus:top-0 peer-focus:text-[13px] peer-[:-webkit-autofill]:top-0 peer-[:-webkit-autofill]:text-[13px]";
+    "h-11 w-full rounded-[8px] border border-[#7C90A8] bg-white px-3 text-[16px] text-[#001F44] caret-[#0071F5] shadow-[inset_0_1px_2px_rgba(0,31,68,0.05)] outline-none transition-[border-color,box-shadow] placeholder:text-[#526780] hover:border-[#526780] focus:border-[#0071F5] focus:shadow-[0_0_0_3px_rgba(0,113,245,0.18)] read-only:bg-[#F4F7FB] read-only:text-[#2E4561] [&:-webkit-autofill]:shadow-[inset_0_0_0_100px_#fff]";
+  const rotuloCls = "text-[13.5px] font-semibold leading-[18px] text-[#001F44]";
   const primaryBtnCls =
-    "inline-flex h-12 w-full items-center justify-center rounded-[8px] bg-[#101828] text-[16px] font-semibold text-white transition-colors hover:bg-[#1D2939] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] disabled:cursor-not-allowed disabled:opacity-50";
-  const linkCls = "rounded-sm font-semibold text-[#101828] underline underline-offset-[3px] transition-colors hover:text-[#2563EB] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]";
+    "velo-botao-azul pequeno mt-4 inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-[8px] text-[15px] font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071F5] disabled:cursor-not-allowed disabled:opacity-60";
+  const linkCls = "rounded-sm font-semibold text-[#0056CC] transition-colors hover:text-[#003F96] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071F5]";
+  const linkLegalCls = "whitespace-nowrap font-medium text-[#2E4561] underline underline-offset-2 hover:text-[#001F44]";
   const transicao = reduceMotion ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } } : slideDown;
   const caixaDeAviso = (
     <div className={`overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${aviso ? "max-h-[240px] opacity-100" : "max-h-0 opacity-0"}`}>
@@ -488,80 +476,79 @@ const LoginPage = () => {
     </div>
   );
   const campoSenha = (nova: boolean) => (
-    <div className="relative">
-      <input
-        id="login-senha"
-        ref={nova ? nomeRef : passwordRef}
-        type={showPw ? "text" : "password"}
-        value={password}
-        onChange={aoDigitar(setPassword)}
-        required
-        placeholder=" "
-        autoComplete={nova ? "new-password" : "current-password"}
-        enterKeyHint="go"
-        className={`${inputCls} pr-11`}
-      />
-      <label htmlFor="login-senha" className={rotuloCls}>{nova ? "Crie uma senha" : "Senha"}</label>
-      <button
-        type="button"
-        onClick={() => setShowPw((c) => !c)}
-        className="absolute -right-2.5 bottom-0 grid size-11 place-items-center rounded-md text-[#667085] transition-colors hover:text-[#101828] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2563EB]"
-        aria-label={showPw ? "Ocultar senha" : "Mostrar senha"}
-      >
-        {showPw ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
-      </button>
-    </div>
+    <>
+      <div className="mb-1.5 flex items-center justify-between">
+        <label htmlFor="login-senha" className={rotuloCls}>{nova ? "Crie uma senha" : "Senha"}</label>
+        {!nova && (
+          <button type="button" onClick={() => { setAviso(null); setResetMode(true); }} className={`${linkCls} -my-2 py-2 text-[13.5px] leading-[18px]`}>
+            Esqueceu a senha?
+          </button>
+        )}
+      </div>
+      <div className="relative">
+        <input
+          id="login-senha"
+          ref={nova ? nomeRef : passwordRef}
+          type={showPw ? "text" : "password"}
+          value={password}
+          onChange={aoDigitar(setPassword)}
+          required
+          placeholder="Sua senha"
+          autoComplete={nova ? "new-password" : "current-password"}
+          enterKeyHint="go"
+          className={`${inputCls} pr-11`}
+        />
+        <button
+          type="button"
+          onClick={() => setShowPw((c) => !c)}
+          className="absolute right-0 top-0 grid size-11 place-items-center rounded-[8px] text-[#526780] transition-colors hover:text-[#001F44] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2563EB]"
+          aria-label={showPw ? "Ocultar senha" : "Mostrar senha"}
+        >
+          {showPw ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+        </button>
+      </div>
+    </>
   );
-  // Link de troca no pé, com o risco à mão da referência.
   const troca = (pergunta: string, acao: string, aoClicar: () => void) => (
-    <p className="mt-6 text-center text-[15px] sm:mt-8 text-[#475467]">
+    <p>
       {pergunta}{" "}
-      <button
-        type="button"
-        onClick={aoClicar}
-        className="relative inline-block rounded-sm py-1 font-semibold text-[#101828] transition-colors hover:text-[#2563EB] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
-      >
-        {acao}
-        <svg viewBox="0 0 120 12" preserveAspectRatio="none" fill="none" aria-hidden="true" className="absolute -left-1 top-full h-2.5 w-[calc(100%+12px)]">
-          <path d="M2 6.5C30 3.2 78 1.6 117 2.4 84 3.4 52 5.6 30 9.6c26-2.4 48-3 68-2.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-        </svg>
-      </button>
+      <button type="button" onClick={aoClicar} className={`${linkCls} -my-2 py-2`}>{acao}</button>
     </p>
   );
 
   return (
     <main
-      // Desliga o relevo "Pilot" dos botões sólidos (index.css): aqui o botão é chapado.
+      // Sem o pulinho e o relevo global dos botões (index.css).
       data-velo-flat-buttons
-      className={`flex min-h-[100dvh] flex-col bg-white text-[#101828] selection:bg-[#CFE0FF] lg:grid lg:grid-cols-2 ${FONTE}`}
+      className={`flex min-h-[100dvh] flex-col bg-white text-[#001F44] selection:bg-[#CFE0FF] lg:grid lg:grid-cols-2 ${FONTE}`}
     >
-      <PainelDoLogin />
-
       <div className="flex flex-1 flex-col lg:min-h-[100dvh]">
-        <header className="px-6 pt-5 sm:px-8 sm:pt-8">
-          <Link to="/" className="inline-flex items-center gap-2 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2563EB]" aria-label="Voltar para a página inicial da Velo">
+        <header className="flex h-16 shrink-0 items-center justify-center lg:h-20">
+          <Link to="/" className="inline-flex items-center gap-2 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0071F5]" aria-label="Voltar para a página inicial da Velo">
             <img src="/logo.png" alt="" className="h-8 w-8 object-contain" />
-            <span className="text-[22px] font-semibold leading-none tracking-[-0.04em]">Velo</span>
+            <span className="text-[24px] font-semibold leading-none tracking-[-0.04em]">Velo</span>
           </Link>
         </header>
 
-        <section aria-labelledby="login-titulo" className="mx-auto flex w-full max-w-[408px] flex-1 flex-col justify-center px-6 py-6 sm:py-10">
+        {/* O pé do bloco tem a altura do cabeçalho: assim o centro é o da tela, e não o do espaço que sobra. */}
+        <section aria-labelledby="login-titulo" className="mx-auto flex w-full max-w-[398px] flex-1 flex-col justify-center px-5 pb-16 pt-4 lg:pb-20">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={copy.title}
+              key={titulo}
               initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
               transition={{ duration: 0.22, ease }}
+              className="text-center"
             >
-              <h1 id="login-titulo" className={`${FONTE} text-balance text-[28px] font-semibold leading-[1.2] tracking-[-0.025em] sm:text-[32px]`}>
-                {copy.title}
+              <h1 id="login-titulo" className={`${POPPINS} text-balance text-[22px] font-semibold leading-[28px] tracking-[-0.02em]`}>
+                {titulo}
               </h1>
-              <p className="mt-2 text-[16px] leading-6 text-[#475467]">{copy.subtitle}</p>
+              {resetMode && <p className="mt-2 text-[15px] leading-[22px] text-[#526780]">Enviamos um link para você criar uma nova senha.</p>}
             </motion.div>
           </AnimatePresence>
 
-          <div className="mt-6 sm:mt-7">
+          <div className="mt-6">
             {caixaDeAviso}
 
             {/* Google: botão inteiro e no alto. Como link pequeno embaixo, os cliques caíram de ~54% para ~15%. */}
@@ -571,10 +558,10 @@ const LoginPage = () => {
                   type="button"
                   onClick={handleGoogleLogin}
                   disabled={googleLoading}
-                  className="inline-flex h-12 w-full items-center justify-center gap-3 rounded-[8px] border border-[#D0D5DD] bg-white text-[16px] font-semibold text-[#344054] transition-colors hover:border-[#98A2B3] hover:bg-[#F9FAFB] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] disabled:opacity-60"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-[8px] border !border-[#B4C2D4] bg-white text-[15px] font-medium text-[#001F44] shadow-[inset_0_-1.5px_0_rgba(0,31,68,0.06),0_1px_2px_rgba(0,31,68,0.08)] transition-colors hover:!border-[#7C90A8] hover:bg-[#F7FAFE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071F5] disabled:opacity-60"
                 >
                   <GoogleIcon />
-                  {googleLoading ? "Conectando..." : step === "signup" ? "Cadastrar com Google" : step === "login" ? "Entrar com Google" : "Continuar com Google"}
+                  {googleLoading ? "Conectando..." : "Continuar com Google"}
                 </button>
                 {/* Navegador embutido de rede social: o Google não permite o login ali. */}
                 {avisoNavegador && (
@@ -609,10 +596,10 @@ const LoginPage = () => {
                     )}
                   </div>
                 )}
-                <div className="my-4 flex items-center gap-3 sm:my-6 text-[14px] text-[#667085]">
-                  <span aria-hidden="true" className="h-px flex-1 bg-[#EAECF0]" />
+                <div className="my-5 flex items-center gap-2.5 text-[13.5px] text-[#526780]">
+                  <span aria-hidden="true" className="h-px flex-1 bg-[#D3DCE8]" />
                   ou
-                  <span aria-hidden="true" className="h-px flex-1 bg-[#EAECF0]" />
+                  <span aria-hidden="true" className="h-px flex-1 bg-[#D3DCE8]" />
                 </div>
               </>
             )}
@@ -626,9 +613,16 @@ const LoginPage = () => {
                 void handleEmailContinue();
               }}
             >
-              <div className="relative">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label htmlFor="login-email" className={rotuloCls}>E-mail</label>
+                  {emailLocked && !resetMode && (
+                    <button type="button" onClick={trocarEmail} className={`${linkCls} -my-2 py-2 text-[13.5px] leading-[18px]`}>Trocar e-mail</button>
+                  )}
+                </div>
                 <input
                   id="login-email"
+                  ref={emailRef}
                   type="email"
                   value={email}
                   onChange={(e) => {
@@ -638,7 +632,7 @@ const LoginPage = () => {
                   }}
                   onBlur={() => setEmailSugerido(sugerirEmail(email))}
                   required
-                  placeholder=" "
+                  placeholder="nome@exemplo.com"
                   inputMode="email"
                   autoComplete="email"
                   autoCapitalize="none"
@@ -648,7 +642,6 @@ const LoginPage = () => {
                   readOnly={emailLocked && !resetMode}
                   className={inputCls}
                 />
-                <label htmlFor="login-email" className={rotuloCls}>E-mail</label>
               </div>
 
               {/* Erro comum de digitação: oferecemos a correção. */}
@@ -664,16 +657,11 @@ const LoginPage = () => {
 
               <AnimatePresence mode="wait" initial={false}>
                 {!resetMode && step !== "initial" && (
-                  <motion.div key={step} {...transicao} className="overflow-hidden">
+                  // -mx/px: o overflow da animação não corta o contorno de foco do campo.
+                  <motion.div key={step} {...transicao} className="-mx-1 overflow-hidden px-1 pb-1">
                     <div className="pt-4">{campoSenha(step === "signup")}</div>
-                    {step === "login" ? (
-                      <div className="flex justify-end pt-2.5">
-                        <button type="button" onClick={() => { setAviso(null); setResetMode(true); }} className={`${linkCls} mr-0.5 py-1 text-[14px]`}>
-                          Esqueceu a senha?
-                        </button>
-                      </div>
-                    ) : (
-                      <p className={`flex items-center gap-1.5 pt-3 text-[14px] ${password.length >= 8 ? "text-[#067647]" : "text-[#475467]"}`}>
+                    {step === "signup" && (
+                      <p className={`flex items-center gap-1.5 pt-2 text-[13.5px] leading-5 ${password.length >= 8 ? "text-[#067647]" : "text-[#526780]"}`}>
                         <Check size={15} strokeWidth={2.25} aria-hidden="true" className={password.length >= 8 ? "" : "opacity-40"} />
                         8 caracteres ou mais
                       </p>
@@ -684,8 +672,8 @@ const LoginPage = () => {
 
               <button
                 type="submit"
-                disabled={loading || checkingEmail || (!resetMode && step === "signup" && password.length < 8)}
-                className={`${primaryBtnCls} mt-6`}
+                disabled={loading || checkingEmail}
+                className={primaryBtnCls}
               >
                 {resetMode
                   ? loading ? "Enviando..." : "Enviar link de recuperação"
@@ -693,39 +681,35 @@ const LoginPage = () => {
                     ? loading ? "Entrando..." : "Entrar"
                     : step === "signup"
                       ? loading ? "Criando conta..." : "Criar minha conta"
-                      : checkingEmail ? "Verificando..." : "Continuar com e-mail"}
+                      : checkingEmail ? "Verificando..." : "Continuar"}
+                {!resetMode && step === "initial" && !checkingEmail && <ArrowRight size={16} strokeWidth={2.5} aria-hidden="true" />}
               </button>
 
-              {/* Aceite junto do botão; data e hora ficam gravadas no perfil ao criar a conta. */}
-              {!resetMode && step === "signup" && (
-                <p className="mt-3 text-center text-[13px] leading-[1.5] text-[#475467]">
-                  Ao criar a conta, você aceita os{" "}
-                  <Link to="/termos-de-servico" target="_blank" className="underline underline-offset-2 hover:text-[#101828]">Termos de Uso</Link> e a{" "}
-                  <Link to="/politica-de-privacidade" target="_blank" className="underline underline-offset-2 hover:text-[#101828]">Política de Privacidade</Link>.
+              {/* Aceite junto do botão (vale também para o Google); data e hora ficam gravadas no perfil ao criar a conta. */}
+              {!resetMode && (
+                <p className="mt-4 text-balance text-center text-[12px] leading-[18px] text-[#526780]">
+                  Ao continuar, você concorda com os{" "}
+                  <Link to="/termos-de-servico" target="_blank" className={linkLegalCls}>termos de uso</Link> e a{" "}
+                  <Link to="/politica-de-privacidade" target="_blank" className={linkLegalCls}>política de privacidade</Link> da Velo.
                 </p>
               )}
             </form>
 
-            {resetMode
-              ? troca("Lembrou a senha?", "Voltar", () => { setAviso(null); setResetMode(false); })
-              : step === "login" && emailLocked
-                ? troca("Não é você?", "Trocar e-mail", () => irPara("login"))
+            <div className="mt-6 space-y-2 border-t border-[#E6ECF3] pt-5 text-center text-[13.5px] leading-5 text-[#2E4561]">
+              {resetMode
+                ? troca("Lembrou a senha?", "Voltar", () => { setAviso(null); setResetMode(false); })
                 : step === "login"
-                  ? troca("Ainda não tem conta?", "Criar conta", () => irPara("signup"))
+                  ? troca("Novo na Velo?", "Criar conta", () => irPara("signup"))
                   : troca("Já tem uma conta?", "Entrar", () => irPara("login"))}
+              {(resetMode || step === "login") && (
+                <p>Precisa de ajuda? <Link to="/docs" className={linkCls}>Abrir a central</Link></p>
+              )}
+            </div>
           </div>
         </section>
-
-        <footer className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 px-6 pb-6 text-center text-[13px] leading-5 text-[#475467] sm:px-8 sm:pb-8 lg:justify-between lg:text-left">
-          {/* Vale também para quem cria a conta pelo Google. */}
-          <p>
-            Ao continuar, você aceita os{" "}
-            <Link to="/termos-de-servico" className="text-[#101828] underline-offset-2 hover:underline">Termos</Link> e a{" "}
-            <Link to="/politica-de-privacidade" className="text-[#101828] underline-offset-2 hover:underline">Política de Privacidade</Link>.
-          </p>
-          <Link to="/docs" className="text-[#101828] underline-offset-2 hover:underline">Precisa de ajuda?</Link>
-        </footer>
       </div>
+
+      <PainelDoLogin />
     </main>
   );
 };

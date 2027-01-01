@@ -3,8 +3,8 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 
 /*
   Painel com foto da tela de login (30/12/2026, referência mandada pelo dono).
-  No computador ocupa a metade direita, com texto e setas; no celular e no tablet é só
-  uma faixa com a primeira foto, no alto. Fotos: scripts/gerar-fotos-login.mjs.
+  Só no computador (1024px ou mais), na metade direita, com texto e setas. No celular e no
+  tablet ele não aparece nem baixa foto (31/12/2026). Fotos: scripts/gerar-fotos-login.mjs.
 
   Sem as estrelas da referência: a Velo não tem nota de avaliação. A frase da Rafaela
   (cliente real, a mesma da landing) fica sobre uma foto sem ninguém e com o retrato
@@ -24,7 +24,7 @@ const QUADROS: Quadro[] = [
   {
     foto: "/landing/login-painel-1-1176.webp",
     srcSet: "/landing/login-painel-1-720.webp 720w, /landing/login-painel-1-1176.webp 1176w",
-    posicao: "object-[52%_24%] lg:object-[52%_50%]",
+    posicao: "object-[52%_50%]",
     texto: "Venda no Mercado Livre sem comprar estoque. Você só paga o fornecedor depois que o cliente compra.",
     nome: "Fornecedores brasileiros",
     linhas: ["Eles embalam e enviam", "Você acompanha tudo em Pedidos"],
@@ -57,25 +57,25 @@ const PainelDoLogin = () => {
   return (
     <aside
       aria-label="Sobre a Velo"
-      className="relative order-first h-[132px] shrink-0 overflow-hidden bg-[#1B2A6B] sm:h-[240px] lg:sticky lg:top-0 lg:order-last lg:h-[100dvh] [@media(max-height:620px)]:max-lg:hidden"
+      className="sticky top-0 hidden h-[100dvh] overflow-hidden bg-[#1B2A6B] lg:block"
     >
       {QUADROS.map((q, i) => (
         <img
           key={q.foto}
           src={q.foto}
           srcSet={q.srcSet}
-          sizes={q.srcSet ? "(max-width: 1023px) 100vw, 50vw" : undefined}
+          sizes={q.srcSet ? "50vw" : undefined}
           alt=""
-          // As outras fotos só existem no computador: `hidden` + lazy não baixa nada no celular.
-          loading={i === 0 ? "eager" : "lazy"}
+          // lazy dentro do painel escondido: não baixa nada no celular.
+          loading="lazy"
           decoding="async"
-          className={`absolute inset-0 h-full w-full select-none object-cover transition-opacity duration-500 ease-out motion-reduce:transition-none ${q.posicao} ${i === 0 ? "" : "hidden lg:block"} ${i === atual ? "opacity-100" : "opacity-0"}`}
+          className={`absolute inset-0 h-full w-full select-none object-cover transition-opacity duration-500 ease-out motion-reduce:transition-none ${q.posicao} ${i === atual ? "opacity-100" : "opacity-0"}`}
         />
       ))}
 
-      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 hidden h-[68%] bg-[linear-gradient(180deg,rgba(9,14,32,0)_0%,rgba(9,14,32,0.5)_45%,rgba(9,14,32,0.82)_100%)] lg:block" />
+      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[68%] bg-[linear-gradient(180deg,rgba(9,14,32,0)_0%,rgba(9,14,32,0.5)_45%,rgba(9,14,32,0.82)_100%)]" />
 
-      <div className="absolute inset-x-0 bottom-0 hidden p-10 text-white lg:block xl:p-12">
+      <div className="absolute inset-x-0 bottom-0 p-10 text-white xl:p-12">
         <div aria-live="polite">
           <p className="max-w-[560px] text-balance text-[28px] font-semibold leading-[1.28] tracking-[-0.02em] xl:text-[34px]">{quadro.texto}</p>
           <div className="mt-8 flex min-h-[76px] items-center gap-4 pr-[128px]">
