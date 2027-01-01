@@ -11,6 +11,7 @@ export const MOTIVOS_SEM_CONFERENCIA = {
   ml_sem_acesso: "O anúncio não existe mais ou é de outra conta do Mercado Livre",
   ml_sem_resposta: "O Mercado Livre não respondeu sobre o anúncio",
   ml_recusou: "O Mercado Livre recusou a correção",
+  ml_variacoes: "O anúncio tem variações: a Velo pausa sem estoque, mas não muda a quantidade nem reativa",
 } as const;
 export type MotivoSemConferencia = keyof typeof MOTIVOS_SEM_CONFERENCIA;
 
@@ -23,39 +24,32 @@ export function ultimaPassagem(p: Tentativa): number {
 }
 
 export type Leitura =
-  | { ok: true; status: string; quantidade: number; variacoes: Array<{ id: string | number; quantidade: number }> }
-  | { ok: false; motivo: "ml_sem_acesso" | "ml_sem_resposta" };
+  | { ok: true; status: string; quantidade: number; temVariacoes: boolean }
+  | { ok: false; motivo: "ml_sem_resposta" };
 
-/** Resposta do GET /items?ids=... (até 20 por vez). Item que não veio na resposta conta como sem resposta. */
-export function lerAnuncios(ids: string[], resposta: unknown): Map<string, Leitura> {
-  const saida = new Map<string, Leitura>(ids.map((id) => [id, { ok: false, motivo: "ml_sem_resposta" }]));
-  if (!Array.isArray(resposta)) return saida;
-  resposta.forEach((linha, i) => {
-    const l = linha as { code?: number; body?: Record<string, unknown> } | null;
-    // No erro o ML nem sempre repete o número do anúncio: a ordem da resposta é a do pedido.
-    const id = String(l?.body?.id ?? ids[i] ?? "");
-    if (!saida.has(id)) return;
-    if (l?.code === 403 || l?.code === 404) { saida.set(id, { ok: false, motivo: "ml_sem_acesso" }); return; }
-    if (l?.code !== 200 || typeof l.body?.status !== "string") return;
-    const variacoes = Array.isArray(l.body.variations) ? l.body.variations as Array<{ id?: string | number; available_quantity?: number }> : [];
-    saida.set(id, {
-      ok: true, status: l.body.status, quantidade: Number(l.body.available_quantity ?? 0),
-      variacoes: variacoes.filter((v) => v?.id != null).map((v) => ({ id: v.id!, quantidade: Number(v.available_quantity ?? 0) })),
-    });
-  });
-  return saida;
+/** Anúncio lido em lote (_shared/mlAnunciosEmLote.ts). Sem corpo, sem status ou sem quantidade = sem resposta. */
+export function leituraDoCorpo(corpo: Record<string, unknown> | undefined): Leitura {
+  const quantidade = corpo?.available_quantity;
+  if (!corpo || typeof corpo.status !== "string" || !corpo.status || typeof quantidade !== "number") return { ok: false, motivo: "ml_sem_resposta" };
+  return { ok: true, status: corpo.status, quantidade, temVariacoes: Array.isArray(corpo.variations) && corpo.variations.length > 0 };
 }
 
-/** Nunca oferecer mais do que o fornecedor tem; para menos, só vale corrigir quando a diferença é grande. */
-const destoa = (noMl: number, certo: number) => noMl > certo || noMl * 2 < certo;
+const estoqueInteiro = (estoque: number) => Math.max(1, Math.floor(estoque));
 
-/** Corpo do PUT que acerta a quantidade, ou null quando o Mercado Livre já está bom. */
-export function ajusteDeQuantidade(l: Extract<Leitura, { ok: true }>, estoque: number): Record<string, unknown> | null {
-  const total = Math.max(1, Math.floor(estoque));
-  if (l.variacoes.length === 0) return destoa(l.quantidade, total) ? { available_quantity: total } : null;
-  const cada = Math.max(1, Math.floor(total / l.variacoes.length));
-  if (!l.variacoes.some((v) => destoa(v.quantidade, cada))) return null;
-  return { variations: l.variacoes.map((v) => ({ id: v.id, available_quantity: cada })) };
+/**
+ * Nova quantidade, ou null quando não é para mexer. Só diminui, e só quando o anúncio oferece mais
+ * do que a C7 tem: o vendedor pode ter deixado baixa de propósito. Com variações não mexe: dividir o
+ * total igualmente pode vender uma cor que não existe.
+ */
+export function quantidadeMenor(l: Extract<Leitura, { ok: true }>, estoque: number): number | null {
+  const certo = estoqueInteiro(estoque);
+  return !l.temVariacoes && l.quantidade > certo ? certo : null;
+}
+
+/** Volta ao ar: leva quantidade só se o anúncio ficou zerado (o ML não reativa com zero) ou oferece mais do que existe. */
+export function corpoDeReativacao(l: Extract<Leitura, { ok: true }>, estoque: number): Record<string, unknown> {
+  const certo = estoqueInteiro(estoque);
+  return { status: "active", ...(l.quantidade <= 0 || l.quantidade > certo ? { available_quantity: certo } : {}) };
 }
 
 /**

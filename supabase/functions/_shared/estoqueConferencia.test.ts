@@ -1,39 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { ajusteDeQuantidade, lerAnuncios, quedaEmMassa, ultimaPassagem, type Leitura } from "./estoqueConferencia";
+import { corpoDeReativacao, leituraDoCorpo, quantidadeMenor, quedaEmMassa, ultimaPassagem, type Leitura } from "./estoqueConferencia";
 
-const lida = (quantidade: number, variacoes: Array<{ id: number; quantidade: number }> = []) =>
-  ({ ok: true, status: "active", quantidade, variacoes }) as Extract<Leitura, { ok: true }>;
+const lida = (quantidade: number, temVariacoes = false) => ({ ok: true, status: "active", quantidade, temVariacoes }) as Extract<Leitura, { ok: true }>;
 
-describe("leitura dos anúncios no Mercado Livre", () => {
-  it("separa lido, sem acesso e sem resposta", () => {
-    const m = lerAnuncios(["A", "B", "C", "D"], [
-      { code: 200, body: { id: "A", status: "active", available_quantity: 7, variations: [] } },
-      { code: 404, body: { message: "not found" } },
-      { code: 500, body: {} },
-    ]);
-    expect(m.get("A")).toEqual(lida(7));
-    expect(m.get("B")).toEqual({ ok: false, motivo: "ml_sem_acesso" });
-    expect(m.get("C")).toEqual({ ok: false, motivo: "ml_sem_resposta" });
-    expect(m.get("D")).toEqual({ ok: false, motivo: "ml_sem_resposta" });
+describe("leitura do anúncio", () => {
+  it("lê status, quantidade e se tem variações", () => {
+    expect(leituraDoCorpo({ id: "A", status: "active", available_quantity: 7 })).toEqual(lida(7));
+    expect(leituraDoCorpo({ id: "A", status: "active", available_quantity: 7, variations: [{ id: 1 }] })).toEqual(lida(7, true));
   });
-  it("resposta quebrada não vira conferência", () => {
-    expect(lerAnuncios(["A"], null).get("A")).toEqual({ ok: false, motivo: "ml_sem_resposta" });
+  it("corpo ausente ou incompleto é sem resposta, nunca estoque zero", () => {
+    for (const c of [undefined, {}, { id: "A", status: "active" }, { id: "A", available_quantity: 3 }]) {
+      expect(leituraDoCorpo(c)).toEqual({ ok: false, motivo: "ml_sem_resposta" });
+    }
   });
 });
 
-describe("quando corrigir a quantidade", () => {
-  it("corrige sempre que o anúncio oferece mais do que existe", () => {
-    expect(ajusteDeQuantidade(lida(50), 49)).toEqual({ available_quantity: 49 });
+describe("quantidade", () => {
+  it("só diminui, nunca aumenta", () => {
+    expect(quantidadeMenor(lida(50), 49)).toBe(49);
+    expect(quantidadeMenor(lida(50), 50)).toBeNull();
+    expect(quantidadeMenor(lida(1), 500)).toBeNull();
+    expect(quantidadeMenor(lida(0), 500)).toBeNull();
   });
-  it("para menos, só quando falta mais da metade", () => {
-    expect(ajusteDeQuantidade(lida(40), 50)).toBeNull();
-    expect(ajusteDeQuantidade(lida(10), 50)).toEqual({ available_quantity: 50 });
-    expect(ajusteDeQuantidade(lida(0), 1)).toEqual({ available_quantity: 1 });
-  });
-  it("com variações, a quantidade vai em cada uma", () => {
-    const v = lida(20, [{ id: 1, quantidade: 20 }, { id: 2, quantidade: 0 }]);
-    expect(ajusteDeQuantidade(v, 21)).toEqual({ variations: [{ id: 1, available_quantity: 10 }, { id: 2, available_quantity: 10 }] });
-    expect(ajusteDeQuantidade(lida(20, [{ id: 1, quantidade: 10 }, { id: 2, quantidade: 9 }]), 21)).toBeNull();
+  it("não mexe em anúncio com variações", () => expect(quantidadeMenor(lida(99, true), 1)).toBeNull());
+  it("reativa sem mudar a quantidade que o vendedor escolheu", () => {
+    expect(corpoDeReativacao(lida(3), 20)).toEqual({ status: "active" });
+    expect(corpoDeReativacao(lida(30), 20)).toEqual({ status: "active", available_quantity: 20 });
+    expect(corpoDeReativacao(lida(0), 20)).toEqual({ status: "active", available_quantity: 20 });
   });
 });
 

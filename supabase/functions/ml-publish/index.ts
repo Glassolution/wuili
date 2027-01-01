@@ -50,6 +50,7 @@ import {
   pausarAnuncio,
 } from '../_shared/mlPackage.ts'
 import { avisarAdminUmaVezPorDia } from '../_shared/avisoAdmin.ts'
+import { lerAnunciosEmLote } from '../_shared/mlAnunciosEmLote.ts'
 import { voltagemDaLista, voltagensDaVariacao } from '../_shared/mlVoltagem.ts'
 import { mensagemContaBloqueada } from '../_shared/mensagensVendedorML.ts'
 import { anuncioSemMercadoEnvios, CODIGO_SEM_MERCADO_ENVIOS, emailSemMercadoEnvios, MENSAGEM_SEM_MERCADO_ENVIOS, rotaDoAviso, TITULO_SEM_MERCADO_ENVIOS } from '../_shared/mercadoEnvios.ts'
@@ -2602,24 +2603,20 @@ Deno.serve(async (req) => {
           const searchData = await searchRes.json()
           const ids: string[] = Array.isArray(searchData?.results) ? searchData.results : []
           if (ids.length > 0) {
-            const multiRes = await fetch(`https://api.mercadolibre.com/items?ids=${ids.join(',')}`, {
-              headers: { 'Authorization': `Bearer ${accessToken}` },
-            })
-            if (multiRes.ok) {
-              const multiData = await multiRes.json()
+            // Sem filtro de campos: o anúncio adotado precisa vir inteiro.
+            const { anuncios } = await lerAnunciosEmLote({ ids, token: accessToken, buscar: fetch, origem: 'ml-publish' })
+            if (anuncios.size > 0) {
               const limite = Date.now() - 10 * 60_000
               const tituloNorm = (s: string) => s.trim().toLowerCase()
-              // deno-lint-ignore no-explicit-any -- resposta multiget do ML: { code, body }
-              const encontrado = (multiData as Array<any>).find((r) => {
-                const b = r?.body
-                if (!b?.id || !b?.title) return false
+              const encontrado = [...anuncios.values()].find((b) => {
+                if (!b.title) return false
                 if (tituloNorm(String(b.title)) !== tituloNorm(title)) return false
                 const criado = Date.parse(String(b.date_created ?? ''))
                 return Number.isFinite(criado) && criado >= limite
               })
-              if (encontrado?.body) {
-                console.warn('[ml-publish] ML criou o anúncio apesar do erro; adotando', encontrado.body.id)
-                itemData = encontrado.body
+              if (encontrado) {
+                console.warn('[ml-publish] ML criou o anúncio apesar do erro; adotando', encontrado.id)
+                itemData = encontrado
                 itemResponse = new Response(null, { status: 200 })
               }
             }

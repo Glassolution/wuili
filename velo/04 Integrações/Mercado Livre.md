@@ -33,12 +33,20 @@ avisa os admins quando mais de 20% dos produtos **com anúncio no ar** aparecem 
 Publicado em 01/12/2026 (commit `3d7c5772`); as primeiras rodadas pausam os anúncios sem estoque
 e avisam cada vendedor.
 
-**Conferido de verdade (01/01/2027, migration 0133):** a rodada lê o anúncio no ML (20 por chamada) e só corrige a
-quantidade se ele oferece mais do que a C7 tem ou menos da metade (`_shared/estoqueConferencia.ts`).
+**Conferido de verdade (01/01/2027, migration 0133):** a rodada lê o anúncio no ML e, com o interruptor
+`c7_sync_state.corrigir_quantidade_ml` ligado (nasce **desligado**, migration 0134; só o dono liga), diminui a quantidade
+que passa do estoque da C7. Nunca aumenta (`_shared/estoqueConferencia.ts`). Anúncio com variações pausa sem estoque, mas
+não muda quantidade nem reativa (`ml_variacoes`): só parte dos produtos tem estoque real por variação na C7.
+Simulação: `{ "dryRun": true, "limit": 5000 }` lê o ML de verdade e não grava nada.
 `stock_synced_at` = conferido; quem não pôde ser conferido guarda `estoque_motivo`: `ml_desconectado`,
 `sem_produto`, `fora_do_catalogo`, `ml_sem_token`, `ml_sem_acesso`, `ml_sem_resposta`, `ml_recusou`. Nenhum
 motivo impede publicar. Anúncio sem ligação é procurado pelo título (`vendas_da_velo`) só para o estoque: a
 ligação não é gravada porque o vendedor já tem outro anúncio do mesmo produto (índice único).
+
+**Leitura em lote:** o ML desligou `GET /items?ids=` (410). Usar sempre `_shared/mlAnunciosEmLote.ts` (`/items/bulk`, 20 por
+chamada, exige login, campos com prefixo `body.`). Anúncio fora do resultado = sem resposta, nunca encerrado. Falta trocar
+em `assinatura-encerramento` (de propósito, 01/01/2027: pausaria 412 anúncios de 25 vendedores antes de o Pix ser resolvido).
+`ml-sync-listings-status` avisa no máximo uma vez por vendedor a cada 24 h e lê só 1.000 anúncios por rodada, sem ordem.
 
 **Crons desligados (01/01/2027, pela Lovable):** `ml-fix-shipping-hourly` (401 toda hora; repetia o `ml-fix-dimensions-hourly`,
 a função `ml-fix-shipping-dimensions-batch` fica só para o admin) e `cj-tracking-sync` (410, CJ descontinuada).

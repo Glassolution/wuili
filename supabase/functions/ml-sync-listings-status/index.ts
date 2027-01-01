@@ -1,7 +1,7 @@
 // ml-sync-listings-status
 // -----------------------
 // Rede de segurança: percorre user_publications (exceto archived_duplicate),
-// agrupa por user_id, usa multiget /items?ids=... (até 20 IDs por chamada) pra
+// agrupa por user_id, lê em lote (_shared/mlAnunciosEmLote.ts, 20 por chamada) pra
 // pegar o status atual no Mercado Livre e atualiza a linha quando o status
 // divergir. Roda a cada 6h via pg_cron.
 // Anúncio marcado como publicado sem Mercado Envios (sem_mercado_envios_em): quando o
@@ -10,6 +10,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { anuncioSemMercadoEnvios, CODIGO_SEM_MERCADO_ENVIOS } from "../_shared/mercadoEnvios.ts";
 import { isDeadRefreshError, markRefreshTokenDead } from "../_shared/mlSellerToken.ts";
+import { avisoDasMudancas, ORIGEM_STATUS, type Mudanca } from "../_shared/avisoStatusAnuncios.ts";
+import { lerAnunciosEmLote } from "../_shared/mlAnunciosEmLote.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -18,47 +20,20 @@ const corsHeaders = {
 
 type Pub = { id: string; user_id: string; ml_item_id: string; status: string; title: string | null; sem_mercado_envios_em?: string | null };
 
-function notificationForPublicationStatus(remote: string) {
-  const normalized = remote.toLowerCase();
-  if (normalized === "paused" || normalized === "inactive" || normalized === "under_review") {
-    return {
-      type: "product_paused",
-      title: "Produto pausado",
-      verb: "foi pausado",
-    };
-  }
-  if (normalized === "active" || normalized === "published") {
-    return {
-      type: "product_activated",
-      title: "Produto ativado",
-      verb: "voltou a ficar ativo",
-    };
-  }
-  return null;
-}
-
-async function notifyPublicationStatus(
-  supabase: ReturnType<typeof createClient>,
-  publication: Pub,
-  remote: string,
-) {
-  const notification = notificationForPublicationStatus(remote);
-  if (!notification) return;
-
-  const productTitle = publication.title?.trim() || publication.ml_item_id;
-  const { error } = await supabase.from("notifications").insert({
-    user_id: publication.user_id,
-    type: notification.type,
-    title: notification.title,
-    message: `${productTitle} ${notification.verb}.`,
-    action_url: "/dashboard/publicacoes",
-    metadata: {
-      publication_id: publication.id,
-      ml_item_id: publication.ml_item_id,
-      previous_status: publication.status,
-      current_status: remote,
-    },
-  });
+/**
+ * Um aviso por vendedor a cada 24 h, resumido quando há mais de uma mudança: depois de um tempo sem
+ * ler o ML, as mudanças acumuladas aparecem espalhadas por várias rodadas.
+ */
+// deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- mesmo motivo
+async function avisarMudancas(supabase: any, userId: string, mudancas: Mudanca[]) {
+  const aviso = avisoDasMudancas(mudancas);
+  if (!aviso) return;
+  const { data: recente, error: erroBusca } = await supabase.from("notifications").select("id")
+    .eq("user_id", userId).eq("metadata->>origem", ORIGEM_STATUS)
+    .gte("created_at", new Date(Date.now() - 86_400_000).toISOString()).limit(1);
+  if (erroBusca || recente?.length) return;
+  const { error } = await supabase.from("notifications").insert({ user_id: userId, action_url: "/dashboard/publicacoes", ...aviso });
   if (error) console.warn("[ml-sync-listings-status] falha ao criar notificacao:", error.message);
 }
 
@@ -116,12 +91,6 @@ async function getFreshToken(
   return rd.access_token as string;
 }
 
-function chunk<T>(arr: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-  return out;
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -164,6 +133,8 @@ Deno.serve(async (req) => {
     let updated = 0;
     let userErrors = 0;
     let enviosAtivados = 0;
+    let semResposta = 0;
+    const falhasHttp: number[] = [];
     const perUser: Record<string, { checked: number; updated: number; error?: string }> = {};
 
     for (const [userId, list] of byUser.entries()) {
@@ -178,53 +149,41 @@ Deno.serve(async (req) => {
       let uUpdated = 0;
       const byId = new Map(list.map((p) => [p.ml_item_id, p]));
 
-      for (const batch of chunk(list, 20)) {
-        const ids = batch.map((p) => p.ml_item_id).join(",");
-        try {
-          const res = await fetch(
-            `https://api.mercadolibre.com/items?ids=${ids}&attributes=id,status,shipping`,
-            { headers: { Authorization: `Bearer ${token}` } },
-          );
-          if (!res.ok) {
-            perUser[userId] = {
-              checked: uChecked,
-              updated: uUpdated,
-              error: `multiget_${res.status}`,
-            };
-            continue;
-          }
-          const arr = (await res.json()) as Array<{
-            code: number;
-            body: { id: string; status: string; shipping?: Record<string, unknown> };
-          }>;
+      const mudancas: Mudanca[] = [];
+      const leitura = await lerAnunciosEmLote({
+        ids: list.map((p) => p.ml_item_id), token, campos: ["status", "shipping"], buscar: fetch, origem: "ml-sync-listings-status",
+      });
+      falhasHttp.push(...leitura.falhasHttp);
+      semResposta += byId.size - leitura.anuncios.size;
 
-          for (const entry of arr) {
-            if (entry.code !== 200 || !entry.body?.id) continue;
-            uChecked++;
-            const remote = String(entry.body.status ?? "").trim();
-            const local = byId.get(entry.body.id);
-            if (!local || !remote) continue;
-            if (local.sem_mercado_envios_em && entry.body.shipping?.mode && !anuncioSemMercadoEnvios(entry.body.shipping)) {
-              await supabase.from("user_publications").update({ sem_mercado_envios_em: null }).eq("id", local.id);
-              await supabase.from("notifications").delete().eq("user_id", local.user_id)
-                .eq("metadata->>code", CODIGO_SEM_MERCADO_ENVIOS).eq("metadata->>ml_item_id", local.ml_item_id);
-              enviosAtivados++;
-            }
-            if (remote !== local.status) {
-              const { error: upErr } = await supabase
-                .from("user_publications")
-                .update({ status: remote, updated_at: new Date().toISOString() })
-                .eq("id", local.id);
-              if (!upErr) {
-                uUpdated++;
-                await notifyPublicationStatus(supabase, local, remote);
-              }
+      for (const [itemId, corpo] of leitura.anuncios) {
+        const remote = typeof corpo.status === "string" ? corpo.status.trim() : "";
+        const local = byId.get(itemId);
+        if (!local || !remote) { semResposta++; continue; }
+        uChecked++;
+        try {
+          const shipping = corpo.shipping as Record<string, unknown> | undefined;
+          if (local.sem_mercado_envios_em && shipping?.mode && !anuncioSemMercadoEnvios(shipping)) {
+            await supabase.from("user_publications").update({ sem_mercado_envios_em: null }).eq("id", local.id);
+            await supabase.from("notifications").delete().eq("user_id", local.user_id)
+              .eq("metadata->>code", CODIGO_SEM_MERCADO_ENVIOS).eq("metadata->>ml_item_id", local.ml_item_id);
+            enviosAtivados++;
+          }
+          if (remote !== local.status) {
+            const { error: upErr } = await supabase
+              .from("user_publications")
+              .update({ status: remote, updated_at: new Date().toISOString() })
+              .eq("id", local.id);
+            if (!upErr) {
+              uUpdated++;
+              mudancas.push({ id: local.id, ml_item_id: local.ml_item_id, title: local.title, antes: local.status, agora: remote });
             }
           }
         } catch (e) {
-          console.error("[ml-sync] batch error:", (e as Error).message);
+          console.error("[ml-sync] item error:", (e as Error).message);
         }
       }
+      await avisarMudancas(supabase, userId, mudancas);
 
       checked += uChecked;
       updated += uUpdated;
@@ -241,6 +200,8 @@ Deno.serve(async (req) => {
             updated,
             userErrors,
             enviosAtivados,
+            semResposta,
+            falhasHttp: [...new Set(falhasHttp)],
           },
           perUser,
           ranAt: new Date().toISOString(),

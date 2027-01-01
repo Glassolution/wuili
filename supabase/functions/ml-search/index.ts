@@ -1,4 +1,5 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
+import { lerAnunciosEmLote, type CorpoDoAnuncio } from '../_shared/mlAnunciosEmLote.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -98,17 +99,9 @@ async function searchML(query: string, categoryId: string | undefined, token: st
   return null
 }
 
-async function getItemDetails(itemIds: string[]): Promise<any[]> {
-  if (itemIds.length === 0) return []
-  const ids = itemIds.slice(0, 8).join(',')
-  try {
-    const res = await fetch(`https://api.mercadolibre.com/items?ids=${ids}`)
-    if (!res.ok) return []
-    const data = await res.json()
-    return data.map((d: any) => d.body).filter(Boolean)
-  } catch {
-    return []
-  }
+async function getItemDetails(itemIds: string[], token: string | null): Promise<CorpoDoAnuncio[]> {
+  const { anuncios } = await lerAnunciosEmLote({ ids: itemIds.slice(0, 8), token, buscar: fetch, origem: 'ml-search' })
+  return [...anuncios.values()]
 }
 
 serve(async (req) => {
@@ -156,7 +149,7 @@ serve(async (req) => {
 
     if (result.source === 'highlights' && items[0]?.id && !items[0]?.price) {
       const ids = items.map((i: any) => i.id)
-      items = await getItemDetails(ids)
+      items = await getItemDetails(ids, token)
     }
 
     const products = items.slice(0, 8).map((item: any) => {

@@ -6,6 +6,8 @@ atualizado: 2027-01-01
 Formato: **problema** — onde — origem/data. Ao corrigir, mova para "Resolvidos" com a data.
 
 ## Abertos (confirmados)
+- **Leitura em lote do ML responde 410 (até 01/01/2027; código corrigido, falta publicar):** parou a conferência de quantidade e de status, e o erro não ia para o log. A pausa por falta de estoque seguiu funcionando → [[Mercado Livre]].
+- **`ml-sync-listings-status` lê só 1.000 de ~20 mil anúncios por rodada (01/01/2027, aberto):** a consulta não tem página nem ordem, então quais entram é acaso.
 - **Estoque marcado como conferido sem conferir (até 01/01/2027; código corrigido, falta publicar):** a `ml-sync-stock` só reenviava a quantidade se a última marca tivesse mais de 1 dia, mas a própria rodada renovava a marca a cada ~5 h. A pausa de produto zerado funcionava. Também: anúncio sem ligação nem era lido, falha do ML virava "conferido" e a guarda de 20% estava em 18,8% (132 de 704) → [[Mercado Livre]].
 - **Cancelamento no ML com erro de coluna (até 01/01/2027; código corrigido, falta publicar):** `dropship_orders.refund_required` nunca existiu; o pedido em `orders` era marcado, só o registro da etiqueta não → [[Pedidos e dropshipping]].
 - **Anúncios sem estoque no ar e lugar perdido na fila (29/12/2026; código corrigido, falta publicar):** de 82 anúncios de vendedores com plano, 78 são de contas do ML desconectadas (a Velo não consegue pausar) e 4 o ML recusou. As contas desconectadas ocupavam sempre o começo do lote da `ml-sync-stock` → [[Publicação no Mercado Livre]].

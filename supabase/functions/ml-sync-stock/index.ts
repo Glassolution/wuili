@@ -9,8 +9,10 @@
 //      'velo_out_of_stock' para saber que a pausa foi nossa.
 //  • Produto voltou (stock > 0 e is_active) → reativamos SOMENTE o que nós
 //    pausamos por estoque. Nunca reabrimos o que o vendedor pausou à mão.
-//  • Anúncio no ar é lido no Mercado Livre (20 por chamada) e a quantidade é corrigida
-//    quando oferece mais do que o fornecedor tem ou menos da metade (_shared/estoqueConferencia.ts).
+//  • Anúncio no ar é lido no Mercado Livre (20 por chamada, _shared/mlAnunciosEmLote.ts). Quem
+//    oferece mais do que a C7 tem é diminuído; nunca aumenta. Só com o interruptor
+//    c7_sync_state.corrigir_quantidade_ml ligado (nasce desligado).
+//  • Anúncio com variações: pausa sem estoque, mas não muda a quantidade nem reativa (ml_variacoes).
 //  • stock_synced_at = conferido de verdade. Quem não pôde ser conferido guarda o motivo em
 //    estoque_motivo (conta desconectada, sem produto, sem acesso, recusado...).
 //  • Guarda de segurança: se mais de 20% dos produtos com anúncio no ar aparecerem zerados
@@ -30,14 +32,16 @@
 // Modos:
 //  • Cron / service role (sem body): percorre todos os usuários.
 //  • Autenticado (JWT) ou { userId }: sincroniza apenas aquele usuário.
-//  • { dryRun: true }: só relata o que faria, sem tocar no ML.
+//  • { dryRun: true }: simulação. Lê os anúncios no ML de verdade e não grava nada no ML nem no
+//    banco; por isso não renova acesso vencido (esses vendedores ficam fora e são contados).
 //  • { externalIds: [...] }: só os anúncios desses produtos do catálogo
 //    (chamado pela c7-sync-catalogo depois de cada rodada da API da C7).
 //  • Anúncio-irmão de variação usa o custo daquela variação (gravado pela sync
 //    da C7), não o custo do produto: evita vender a variação cara com o custo
 //    da barata.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
-import { mlFetch } from "../_shared/mlClient.ts";
+import { ML_USER_AGENT, mlFetch } from "../_shared/mlClient.ts";
+import { lerAnunciosEmLote, MAXIMO_POR_LOTE } from "../_shared/mlAnunciosEmLote.ts";
 import { ordenarPorPrioridade, prioridadeDaPublicacao } from "./priority.ts";
 import { isDeadRefreshError, markRefreshTokenDead } from "../_shared/mlSellerToken.ts";
 import { custoDaVariante, estoqueDaVariante } from "../_shared/estoqueVariante.ts";
@@ -47,7 +51,7 @@ import { decidirPausaRecusada } from "../_shared/pausaRecusada.ts";
 import { avisoPrecoRecusado, mlRecusouOPreco, precoSugerido, recusaRecente } from "../_shared/precoRecusado.ts";
 import { MOTIVO_ASSINATURA } from "../_shared/assinaturaFim.ts";
 import { avisarAdminUmaVezPorDia } from "../_shared/avisoAdmin.ts";
-import { ajusteDeQuantidade, lerAnuncios, quedaEmMassa, ultimaPassagem, type Leitura, type MotivoSemConferencia } from "../_shared/estoqueConferencia.ts";
+import { corpoDeReativacao, leituraDoCorpo, quantidadeMenor, quedaEmMassa, ultimaPassagem, type Leitura, type MotivoSemConferencia } from "../_shared/estoqueConferencia.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -59,9 +63,6 @@ const PAUSED_PRICE_SYNC = "velo_price_sync_failed";
 // Produto que saiu do catálogo (retirada dos C7 não ligados, c7_retirado_em): pausa com
 // motivo próprio e NÃO reativa sozinho, mesmo que o produto volte a ter estoque.
 const PAUSED_FORA_DO_CATALOGO = "velo_fora_do_catalogo";
-// Sem teto artificial: enviamos o estoque real do catálogo (mínimo 1, que é o
-// que o ML aceita para um anúncio ativo).
-const qtyParaEnviar = (stock: number) => Math.max(1, Math.floor(stock));
 const REQUEST_DELAY_MS = 120;
 // Lote por execução: garante que cada rodada termine dentro do orçamento de
 // tempo e que a próxima continue de onde parou (ordenação por stock_synced_at).
@@ -110,9 +111,12 @@ type CatalogRow = {
 // deno-lint-ignore no-explicit-any -- cliente supabase sem tipos gerados no Deno
 type Supa = any;
 
+/** [410, 410, 0] → { "410": 2, "0": 1 } (0 = sem conexão). */
+const contar = (codigos: number[]) => codigos.reduce<Record<string, number>>((a, c) => ({ ...a, [c]: (a[c] ?? 0) + 1 }), {});
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function getFreshToken(supabase: Supa, userId: string): Promise<string | null> {
+async function getFreshToken(supabase: Supa, userId: string, semRenovar = false): Promise<string | null> {
   // Há usuários com mais de uma linha de integração ML (reconexões antigas):
   // `maybeSingle()` devolvia erro e derrubava a sincronização. Pegamos a mais recente.
   const { data: integRows } = await supabase
@@ -128,6 +132,7 @@ async function getFreshToken(supabase: Supa, userId: string): Promise<string | n
   const expiresAt = integ.expires_at ? new Date(integ.expires_at as string) : new Date(0);
   if (expiresAt > new Date(Date.now() + 60_000)) return integ.access_token as string;
 
+  if (semRenovar) return null; // renovar troca o token e teria que gravar
   // Token morto (refresh impossível) ou sem refresh_token: não insiste.
   if (integ.refresh_failed_at || !integ.refresh_token) return null;
 
@@ -188,29 +193,12 @@ async function lerPreco(token: string, itemId: string): Promise<number | null> {
   return res.ok && Number(data?.price) > 0 ? Number(data!.price) : null;
 }
 
-/** Lê vários anúncios de uma vez (20 por chamada). Falha na chamada = sem resposta para todos. */
-async function lerNoMl(token: string, ids: string[]): Promise<Map<string, Leitura>> {
-  try {
-    const res = await mlFetch(
-      `https://api.mercadolibre.com/items?ids=${ids.join(",")}&attributes=id,status,available_quantity,variations`,
-      { headers: { Authorization: `Bearer ${token}` } },
-    );
-    return lerAnuncios(ids, res.ok ? await res.json().catch(() => null) : null);
-  } catch (e) {
-    console.warn("[ml-sync-stock] leitura em lote falhou:", (e as Error).message);
-    return lerAnuncios(ids, null);
-  }
-}
-
-/** Reativação: a quantidade vai em cada variação, porque o ML recusa no item quando há variações. */
-async function reativarComEstoque(token: string, itemId: string, qty: number): Promise<{ ok: boolean; error?: string }> {
-  const l = (await lerNoMl(token, [itemId])).get(itemId);
-  const ids = l?.ok ? l.variacoes.map((v) => v.id) : [];
-  const cada = Math.max(1, Math.floor(qty / Math.max(1, ids.length)));
-  return updateItem(token, itemId, {
-    status: "active",
-    ...(ids.length ? { variations: ids.map((id) => ({ id, available_quantity: cada })) } : { available_quantity: qty }),
-  });
+/** Chamada ao ML que não deixa nada gravado: o mlFetch registra cada chamada no banco. Só para a simulação. */
+async function buscarSemGravar(url: string, init: RequestInit = {}): Promise<Response> {
+  await sleep(REQUEST_DELAY_MS);
+  const headers = new Headers(init.headers);
+  headers.set("User-Agent", ML_USER_AGENT);
+  return fetch(url, { ...init, headers });
 }
 
 /** Grava por que os anúncios não puderam ser conferidos. */
@@ -319,6 +307,12 @@ async function markLocalStatus(supabase: Supa, pubId: string, mlStatus: string) 
     .eq("id", pubId);
 }
 
+type Simulacao = {
+  lidos: number; semResposta: number; falhasHttp: number[]; comVariacoes: number; foraDoArNoMl: number; pausariam: number; reativariam: number;
+  exemplos: Array<{ anuncio: string; no_mercado_livre: number; na_c7: number }>;
+};
+const simulacaoVazia = (): Simulacao => ({ lidos: 0, semResposta: 0, falhasHttp: [], comVariacoes: 0, foraDoArNoMl: 0, pausariam: 0, reativariam: 0, exemplos: [] });
+
 type UserResult = {
   checked: number;
   paused: number;
@@ -330,6 +324,9 @@ type UserResult = {
   errors: number;
   deadListings: number;
   naoConferidos?: number;
+  /** Anúncios que oferecem mais do que a C7 tem (corrigidos só com o interruptor ligado). */
+  ofereceMais: number;
+  simulacao: Simulacao;
   timedOut?: boolean;
   error?: string;
   details: Array<Record<string, unknown>>;
@@ -344,6 +341,7 @@ async function syncUser(
   deadline: number,
   onlyPause = false,
   onlyPrices = false,
+  corrigirQuantidade = false,
 ): Promise<UserResult> {
   const result: UserResult = {
     checked: 0,
@@ -354,6 +352,8 @@ async function syncUser(
     priceRefused: 0,
     errors: 0,
     deadListings: 0,
+    ofereceMais: 0,
+    simulacao: simulacaoVazia(),
     details: [],
   };
 
@@ -363,17 +363,32 @@ async function syncUser(
   const falhas = new Map<MotivoSemConferencia, string[]>();
   const naoConferido = (pub: Pub, motivo: MotivoSemConferencia) => falhas.set(motivo, [...(falhas.get(motivo) ?? []), pub.id]);
 
-  let token: string | null = null;
-  if (!dryRun) {
-    token = await getFreshToken(supabase, userId);
-    if (!token) {
-      result.error = "sem_token_ml";
-      await marcarMotivo(supabase, pubs.map((p) => p.id), "ml_sem_token");
-      return result;
-    }
+  const comVariacoes: string[] = [];
+  const sim = result.simulacao;
+
+  const token = await getFreshToken(supabase, userId, dryRun);
+  if (!token) {
+    result.error = "sem_token_ml";
+    if (!dryRun) await marcarMotivo(supabase, pubs.map((p) => p.id), "ml_sem_token");
+    return result;
   }
 
+  // Lê no ML o anúncio da vez junto com os próximos que também vão precisar.
+  const precisaLer = (p: Pub) => p.status !== "paused" || [PAUSED_BY_VELO, PAUSED_PRICE_SYNC, MOTIVO_ASSINATURA].includes(p.paused_reason ?? "");
   const noMl = new Map<string, Leitura>();
+  const lerDoMl = async (i: number): Promise<Leitura> => {
+    const id = pubs[i].ml_item_id;
+    if (!noMl.has(id)) {
+      const ids = pubs.slice(i).filter((p) => precisaLer(p) && !noMl.has(p.ml_item_id)).slice(0, MAXIMO_POR_LOTE).map((p) => p.ml_item_id);
+      const r = await lerAnunciosEmLote({ ids, token, campos: ["status", "available_quantity", "variations"], buscar: dryRun ? buscarSemGravar : mlFetch, origem: "ml-sync-stock" });
+      sim.falhasHttp.push(...r.falhasHttp);
+      for (const x of ids) noMl.set(x, leituraDoCorpo(r.anuncios.get(x)));
+    }
+    const l = noMl.get(id)!;
+    if (l.ok) sim.lidos++; else sim.semResposta++;
+    return l;
+  };
+
   for (let i = 0; i < pubs.length; i++) {
     const pub = pubs[i];
     if (Date.now() > deadline) {
@@ -477,6 +492,7 @@ async function syncUser(
     // ---- 1. Indisponível no fornecedor → pausar
     if (!available && !isPaused) {
       result.details.push({ ml_item_id: pub.ml_item_id, action: "pause", stock, is_active: product.is_active });
+      sim.pausariam++;
       if (dryRun) continue;
       const r = await updateItem(token!, pub.ml_item_id, { status: "paused" });
       await sleep(REQUEST_DELAY_MS);
@@ -524,10 +540,13 @@ async function syncUser(
     // a margem que motivou a pausa já não está em risco.
     // Quem voltou a assinar segue a mesma regra: só volta ao ar com o preço em dia.
     if (available && isPaused && (pausedByVelo || ((pausedByPrice || pausedByAssinatura) && precoEmDia))) {
-      const qty = qtyParaEnviar(stock);
+      const leitura = await lerDoMl(i);
+      if (!leitura.ok) { result.errors++; naoConferido(pub, leitura.motivo); continue; }
+      if (leitura.temVariacoes) { sim.comVariacoes++; comVariacoes.push(pub.id); continue; }
       result.details.push({ ml_item_id: pub.ml_item_id, action: "reactivate", stock });
+      sim.reativariam++;
       if (dryRun) continue;
-      const r = await reativarComEstoque(token!, pub.ml_item_id, qty);
+      const r = await updateItem(token!, pub.ml_item_id, corpoDeReativacao(leitura, stock));
       await sleep(REQUEST_DELAY_MS);
       if (!r.ok) {
         const dead = deadStatusFrom(r.error);
@@ -553,24 +572,21 @@ async function syncUser(
       continue;
     }
 
-    // ---- 3. Anúncio no ar: lê no ML e corrige a quantidade só quando precisa.
-    // Antes a quantidade era reenviada se a última marca tivesse mais de 1 dia, mas a própria
-    // rodada renovava a marca a cada ~5 h: a correção quase nunca acontecia.
+    // ---- 3. Anúncio no ar: lê no ML e diminui a quantidade que passa do estoque da C7.
     if (available && !isPaused) {
-      if (dryRun) { result.details.push({ ml_item_id: pub.ml_item_id, action: "quantity", qty: qtyParaEnviar(stock) }); continue; }
-      if (!noMl.has(pub.ml_item_id)) {
-        const proximos = pubs.slice(i).filter((p) => p.status !== "paused").slice(0, 20).map((p) => p.ml_item_id);
-        for (const [id, l] of await lerNoMl(token!, proximos)) noMl.set(id, l);
-      }
-      const leitura = noMl.get(pub.ml_item_id)!;
+      const leitura = await lerDoMl(i);
       if (!leitura.ok) { result.errors++; naoConferido(pub, leitura.motivo); continue; }
       // Fora do ar no ML: quem acerta o status e avisa o vendedor é a ml-sync-listings-status.
-      if (leitura.status !== "active") continue;
-      const corpo = ajusteDeQuantidade(leitura, stock);
-      if (!corpo) continue;
-      result.details.push({ ml_item_id: pub.ml_item_id, action: "quantity", qty: qtyParaEnviar(stock), no_ml: leitura.quantidade });
+      if (leitura.status !== "active") { sim.foraDoArNoMl++; continue; }
+      if (leitura.temVariacoes) { sim.comVariacoes++; comVariacoes.push(pub.id); continue; }
+      const menor = quantidadeMenor(leitura, stock);
+      if (menor === null) continue;
+      result.ofereceMais++;
+      result.details.push({ ml_item_id: pub.ml_item_id, action: "quantity", qty: menor, no_ml: leitura.quantidade, aplicado: corrigirQuantidade && !dryRun });
+      if (sim.exemplos.length < 10) sim.exemplos.push({ anuncio: pub.ml_item_id, no_mercado_livre: leitura.quantidade, na_c7: Math.floor(stock) });
+      if (dryRun || !corrigirQuantidade) continue;
 
-      const r = await updateItem(token!, pub.ml_item_id, corpo);
+      const r = await updateItem(token!, pub.ml_item_id, { available_quantity: menor });
       if (!r.ok) {
         const dead = deadStatusFrom(r.error);
         if (dead) {
@@ -599,6 +615,7 @@ async function syncUser(
         .in("id", conferidos.slice(i, i + 200));
       if (error) console.warn("[ml-sync-stock] marca de conferido:", error.message);
     }
+    await marcarMotivo(supabase, comVariacoes, "ml_variacoes");
     for (const [motivo, ids] of falhas) await marcarMotivo(supabase, ids, motivo);
     result.naoConferidos = falharam.size;
   }
@@ -769,6 +786,13 @@ Deno.serve(async (req) => {
       byUser.set(p.user_id, list);
     }
 
+    // Interruptor do dono. Sem resposta do banco = desligado.
+    const { data: chave, error: chaveErr } = await supabase.from("c7_sync_state").select("corrigir_quantidade_ml").eq("id", 1).maybeSingle();
+    if (chaveErr) console.warn("[ml-sync-stock] interruptor da quantidade:", chaveErr.message);
+    const corrigirQuantidade = chave?.corrigir_quantidade_ml === true;
+    const simulacao = simulacaoVazia();
+    let ofereceMais = 0, vendedoresSemAcesso = 0, anunciosSemAcesso = 0;
+
     const perUser: Record<string, unknown> = {};
     let checked = 0, paused = 0, reactivated = 0, quantityFixed = 0, pricesUpdated = 0, priceRefused = 0, errors = 0, deadListings = 0, naoConferidos = 0;
     const deadline = inicio + TIME_BUDGET_MS;
@@ -776,9 +800,16 @@ Deno.serve(async (req) => {
 
     for (const [userId, list] of byUser) {
       if (Date.now() > deadline) { timedOut = true; break; }
-      const r = await syncUser(supabase, userId, list, catalog, dryRun, deadline, onlyPause, onlyPrices);
+      const r = await syncUser(supabase, userId, list, catalog, dryRun, deadline, onlyPause, onlyPrices, corrigirQuantidade);
       if (r.timedOut) timedOut = true;
-      perUser[userId] = r;
+      const { simulacao: s, ...resto } = r;
+      perUser[userId] = resto;
+      ofereceMais += r.ofereceMais;
+      if (r.error) { vendedoresSemAcesso++; anunciosSemAcesso += list.length; }
+      for (const k of ["lidos", "semResposta", "comVariacoes", "foraDoArNoMl", "pausariam", "reativariam"] as const) simulacao[k] += s[k];
+      simulacao.falhasHttp.push(...s.falhasHttp);
+      // No máximo 2 exemplos por vendedor, para mostrar casos variados.
+      simulacao.exemplos.push(...s.exemplos.slice(0, Math.max(0, Math.min(2, 10 - simulacao.exemplos.length))));
       checked += r.checked;
       paused += r.paused;
       reactivated += r.reactivated;
@@ -790,10 +821,31 @@ Deno.serve(async (req) => {
       naoConferidos += r.naoConferidos ?? 0;
     }
 
+    // Simulação: só números e exemplos, sem dados de vendedor.
+    if (dryRun) {
+      return new Response(JSON.stringify({
+        simulacao: {
+          anuncios_no_lote: lote.length, passaram_pela_simulacao: checked, lidos: simulacao.lidos, sem_resposta: simulacao.semResposta, falhas_http: contar(simulacao.falhasHttp),
+          diminuiriam: ofereceMais, com_variacoes: simulacao.comVariacoes, fora_do_ar_no_mercado_livre: simulacao.foraDoArNoMl,
+          pausariam: simulacao.pausariam, reativariam: simulacao.reativariam,
+          vendedores_sem_acesso_valido_agora: vendedoresSemAcesso, anuncios_sem_acesso_valido_agora: anunciosSemAcesso,
+          exemplos: simulacao.exemplos,
+        },
+        alcance: targetUserId ? "um vendedor" : "todos os vendedores com plano",
+        correcao_de_quantidade_ligada: corrigirQuantidade, acabou_o_tempo: timedOut, ficaram_de_fora_do_lote: restantes, ranAt: new Date().toISOString(),
+      }, null, 2), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     return new Response(
       JSON.stringify(
         {
           summary: {
+            corrigirQuantidade,
+            ofereceMais,
+            lidosNoMl: simulacao.lidos,
+            semRespostaDoMl: simulacao.semResposta,
+            falhasHttp: contar(simulacao.falhasHttp),
+            comVariacoes: simulacao.comVariacoes,
             dryRun,
             users: byUser.size,
             publications: pubs.length,

@@ -25,3 +25,5 @@ Deno.test("sem sucesso vai para a rotina; conta que reconectou passa na frente",
   assertEquals(prioridadeDaPublicacao(pub({ stock_synced_at: null, estoque_motivo: "ml_recusou" }), prod(), 5), P.ROTINA);
   assertEquals(prioridadeDaPublicacao(pub({ estoque_motivo: "ml_desconectado" }), prod(), 5), P.NUNCA_CONFERIDO);
 });
+Deno.test("pausado com variações não fica preso na frente da fila", () =>
+  assertEquals(prioridadeDaPublicacao(pub({ status: "paused", paused_reason: "velo_out_of_stock", estoque_motivo: "ml_variacoes" }), prod(), 5), P.ROTINA));

@@ -23,7 +23,8 @@ export function prioridadeDaPublicacao(pub: PubPrioridade, produto: ProdutoPrior
   if (!disponivel && !pausado) return PRIORIDADES.PAUSAR_SEM_ESTOQUE;
   const custoAntigo = Number(pub.cost_price ?? 0), custoNovo = Number(produto.cost_price ?? 0);
   if (!pub.ligadoPeloTitulo && custoAntigo > 0 && custoNovo > custoAntigo && Number(pub.price ?? 0) > 0) return PRIORIDADES.CUSTO_SUBIU;
-  if (disponivel && pausado && ["velo_out_of_stock", "assinatura_encerrada"].includes(pub.paused_reason ?? "")) return PRIORIDADES.REATIVAR;
+  // Com variações a rotina não reativa: fica na conferência normal para não ocupar a frente da fila.
+  if (disponivel && pausado && pub.estoque_motivo !== "ml_variacoes" && ["velo_out_of_stock", "assinatura_encerrada"].includes(pub.paused_reason ?? "")) return PRIORIDADES.REATIVAR;
   // Já tentado e sem sucesso entra na rotina; conta que estava desconectada e voltou passa na frente.
   if (!pub.stock_synced_at ? !pub.estoque_motivo || pub.estoque_motivo === "ml_desconectado" : pub.estoque_motivo === "ml_desconectado") return PRIORIDADES.NUNCA_CONFERIDO;
   return PRIORIDADES.ROTINA;
