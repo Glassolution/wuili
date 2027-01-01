@@ -30,20 +30,20 @@ describe("fluxo da lousa", () => {
     }
   });
 
-  it("começa na página inicial, paga logo depois de criar a conta e não repete tela", () => {
+  it("começa na página inicial, escolhe o produto antes de pagar e não repete tela", () => {
     const ids = telasDe("celular").map((tela) => tela.id);
     expect(ids[0]).toBe("landing");
-    expect(ids.slice(0, 5)).toEqual(["landing", "email", "conta", "planos", "pagamento"]);
+    expect(ids.slice(0, 4)).toEqual(["landing", "email", "conta", "boas-vindas"]);
+    const fim = ids.indexOf("pagamento");
+    expect(ids.slice(fim - 3, fim)).toEqual(["catalogo", "produto", "planos"]);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("segue a trava do painel: tela de dentro só depois do pagamento", () => {
+  it("só as telas depois do pagamento abrem como quem já pagou", () => {
     const telas = telasDe("celular");
     const pagamento = telas.findIndex((tela) => tela.id === "pagamento");
     telas.forEach((tela, i) => {
-      const dentro = Boolean(tela.rota?.startsWith("/dashboard"));
-      expect(dentro, tela.id).toBe(i > pagamento);
-      expect(Boolean(tela.pago), tela.id).toBe(dentro);
+      expect(Boolean(tela.pago), tela.id).toBe(i > pagamento);
     });
   });
 

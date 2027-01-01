@@ -1,12 +1,12 @@
 ---
-atualizado: 2026-12-30
+atualizado: 2027-01-01
 fontes: [src/lib/planPricing.ts, src/lib/planLimits.ts]
 ---
 # Planos e preços
 
 > 28/12/2026: a trava `FREE_PUBLICATION_USED` não existe mais no código; quem não tem plano pago conta como sem plano.
 
-**Não existe plano grátis** (30/12/2026): sem plano pago a pessoa não abre o painel, só a tela `/planos` → [[Painel só com plano pago]]. No código, `gratis` quer dizer "sem plano". Planos pagos: `base`, `pro`, `business` (há também `go`, com limites iguais ao base).
+**Não existe plano grátis** (30/12/2026): sem plano pago a pessoa conhece o painel e o catálogo, mas não publica nem usa IA (desde 01/01/2027; de 30/12 a 01/01 o painel ficou trancado) → [[Painel só com plano pago]]. No código, `gratis` quer dizer "sem plano". Planos pagos: `base`, `pro`, `business` (há também `go`, com limites iguais ao base).
 
 | Plano | Mensal | Vitalício | "De" (riscado) |
 |---|---|---|---|

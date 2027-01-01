@@ -11,6 +11,7 @@ import { createLocalSandboxSubscription } from "@/lib/localSandbox";
 import { Button } from "@/components/ui/button";
 import { formatPlanPriceBRL, LIFETIME_PLAN_ENABLED, VELO_PLAN_PRICES } from "@/lib/planPricing";
 import { trackMobileHomeEvent } from "@/lib/mobileHomeTracking";
+import { trackSignup } from "@/lib/signupFunnel";
 import { OFERTA_BOAS_VINDAS, ofertaValendo, precoAnualComOferta } from "@/lib/ofertaBoasVindas";
 import { usePlan } from "@/hooks/usePlan";
 import { useFimDoTeste } from "@/lib/prazoDoTeste";
@@ -152,6 +153,8 @@ const PlansUpgradeModal = ({ open, onClose, defaultPlan, defaultCycle, trackingC
     if (!open) return;
     openedAt.current = Date.now();
     trackMobileHomeEvent(session?.user?.id, "plans_open", { productId: trackingContext?.productId, detail: trackingContext?.origin ?? "unknown" });
+    // Conta a tela "Planos" na lousa do Trackeamento.
+    if (planoAtual === "gratis") trackSignup("plans_view", trackingContext?.origin);
     setCycle(defaultCycle === "annual" && ofertaAnual ? "annual" : "monthly");
     setEsqueleto(true);
     const tempo = window.setTimeout(() => setEsqueleto(false), TEMPO_DO_ESQUELETO_MS);

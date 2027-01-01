@@ -128,6 +128,8 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
     if (!open) { paymentOpened.current = false; return; }
     if (planLimits.loading || !needsPayment || !product || paymentOpened.current) return;
     paymentOpened.current = true;
+    // Depois de pagar, PosPagamentoRetomada traz a pessoa de volta a este produto.
+    salvarContextoDePlanos({ productId: product.id, title: product.title, image: null, sellPrice: 0, profit: 0 });
     onClose();
     upgradeModal.open({ defaultPlan: "base", origin: "product_import", productId: product.id });
   }, [open, planLimits.loading, needsPayment, product, onClose, upgradeModal]);

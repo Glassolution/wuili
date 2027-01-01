@@ -34,6 +34,9 @@ export const startMercadoLivreOAuth = async (options?: { novaAba?: boolean }) =>
     const data = rawData as MercadoLivreConnectResponse | null;
 
     if (error) {
+      if ((error as { context?: Response }).context?.status === 402) {
+        throw new Error("Escolha um plano para conectar o Mercado Livre.");
+      }
       throw new Error(error.message || "Nao foi possivel iniciar a conexao com o Mercado Livre");
     }
 

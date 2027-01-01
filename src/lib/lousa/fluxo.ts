@@ -5,7 +5,7 @@ import { QUESTIONS } from "@/lib/perguntasDoQuiz";
 
 /*
  * O caminho da pessoa, na ordem, para a lousa do admin (/admin/trackeamento):
- * da página inicial ao pagamento e o que ela vê depois de pagar. Cada tela é a rota real, aberta ao vivo: mudou a tela
+ * da página inicial ao painel, ao pagamento (na hora de publicar) e à publicação. Cada tela é a rota real, aberta ao vivo: mudou a tela
  * no código, muda na lousa.
  *
  * Esta é a única lista a mexer quando uma tela entra, sai ou troca de lugar. As
@@ -32,7 +32,7 @@ export type TelaDoFluxo = {
   rota?: string;
   /** Tela de dentro do painel: abre com um cliente de demonstração. */
   logado?: boolean;
-  /** Só abre com plano pago (src/components/ExigePlano.tsx). */
+  /** Abre como quem já pagou; sem isto, como conta sem plano. */
   pago?: boolean;
   /** Mostra as boas-vindas (cadastro recente). */
   quiz?: boolean;
@@ -49,7 +49,7 @@ const PAGAMENTO: TelaDoFluxo = { id: "pagamento", nome: "Pagamento" };
 
 /** Boas-vindas e uma tela por pergunta, com os cliques que levam até ela. */
 const telasDoQuiz = (): TelaDoFluxo[] => {
-  const base = { rota: "/dashboard", logado: true, pago: true, quiz: true };
+  const base = { rota: "/dashboard", logado: true, quiz: true };
   const telas: TelaDoFluxo[] = [{ ...base, id: "boas-vindas", nome: "Boas-vindas" }];
   let passos: Passo[] = [{ clicar: "Começar" }];
   for (const pergunta of QUESTIONS) {
@@ -90,7 +90,8 @@ type Opcoes = {
 };
 
 export const caminhosDaVelo = ({ aparelho, produtoId, funilAtivo = FUNIL_VENDER_ATIVO }: Opcoes): Caminho[] => {
-  const publicar = { rota: `/dashboard/catalogo/${produtoId}?publicar=1`, logado: true, pago: true };
+  const publicando = { rota: `/dashboard/catalogo/${produtoId}?publicar=1`, logado: true };
+  const publicar = { ...publicando, pago: true };
   const principal: Caminho = {
     id: "principal",
     nome: "Página inicial",
@@ -101,16 +102,17 @@ export const caminhosDaVelo = ({ aparelho, produtoId, funilAtivo = FUNIL_VENDER_
         id: "conta",
         nome: "Criar conta",
         rota: "/login?novo=1",
-        passos: [{ escrever: "cliente@exemplo.com.br" }, { clicar: "Continuar com e-mail" }],
+        passos: [{ escrever: "cliente@exemplo.com.br" }, { clicar: "Continuar" }],
       },
-      { id: "planos", nome: "Planos", rota: "/planos", logado: true },
-      PAGAMENTO,
-      // O painel só abre depois de pagar, e o quiz aparece no primeiro acesso.
+      // Conta nova entra no painel sem plano, e o quiz aparece no primeiro acesso.
       ...telasDoQuiz(),
       // No computador o /dashboard já abre o catálogo.
-      ...(aparelho === "celular" ? [{ id: "inicio", nome: "Início", rota: "/dashboard", logado: true, pago: true }] : []),
-      { id: "catalogo", nome: "Catálogo", rota: "/dashboard/catalogo", logado: true, pago: true },
-      { id: "produto", nome: "Produto", rota: `/dashboard/catalogo/${produtoId}`, logado: true, pago: true },
+      ...(aparelho === "celular" ? [{ id: "inicio", nome: "Início", rota: "/dashboard", logado: true }] : []),
+      { id: "catalogo", nome: "Catálogo", rota: "/dashboard/catalogo", logado: true },
+      { id: "produto", nome: "Produto", rota: `/dashboard/catalogo/${produtoId}`, logado: true },
+      // Sem plano, publicar abre os planos.
+      { ...publicando, id: "planos", nome: "Planos" },
+      PAGAMENTO,
       { ...publicar, id: "publicar-detalhes", nome: "Publicar: detalhes" },
       {
         ...publicar,

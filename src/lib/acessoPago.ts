@@ -1,29 +1,19 @@
 /*
-  Porta do painel (30/12/2026, pedido do dono): só entra quem tem plano pago ativo.
+  Quem tem plano pago ativo, para a página /planos e a volta do pagamento.
 
-  Quem faz login sem plano vai para /planos, paga na ValidaPay e, com o pagamento
-  confirmado, cai no painel. A regra de "tem plano" é a mesma do resto do app e do
-  servidor (`readAccessPlan`); aqui só ficam as exceções e a conferência na hora.
-  Isto protege a tela: quem barra de verdade cada recurso é o servidor.
+  O painel abre sem plano desde 01/01/2027 (de 30/12 a 01/01 ficou trancado). A regra
+  de "tem plano" é a mesma do resto do app e do servidor (`readAccessPlan`); aqui só
+  ficam as exceções e a conferência na hora. Quem barra cada recurso é o servidor.
 */
 import { supabase } from "@/integrations/supabase/client";
 import { isAdminEmail } from "@/lib/adminAccess";
 import { readAccessPlan } from "@/lib/subscriptionAccess";
-
-export const ROTA_DOS_PLANOS = "/planos";
 
 /** Papéis de equipe e parceiros, dados só pelo servidor (`user_roles`), que não assinam. */
 const PAPEIS_SEM_COBRANCA = new Set(["admin", "moderator", "influencer"]);
 
 export const entraSemPagar = (role?: string | null, email?: string | null): boolean =>
   isAdminEmail(email) || PAPEIS_SEM_COBRANCA.has(String(role ?? ""));
-
-/**
- * Páginas do painel abertas para quem está sem plano. Só a de cancelar a renovação:
- * quem está com o pagamento atrasado ainda tem contrato e precisa conseguir encerrar.
- */
-export const rotaLivreSemPlano = (pathname: string): boolean =>
-  /^\/dashboard\/configuracoes\/central-da-assinatura\/?$/i.test(pathname);
 
 /** O PostgREST responde isto quando a função ainda não foi criada no banco. */
 const FUNCAO_NAO_EXISTE = "PGRST202";

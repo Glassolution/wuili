@@ -1,8 +1,7 @@
 /*
-  Tela de planos depois do login (/planos, 30/12/2026, pedido do dono).
-
-  Quem está sem plano pago não abre o painel: o `ExigePlano` manda para cá. A
-  estrutura segue as referências que o dono mandou (em 31/12/2026: título, três planos num
+  Página de planos (/planos, 30/12/2026, pedido do dono). Desde 01/01/2027 ninguém é
+  mandado para cá: o painel abre sem plano e mostra o `PlansUpgradeModal` ao publicar.
+  A estrutura segue as referências que o dono mandou (em 31/12/2026: título, três planos num
   painel claro e o painel escuro da garantia); textos, preços e limites são da Velo.
 
   Fora de propósito, porque hoje não são verdade: nota de avaliações, plano anual,
@@ -51,10 +50,9 @@ const EscolherPlanoPage = () => {
   const aviso = AVISO_DO_CHECKOUT[params.get("checkout") ?? ""];
 
   /*
-    Conta nova para aqui antes de abrir o painel, então o que o painel fazia no primeiro
+    Conta nova pode abrir esta página antes do painel, então o que o painel faz no primeiro
     acesso roda aqui também (cada um só age uma vez por conta): medição do cadastro com
-    Google, indicação do afiliado e a marca do quiz, que só aparece depois do pagamento,
-    mesmo que a pessoa pague dias depois.
+    Google, indicação do afiliado e a marca do quiz.
   */
   useEffect(() => {
     if (!user) return;

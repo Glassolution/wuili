@@ -10,7 +10,7 @@ import type { Aparelho } from "@/lib/lousa/fluxo";
  * tela conta também as anteriores (o cadastro com Google pula "Criar conta").
  */
 
-/** Telas que o banco sabe medir. Tela nova antes do pagamento precisa entrar lá e aqui (o teste acusa). */
+/** Telas que o banco sabe medir. As outras até o pagamento (quiz, catálogo, produto) aparecem na lousa sem números. */
 export const TELAS_MEDIDAS = ["landing", "email", "conta", "planos", "pagamento"];
 
 export type NumerosDaTela = {

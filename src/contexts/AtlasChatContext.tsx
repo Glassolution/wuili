@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { useAuth } from "@/contexts/AuthContext";
+import { useUpgradeModal } from "@/components/PlansUpgradeModal";
 import { supabase } from "@/integrations/supabase/client";
 import { veloToast } from "@/components/ui/velo-toast";
 import { atlasThreadsQueryKey } from "@/lib/atlasHistory";
@@ -17,7 +18,7 @@ import {
   type AtlasOpenSupportAction,
 } from "@/lib/tiloSuporte";
 import type { BriefingDaLoja, PedidoDeLoja } from "@/lib/briefingDaLoja";
-import { conferirInterrupcao, chamarTilo, ErroDoTilo, type EventoAoVivo } from "@/lib/tiloStream";
+import { conferirInterrupcao, chamarTilo, ErroDoTilo, tiloPedePlano, type EventoAoVivo } from "@/lib/tiloStream";
 
 
 /**
@@ -459,7 +460,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-
+  const { open: abrirPlanos } = useUpgradeModal();
 
   const sessaoRef = useRef(0);
   const envioRef = useRef<AbortController | null>(null);
@@ -840,6 +841,12 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       } catch (e) {
         if (controle.signal.aborted || sessaoRef.current !== sessionId) return;
         const msg = e instanceof Error ? e.message : "Não foi possível conversar com o Tilo";
+        // Sem plano o servidor recusa a conversa: mostra os planos em vez de só um erro.
+        if (tiloPedePlano(e)) {
+          setErro("Para conversar com o Tilo, escolha um plano.");
+          abrirPlanos({ origin: "atlas_sem_plano" });
+          return;
+        }
         if (sessaoRef.current === sessionId) setErro(msg);
         veloToast.error(msg);
       } finally {
@@ -854,7 +861,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
         }
       }
     },
-    [aberto, enviando, location.pathname, mensagens, paginaAtual, queryClient, threadId, user?.id],
+    [aberto, abrirPlanos, enviando, location.pathname, mensagens, paginaAtual, queryClient, threadId, user?.id],
   );
 
   const registrarResultadoDaAcao = useCallback(

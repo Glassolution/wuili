@@ -6,7 +6,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { veloToast } from "@/components/ui/velo-toast";
 import { markOnboardingPending } from "@/components/onboarding/OnboardingModal";
-import { ROTA_DOS_PLANOS } from "@/lib/acessoPago";
 import { ArrowRight, Check, Eye, EyeOff } from "lucide-react";
 import PainelDoLogin from "@/components/auth/PainelDoLogin";
 import {
@@ -73,12 +72,6 @@ const destinoPosLogin = () => {
   // Com ideia escrita na landing: /dashboard leva ao chat do Tilo (App.tsx).
   // Fica /dashboard (e não /dashboard/atlas) porque é o retorno já liberado no OAuth do Google.
   return "/dashboard";
-};
-
-// Conta recém-criada ainda não tem plano: vai direto para os planos, sem passar pelo painel.
-const destinoPosCadastro = () => {
-  const destino = destinoPosLogin();
-  return destino.startsWith("/dashboard") ? ROTA_DOS_PLANOS : destino;
 };
 
 const AvisoIcone = ({ tipo }: { tipo: "erro" | "info" | "ok" }) => (
@@ -322,11 +315,11 @@ const LoginPage = () => {
       // TikTok (pixel e servidor) e ttclid no perfil: nada disso segura a navegação.
       concluirCadastroNoTikTok({ id: data.user.id, email: data.user.email });
       // Marca o onboarding como pendente para este usuário: garante que o modal
-      // de cadastro apareça no primeiro acesso ao dashboard, depois de pagar.
+      // de cadastro apareça no primeiro acesso ao dashboard (frontend-only).
       markOnboardingPending(data.user.id);
       // A Velo não usa confirmação de e-mail: a conta já entra direto.
       if (data.session) {
-        navigate(destinoPosCadastro(), { replace: true });
+        navigate(destinoPosLogin(), { replace: true });
         return;
       }
       // Rede de segurança: se por algum motivo a sessão não veio, entramos com a
@@ -336,7 +329,7 @@ const LoginPage = () => {
         password,
       });
       if (!entrarErro) {
-        navigate(destinoPosCadastro(), { replace: true });
+        navigate(destinoPosLogin(), { replace: true });
         return;
       }
       setAviso({ tipo: "erro", texto: mensagemDeErro(entrarErro.message) });

@@ -4,7 +4,7 @@ const { readAccessPlan, invoke, rpc } = vi.hoisted(() => ({ readAccessPlan: vi.f
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke }, rpc } }));
 vi.mock("@/lib/subscriptionAccess", () => ({ readAccessPlan }));
 
-import { entraSemPagar, esperarLiberacao, rotaLivreSemPlano, temPlanoAtivo } from "./acessoPago";
+import { entraSemPagar, esperarLiberacao, temPlanoAtivo } from "./acessoPago";
 
 const jaPassou = async () => undefined;
 
@@ -14,17 +14,10 @@ beforeEach(() => {
   rpc.mockReset().mockResolvedValue({ data: false, error: null });
 });
 
-describe("porta do painel", () => {
+describe("quem tem plano", () => {
   it("só equipe e parceiros entram sem pagar", () => {
     for (const papel of ["admin", "moderator", "influencer"]) expect(entraSemPagar(papel, "a@b.com")).toBe(true);
     for (const papel of ["user", null, undefined, ""]) expect(entraSemPagar(papel, "a@b.com")).toBe(false);
-  });
-
-  it("sem plano, só a página de cancelar a renovação fica aberta", () => {
-    expect(rotaLivreSemPlano("/dashboard/configuracoes/central-da-assinatura")).toBe(true);
-    for (const rota of ["/dashboard", "/dashboard/catalogo", "/dashboard/configuracoes", "/dashboard/configuracoes/central-da-assinatura/x"]) {
-      expect(rotaLivreSemPlano(rota)).toBe(false);
-    }
   });
 
   it("gratis não é plano pago e falha de leitura não vira 'sem plano'", async () => {

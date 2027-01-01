@@ -28,6 +28,10 @@ export class ErroDoTilo extends Error {
   }
 }
 
+/** O servidor só conversa com quem tem plano (402 em `_shared/exigirPlano.ts`). */
+export const tiloPedePlano = (erro: unknown): boolean =>
+  erro instanceof ErroDoTilo && (erro.corpo as { code?: string } | null)?.code === "PLANO_NECESSARIO";
+
 // Fallback: a prévia às vezes carrega sem as variáveis VITE_ e a chamada ia para "undefined/...".
 const URL_DO_BACKEND = import.meta.env.VITE_SUPABASE_URL || "https://nqzpoioxvbqavrtphtoa.supabase.co";
 const CHAVE_PUBLICA = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_drsol-j8rfaLdu1q9tFhPQ_XLVy_tTi";

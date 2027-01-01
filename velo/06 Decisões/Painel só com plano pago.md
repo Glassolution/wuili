@@ -1,8 +1,13 @@
 ---
-atualizado: 2026-12-30
-fontes: [src/components/ExigePlano.tsx, src/lib/acessoPago.ts, drizzle/migrations/0123_acesso_ao_painel.sql, supabase/functions/_shared/exigirPlano.ts, supabase/functions/_shared/panelAccessPlan.ts]
+atualizado: 2027-01-01
+fontes: [src/App.tsx, src/lib/acessoPago.ts, src/components/PlansUpgradeModal.tsx, src/lib/tiloStream.ts, supabase/functions/_shared/exigirPlano.ts]
 ---
 # Painel só com plano pago
+
+> **DESFEITA em 01/01/2027 (pedido do dono, depois da medição no fim desta nota).** O painel voltou a abrir sem plano: criar conta → painel e quiz → catálogo → produto → Publicar abre os planos (`PlansUpgradeModal`) → pagamento → volta ao mesmo produto (`PosPagamentoRetomada`). O texto abaixo é histórico.
+> - Saíram `ExigePlano.tsx` e o desvio do cadastro para `/planos`. A página `/planos` continua existindo, mas ninguém é mandado para ela.
+> - **O servidor não mudou:** sem plano, Tilo, imagens com IA, conexão do Mercado Livre e publicação seguem respondendo 402 `PLANO_NECESSARIO`. No site, o Tilo abre os planos (`tiloPedePlano`) e a conexão avisa que precisa de plano.
+> - `plans_view` agora também sai do modal, para a lousa contar a tela Planos.
 
 **Decisão (30/12/2026, pedido do dono):** sem plano pago ninguém abre o painel. Login sem plano cai em `/planos`; pagamento confirmado abre o `/dashboard` sozinho.
 
@@ -21,3 +26,11 @@ fontes: [src/components/ExigePlano.tsx, src/lib/acessoPago.ts, drizzle/migration
 - Quem está sem plano perde também pedidos em aberto e Saldo Velo: o caminho é o WhatsApp do suporte.
 
 Ver também: [[Assinatura e checkout]], [[Planos e preços]].
+
+## Medição de 01/01/2027 (dois dias no ar)
+Lida em `admin_fluxo_telas` e `rpc_admin_cohort_funnel` (só leitura). Antigo = 23/12 12:49 a 30/12 16:00 UTC (painel aberto, planos ao publicar); novo = 30/12 16:00 até 01/01 19:36 UTC.
+- **Mesmo prazo de 2 dias:** antigo 133 contas → 35 iniciaram o pagamento (26%) → 12 pagaram (9%); novo 33 → 5 (15%) → 2 (6%). A diferença cabe no acaso (p = 0,26 e 0,74).
+- No antigo, 95 das 133 contas clicaram em publicar antes de ver o preço; no novo, 3 das 33 abriram o catálogo.
+- A queda de visita → conta (38% → 24%) ficou em 30 e 31/12, junto de mais visitas de navegador dentro de aplicativo. Nas visitas do Google a taxa não mudou (49% e 52%).
+- **Cuidado:** a mesma ordem (planos ao publicar, antes de conectar o ML) deu 2% de pagantes por conta em 16–23/12 e 9% em 23–30/12. Uma semana sozinha não prova nada.
+- Para confirmar 9% contra 6% seriam ~1.200 contas em cada fluxo; para "iniciou o pagamento", ~210.

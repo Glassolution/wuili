@@ -12,9 +12,9 @@ const tela = (id: string, chegaram: number, sairam: number) => ({ id, chegaram, 
 beforeEach(() => rpc.mockReset());
 
 describe("números do fluxo", () => {
-  it.each(["celular", "computador"] as const)("o banco mede toda tela até o pagamento, na ordem (%s)", (aparelho) => {
+  it.each(["celular", "computador"] as const)("as telas medidas estão na lousa, na ordem e até o pagamento (%s)", (aparelho) => {
     const ids = caminhosDaVelo({ aparelho, produtoId: "p" })[0].telas.map((t) => t.id);
-    expect(ids.slice(0, ids.indexOf("pagamento") + 1)).toEqual(TELAS_MEDIDAS);
+    expect(ids.filter((id) => TELAS_MEDIDAS.includes(id))).toEqual(TELAS_MEDIDAS);
   });
 
   it("pede o período e o aparelho certos e marca onde mais saem", async () => {

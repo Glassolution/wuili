@@ -14,7 +14,7 @@ import { Maximize, Minus, Monitor, Plus, Smartphone } from "lucide-react";
 import { supabase, supabaseUrl } from "@/integrations/supabase/client";
 import { listarOpcoesDaFornecedora } from "../../../../supabase/functions/_shared/supplierOptions";
 import { MEDIDAS, caminhosDaVelo, nomeDoQuadro, type Aparelho, type TelaDoFluxo } from "@/lib/lousa/fluxo";
-import { buscarFluxo } from "@/lib/lousa/numerosDoFluxo";
+import { TELAS_MEDIDAS, buscarFluxo } from "@/lib/lousa/numerosDoFluxo";
 import { PRESETS, belemKey, buildWindow, isTimeout, type Preset } from "@/lib/adminRastreioAcessos";
 import { AdminDateRangePicker, type DateRange } from "@/components/admin/AdminDateRangePicker";
 import { NumerosDaTela } from "@/components/admin/lousa/NumerosDaTela";
@@ -24,8 +24,8 @@ import "@/styles/admin-lousa.css";
 /*
  * Lousa do Trackeamento: as telas reais da Velo, na ordem em que a pessoa passa
  * por elas, da página inicial ao painel. A ordem vem de src/lib/lousa/fluxo.ts; o isolamento
- * de cada quadro, de public/lousa-ambiente.js. Embaixo de cada tela até o
- * pagamento, quantas pessoas chegaram, passaram e saíram (lib/lousa/numerosDoFluxo).
+ * de cada quadro, de public/lousa-ambiente.js. Embaixo de cada tela medida
+ * até o pagamento, quantas pessoas chegaram, passaram e saíram (lib/lousa/numerosDoFluxo).
  */
 
 const CHAVE_DO_APARELHO = "velo:lousa-aparelho";
@@ -154,10 +154,10 @@ export const LousaDoFluxo = ({ extra }: { extra?: ReactNode }) => {
   }, []);
   const periodo = useMemo(() => buildWindow(preset, custom, agora), [preset, custom, agora]);
   const fim = periodo.from + periodo.span;
-  const contadas = useMemo(() => {
-    const ids = caminhos[0].telas.map((tela) => tela.id);
-    return ids.slice(0, ids.indexOf("pagamento") + 1);
-  }, [caminhos]);
+  const contadas = useMemo(
+    () => caminhos[0].telas.map((tela) => tela.id).filter((id) => TELAS_MEDIDAS.includes(id)),
+    [caminhos],
+  );
   const fluxo = useQuery({
     queryKey: ["admin-lousa-fluxo", periodo.from, fim, aparelho, contadas],
     queryFn: () => buscarFluxo(periodo.from, fim, aparelho, contadas),

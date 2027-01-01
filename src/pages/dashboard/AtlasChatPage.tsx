@@ -37,7 +37,7 @@ import {
 import AtlasMessageText from "@/components/dashboard/AtlasMessageText";
 import AtlasThinkingText from "@/components/dashboard/AtlasThinkingText";
 import { TiloConfirmarAcao, type AcaoParaConfirmar } from "@/components/dashboard/TiloConfirmarAcao";
-import { conferirInterrupcao, chamarTilo, type EventoAoVivo } from "@/lib/tiloStream";
+import { conferirInterrupcao, chamarTilo, tiloPedePlano, type EventoAoVivo } from "@/lib/tiloStream";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAtlasNavegacao, type NichoDaVitrine } from "@/contexts/AtlasChatContext";
 import TiloProdutosCarrossel from "@/components/dashboard/TiloProdutosCarrossel";
@@ -458,6 +458,11 @@ const AtlasChatPage = () => {
       queryClient.invalidateQueries({ queryKey: ["atlas-threads", user?.id] });
     },
     onError: (err: Error) => {
+      // Sem plano o servidor recusa a conversa: mostra os planos em vez de só um erro.
+      if (tiloPedePlano(err)) {
+        upgradeModal.open({ origin: "atlas_sem_plano" });
+        return;
+      }
       veloToast.error(err.message || "Não foi possível enviar a mensagem");
     },
   });

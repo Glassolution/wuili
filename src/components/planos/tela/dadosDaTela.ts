@@ -109,15 +109,15 @@ export const PERGUNTAS: { pergunta: string; resposta: string }[] = [
   },
   {
     pergunta: "Dá para usar a Velo sem assinar?",
-    resposta: "Não. O painel abre para quem tem um plano ativo. Se a Velo não for para você, dá para pedir o reembolso nos 7 primeiros dias.",
+    resposta: "Dá para entrar no painel e conhecer o catálogo. Para publicar anúncios e usar a IA, você precisa de um plano. Se a Velo não for para você, dá para pedir o reembolso nos 7 primeiros dias.",
   },
   {
     pergunta: "Quais são as formas de pagamento?",
     resposta: "Pix ou cartão de crédito, na página segura da ValidaPay. A Velo não guarda os dados do seu cartão.",
   },
   {
-    pergunta: "Quando o painel é liberado?",
-    resposta: "Assim que a ValidaPay confirma o pagamento, o que costuma levar poucos segundos. Você volta para a Velo e o painel abre sozinho.",
+    pergunta: "Quando o plano é liberado?",
+    resposta: "Assim que a ValidaPay confirma o pagamento, o que costuma levar poucos segundos. Você volta para a Velo e já pode publicar.",
   },
   {
     pergunta: "Posso cancelar quando quiser?",
