@@ -1,0 +1,80 @@
+/* ==========================================================================
+   Painel antigo do admin (OldAdminShell): sempre escuro, com os cinzas do painel
+   atual no noturno (admin-painel.css). O azul é só cor secundária. As cores fixas
+   das páginas saem de admin-old-dark-classes.css (gerado por script).
+   ========================================================================== */
+
+.old-admin-dark.velo-admin-surface {
+  background: #0f0f0f;
+  color-scheme: dark;
+}
+
+.old-admin-dark main {
+  color: #f1f1f1;
+}
+
+.old-admin-dark main ::placeholder {
+  color: #8f8f8f !important;
+}
+
+.old-admin-dark body > [role="dialog"] {
+  border-color: #363636;
+  background: #262626;
+  color: #f1f1f1;
+}
+
+/* Aba selecionada: peça escura com uma luz azul acesa na ponta direita. */
+.old-nav-active {
+  background:
+    radial-gradient(75% 170% at 100% 50%, rgba(76, 92, 255, 0.62) 0%, rgba(48, 63, 214, 0.34) 38%, transparent 74%),
+    #2b2b2b;
+  box-shadow:
+    inset -1.5px 0 0 #8292ff,
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    8px 0 20px -10px rgba(76, 92, 255, 0.75);
+}
+
+/* Botão principal e opção escolhida: no escuro invertem, como no painel atual. */
+html.old-admin-dark.velo-admin-surface :is(main, body > [role="dialog"]) :is(button, a):is([class~="bg-[#303030]"], [class~="bg-[#2563EB]"], [class~="bg-[#171715]"], [class~="bg-[#20201e]"]) {
+  border-color: #f1f1f1 !important;
+  background-color: #f1f1f1 !important;
+  color: #1a1a1a !important;
+}
+
+html.old-admin-dark.velo-admin-surface :is(main, body > [role="dialog"]) :is(button, a):is([class~="bg-[#303030]"], [class~="bg-[#2563EB]"], [class~="bg-[#171715]"], [class~="bg-[#20201e]"]):hover {
+  background-color: #dcdcdc !important;
+}
+
+html.old-admin-dark.velo-admin-surface :is(main, body > [role="dialog"]) :is(button, a):is([class~="bg-[#303030]"], [class~="bg-[#2563EB]"], [class~="bg-[#171715]"], [class~="bg-[#20201e]"]) :is(span, svg) {
+  color: inherit !important;
+}
+
+.old-admin-dark main,
+.old-admin-dark main * {
+  scrollbar-color: #4a4a4a transparent;
+}
+
+.old-admin-dark main::-webkit-scrollbar-track,
+.old-admin-dark main ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.old-admin-dark main::-webkit-scrollbar-thumb,
+.old-admin-dark main ::-webkit-scrollbar-thumb {
+  background-color: #4a4a4a;
+}
+
+.old-admin-dark :is(aside, main) :is(button, a):focus-visible {
+  outline: 2px solid #7484ff;
+  outline-offset: -2px;
+}
+
+/* A busca abre dentro do menu, fora do alcance das regras de main e das janelas. */
+.old-admin-dark aside [role="dialog"] {
+  color-scheme: dark;
+}
+
+/* Ícone e calendário dos campos de data são do navegador e seguem o esquema de cor. */
+.old-admin-dark :is(aside, main, body > [role="dialog"]) :is(input, select, textarea) {
+  color-scheme: dark;
+}

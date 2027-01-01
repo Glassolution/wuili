@@ -22,7 +22,7 @@ describe("painel antigo", () => {
       </MemoryRouter>,
     );
     const raiz = getByTestId("pagina").closest(RAIZ);
-    expect(raiz).toHaveAttribute("data-admin-theme", "light");
+    expect(raiz).toHaveAttribute("data-admin-theme", "dark");
     expect(raiz).toHaveAttribute("data-admin-mode", "painel");
     expect(raiz).toHaveClass("contents");
     expect(getByTestId("barra").closest(".velo-admin-root")).toBeNull();

@@ -244,13 +244,13 @@ const AdminTrackingPage = () => {
           <div className="h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={trafficData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f1ee" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#363636" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
                 <Tooltip />
                 <Legend />
-                <Area type="monotone" dataKey="usuarios" name="Usuários" stroke="#2563EB" fill="#dbeafe" />
-                <Area type="monotone" dataKey="sessoes" name="Sessões" stroke="#0f766e" fill="#ccfbf1" />
+                <Area type="monotone" dataKey="usuarios" name="Usuários" stroke="#2563EB" fill="#2563EB" fillOpacity={0.18} />
+                <Area type="monotone" dataKey="sessoes" name="Sessões" stroke="#0f766e" fill="#0f766e" fillOpacity={0.18} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -261,7 +261,7 @@ const AdminTrackingPage = () => {
             <div className="h-[240px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={trafficData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f1ee" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#363636" />
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                   <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
                   <Tooltip />
@@ -277,7 +277,7 @@ const AdminTrackingPage = () => {
             <div className="h-[240px]">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={payingData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f1ee" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#363636" />
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                   <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
                   <Tooltip />

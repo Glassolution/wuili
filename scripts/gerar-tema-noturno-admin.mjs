@@ -15,8 +15,12 @@
  * As regras só valem com o tema noturno ligado e fora das telas que já têm
  * cores próprias ([data-admin-native]).
  *
+ * Gera também src/styles/admin-old-dark-classes.css: o painel antigo é sempre
+ * escuro (OldAdminShell), com os cinzas do painel atual (admin-painel.css).
+ *
  * Rode de novo sempre que uma página do admin ganhar cores novas:
  *   node scripts/gerar-tema-noturno-admin.mjs
+ *   node scripts/gerar-tema-noturno-admin.mjs --antigo   (só o painel antigo)
  */
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -162,5 +166,68 @@ for (const cls of [...found].sort()) {
 const header = `/* Gerado por scripts/gerar-tema-noturno-admin.mjs — não edite à mão.
    Versão noturna das cores fixas das páginas antigas do admin
    (${found.size} classes encontradas, ${rules.length} regras). */\n\n`;
-writeFileSync(join(root, OUTPUT), header + rules.join("\n\n") + "\n");
-console.log(`${OUTPUT}: ${rules.length} regras a partir de ${found.size} classes em ${files.length} arquivos.`);
+if (!process.argv.includes("--antigo")) {
+  writeFileSync(join(root, OUTPUT), header + rules.join("\n\n") + "\n");
+  console.log(`${OUTPUT}: ${rules.length} regras a partir de ${found.size} classes em ${files.length} arquivos.`);
+}
+
+// ---------- painel antigo (sempre escuro) ----------
+
+const OLD_OUTPUT = "src/styles/admin-old-dark-classes.css";
+const OLD_SCOPE = '.old-admin-dark :is(main, body > [role="dialog"])';
+const OLD_EXTRA = ["src/components/support", "src/components/dashboard/MlConnectedAccount.tsx"];
+
+const tsxIn = (dir) =>
+  readdirSync(join(root, dir))
+    .filter((name) => name.endsWith(".tsx") && !name.includes(".test."))
+    .map((name) => join(root, dir, name));
+const oldFiles = [...SOURCE_DIRS, OLD_EXTRA[0]].flatMap(tsxIn).concat(join(root, OLD_EXTRA[1]));
+
+const oldDarkFor = (kind, hex, alpha) => {
+  const rgb = hexToRgb(hex);
+  const [h, s, l] = rgbToHsl(rgb);
+  const fade = (value) => (alpha === null ? value : `rgb(${hexToRgb(value).join(" ")} / ${alpha})`);
+  if (kind === "bg" && isNeutral(rgb, "bg")) {
+    if (l < 0.25) return alpha === null ? "#3a3a3a" : null; // com transparência é véu de janela: fica como está
+    if (alpha !== null && alpha < 0.5) return null; // branco translúcido sobre peça escura
+    if (l >= 0.985) return fade("#262626");
+    if (l >= 0.955) return fade("#2c2c2c");
+    if (l >= 0.9) return fade("#333333");
+    if (l >= 0.75) return fade("#3d3d3d");
+    return null;
+  }
+  if (kind === "bg") {
+    if (l < 0.75) return null;
+    return hsla(h, Math.min(s, 0.8), 0.6, +((l >= 0.9 ? 0.15 : 0.24) * (alpha ?? 1)).toFixed(3));
+  }
+  if (kind === "text") {
+    if (l > 0.97) return null;
+    if (isNeutral(rgb, "text")) return l < 0.25 ? "#f1f1f1" : l < 0.33 ? "#d4d4d4" : "#a8a8a8";
+    return l < 0.7 ? hsl(h, Math.min(Math.max(s, 0.55), 0.9), 0.74) : null;
+  }
+  if (isNeutral(rgb, "border")) return alpha !== null && l > 0.97 ? null : l >= 0.9 ? "#363636" : l >= 0.7 ? "#444444" : "#6a6a6a";
+  return l >= 0.75 ? hsla(h, Math.min(s, 0.8), 0.6, 0.32) : null;
+};
+
+const oldFound = new Set();
+for (const file of oldFiles) {
+  for (const match of readFileSync(file, "utf8").matchAll(CLASS_RE)) oldFound.add(match[0]);
+}
+const oldRules = [];
+for (const cls of [...oldFound].sort()) {
+  const [, hover, kind, token, rawAlpha] = new RegExp(CLASS_RE.source).exec(cls);
+  const hex = resolveColor(token);
+  if (!hex) continue;
+  const alpha = rawAlpha === undefined ? null : rawAlpha.startsWith("[") ? Number(rawAlpha.slice(1, -1)) : Number(rawAlpha) / 100;
+  const value = oldDarkFor(kind, hex, alpha);
+  if (!value) continue;
+  // Vale também dentro de [data-admin-native]: aqui não existe tema claro para preservar.
+  const selector = `${OLD_SCOPE} .${escapeClass(cls)}${hover ? ":hover" : ""}`;
+  const property = kind === "bg" ? "background-color" : kind === "text" ? "color" : "border-color";
+  oldRules.push(`${selector}${kind === "divide" ? " > :not([hidden]) ~ :not([hidden])" : ""} {\n  ${property}: ${value} !important;\n}`);
+}
+writeFileSync(
+  join(root, OLD_OUTPUT),
+  `/* Gerado por scripts/gerar-tema-noturno-admin.mjs — não edite à mão.\n   Cores escuras do painel antigo (${oldRules.length} regras). */\n\n${oldRules.join("\n\n")}\n`,
+);
+console.log(`${OLD_OUTPUT}: ${oldRules.length} regras a partir de ${oldFound.size} classes em ${oldFiles.length} arquivos.`);

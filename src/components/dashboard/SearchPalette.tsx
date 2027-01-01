@@ -108,19 +108,26 @@ export const SearchPalette = ({
   open,
   onClose,
   isAdmin,
+  adminPages,
 }: {
   open: boolean;
   onClose: () => void;
   isAdmin: boolean;
+  /** Lista própria de telas do admin (painel antigo): vem primeiro, no lugar da curta. */
+  adminPages?: SearchItem[];
 }) => {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const items = useMemo(
-    () => (isAdmin ? [...defaultItems, ...adminItems] : defaultItems),
-    [isAdmin],
+    () => {
+      if (!isAdmin) return defaultItems;
+      return adminPages ? [...adminPages, ...defaultItems] : [...defaultItems, ...adminItems];
+    },
+    [adminPages, isAdmin],
   );
 
   const filtered = useMemo(() => {
@@ -146,16 +153,21 @@ export const SearchPalette = ({
 
   useEffect(() => {
     if (!open) return;
+    // A escolhida pelo teclado nunca fica fora da parte visível da lista.
+    const select = (next: number) => {
+      setIndex(next);
+      listRef.current?.children[next]?.scrollIntoView({ block: "nearest" });
+    };
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        setIndex((i) => Math.min(i + 1, Math.max(filtered.length - 1, 0)));
+        select(Math.min(index + 1, Math.max(filtered.length - 1, 0)));
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
-        setIndex((i) => Math.max(i - 1, 0));
+        select(Math.max(index - 1, 0));
       } else if (e.key === "Enter") {
         e.preventDefault();
         const chosen = filtered[index];
@@ -186,7 +198,7 @@ export const SearchPalette = ({
           />
           <span style={styles.esc}>esc</span>
         </div>
-        <div style={styles.list}>
+        <div ref={listRef} style={styles.list}>
           {filtered.length === 0 ? (
             <div style={styles.empty}>Nenhum resultado para “{query}”.</div>
           ) : (

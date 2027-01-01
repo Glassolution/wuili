@@ -4,28 +4,21 @@ import { Navigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
-  Activity,
   AlertTriangle,
   Pause,
   Play,
   Archive,
   ArrowLeft,
   Bug,
-  CalendarDays,
   CheckCircle2,
   ChevronDown,
-  Clock3,
   CreditCard,
-  Hash,
+  Ellipsis,
   HandCoins,
-  Inbox,
   Loader2,
   Lock,
-  Mail,
   MessageCircle,
-  MonitorSmartphone,
-  MoreHorizontal,
-  Paperclip,
+  Plus,
   Pencil,
   Plug,
   RefreshCcw,
@@ -33,7 +26,7 @@ import {
   Copy,
   Route,
   Search,
-  Send,
+  ArrowUp,
   Stethoscope,
   Trash2,
   UserCircle2,
@@ -139,51 +132,45 @@ type RedirectDraft = {
 
 const CATEGORY_META: Record<
   TicketCategory,
-  { label: string; icon: LucideIcon; dot: string; badge: string }
+  { label: string; icon: LucideIcon; dot: string }
 > = {
   financeiro: {
     label: "Financeiro",
     icon: CreditCard,
     dot: "bg-[#64748b]",
-    badge: "border-[#dfe4ea] bg-[#f4f6f8] text-[#596273]",
   },
   bug: {
     label: "Bug / Erro",
     icon: Bug,
     dot: "bg-[#ef5b67]",
-    badge: "border-[#f5d6d9] bg-[#fff2f3] text-[#b8434d]",
   },
   integracao: {
     label: "Integração",
     icon: Plug,
     dot: "bg-[#4f7cff]",
-    badge: "border-[#d9e2ff] bg-[#f1f5ff] text-[#4164c7]",
   },
   conta: {
     label: "Conta",
     icon: UserCircle2,
     dot: "bg-[#8b6ee8]",
-    badge: "border-[#e4def7] bg-[#f7f4ff] text-[#7158bd]",
   },
   reembolso: {
     label: "Reembolso",
     icon: Archive,
     dot: "bg-[#e49a31]",
-    badge: "border-[#f1dfbf] bg-[#fff8e9] text-[#a46a17]",
   },
   outros: {
     label: "Outros",
     icon: AlertTriangle,
     dot: "bg-[#8a8f98]",
-    badge: "border-[#e2e3e5] bg-[#f5f5f5] text-[#686d76]",
   },
 };
 
-const VIEW_OPTIONS: Array<{ value: TicketView; label: string }> = [
-  { value: "all", label: "Todos" },
-  { value: "new", label: "Novos" },
-  { value: "in_progress", label: "Em andamento" },
-  { value: "human", label: "Precisa de humano" },
+const VIEW_OPTIONS: Array<{ value: TicketView; label: string; short: string }> = [
+  { value: "all", label: "Todos", short: "Todos" },
+  { value: "new", label: "Novos", short: "Novos" },
+  { value: "in_progress", label: "Em andamento", short: "Andamento" },
+  { value: "human", label: "Precisa de humano", short: "Humano" },
 ];
 
 const STATUS_OPTIONS: Array<{ value: TicketStatusFilter; label: string }> = [
@@ -887,7 +874,7 @@ const AdminSupportPage = () => {
   return (
     <OldAdminShell active="support" userId={user.id} fullBleed>
       <>
-        <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#f7f7f5] lg:grid lg:grid-cols-[300px_minmax(0,1fr)_300px]">
+        <div className="flex h-full min-h-0 flex-col overflow-hidden text-[#303030] lg:grid lg:grid-cols-[290px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[290px_minmax(0,1fr)_290px]">
           <MobileSupportTabs
             active={mobilePanel}
             hasTicket={!!openTicket}
@@ -896,7 +883,6 @@ const AdminSupportPage = () => {
           />
           <TicketInbox
             tickets={visibleTickets}
-            openCount={ticketPage?.openCount ?? 0}
             counts={ticketPage?.counts}
             hasMore={(ticketPage?.total ?? 0) > tickets.length}
             onLoadMore={() => setTicketLimit((limit) => limit + 50)}
@@ -973,7 +959,7 @@ const AdminSupportPage = () => {
             messageActionPending={editMessage.isPending || deleteMessage.isPending || sendRedirect.isPending}
             chatEndRef={chatEndRef}
             onShowCustomerMobile={() => setMobilePanel("customer")}
-            className={mobilePanel === "conversation" ? "flex" : "hidden lg:flex"}
+            className={mobilePanel === "conversation" ? "flex" : mobilePanel === "customer" ? "hidden xl:flex" : "hidden lg:flex"}
           />
 
           <CustomerContextPanel
@@ -984,7 +970,7 @@ const AdminSupportPage = () => {
             previousTicketCount={previousTicketCount}
             onDirectRefund={(ticket, customer) => setDirectRefundTarget({ ticket, customer })}
             onBackMobile={() => setMobilePanel("conversation")}
-            className={mobilePanel === "customer" ? "flex" : "hidden lg:flex"}
+            className={mobilePanel === "customer" ? "flex" : "hidden xl:flex"}
           />
         </div>
 
@@ -992,7 +978,7 @@ const AdminSupportPage = () => {
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/35 p-4 backdrop-blur-[2px]">
             <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_24px_80px_rgba(15,23,42,0.22)]">
               <div className="flex items-start gap-3">
-                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EFF6FF] text-[#2563EB]">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-[#f1f1f1] text-[#303030]">
                   <HandCoins size={19} strokeWidth={2} />
                 </div>
                 <div className="min-w-0">
@@ -1003,7 +989,7 @@ const AdminSupportPage = () => {
                 </div>
               </div>
 
-              <div className="mt-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-4 py-3 text-[12px] text-[#475569]">
+              <div className="mt-4 rounded-[10px] bg-[#f7f7f7] px-4 py-3 text-[12.5px] text-[#4a4a4a]">
                 <p className="font-semibold text-[#171715]">{directRefundTarget.customer.name || "Cliente sem nome"}</p>
                 <p className="mt-0.5">{directRefundTarget.customer.email || "E-mail não informado"}</p>
                 <p className="mt-2 text-[11px] text-[#64748B]">Ticket #{directRefundTarget.ticket.id.slice(0, 8)}</p>
@@ -1014,7 +1000,7 @@ const AdminSupportPage = () => {
                   type="button"
                   onClick={() => setDirectRefundTarget(null)}
                   disabled={directRefund.isPending}
-                  className="inline-flex h-10 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white px-4 text-[12px] font-semibold text-[#475569] transition hover:border-[#CBD5E1] hover:bg-[#F8FAFC] disabled:opacity-60"
+                  className="inline-flex h-10 items-center justify-center rounded-[10px] border border-[#e3e3e3] bg-white px-4 text-[13px] font-medium transition hover:bg-[#f7f7f7] disabled:opacity-60"
                 >
                   Cancelar
                 </button>
@@ -1022,7 +1008,7 @@ const AdminSupportPage = () => {
                   type="button"
                   onClick={() => directRefund.mutate(directRefundTarget)}
                   disabled={directRefund.isPending}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 text-[12px] font-semibold text-white shadow-[0_10px_24px_rgba(37,99,235,0.22)] transition hover:bg-[#1D4ED8] disabled:opacity-70"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#303030] px-4 text-[13px] font-medium text-white transition hover:bg-[#1a1a1a] disabled:opacity-70"
                 >
                   {directRefund.isPending ? <Loader2 size={14} className="animate-spin" /> : <HandCoins size={14} />}
                   Confirmar reembolso
@@ -1070,7 +1056,6 @@ const RedirectShortcutModal = ({
       <div className="w-full max-w-[560px] overflow-hidden rounded-[18px] border border-[#E5E7EB] bg-white shadow-[0_24px_80px_rgba(15,23,42,0.22)]">
         <div className="flex items-start justify-between gap-4 border-b border-[#EEF2F7] px-5 py-4">
           <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#2563EB]">Redirecionar usuário</p>
             <h2 className="mt-1 text-[16px] font-semibold tracking-[-0.02em] text-[#111827]">Enviar atalho na conversa</h2>
             <p className="mt-1 max-w-sm truncate text-[11px] text-[#64748B]">
               Referência: {preview || "mensagem sem texto"}
@@ -1090,14 +1075,14 @@ const RedirectShortcutModal = ({
         <div className="space-y-4 px-5 py-4">
           <section>
             <div className="mb-2 flex items-center justify-between gap-3">
-              <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[#8A93A3]">Destino</span>
+              <span className="text-[12.5px] font-medium text-[#4a4a4a]">Destino</span>
               {selectedPreset ? (
                 <span className="truncate rounded-full bg-[#EEF4FF] px-2.5 py-1 text-[10px] font-bold text-[#2563EB]">
                   {selectedPreset.label}
                 </span>
               ) : null}
             </div>
-            <div className="grid max-h-[230px] grid-cols-2 gap-1.5 overflow-y-auto rounded-[14px] border border-[#E5EAF3] bg-[#F8FAFC] p-1.5 sm:grid-cols-3">
+            <div className="grid max-h-[230px] grid-cols-2 gap-1.5 overflow-y-auto rounded-[14px] bg-[#f7f7f7] p-1.5 sm:grid-cols-3">
               {REDIRECT_OPTIONS.map((option) => {
                 const selected = option.url === draft.url;
                 return (
@@ -1107,8 +1092,8 @@ const RedirectShortcutModal = ({
                     onClick={() => onChange({ ...draft, label: option.label, url: option.url })}
                     className={`min-h-10 rounded-[10px] px-3 py-2 text-left text-[12px] font-semibold transition ${
                       selected
-                        ? "bg-[#2563EB] text-white shadow-[0_8px_18px_rgba(37,99,235,0.22)]"
-                        : "bg-white text-[#334155] hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
+                        ? "bg-[#303030] text-white"
+                        : "bg-white text-[#303030] hover:bg-[#ebebeb]"
                     }`}
                   >
                     {option.label}
@@ -1120,32 +1105,32 @@ const RedirectShortcutModal = ({
 
           <div className="grid gap-3 sm:grid-cols-[0.85fr_1.15fr]">
             <label className="block">
-              <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[#8A93A3]">Texto do botão</span>
+              <span className="text-[12.5px] font-medium text-[#4a4a4a]">Texto do botão</span>
               <input
                 value={draft.label}
                 onChange={(event) => onChange({ ...draft, label: event.target.value })}
                 placeholder="Abrir pedidos"
-                className="mt-1.5 h-10 w-full rounded-[11px] border border-[#DDE4EF] bg-white px-3 text-[12.5px] font-semibold text-[#111827] outline-none transition placeholder:text-[#A7B0BE] focus:border-[#93B4FF] focus:ring-2 focus:ring-[#DBEAFE]"
+                className="mt-1.5 h-10 w-full rounded-[11px] border border-[#e3e3e3] bg-white px-3 text-[12.5px] font-semibold text-[#111827] outline-none transition placeholder:text-[#A7B0BE] focus:border-[#8a8a8a]"
               />
             </label>
             <label className="block">
-              <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[#8A93A3]">Link interno</span>
+              <span className="text-[12.5px] font-medium text-[#4a4a4a]">Link interno</span>
               <input
                 value={draft.url}
                 onChange={(event) => onChange({ ...draft, url: event.target.value })}
                 placeholder="/dashboard/pedidos"
-                className="mt-1.5 h-10 w-full rounded-[11px] border border-[#DDE4EF] bg-white px-3 text-[12.5px] font-semibold text-[#111827] outline-none transition placeholder:text-[#A7B0BE] focus:border-[#93B4FF] focus:ring-2 focus:ring-[#DBEAFE]"
+                className="mt-1.5 h-10 w-full rounded-[11px] border border-[#e3e3e3] bg-white px-3 text-[12.5px] font-semibold text-[#111827] outline-none transition placeholder:text-[#A7B0BE] focus:border-[#8a8a8a]"
               />
             </label>
           </div>
 
           <label className="block">
-            <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[#8A93A3]">Mensagem curta</span>
+            <span className="text-[12.5px] font-medium text-[#4a4a4a]">Mensagem curta</span>
             <input
               value={draft.note}
               onChange={(event) => onChange({ ...draft, note: event.target.value })}
               placeholder="Use este atalho para ir direto para a página certa."
-              className="mt-1.5 h-10 w-full rounded-[11px] border border-[#DDE4EF] bg-white px-3 text-[12.5px] text-[#111827] outline-none transition placeholder:text-[#A7B0BE] focus:border-[#93B4FF] focus:ring-2 focus:ring-[#DBEAFE]"
+              className="mt-1.5 h-10 w-full rounded-[11px] border border-[#e3e3e3] bg-white px-3 text-[12.5px] text-[#111827] outline-none transition placeholder:text-[#A7B0BE] focus:border-[#8a8a8a]"
             />
           </label>
         </div>
@@ -1155,7 +1140,7 @@ const RedirectShortcutModal = ({
             type="button"
             onClick={onClose}
             disabled={sending}
-            className="inline-flex h-10 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white px-4 text-[12px] font-semibold text-[#475569] transition hover:border-[#CBD5E1] hover:bg-[#F8FAFC] disabled:opacity-60"
+            className="inline-flex h-10 items-center justify-center rounded-[10px] border border-[#e3e3e3] bg-white px-4 text-[13px] font-medium transition hover:bg-[#f7f7f7] disabled:opacity-60"
           >
             Cancelar
           </button>
@@ -1163,7 +1148,7 @@ const RedirectShortcutModal = ({
             type="button"
             onClick={onSend}
             disabled={sending || !canSend}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 text-[12px] font-semibold text-white shadow-[0_10px_24px_rgba(37,99,235,0.22)] transition hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-[#303030] px-4 text-[13px] font-medium text-white transition hover:bg-[#1a1a1a] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {sending ? <Loader2 size={14} className="animate-spin" /> : <Route size={14} />}
             Enviar atalho
@@ -1192,8 +1177,8 @@ const MobileSupportTabs = ({
   ];
 
   return (
-    <div className="shrink-0 border-b border-[#e1e1dd] bg-[#f7f7f5] px-3 py-2 lg:hidden">
-      <div className="grid grid-cols-3 gap-1 rounded-[12px] border border-[#deded9] bg-white p-1 shadow-[0_1px_2px_rgba(20,20,16,0.035)]">
+    <div className="shrink-0 border-b border-[#e3e3e3] px-3 py-2 lg:hidden">
+      <div className="grid grid-cols-3 gap-1 rounded-[10px] bg-[#f1f1f1] p-1">
         {items.map((item) => {
           const selected = active === item.value;
           return (
@@ -1202,13 +1187,13 @@ const MobileSupportTabs = ({
               type="button"
               onClick={() => onChange(item.value)}
               disabled={item.disabled}
-              className={`flex h-9 min-w-0 items-center justify-center gap-1 rounded-[9px] px-2 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                selected ? "bg-[#20201e] text-white" : "text-[#686862] hover:bg-[#f1f1ee] hover:text-[#20201e]"
+              className={`flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                selected ? "bg-white text-[#303030] shadow-[0_1px_2px_rgba(26,26,26,0.12)]" : "text-[#616161]"
               }`}
             >
               <span className="truncate">{item.label}</span>
               {item.count && item.count > 0 ? (
-                <span className={`rounded-full px-1.5 text-[9px] ${selected ? "bg-white/18 text-white" : "bg-[#ecece8] text-[#5d5d57]"}`}>
+                <span className={`rounded-[5px] bg-[#1d4ed8] px-1.5 text-[11px] leading-[18px] text-white`}>
                   {item.count > 99 ? "99+" : item.count}
                 </span>
               ) : null}
@@ -1222,7 +1207,6 @@ const MobileSupportTabs = ({
 
 const TicketInbox = ({
   tickets,
-  openCount,
   counts,
   hasMore,
   onLoadMore,
@@ -1240,7 +1224,6 @@ const TicketInbox = ({
   className = "flex",
 }: {
   tickets: AdminTicket[];
-  openCount: number;
   counts?: Record<TicketView, number>;
   hasMore: boolean;
   onLoadMore: () => void;
@@ -1257,82 +1240,65 @@ const TicketInbox = ({
   onDateFilter: (value: TicketDateFilter) => void;
   className?: string;
 }) => (
-  <aside className={`${className} min-h-0 flex-1 flex-col border-r border-[#e4e4e0] bg-[#fafaf9] lg:flex-none`}>
-    <div className="border-b border-[#e7e7e3] px-3 pb-3 pt-3 sm:px-4 sm:pt-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[#deded9] bg-white text-[#333330] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-            <Inbox size={16} strokeWidth={1.8} />
-          </div>
-          <div>
-            <h1 className="text-[15px] font-semibold tracking-[-0.02em] text-[#1d1d1b]">Caixa de entrada</h1>
-            <p className="text-[10.5px] text-[#969690]">
-              {openCount} tickets abertos
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <label className="mt-3 flex h-9 items-center gap-2 rounded-[9px] border border-[#deded9] bg-white px-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)] focus-within:border-[#aeb9d6] focus-within:ring-2 focus-within:ring-[#dfe6f8]">
-        <Search size={14} className="text-[#9a9a94]" />
+  <aside className={`${className} min-h-0 flex-1 flex-col border-r border-[#e3e3e3] lg:flex-none`}>
+    <div className="px-4 pt-4">
+      <h1 className="text-[18px] font-semibold tracking-[-0.03em]">Suporte</h1>
+      <label className="mt-3 flex h-10 items-center gap-2 rounded-[10px] border border-[#e3e3e3] bg-white px-3 focus-within:border-[#8a8a8a]">
+        <Search size={15} className="shrink-0 text-[#616161]" />
         <input
           value={search}
           onChange={(event) => onSearch(event.target.value)}
           placeholder="Buscar cliente ou motivo"
-          className="min-w-0 flex-1 bg-transparent text-[12px] text-[#252522] outline-none placeholder:text-[#a0a09a]"
+          className="min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-[#757575] lg:text-[13px]"
         />
       </label>
-
-      <div className="mt-3 flex gap-1 overflow-x-auto">
-        {VIEW_OPTIONS.map((option) => {
-          const count = counts?.[option.value] ?? 0;
-          return (
-            <button
-              key={option.value}
-              onClick={() => onView(option.value)}
-              className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-[10.5px] font-medium transition ${
-                view === option.value
-                  ? "bg-[#e9eefc] text-[#315cc4]"
-                  : "text-[#777772] hover:bg-[#f0f0ed] hover:text-[#252522]"
-              }`}
-            >
-              {option.label} <span className="ml-0.5 opacity-65">{count}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <FilterDropdown
-          label="Filtrar por período"
-          value={dateFilter}
-          options={DATE_OPTIONS}
-          onChange={onDateFilter}
-        />
-        <FilterDropdown
-          label="Filtrar por status"
-          value={statusFilter}
-          options={STATUS_OPTIONS}
-          onChange={onStatusFilter}
-        />
-      </div>
     </div>
 
-    <div className="flex items-center justify-between border-b border-[#e8e8e4] px-3 py-2.5 sm:px-4">
-      <span className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#999993]">Conversas</span>
-      <span className="flex items-center gap-1 text-[10px] text-[#8b8b85]">
-        Recentes <ChevronDown size={11} />
-      </span>
+    <div className="mt-3 grid grid-cols-4 border-b border-[#e3e3e3] px-2" role="group" aria-label="Filtrar a fila">
+      {VIEW_OPTIONS.map((option) => {
+        const selected = view === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => onView(option.value)}
+            aria-pressed={selected}
+            aria-label={`${option.label}: ${counts?.[option.value] ?? 0}`}
+            title={option.label}
+            className={`relative flex min-w-0 flex-col items-center pb-2.5 pt-1.5 transition ${selected ? "text-[#303030]" : "text-[#616161] hover:text-[#303030]"}`}
+          >
+            <span className="text-[16px] font-semibold leading-5 tabular-nums">{counts?.[option.value] ?? 0}</span>
+            <span className="text-[11.5px] leading-4">{option.short}</span>
+            {selected ? <span className="absolute inset-x-2 -bottom-px h-[2px] rounded-full bg-[#4f6bff]" /> : null}
+          </button>
+        );
+      })}
     </div>
 
-    <div className="velo-scroll-oculto min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <div className="flex items-center justify-between gap-2 px-2.5 pt-2">
+      <FilterDropdown
+        label="Filtrar por status"
+        value={statusFilter}
+        options={STATUS_OPTIONS}
+        onChange={onStatusFilter}
+      />
+      <FilterDropdown
+        label="Filtrar por período"
+        value={dateFilter}
+        options={DATE_OPTIONS}
+        onChange={onDateFilter}
+        alignRight
+      />
+    </div>
+
+    <div className="velo-scroll-oculto min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2 pt-1">
       {loading ? (
         <TicketListSkeleton />
       ) : tickets.length === 0 ? (
         <div className="flex h-full min-h-[320px] flex-col items-center justify-center px-8 text-center">
           <MessageCircle size={23} strokeWidth={1.5} className="text-[#b0b0aa]" />
-          <p className="mt-3 text-[12px] font-medium text-[#53534f]">Nenhuma conversa encontrada</p>
-          <p className="mt-1 text-[10.5px] leading-4 text-[#999993]">Ajuste a busca ou aguarde um novo chamado.</p>
+          <p className="mt-3 text-[13.5px] font-medium">Nenhuma conversa encontrada</p>
+          <p className="mt-1 text-[12.5px] leading-5 text-[#616161]">Ajuste a busca ou aguarde um novo chamado.</p>
         </div>
       ) : (
         <>
@@ -1347,7 +1313,7 @@ const TicketInbox = ({
           {hasMore && (
             <button
               onClick={onLoadMore}
-              className="w-full py-3 text-[11px] font-medium text-[#315cc4] hover:bg-[#f0f0ed]"
+              className="mt-1 h-10 w-full rounded-[10px] text-[13px] font-medium text-[#1d4ed8] hover:bg-[#f7f7f7]"
             >
               Carregar mais conversas
             </button>
@@ -1362,7 +1328,7 @@ const TicketInbox = ({
 const SupportMlAccount = ({ userId }: { userId: string }) => {
   const account = useMlAccountInfo(true, userId);
   return (
-    <div className="px-1 py-1">
+    <div>
       <MlConnectedAccount info={account.data} loading={account.isLoading} failed={account.isError} compact />
     </div>
   );
@@ -1389,10 +1355,10 @@ const CustomerContextPanel = ({
 }) => {
   if (!ticket) {
     return (
-      <aside className={`${className} min-h-0 flex-1 items-center justify-center border-l border-[#e4e4e0] bg-[#fafaf9] px-8 text-center lg:flex-none`}>
+      <aside className={`${className} min-h-0 flex-1 items-center justify-center border-l border-[#e3e3e3] px-8 text-center lg:flex-none`}>
         <div>
           <UserCircle2 size={24} strokeWidth={1.4} className="mx-auto text-[#afafa9]" />
-          <p className="mt-3 text-[11px] leading-5 text-[#8d8d87]">Selecione um atendimento para visualizar os dados do cliente.</p>
+          <p className="mt-3 text-[12.5px] leading-5 text-[#616161]">Selecione um atendimento para visualizar os dados do cliente.</p>
         </div>
       </aside>
     );
@@ -1417,69 +1383,60 @@ const CustomerContextPanel = ({
   );
 
   return (
-    <aside className={`${className} min-h-0 flex-1 flex-col overflow-y-auto border-l border-[#e4e4e0] bg-[#fafaf9] lg:flex-none`}>
-      <div className="border-b border-[#e6e6e2] bg-white px-4 py-4 sm:px-5 sm:py-5">
+    <aside className={`${className} min-h-0 flex-1 velo-scroll-oculto flex-col overflow-y-auto border-l border-[#e3e3e3] lg:flex-none`}>
+      <div className="px-5 pb-5 pt-4">
         <button
           type="button"
           onClick={onBackMobile}
-          className="mb-3 inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#deded9] bg-white px-2.5 text-[10.5px] font-semibold text-[#5f5f59] shadow-[0_1px_2px_rgba(0,0,0,0.03)] lg:hidden"
+          className="mb-4 inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-[#e3e3e3] bg-white px-3 text-[12.5px] font-medium transition hover:bg-[#f7f7f7] xl:hidden"
         >
-          <ArrowLeft size={13} />
-          Conversa
+          <ArrowLeft size={14} />
+          Voltar à conversa
         </button>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex items-center gap-3">
           <Avatar name={data.name} email={data.email} image={data.avatar_url} size="lg" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-semibold tracking-[-0.01em] text-[#252522]">
-              {data.name || "Usuário sem nome"}
-            </p>
-            <p className="mt-0.5 truncate text-[9.5px] text-[#969690]">Cliente Velo</p>
+            <p className="truncate text-[15px] font-semibold tracking-[-0.02em]">{data.name || "Usuário sem nome"}</p>
+            <p className="mt-0.5 truncate text-[12.5px] text-[#616161]" title={data.email || undefined}>{data.email || "E-mail não informado"}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => onDirectRefund(ticket, data)}
-            disabled={refunding || loading}
-            className="inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#d8e5ff] bg-[#eef5ff] px-2.5 text-[10.5px] font-semibold text-[#2563EB] transition hover:border-[#2563EB] hover:bg-[#dbeafe] sm:h-8 sm:w-auto"
-            title="Abrir reembolsos deste cliente"
-          >
-            {refunding ? <Loader2 size={13} className="animate-spin" /> : <HandCoins size={13} strokeWidth={2.1} />}
-            Dar reembolso
-          </button>
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="inline-flex rounded-[6px] border border-[#dce3f5] bg-[#f2f5fd] px-2 py-1 text-[9px] font-semibold text-[#52699f]">
-            Plano {formatPlan(data.plan)}
-          </span>
-          <span className={`inline-flex rounded-[6px] border px-2 py-1 text-[9px] font-semibold ${subscriptionActive ? "border-[#d9ead4] bg-[#f1f8ee] text-[#4f8247]" : "border-[#e4e4df] bg-[#f5f5f3] text-[#767670]"}`}>
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11.5px] font-medium">
+          <span className="rounded-[6px] bg-[#f1f1f1] px-2 py-1 text-[#4a4a4a]">Plano {formatPlan(data.plan)}</span>
+          <span className={`rounded-[6px] px-2 py-1 ${subscriptionActive ? "bg-[#e8f5ee] text-[#0c6b44]" : "bg-[#f1f1f1] text-[#616161]"}`}>
             {formatSubscriptionStatus(data.subscription_status)}
           </span>
           {data.cancel_at_period_end && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning/10 px-2 py-1 text-[9px] font-semibold text-foreground">
-              <CheckCircle2 size={11} className="shrink-0 text-warning" />
-              Renovação cancelada
-            </span>
+            <span className="rounded-[6px] bg-[#fff4df] px-2 py-1 text-[#8a5300]">Renovação cancelada</span>
           )}
         </div>
         {data.cancel_at_period_end && subscriptionActive && data.current_period_end && (
-          <p className="mt-2 text-[10px] text-muted-foreground">
+          <p className="mt-2 text-[12px] text-[#616161]">
             Acesso até {new Date(data.current_period_end).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
           </p>
         )}
+        <button
+          type="button"
+          onClick={() => onDirectRefund(ticket, data)}
+          disabled={refunding || loading}
+          className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] border border-[#e3e3e3] bg-white text-[13px] font-medium shadow-[0_1px_0_rgba(26,26,26,0.07)] transition hover:bg-[#f7f7f7] disabled:opacity-60"
+        >
+          {refunding ? <Loader2 size={14} className="animate-spin" /> : <HandCoins size={15} strokeWidth={1.8} />}
+          Dar reembolso
+        </button>
       </div>
 
-      <div className="space-y-3 p-3 sm:p-4">
+      <div className="border-t border-[#e3e3e3]">
         <ContextCard title="Informações do cliente">
-          <ContextRow icon={Mail} label="E-mail" value={data.email || "Não informado"} breakValue />
-          <ContextRow icon={CalendarDays} label="Cliente há" value={elapsedTime(data.customer_since)} />
-          <ContextRow icon={Activity} label="Última atividade" value={relativeTime(data.last_seen_at)} />
-          <ContextRow icon={MonitorSmartphone} label="Dispositivo" value={formatDevice(data.user_agent)} />
+          <ContextRow label="Cliente há" value={elapsedTime(data.customer_since)} />
+          <ContextRow label="Última atividade" value={relativeTime(data.last_seen_at)} />
+          <ContextRow label="Dispositivo" value={formatDevice(data.user_agent)} />
         </ContextCard>
 
         <ContextCard title="Assinatura">
-          <ContextRow icon={CreditCard} label="Plano atual" value={formatPlan(data.plan)} />
-          <ContextRow icon={CheckCircle2} label="Status" value={formatSubscriptionStatus(data.subscription_status)} />
-          <ContextRow icon={Clock3} label="Assinante há" value={elapsedTime(data.subscription_started_at)} />
-          <ContextRow icon={CreditCard} label="Método de pagamento" value={formatPaymentMethod(data.payment_method)} />
+          <ContextRow label="Plano atual" value={formatPlan(data.plan)} />
+          <ContextRow label="Status" value={formatSubscriptionStatus(data.subscription_status)} />
+          <ContextRow label="Assinante há" value={elapsedTime(data.subscription_started_at)} />
+          <ContextRow label="Método de pagamento" value={formatPaymentMethod(data.payment_method)} />
         </ContextCard>
 
         <ContextCard title="Conta do Mercado Livre">
@@ -1487,17 +1444,17 @@ const CustomerContextPanel = ({
         </ContextCard>
 
         <ContextCard title="Atendimento">
-          <ContextRow icon={MessageCircle} label="Motivo" value={CATEGORY_META[ticket.category].label} />
-          <ContextRow icon={Hash} label="Ticket" value={`#${ticket.id.slice(0, 8)}`} />
-          <ContextRow icon={Clock3} label="Aberto há" value={elapsedTime(ticket.created_at)} />
-          <ContextRow icon={MessageCircle} label="Mensagens" value={String(ticket.message_count)} />
-          <ContextRow icon={MessageCircle} label="Já abriu ticket antes" value={formatPreviousTickets(previousTicketCount)} />
+          <ContextRow label="Motivo" value={CATEGORY_META[ticket.category].label} />
+          <ContextRow label="Ticket" value={`#${ticket.id.slice(0, 8)}`} />
+          <ContextRow label="Aberto há" value={elapsedTime(ticket.created_at)} />
+          <ContextRow label="Mensagens" value={String(ticket.message_count)} />
+          <ContextRow label="Já abriu ticket antes" value={formatPreviousTickets(previousTicketCount)} />
         </ContextCard>
 
         <TicketDiagnostics ticketId={ticket.id} userEmail={data.email} />
 
         {loading ? (
-          <div className="flex items-center justify-center gap-2 py-2 text-[9.5px] text-[#999993]">
+          <div className="flex items-center justify-center gap-2 py-3 text-[12px] text-[#616161]">
             <Loader2 size={12} className="animate-spin" /> Atualizando informações
           </div>
         ) : null}
@@ -1532,19 +1489,19 @@ const TicketDiagnostics = ({ ticketId, userEmail }: { ticketId: string; userEmai
 
   const tone = (status: string) =>
     status === "ok"
-      ? "border-[#d9ead4] bg-[#f1f8ee] text-[#4f8247]"
+      ? "bg-[#e8f5ee] text-[#0c6b44]"
       : status === "warn"
-        ? "border-[#f2e3c2] bg-[#fdf8ee] text-[#8a6a25]"
-        : "border-[#f3d5d5] bg-[#fdf1f1] text-[#a34141]";
+        ? "bg-[#fff4df] text-[#8a5300]"
+        : "bg-[#fdeeee] text-[#a32020]";
 
   return (
     <ContextCard title="Consulta da conta">
-      <div className="py-3">
+      <div>
         <button
           type="button"
           onClick={run}
           disabled={loading}
-          className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[#d8e5ff] bg-[#eef5ff] px-2.5 text-[10.5px] font-semibold text-[#2563EB] transition hover:border-[#2563EB] hover:bg-[#dbeafe] disabled:opacity-60"
+          className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] border border-[#e3e3e3] bg-white text-[13px] font-medium shadow-[0_1px_0_rgba(26,26,26,0.07)] transition hover:bg-[#f7f7f7] disabled:opacity-60"
         >
           {loading ? <Loader2 size={13} className="animate-spin" /> : <Stethoscope size={13} strokeWidth={2.1} />}
           {loading ? "Consultando..." : "Consultar conta do cliente"}
@@ -1552,13 +1509,13 @@ const TicketDiagnostics = ({ ticketId, userEmail }: { ticketId: string; userEmai
 
         {result?.found ? (
           <div className="mt-3 space-y-1.5">
-            <p className={`rounded-[8px] border px-2.5 py-2 text-[10px] font-medium leading-4 ${tone(String(result.overall))}`}>
+            <p className={`rounded-[8px] px-3 py-2 text-[12px] font-medium leading-[18px] ${tone(String(result.overall))}`}>
               {result.summary}
             </p>
             {(result.checks ?? []).map((check) => (
-              <div key={check.key} className={`rounded-[8px] border px-2.5 py-2 ${tone(check.status)}`}>
-                <p className="text-[10px] font-semibold">{check.label}</p>
-                <p className="mt-0.5 text-[9.5px] leading-4 opacity-90">{check.detail}</p>
+              <div key={check.key} className={`rounded-[8px] px-3 py-2 ${tone(check.status)}`}>
+                <p className="text-[12px] font-semibold">{check.label}</p>
+                <p className="mt-0.5 text-[12px] leading-[18px]">{check.detail}</p>
               </div>
             ))}
           </div>
@@ -1569,31 +1526,16 @@ const TicketDiagnostics = ({ ticketId, userEmail }: { ticketId: string; userEmai
 };
 
 const ContextCard = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className="overflow-hidden rounded-[12px] border border-[#e3e3df] bg-white shadow-[0_1px_2px_rgba(28,28,26,0.025)]">
-    <div className="border-b border-[#ecece8] bg-[#fafaf8] px-3.5 py-2.5">
-      <h3 className="text-[9px] font-semibold uppercase tracking-[0.09em] text-[#85857f]">{title}</h3>
-    </div>
-    <div className="divide-y divide-[#efefec] px-3.5">{children}</div>
+  <section className="border-b border-[#ebebeb] px-5 py-4 last:border-b-0">
+    <h3 className="mb-2.5 text-[13px] font-semibold tracking-[-0.01em]">{title}</h3>
+    <div className="space-y-2">{children}</div>
   </section>
 );
 
-const ContextRow = ({
-  icon: Icon,
-  label,
-  value,
-  breakValue = false,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-  breakValue?: boolean;
-}) => (
-  <div className="flex items-start gap-2.5 py-3">
-    <Icon size={13} strokeWidth={1.65} className="mt-0.5 shrink-0 text-[#8d8d87]" />
-    <div className="min-w-0 flex-1">
-      <p className="text-[9px] text-[#999993]">{label}</p>
-      <p className={`mt-0.5 text-[10.5px] font-medium leading-4 text-[#3d3d39] ${breakValue ? "break-all" : "truncate"}`}>{value}</p>
-    </div>
+const ContextRow = ({ label, value }: { label: string; value: string }) => (
+  <div className="flex items-start justify-between gap-4 text-[12.5px] leading-[18px]">
+    <span className="shrink-0 text-[#616161]">{label}</span>
+    <span className="min-w-0 break-words text-right font-medium">{value}</span>
   </div>
 );
 
@@ -1602,11 +1544,13 @@ const FilterDropdown = <T extends string,>({
   value,
   options,
   onChange,
+  alignRight = false,
 }: {
   label: string;
   value: T;
   options: Array<FilterOption<T>>;
   onChange: (value: T) => void;
+  alignRight?: boolean;
 }) => {
   const [open, setOpen] = useState(false);
   const selectedOption = options.find((option) => option.value === value) ?? options[0];
@@ -1626,16 +1570,16 @@ const FilterDropdown = <T extends string,>({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className="flex h-8 w-full items-center justify-between gap-2 rounded-[8px] border border-[#deded9] bg-white px-2.5 text-left text-[10.5px] font-semibold text-[#4a4a46] outline-none transition hover:border-[#c9d5f5] focus:border-[#4f72df] focus:ring-2 focus:ring-[#dfe6f8]"
+        className="flex h-9 max-w-full items-center gap-1.5 rounded-[8px] px-2 text-left text-[12.5px] font-medium text-[#616161] transition hover:bg-[#f1f1f1] lg:h-8"
       >
         <span className="truncate">{selectedOption.label}</span>
-        <ChevronDown size={12} className={`shrink-0 text-[#778092] transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown size={12} className={`shrink-0 text-[#616161] transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open ? (
         <div
           role="listbox"
           aria-label={label}
-          className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 overflow-hidden rounded-[10px] border border-[#dce7fa] bg-white p-1 shadow-[0_14px_30px_rgba(15,23,42,0.14)]"
+          className={`absolute top-[calc(100%+4px)] z-40 w-[176px] overflow-hidden rounded-[10px] border border-[#e3e3e3] bg-white p-1 shadow-[0_12px_28px_rgba(26,26,26,0.14)] ${alignRight ? "right-0" : "left-0"}`}
         >
           {options.map((option) => {
             const selected = option.value === value;
@@ -1650,14 +1594,14 @@ const FilterDropdown = <T extends string,>({
                   onChange(option.value);
                   setOpen(false);
                 }}
-                className={`flex h-8 w-full items-center justify-between rounded-[7px] px-2 text-left text-[10.5px] font-semibold transition ${
+                className={`flex h-9 w-full items-center justify-between rounded-[7px] px-2 text-left text-[12.5px] font-medium transition ${
                   selected
-                    ? "bg-[#2563EB] text-white"
-                    : "text-[#4f5664] hover:bg-[#eef4ff] hover:text-[#2563EB]"
+                    ? "bg-[#f1f1f1] text-[#303030]"
+                    : "text-[#4a4a4a] hover:bg-[#f7f7f7]"
                 }`}
               >
                 <span className="truncate">{option.label}</span>
-                {selected ? <CheckCircle2 size={12} className="shrink-0" /> : null}
+                {selected ? <CheckCircle2 size={13} className="shrink-0 text-[#1d4ed8]" /> : null}
               </button>
             );
           })}
@@ -1677,46 +1621,39 @@ const TicketListItem = ({
   onClick: () => void;
 }) => {
   const meta = CATEGORY_META[ticket.category];
-  const hasCustomerUpdate = ticket.unread;
+  const when = ticket.last_message_at ?? ticket.updated_at;
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`relative flex w-full gap-3 border-b border-[#ecece8] px-4 py-3.5 text-left transition ${
-        selected ? "bg-[#edf2ff]" : "bg-transparent hover:bg-[#f3f3f0]"
-      }`}
+      aria-current={selected ? "true" : undefined}
+      className={`flex w-full gap-3 rounded-[10px] px-2.5 py-3 text-left transition ${selected ? "bg-[#ebebeb]" : "hover:bg-[#f7f7f7]"}`}
     >
-      {selected ? <span className="absolute inset-y-0 left-0 w-[3px] bg-[#4f72df]" /> : null}
       <Avatar name={ticket.user_name} email={ticket.user_email} image={ticket.user_avatar_url} size="md" />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <p className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-[#252522]">{ticket.user_name || "Usuário sem nome"}</p>
-          {hasCustomerUpdate ? <span className="h-2 w-2 shrink-0 rounded-full bg-[#ff725c]" title="Nova mensagem do cliente" /> : null}
+        <div className="flex items-baseline gap-2">
+          <p className={`min-w-0 flex-1 truncate text-[13.5px] ${ticket.unread ? "font-semibold" : "font-medium"}`}>{ticket.user_name || "Usuário sem nome"}</p>
+          <span className="shrink-0 text-[11.5px] text-[#616161]" title={formatDateTime(when)}>{relativeTime(when)}</span>
         </div>
-        {ticket.needs_human || ticket.ai_paused ? (
-          <div className="mt-1 flex flex-wrap gap-1">
-            {ticket.needs_human ? (
-              <span className="rounded-[5px] border border-[#f5c77e] bg-[#fff6e6] px-1.5 py-0.5 text-[9px] font-semibold text-[#9a5b00]">Humano solicitado pela IA</span>
-            ) : null}
-            {ticket.ai_paused ? (
-              <span className="rounded-[5px] border border-[#e2e3e5] bg-[#f5f5f5] px-1.5 py-0.5 text-[9px] font-semibold text-[#686d76]">IA pausada</span>
-            ) : null}
-          </div>
-        ) : null}
-        <p className="mt-1 line-clamp-1 text-[10.5px] font-medium leading-4 text-[#686863]">{ticket.subject || ticket.last_message || meta.label}</p>
-        <div className="mt-2.5 flex items-center justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1.5 text-[9.5px] text-[#8e8e88]">
-            <CalendarDays size={11} className="shrink-0" />
-            <span className="truncate">{formatDateTime(ticket.last_message_at ?? ticket.updated_at)}</span>
-          </span>
-          <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-[9.5px] font-semibold shadow-[0_1px_1px_rgba(0,0,0,0.03)] ${meta.badge}`}>
+        <div className="mt-0.5 flex items-center gap-2">
+          <p className={`min-w-0 flex-1 truncate text-[12.5px] leading-5 ${ticket.unread ? "text-[#303030]" : "text-[#616161]"}`}>{ticket.subject || ticket.last_message || meta.label}</p>
+          {ticket.unread ? <span className="h-2 w-2 shrink-0 rounded-full bg-[#1d4ed8]" role="img" aria-label="Nova mensagem do cliente" title="Nova mensagem do cliente" /> : null}
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[#616161]">
+          <span className="inline-flex items-center gap-1.5">
             <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
             {meta.label}
           </span>
+          {ticket.needs_human ? <span className="font-medium text-[#8a5300]" title="Humano solicitado pela IA">Pede humano</span> : null}
+          {ticket.ai_paused ? <span>IA pausada</span> : null}
         </div>
       </div>
     </button>
   );
 };
+
+const HEADER_BUTTON =
+  "inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] border border-[#e3e3e3] bg-white px-3 text-[12.5px] font-medium shadow-[0_1px_0_rgba(26,26,26,0.07)] transition hover:bg-[#f7f7f7] disabled:opacity-50";
 
 const ConversationPanel = ({
   ticket,
@@ -1797,13 +1734,13 @@ const ConversationPanel = ({
 
   if (!ticket) {
     return (
-      <section className={`${className} min-h-0 flex-1 items-center justify-center bg-white lg:flex-none`}>
+      <section className={`${className} min-h-0 flex-1 items-center justify-center lg:flex-none`}>
         <div className="max-w-sm text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e3e3df] bg-[#fafaf8] text-[#797973]">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#f1f1f1] text-[#616161]">
             <MessageCircle size={21} strokeWidth={1.5} />
           </div>
-          <h2 className="mt-4 text-[15px] font-semibold text-[#2b2b28]">Selecione uma conversa</h2>
-          <p className="mt-1.5 text-[11.5px] leading-5 text-[#8b8b85]">Escolha um cliente na fila para ler e responder ao atendimento.</p>
+          <h2 className="mt-4 text-[16px] font-semibold tracking-[-0.02em]">Selecione uma conversa</h2>
+          <p className="mt-1.5 text-[13px] leading-5 text-[#616161]">Escolha um cliente na fila para ler e responder ao atendimento.</p>
         </div>
       </section>
     );
@@ -1813,96 +1750,70 @@ const ConversationPanel = ({
   const closed = ticket.status === "closed";
 
   return (
-    <section className={`${className} min-h-0 min-w-0 flex-1 flex-col bg-white lg:flex-none`}>
-      <header className="border-b border-[#e5e5e1] bg-white px-3 py-2 sm:px-5 sm:py-3.5">
-        <div className="mb-1 flex justify-end lg:hidden">
-          <button
-            type="button"
-            onClick={onShowCustomerMobile}
-            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#d8e5ff] bg-[#eef5ff] px-2.5 text-[10px] font-semibold text-[#2563EB]"
-          >
-            <UserCircle2 size={13} />
+    <section className={`${className} min-h-0 min-w-0 flex-1 flex-col lg:flex-none`}>
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-b border-[#e3e3e3] px-4 py-3 sm:px-5">
+        <div className="min-w-0 flex-1 basis-[180px]">
+          <h2 className="truncate text-[15px] font-semibold tracking-[-0.02em]" title={ticket.subject || meta.label}>
+            {ticket.subject || meta.label}
+          </h2>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-[#616161]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+              {meta.label}
+            </span>
+            <span>#{ticket.id.slice(0, 8)}</span>
+            <span>{ticket.message_count} {ticket.message_count === 1 ? "mensagem" : "mensagens"}</span>
+            <span>aberto {relativeTime(ticket.created_at)}</span>
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={onShowCustomerMobile} className={`${HEADER_BUTTON} xl:hidden`}>
+            <UserCircle2 size={14} />
             Cliente
           </button>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-          <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
-              <h2 className="truncate text-[13px] font-semibold tracking-[-0.02em] text-[#20201e] sm:text-[14px]">
-                {ticket.subject || meta.label}
-              </h2>
-              <span className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-semibold lg:inline-flex ${meta.badge}`}>
-                {meta.label}
-              </span>
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] text-[#8f8f89] sm:mt-1.5 sm:gap-x-2.5 sm:text-[10px]">
-              <span className="flex items-center gap-1"><Hash size={10} /> {ticket.id.slice(0, 8)}</span>
-              <span className="h-1 w-1 rounded-full bg-[#c2c2bd]" />
-              <span>{ticket.message_count} {ticket.message_count === 1 ? "mensagem" : "mensagens"}</span>
-              <span className="hidden h-1 w-1 rounded-full bg-[#c2c2bd] sm:inline-flex" />
-              <span>aberto {relativeTime(ticket.created_at)}</span>
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              onClick={onToggleAi}
-              disabled={togglingAi}
-              title={ticket.ai_paused ? "A IA não responde esta conversa" : "A IA responde esta conversa até alguém da equipe responder"}
-              className={`inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-full border px-3 text-[10px] font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition disabled:opacity-50 sm:h-8 sm:flex-none sm:rounded-lg sm:text-[10.5px] ${
-                ticket.ai_paused
-                  ? "border-[#dce6ff] bg-[#eef3ff] text-[#2563EB] hover:bg-[#e2ebff]"
-                  : "border-[#dcdcd7] bg-white text-[#555550] hover:bg-[#f4f4f1]"
-              }`}
-            >
-              {togglingAi ? <Loader2 size={12} className="animate-spin" /> : ticket.ai_paused ? <Play size={12} /> : <Pause size={12} />}
-              {ticket.ai_paused ? "Retomar IA" : "Pausar IA"}
+          <button
+            type="button"
+            onClick={onToggleAi}
+            disabled={togglingAi}
+            title={ticket.ai_paused ? "A IA não responde esta conversa" : "A IA responde esta conversa até alguém da equipe responder"}
+            className={HEADER_BUTTON}
+          >
+            {togglingAi ? <Loader2 size={14} className="animate-spin" /> : ticket.ai_paused ? <Play size={14} /> : <Pause size={14} />}
+            {ticket.ai_paused ? "Retomar IA" : "Pausar IA"}
+          </button>
+          {closed ? (
+            <button type="button" onClick={onReopen} disabled={reopening} className={HEADER_BUTTON}>
+              {reopening ? <Loader2 size={14} className="animate-spin" /> : <RefreshCcw size={14} />}
+              Reabrir ticket
             </button>
-            {closed ? (
-              <button
-                onClick={onReopen}
-                disabled={reopening}
-                className="inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-full border border-[#dcdcd7] bg-white px-3 text-[10px] font-semibold text-[#555550] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition hover:border-[#bfc7bb] hover:bg-[#f5f8f3] hover:text-[#3b6f39] disabled:opacity-50 sm:h-8 sm:flex-none sm:rounded-lg sm:text-[10.5px]"
-              >
-                {reopening ? <Loader2 size={12} className="animate-spin" /> : <RefreshCcw size={12} />}
-                Reabrir ticket
-              </button>
-            ) : (
-              <button
-                onClick={onResolve}
-                disabled={resolving}
-                className="inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-full border border-[#dcdcd7] bg-white px-3 text-[10px] font-semibold text-[#555550] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition hover:border-[#bfc7bb] hover:bg-[#f5f8f3] hover:text-[#3b6f39] disabled:opacity-50 sm:h-8 sm:flex-none sm:rounded-lg sm:text-[10.5px]"
-              >
-                {resolving ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
-                Resolvido
-              </button>
-            )}
-            <button className="flex h-7 w-7 items-center justify-center rounded-full border border-[#e2e2de] text-[#777772] transition hover:bg-[#f4f4f1] sm:h-8 sm:w-8 sm:rounded-lg" aria-label="Mais ações">
-              <MoreHorizontal size={15} />
+          ) : (
+            <button type="button" onClick={onResolve} disabled={resolving} className={HEADER_BUTTON}>
+              {resolving ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+              Resolvido
             </button>
-          </div>
+          )}
         </div>
       </header>
 
-      <div ref={messageScrollRef} className="velo-scroll-oculto min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#f8f9fb] px-3 py-4 sm:px-5 sm:py-5">
+      <div ref={messageScrollRef} className="velo-scroll-oculto min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-6">
         {loadingMessages ? (
           <MessageSkeleton />
         ) : messages.length === 0 ? (
           <div className="flex h-full min-h-[320px] items-center justify-center text-center">
             <div>
               <MessageCircle size={22} className="mx-auto text-[#b1b1ab]" strokeWidth={1.5} />
-              <p className="mt-3 text-[12px] font-medium text-[#60605b]">O usuário ainda não enviou mensagens.</p>
+              <p className="mt-3 text-[13.5px] font-medium text-[#616161]">O usuário ainda não enviou mensagens.</p>
             </div>
           </div>
         ) : (
-          <div className="mx-auto max-w-[820px] space-y-4">
+          <div className="mx-auto max-w-[720px]">
             {messages.map((message, index) => message.internal ? (
-              <div key={message.id} className="mx-auto flex max-w-[640px] items-start gap-2 rounded-lg border border-[#f5c77e] bg-[#fff6e6] px-3 py-2 text-[11px] leading-5 text-[#7a4a00]">
+              <div key={message.id} className="mt-6 flex items-start gap-2 rounded-[10px] bg-[#fff4df] px-3.5 py-2.5 text-[12.5px] leading-5 text-[#7a4a00]">
                 <AlertTriangle size={13} className="mt-0.5 shrink-0" />
                 <div>
                   <p className="font-semibold">Aviso interno · visível só para a equipe</p>
                   <p>{message.message}</p>
-                  <p className="mt-0.5 text-[9.5px] text-[#a0772f]">{formatDateTime(message.created_at)}</p>
+                  <p className="mt-0.5 text-[11.5px] text-[#8a5300]">{formatDateTime(message.created_at)}</p>
                 </div>
               </div>
             ) : (
@@ -1910,6 +1821,7 @@ const ConversationPanel = ({
                 key={message.id}
                 message={message}
                 index={index}
+                startsGroup={messages[index - 1]?.sender !== message.sender || !!messages[index - 1]?.internal}
                 customerName={ticket.user_name}
                 customerEmail={ticket.user_email}
                 customerAvatar={ticket.user_avatar_url}
@@ -1925,23 +1837,13 @@ const ConversationPanel = ({
         )}
       </div>
 
-      <div className="border-t border-[#e4e6eb] bg-white p-2.5 sm:p-3.5">
-        <div className="mx-auto max-w-[860px] overflow-hidden rounded-[16px] border border-[#dfe3ec] bg-white shadow-[0_10px_30px_rgba(34,44,68,0.07)] transition focus-within:border-[#7b9cf2] focus-within:ring-2 focus-within:ring-[#dfe8ff]">
-          <div className="flex items-center justify-between gap-2 border-b border-[#eef0f4] bg-[#fbfcfe] px-3 py-2.5 sm:px-3.5">
-            <div className="flex items-center gap-2 text-[10px] text-[#777772]">
-              <span className="grid h-6 w-6 place-items-center rounded-full border border-[#dce6ff] bg-white shadow-[0_1px_3px_rgba(46,102,235,0.1)]">
-                <AtlasAvatarIcon size={18} animated />
-              </span>
-              <span className="truncate">Respondendo como <strong className="font-semibold text-[#334155]">Suporte Velo</strong></span>
-              <ChevronDown size={11} />
-            </div>
-            <span className="hidden shrink-0 text-[9.5px] text-[#a0a09a] sm:inline">Enter para enviar</span>
-          </div>
+      <div className="px-3 pb-3 sm:px-6 sm:pb-5">
+        <div className="mx-auto max-w-[720px] overflow-hidden rounded-[20px] border border-[#e3e3e3] bg-white shadow-[0_4px_20px_rgba(0,0,0,0.22)] transition focus-within:border-[#d4d4d4]">
           {replyTarget ? (
-            <div className="mx-3 mt-3 flex items-start gap-2 rounded-[10px] border border-[#dce6f7] border-l-[3px] border-l-[#2563EB] bg-[#f6f8fc] px-3 py-2">
+            <div className="mx-3 mt-3 flex items-start gap-2 rounded-[8px] border-l-[3px] border-l-[#1d4ed8] bg-[#f7f7f7] px-3 py-2">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[11px] font-bold leading-4 text-[#2563EB]">{replyTarget.author}</p>
-                <p className="line-clamp-2 text-[11.5px] leading-4 text-[#5f6978]">{replyTarget.text}</p>
+                <p className="truncate text-[12px] font-semibold leading-4">{replyTarget.author}</p>
+                <p className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-[#616161]">{replyTarget.text}</p>
               </div>
               <button
                 type="button"
@@ -1974,10 +1876,10 @@ const ConversationPanel = ({
             }}
             disabled={closed}
             placeholder={closed ? "Ticket resolvido" : `Responder para ${ticket.user_name || "o cliente"}...`}
-            className="min-h-[80px] w-full resize-none bg-white px-4 py-3 text-[12.5px] leading-5 text-[#252522] outline-none placeholder:text-[#a6aab3] disabled:bg-[#fafafa] disabled:text-[#9ca3af]"
+            className="block max-h-[220px] min-h-[52px] w-full resize-none bg-transparent px-4 pb-1 pt-4 text-[16px] leading-6 outline-none [field-sizing:content] placeholder:text-[#757575] disabled:text-[#8a8a8a] sm:text-[15px]"
           />
           {replyImage ? <SupportImagePreview file={replyImage} onRemove={onRemoveReplyImage} /> : null}
-          <div className="flex items-center justify-between gap-2 px-3 pb-3">
+          <div className="flex items-center justify-between gap-2 px-2.5 pb-2.5">
             <div className="flex items-center gap-1">
               <input
                 ref={fileInputRef}
@@ -1994,21 +1896,24 @@ const ConversationPanel = ({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={sending || closed}
-                className={`flex h-7 w-7 items-center justify-center rounded-md transition ${replyImage ? "bg-[#eaf0ff] text-[#2f66eb]" : "text-[#8c8c86] hover:bg-[#f0f0ed] hover:text-[#343431]"}`}
+                className={`flex h-8 w-8 items-center justify-center rounded-[8px] transition ${replyImage ? "bg-[#eaf0ff] text-[#1d4ed8]" : "text-[#616161] hover:bg-[#f1f1f1] hover:text-[#303030]"}`}
                 aria-label="Anexar imagem"
                 title="Anexar imagem (até 8 MB)"
               >
-                <Paperclip size={14} />
+                <Plus size={18} strokeWidth={1.8} />
               </button>
               <VoiceDictationButton value={reply} onChange={setReply} disabled={sending || closed} />
             </div>
+            <span className="ml-auto hidden truncate text-[12px] text-[#616161] sm:inline">Suporte Velo</span>
             <button
+              type="button"
               onClick={onSend}
               disabled={closed || sending || (!reply.trim() && !replyImage)}
-              className="inline-flex h-9 min-w-[118px] items-center justify-center gap-2 rounded-full bg-[#2f66eb] px-4 text-[10.5px] font-semibold text-white shadow-[0_5px_14px_rgba(47,102,235,0.22)] transition hover:-translate-y-0.5 hover:bg-[#2459d8] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:translate-y-0"
+              aria-label="Enviar resposta"
+              title="Enviar resposta (Enter)"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-[#303030] text-white transition disabled:cursor-not-allowed disabled:opacity-35"
             >
-              {sending ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
-              Enviar resposta
+              {sending ? <Loader2 size={16} className="animate-spin" /> : <ArrowUp size={18} strokeWidth={2.2} />}
             </button>
           </div>
         </div>
@@ -2020,6 +1925,7 @@ const ConversationPanel = ({
 const ThreadMessage = ({
   message,
   index,
+  startsGroup,
   customerName,
   customerEmail,
   customerAvatar,
@@ -2031,6 +1937,8 @@ const ThreadMessage = ({
 }: {
   message: SupportMessage;
   index: number;
+  /** Primeira de uma sequência da mesma pessoa: só ela leva o nome. */
+  startsGroup: boolean;
   customerName: string | null;
   customerEmail: string | null;
   customerAvatar: string | null;
@@ -2113,7 +2021,7 @@ const ThreadMessage = ({
       initial={{ opacity: 0, y: 8, scale: 0.985 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.28, delay: Math.min(index * 0.025, 0.18), ease: [0.22, 1, 0.36, 1] }}
-      className={`group/message flex items-end gap-2 sm:gap-2.5 ${supportSide ? "justify-end" : "justify-start"}`}
+      className={`group/message flex first:mt-0 ${startsGroup ? "mt-7" : "mt-2"} ${supportSide ? "justify-end" : "justify-start"}`}
       onContextMenu={(event) => {
         if (editing) return;
         event.preventDefault();
@@ -2125,14 +2033,18 @@ const ThreadMessage = ({
         suppressNextClickRef.current = false;
       }}
     >
-      {!supportSide ? <Avatar name={customerName} email={customerEmail} image={customerAvatar} size="sm" /> : null}
-      <div className={`relative min-w-0 max-w-[86%] sm:max-w-[82%] ${supportSide ? "items-end" : "items-start"}`}>
-        <div className={`mb-1.5 flex items-center gap-2 px-1 ${supportSide ? "justify-end" : "justify-start"}`}>
-          <span className="truncate text-[9.5px] font-semibold text-[#626977]">
-            {automatic ? "Atendimento automático" : admin ? "Suporte Velo" : customerName || "Usuário"}
-          </span>
-          <span className="shrink-0 text-[8.5px] text-[#a0a5af]">{formatDateTime(message.created_at)}</span>
-        </div>
+      <div className={`relative flex min-w-0 max-w-[85%] flex-col ${supportSide ? "items-end" : "items-start"}`}>
+        {startsGroup ? (
+          <div className="mb-2 flex items-center gap-2 text-[12.5px] font-medium text-[#616161]">
+            {!supportSide ? <Avatar name={customerName} email={customerEmail} image={customerAvatar} size="xs" /> : (
+              // Fundo branco fixo (por style, para o tema escuro não trocar): o Tilo some no escuro.
+              <span className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full" style={{ backgroundColor: "#ffffff" }}>
+                <AtlasAvatarIcon size={24} />
+              </span>
+            )}
+            <span className="truncate">{automatic ? "Atendimento automático" : admin ? "Suporte Velo" : customerName || "Usuário"}</span>
+          </div>
+        ) : null}
         <div
           ref={bubbleRef}
           style={editing && editWidth ? { width: `${editWidth}px` } : undefined}
@@ -2154,13 +2066,7 @@ const ThreadMessage = ({
             const distance = Math.hypot(event.clientX - longPressStartRef.current.x, event.clientY - longPressStartRef.current.y);
             if (distance > 8) clearLongPressTimer();
           }}
-          className={`px-3.5 py-2.5 shadow-[0_3px_12px_rgba(25,35,55,0.055)] sm:px-4 sm:py-3 ${
-            admin
-              ? "select-text rounded-[18px_18px_5px_18px] bg-[#2f66eb] pr-8 text-white sm:pr-9"
-              : automatic
-                ? "select-text rounded-[18px_18px_5px_18px] bg-[#eaf1ff] text-[#1f3c76]"
-              : "rounded-[18px_18px_18px_5px] border border-[#e3e6eb] bg-white text-[#34363b]"
-          }`}
+          className={`max-w-full select-text rounded-[18px] px-4 py-2.5 text-[#303030] ${supportSide ? "bg-white" : "bg-[#e6e6e6]"}`}
         >
           {editing ? (
             <div className="space-y-3">
@@ -2169,7 +2075,7 @@ const ThreadMessage = ({
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 rows={1}
-                className="block min-h-[34px] w-full resize-none overflow-hidden rounded-[12px] border border-white/35 bg-white px-3 py-2 text-[13px] leading-5 text-[#172033] outline-none focus:ring-2 focus:ring-white/70"
+                className="block min-h-[34px] w-full resize-none overflow-hidden bg-transparent text-[16px] leading-6 outline-none sm:text-[15px]"
                 autoFocus
               />
               <div className="flex justify-end gap-2">
@@ -2180,7 +2086,7 @@ const ThreadMessage = ({
                     setEditing(false);
                     setEditWidth(null);
                   }}
-                  className="rounded-full bg-white/15 px-3 py-1.5 text-[10px] font-semibold text-white transition hover:bg-white/25"
+                  className="h-8 rounded-[8px] px-3 text-[12.5px] font-medium transition hover:bg-[#e3e3e3]"
                 >
                   Cancelar
                 </button>
@@ -2188,7 +2094,7 @@ const ThreadMessage = ({
                   type="button"
                   onClick={() => void saveEdit()}
                   disabled={actionPending}
-                  className="rounded-full bg-white px-3 py-1.5 text-[10px] font-semibold text-[#2563EB] transition hover:bg-[#EFF6FF] disabled:opacity-50"
+                  className="h-8 rounded-[8px] bg-[#303030] px-3 text-[12.5px] font-medium text-white transition disabled:opacity-50"
                 >
                   Salvar
                 </button>
@@ -2197,41 +2103,36 @@ const ThreadMessage = ({
           ) : (
             <SupportMessageMedia
               value={message.message}
-              textClassName={`whitespace-pre-wrap text-[12.5px] leading-[1.62] ${admin ? "text-white" : automatic ? "text-[#1f3c76]" : "text-[#34363b]"}`}
+              textClassName="whitespace-pre-wrap break-words text-[15px] leading-[1.6] text-[#303030]"
               imageClassName="max-h-[300px] max-w-full w-full sm:max-h-[340px] sm:max-w-[460px]"
               tone="admin"
             />
           )}
         </div>
         {!editing ? (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              if (contextMenuOpen) {
-                setContextMenuOpen(false);
-              } else {
-                openContextMenu();
-              }
-            }}
-            className={`absolute right-2 top-7 z-[65] grid h-4 w-4 place-items-center rounded-sm transition ${
-              contextMenuOpen ? "scale-100 opacity-100" : "scale-95 opacity-0 group-hover/message:scale-100 group-hover/message:opacity-100"
-            } ${
-              admin
-                ? "text-white/75 hover:text-white"
-                : automatic
-                  ? "text-[#6681b6] hover:text-[#315cc4]"
-                : "text-[#94A3B8] hover:text-[#64748B]"
-            }`}
-            aria-label="Abrir opções da mensagem"
-          >
-            <ChevronDown size={13} strokeWidth={2.4} />
-          </button>
+          <div className={`mt-1 flex h-7 items-center gap-1 px-1 text-[#616161] ${supportSide ? "flex-row-reverse" : ""}`}>
+            <span className="text-[11.5px]">{formatDateTime(message.created_at)}</span>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                if (contextMenuOpen) setContextMenuOpen(false);
+                else openContextMenu();
+              }}
+              className={`grid h-7 w-7 place-items-center rounded-[7px] transition hover:bg-[#f1f1f1] hover:text-[#303030] focus-visible:opacity-100 ${
+                contextMenuOpen ? "opacity-100" : "opacity-100 lg:opacity-0 lg:group-hover/message:opacity-100"
+              }`}
+              aria-label="Abrir opções da mensagem"
+              aria-expanded={contextMenuOpen}
+            >
+              <Ellipsis size={15} />
+            </button>
+          </div>
         ) : null}
         {contextMenuOpen ? (
           <div
-            className={`absolute z-[70] w-44 overflow-hidden rounded-[12px] border border-[#e1e5ef] bg-white py-1.5 shadow-[0_16px_38px_rgba(15,23,42,0.18)] ${
-              contextMenuPlacement === "above" ? "bottom-[calc(100%+6px)] translate-y-10" : "top-[calc(100%+6px)]"
+            className={`absolute z-[70] w-44 overflow-hidden rounded-[10px] border border-[#e3e3e3] bg-white py-1.5 shadow-[0_12px_28px_rgba(26,26,26,0.16)] ${
+              contextMenuPlacement === "above" ? "bottom-8" : "top-[calc(100%+2px)]"
             } ${supportSide ? "right-0" : "left-0"}`}
             onClick={(event) => event.stopPropagation()}
             onContextMenu={(event) => event.preventDefault()}
@@ -2246,7 +2147,7 @@ const ThreadMessage = ({
                   .then(() => toast.success("Mensagem copiada"))
                   .catch(() => toast.error("Não foi possível copiar"));
               }}
-              className="flex h-9 w-full items-center gap-2 px-3 text-left text-[12px] font-semibold text-[#334155] transition hover:bg-[#f4f7ff] hover:text-[#2563EB]"
+              className="flex h-9 w-full items-center gap-2 px-3 text-left text-[13px] font-medium transition hover:bg-[#f1f1f1]"
             >
               <Copy size={13} />
               Copiar
@@ -2257,7 +2158,7 @@ const ThreadMessage = ({
                 setContextMenuOpen(false);
                 onReplyMessage(message);
               }}
-              className="flex h-9 w-full items-center gap-2 px-3 text-left text-[12px] font-semibold text-[#334155] transition hover:bg-[#f4f7ff] hover:text-[#2563EB] disabled:opacity-50"
+              className="flex h-9 w-full items-center gap-2 px-3 text-left text-[13px] font-medium transition hover:bg-[#f1f1f1] disabled:opacity-50"
             >
               <Reply size={13} />
               Responder
@@ -2269,7 +2170,7 @@ const ThreadMessage = ({
                 onRedirectMessage(message);
               }}
               disabled={actionPending}
-              className="flex h-9 w-full items-center gap-2 px-3 text-left text-[12px] font-semibold text-[#334155] transition hover:bg-[#f4f7ff] hover:text-[#2563EB] disabled:opacity-50"
+              className="flex h-9 w-full items-center gap-2 px-3 text-left text-[13px] font-medium transition hover:bg-[#f1f1f1] disabled:opacity-50"
             >
               <Route size={13} />
               Redirecionar
@@ -2285,7 +2186,7 @@ const ThreadMessage = ({
                     setEditing(true);
                   }}
                   disabled={actionPending}
-                  className="flex h-9 w-full items-center gap-2 px-3 text-left text-[12px] font-semibold text-[#334155] transition hover:bg-[#f4f7ff] hover:text-[#2563EB] disabled:opacity-50"
+                  className="flex h-9 w-full items-center gap-2 px-3 text-left text-[13px] font-medium transition hover:bg-[#f1f1f1] disabled:opacity-50"
                 >
                   <Pencil size={13} />
                   Editar
@@ -2306,15 +2207,7 @@ const ThreadMessage = ({
             ) : null}
           </div>
         ) : null}
-        {!supportSide && customerEmail ? (
-          <p className="mt-1 px-1 text-[8.5px] text-[#a3a7b0]">{customerEmail}</p>
-        ) : null}
       </div>
-      {supportSide ? (
-        <span className="hidden h-8 w-8 shrink-0 place-items-center rounded-full border border-[#dce6ff] bg-white shadow-[0_2px_8px_rgba(46,102,235,0.12)] sm:grid">
-          <AtlasAvatarIcon size={21} animated />
-        </span>
-      ) : null}
     </motion.article>
   );
 };
@@ -2332,14 +2225,14 @@ const Avatar = ({
 }) => {
   const sizeClass =
     size === "lg"
-      ? "h-12 w-12 text-[12px]"
+      ? "h-11 w-11 text-[14px]"
       : size === "md"
-        ? "h-10 w-10 text-[11px]"
+        ? "h-9 w-9 text-[12px]"
         : size === "sm"
-          ? "h-8 w-8 text-[9.5px]"
-          : "h-5 w-5 text-[7px]";
+          ? "h-8 w-8 text-[11px]"
+          : "h-6 w-6 text-[9px]";
   return (
-    <div className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#e9edf4] font-semibold text-[#4d5f7b] ring-1 ring-inset ring-[#dce2ea] ${sizeClass}`}>
+    <div className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#e3e3e3] font-semibold text-[#4a4a4a] ${sizeClass}`}>
       <span>{getInitials(name, email)}</span>
       {image ? (
         <img
@@ -2356,7 +2249,7 @@ const Avatar = ({
 };
 
 const TicketListSkeleton = () => (
-  <div className="divide-y divide-[#ecece8]">
+  <div className="divide-y divide-[#ebebeb]">
     {Array.from({ length: 7 }, (_, index) => (
       <div key={index} className="flex gap-3 px-4 py-4">
         <div className="h-8 w-8 animate-pulse rounded-full bg-[#e9e9e5]" />

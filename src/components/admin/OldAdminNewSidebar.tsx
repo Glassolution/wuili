@@ -2,47 +2,18 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import {
-  ArrowLeft,
-  BadgeDollarSign,
-  ChevronDown,
-  FileSearch,
-  LayoutDashboard,
-  LifeBuoy,
-  type LucideIcon,
-  MessagesSquare,
-  Minus,
-  PackageSearch,
-  Link2,
-  Sparkles,
-  Plus,
-  RefreshCcw,
-  Search,
-  ShoppingBag,
-  UsersRound,
-  Wallet,
-} from "lucide-react";
+import { ArrowLeft, ChevronDown, Search } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import SearchPalette from "@/components/dashboard/SearchPalette";
+import { isOldAdminNavItemActive, OLD_ADMIN_NAV_GROUPS, OLD_ADMIN_SEARCH_ITEMS, type OldAdminNavGroup, type OldAdminNavItem } from "@/components/admin/oldAdminNav";
 
-type NavItem = {
-  label: string;
-  icon: LucideIcon;
-  to: string;
-  badge?: number;
-};
+type NavItem = OldAdminNavItem & { badge?: number };
+type NavGroup = Omit<OldAdminNavGroup, "items"> & { items: NavItem[] };
 
-type NavGroup = {
-  id: "overview" | "operation" | "finance" | "control";
-  label: string;
-  indicator: "chevron" | "plus";
-  items: NavItem[];
-};
-
-const SIDEBAR_GROUPS_STORAGE_KEY = "velo:admin-sidebar-open-groups";
+const SIDEBAR_GROUPS_STORAGE_KEY = "velo:admin-sidebar-open-groups:v2";
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "velo:admin-sidebar-collapsed";
-const DEFAULT_OPEN_GROUPS: NavGroup["id"][] = ["overview", "operation"];
+const DEFAULT_OPEN_GROUPS: NavGroup["id"][] = OLD_ADMIN_NAV_GROUPS.map((group) => group.id);
 
 const SidebarToggleGlyph = ({ collapsed }: { collapsed: boolean }) => (
   <svg
@@ -75,7 +46,7 @@ const getStoredOpenGroups = () => {
     const stored = JSON.parse(window.localStorage?.getItem(SIDEBAR_GROUPS_STORAGE_KEY) ?? "null");
     if (!Array.isArray(stored)) return new Set(DEFAULT_OPEN_GROUPS);
     return new Set(stored.filter((value): value is NavGroup["id"] =>
-      ["overview", "operation", "finance", "control"].includes(String(value)),
+      DEFAULT_OPEN_GROUPS.some((id) => id === value),
     ));
   } catch {
     return new Set(DEFAULT_OPEN_GROUPS);
@@ -100,24 +71,22 @@ const SidebarNavLink = ({ item, active, collapsed = false }: { item: NavItem; ac
       to={item.to}
       title={collapsed ? item.label : undefined}
       aria-current={active ? "page" : undefined}
-      className={`group relative flex h-11 items-center rounded-[10px] text-[13px] font-medium tracking-[-0.015em] no-underline transition-colors ${collapsed ? "justify-center px-0" : "gap-3 px-3"} ${
+      className={`group relative flex h-9 items-center rounded-[9px] text-[13.5px] font-medium tracking-[-0.015em] no-underline transition-colors ${collapsed ? "justify-center px-0" : "gap-2.5 px-2.5"} ${
         active
-          ? "bg-white text-[#171715] shadow-[0_1px_2px_rgba(25,25,20,0.07),0_7px_20px_rgba(25,25,20,0.025)]"
-          : "text-[#686862] hover:bg-white/75 hover:text-[#171715]"
+          ? "old-nav-active text-white"
+          : "text-[var(--old-side-text)] hover:bg-[var(--old-side-hover)] hover:text-white"
       }`}
     >
       <span
-        className={`grid h-7 w-7 shrink-0 place-items-center rounded-[8px] transition-colors ${
-          active
-            ? "bg-[#f0f1ef] text-[#262623]"
-            : "text-[#8a8a84] group-hover:bg-[#f1f1ee] group-hover:text-[#353532]"
+        className={`grid h-6 w-6 shrink-0 place-items-center transition-colors ${
+          active ? "text-white" : "text-[var(--old-side-muted)] group-hover:text-white"
         }`}
       >
         <Icon size={16.5} strokeWidth={active ? 1.9 : 1.65} />
       </span>
       {!collapsed ? <span className="min-w-0 flex-1 truncate">{item.label}</span> : null}
       {item.badge && item.badge > 0 ? (
-        <span className={`inline-flex items-center justify-center rounded-full bg-[#20201e] font-semibold text-white ${collapsed ? "absolute right-0.5 top-0.5 h-4 min-w-4 px-1 text-[8px]" : "h-5 min-w-5 px-1.5 text-[10px]"}`}>
+        <span className={`inline-flex items-center justify-center rounded-[6px] ${active ? "bg-white/20" : "bg-[var(--old-side-badge)]"} font-semibold text-white ${collapsed ? "absolute right-0.5 top-0.5 h-4 min-w-4 px-1 text-[9px]" : "h-[22px] min-w-[22px] px-1.5 text-[11px]"}`}>
           {item.badge > 99 ? "99+" : item.badge}
         </span>
       ) : null}
@@ -163,46 +132,10 @@ export const OldAdminNewSidebar = () => {
     };
   }, [queryClient, user?.id]);
 
-  const navGroups: NavGroup[] = [
-    {
-      id: "overview",
-      label: "Visão geral",
-      indicator: "chevron",
-      items: [{ label: "Painel", icon: LayoutDashboard, to: "/admin/painel" }],
-    },
-    {
-      id: "operation",
-      label: "Operação",
-      indicator: "chevron",
-      items: [
-        { label: "Suporte", icon: MessagesSquare, to: "/admin/suporte", badge: openTickets },
-        { label: "Usuários & times", icon: UsersRound, to: "/admin/usuarios" },
-        { label: "Vendas", icon: ShoppingBag, to: "/admin/vendas" },
-      ],
-    },
-    {
-      id: "finance",
-      label: "Financeiro",
-      indicator: "plus",
-      items: [
-        { label: "Afiliados", icon: BadgeDollarSign, to: "/admin/comissoes" },
-        { label: "Reembolsos", icon: RefreshCcw, to: "/admin/reembolsos" },
-        { label: "Carteira C7", icon: Wallet, to: "/admin/carteira-c7" },
-      ],
-    },
-    {
-      id: "control",
-      label: "Controle",
-      indicator: "plus",
-      items: [
-        { label: "Evidências", icon: FileSearch, to: "/admin/evidencias" },
-        { label: "IA do suporte", icon: Sparkles, to: "/admin/ia-suporte" },
-        { label: "Central de ajuda", icon: LifeBuoy, to: "/admin/central-de-ajuda" },
-        { label: "AliExpress", icon: PackageSearch, to: "/admin/aliexpress" },
-        { label: "Ligação C7", icon: Link2, to: "/admin/catalogo-c7" },
-      ],
-    },
-  ];
+  const navGroups: NavGroup[] = OLD_ADMIN_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.map((item) => (item.to === "/admin/suporte" ? { ...item, badge: openTickets } : item)),
+  }));
 
   // Foto e nome do perfil da Velo (profiles), nunca a foto da conta Google: mesma regra do profileContext.
   const { data: perfilVelo } = useQuery({
@@ -229,10 +162,7 @@ export const OldAdminNewSidebar = () => {
   const profileEmail = user?.email || "admin@velo.app";
   const initials = getInitials(profileName, user?.email);
 
-  const isActive = (item: NavItem) => {
-    const target = item.to.replace(/\/$/, "");
-    return pathname === target || pathname.startsWith(`${target}/`);
-  };
+  const isActive = (item: NavItem) => isOldAdminNavItemActive(pathname, item.to);
   const activeGroupId = navGroups.find((group) => group.items.some(isActive))?.id;
 
   useEffect(() => {
@@ -275,18 +205,18 @@ export const OldAdminNewSidebar = () => {
       initial={false}
       animate={{ width: collapsed ? 76 : 260 }}
       transition={{ duration: reduceMotion ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] }}
-      className={`relative hidden h-full shrink-0 flex-col border-r border-[#e8e8e4] bg-[#f5f5f3] py-5 text-[#1c1c1a] md:flex ${collapsed ? "px-3" : "px-4"}`}
+      className={`relative hidden h-full shrink-0 flex-col bg-[var(--old-side)] pb-4 pt-5 text-white md:flex ${collapsed ? "px-3" : "px-3.5"}`}
     >
-      <div className={`flex min-h-12 ${collapsed ? "flex-col items-center gap-2" : "items-start justify-between px-1"}`}>
+      <div className={`flex min-h-9 ${collapsed ? "flex-col items-center gap-2" : "items-center justify-between pl-1.5"}`}>
         <div className={collapsed ? "text-center" : "min-w-0"}>
           <Link
             to="/admin/painel"
-            className={`flex items-center gap-2.5 rounded-[9px] text-[#11110f] no-underline ${collapsed ? "justify-center" : ""}`}
+            className={`flex items-center gap-2.5 rounded-[9px] text-white no-underline ${collapsed ? "justify-center" : ""}`}
             aria-label="Velo Admin"
           >
-            <img src="/logo.png" alt="" className="h-7 w-7 shrink-0 object-contain" />
+            <img src="/logo.png" alt="" className="h-8 w-8 shrink-0 object-contain" />
             {!collapsed ? (
-              <span className="truncate text-[15px] font-semibold tracking-[-0.025em]">Velo Admin</span>
+              <span className="truncate text-[16px] font-semibold tracking-[-0.02em]">Velo Admin</span>
             ) : null}
           </Link>
         </div>
@@ -295,7 +225,7 @@ export const OldAdminNewSidebar = () => {
           onClick={() => setCollapsed((value) => !value)}
           title={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
           aria-label={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
-          className="grid h-9 w-9 shrink-0 place-items-center text-[#73736d] transition hover:text-[#20201e] active:scale-95"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] text-[var(--old-side-muted)] transition hover:bg-[var(--old-side-hover)] hover:text-white"
         >
           <SidebarToggleGlyph collapsed={collapsed} />
         </button>
@@ -306,7 +236,7 @@ export const OldAdminNewSidebar = () => {
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="mt-5 flex h-10 items-center gap-2.5 rounded-[9px] border border-[#e1e1dc] bg-white px-3 text-left text-[12px] text-[#85857f] shadow-[0_1px_2px_rgba(20,20,16,0.035)] transition hover:border-[#d4d4ce]"
+            className="mt-4 flex h-10 shrink-0 items-center gap-2.5 rounded-[9px] border !border-[var(--old-side-line)] px-3 text-left text-[13px] text-[var(--old-side-muted)] transition hover:bg-[var(--old-side-hover)] hover:text-white"
           >
             <Search size={15} strokeWidth={1.7} />
             <span className="min-w-0 flex-1 truncate">Buscar</span>
@@ -314,57 +244,32 @@ export const OldAdminNewSidebar = () => {
         </>
       ) : null}
 
-      <nav aria-label="Navegação principal do admin" className={`velo-scroll-oculto min-h-0 flex-1 space-y-1 overflow-y-auto ${collapsed ? "mt-6 px-0.5" : "mt-4 pr-1"}`}>
+      <nav aria-label="Navegação principal do admin" className={`velo-scroll-oculto min-h-0 flex-1 overflow-y-auto ${collapsed ? "mt-5 space-y-1" : "mt-4 space-y-2"}`}>
         {collapsed ? (
           navGroups.flatMap((group) => group.items).map((item) => (
             <SidebarNavLink key={item.to} item={item} active={isActive(item)} collapsed />
           ))
         ) : navGroups.map((group) => {
           const open = openGroups.has(group.id);
-          const containsActiveItem = group.items.some(isActive);
           const regionId = `admin-nav-group-${group.id}`;
 
           return (
-            <section key={group.id} aria-label={group.label} className="rounded-[11px]">
+            <section key={group.id} aria-label={group.label}>
               <button
                 type="button"
                 onClick={() => toggleGroup(group.id)}
                 aria-expanded={open}
                 aria-controls={regionId}
-                className={`group flex h-9 w-full items-center gap-2 rounded-[9px] px-2.5 text-left transition-colors ${
-                  containsActiveItem
-                    ? "text-[#292926]"
-                    : "text-[#888882] hover:bg-white/55 hover:text-[#4b4b46]"
-                }`}
+                className="group flex h-8 w-full items-center gap-2 rounded-[9px] px-2.5 text-left text-[var(--old-side-muted)] transition-colors hover:text-white"
               >
+                <span className="min-w-0 flex-1 text-[12px] font-medium">{group.label}</span>
                 <motion.span
                   className="grid h-4 w-4 shrink-0 place-items-center"
                   animate={{ rotate: open ? 0 : -90 }}
                   transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  <ChevronDown size={12} strokeWidth={1.8} />
+                  <ChevronDown size={13} strokeWidth={1.8} />
                 </motion.span>
-                <span className="min-w-0 flex-1 text-[10px] font-semibold uppercase tracking-[0.09em]">
-                  {group.label}
-                </span>
-                {group.indicator === "plus" ? (
-                  <span className="grid h-4 w-4 shrink-0 place-items-center text-[#96968f]">
-                    <AnimatePresence mode="wait" initial={false}>
-                      <motion.span
-                        key={open ? "minus" : "plus"}
-                        initial={reduceMotion ? false : { opacity: 0, rotate: -45, scale: 0.7 }}
-                        animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                        exit={reduceMotion ? undefined : { opacity: 0, rotate: 45, scale: 0.7 }}
-                        transition={{ duration: reduceMotion ? 0 : 0.16 }}
-                        className="grid place-items-center"
-                      >
-                        {open ? <Minus size={12} strokeWidth={1.8} /> : <Plus size={12} strokeWidth={1.8} />}
-                      </motion.span>
-                    </AnimatePresence>
-                  </span>
-                ) : containsActiveItem ? (
-                  <span className="h-1 w-1 rounded-full bg-[#2a2a27]" aria-hidden="true" />
-                ) : null}
               </button>
 
               <AnimatePresence initial={false}>
@@ -377,7 +282,7 @@ export const OldAdminNewSidebar = () => {
                     transition={{ duration: reduceMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
                     className="overflow-hidden"
                   >
-                    <div className="ml-[17px] space-y-1 border-l border-[#dfdfda] pb-2 pl-2 pt-0.5">
+                    <div className="space-y-0.5 pb-1.5 pt-0.5">
                       {group.items.map((item, index) => (
                         <motion.div
                           key={item.to}
@@ -398,9 +303,9 @@ export const OldAdminNewSidebar = () => {
       </nav>
 
       {!collapsed ? (
-        <div className="mt-3 shrink-0 border-t border-[#e2e2dd] bg-[#f5f5f3] pt-4">
+        <div className="mt-3 shrink-0 rounded-[12px] border border-[var(--old-side-line)] bg-[var(--old-side-hover)] p-1.5">
           <div className="flex items-center gap-3 rounded-[10px] px-2 py-2">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-[#20201d] text-[11px] font-semibold text-white">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-[var(--old-side-active)] text-[11px] font-semibold text-white">
               {photo ? (
                 <img
                   src={photo}
@@ -413,21 +318,21 @@ export const OldAdminNewSidebar = () => {
               )}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[12px] font-semibold text-[#2c2c29]">{profileName}</p>
-              <p className="mt-0.5 truncate text-[10px] text-[#92928c]">{profileEmail}</p>
+              <p className="truncate text-[13px] font-semibold text-white">{profileName}</p>
+              <p className="mt-0.5 truncate text-[11px] text-[var(--old-side-muted)]">{profileEmail}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => navigate("/dashboard")}
-            className="mt-2 flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-[12px] font-medium text-[#686863] hover:bg-white hover:text-[#22221f]"
+            className="flex h-9 w-full items-center gap-2.5 rounded-[8px] px-2.5 text-[12.5px] font-medium text-[var(--old-side-text)] transition hover:bg-[var(--old-side-hover)] hover:text-white"
           >
             <ArrowLeft size={15} strokeWidth={1.7} /> Voltar à Velo
           </button>
         </div>
       ) : null}
 
-      <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} isAdmin />
+      <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} isAdmin adminPages={OLD_ADMIN_SEARCH_ITEMS} />
     </motion.aside>
   );
 };

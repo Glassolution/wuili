@@ -11,6 +11,8 @@ import {
   YAxis,
 } from "recharts";
 import {
+  ArrowDown,
+  ArrowUp,
   BarChart3,
   CalendarDays,
   ChevronDown,
@@ -26,6 +28,8 @@ import {
 import { OldAdminShell } from "@/components/admin/OldAdminShell";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages, fetchUserIdentities, type AdminUserIdentity } from "@/lib/adminWalletFetch";
+import { estaNoPeriodoAnterior, periodoAnterior } from "@/lib/adminPeriodoAnterior";
+import { variacao } from "@/lib/adminVisaoGeral";
 import type { Database } from "@/integrations/supabase/types";
 
 type SubscriptionRow = Pick<
@@ -571,6 +575,110 @@ const normalizeValidaPayStatus = (status: string | null, event: string) => {
 const getValidaPayEventKey = (row: ValidaPayEventRow) =>
   row.charge_id || row.payment_id || row.subscription_id || row.id;
 
+/** Uma linha por cobrança, com o aviso mais recente dela, só do que caiu dentro do período. */
+const buildValidaPayActivities = (
+  events: ValidaPayEventRow[],
+  subscriptions: SubscriptionRow[],
+  isInside: (value: string) => boolean,
+): FinanceActivity[] => {
+  const latestByCharge = new Map<string, ValidaPayEventRow>();
+  const subscriptionByCharge = new Map<string, SubscriptionRow>();
+  const subscriptionByProviderId = new Map<string, SubscriptionRow>();
+  subscriptions.forEach((subscription) => {
+    if (subscription.validapay_charge_id) subscriptionByCharge.set(subscription.validapay_charge_id, subscription);
+    if (subscription.validapay_subscription_id) {
+      subscriptionByProviderId.set(subscription.validapay_subscription_id, subscription);
+    }
+  });
+  events.forEach((row) => {
+    const payload = asRecord(row.payload);
+    const metadata = asRecord(payload.metadata);
+    if (String(metadata.kind ?? "") === "store_order" || metadata.store_order_id) return;
+    const key = getValidaPayEventKey(row);
+    const current = latestByCharge.get(key);
+    if (!current || new Date(row.created_at).getTime() > new Date(current.created_at).getTime()) {
+      latestByCharge.set(key, row);
+    }
+  });
+
+  const candidates = [...latestByCharge.values()].flatMap((row) => {
+    const payload = asRecord(row.payload);
+    const metadata = asRecord(payload.metadata);
+    const customer = asRecord(payload.customer);
+    const payer = asRecord(payload.payer);
+    const currentCycle = asRecord(payload.currentCycle);
+    const firstItem = asRecord(Array.isArray(payload.items) ? payload.items[0] : undefined);
+    const itemPrice = asRecord(firstItem.price);
+    const eventAt = String(
+      payload.paidAt ?? currentCycle.paidAt ?? payload.createdAt ?? currentCycle.chargeDate ?? row.created_at,
+    );
+    if (!isInside(eventAt)) return [];
+    const matchedSubscription =
+      (row.charge_id ? subscriptionByCharge.get(row.charge_id) : undefined) ??
+      (row.subscription_id ? subscriptionByProviderId.get(row.subscription_id) : undefined);
+    // O webhook da ValidaPay traz o valor em lugares diferentes conforme o
+    // evento (currentCycle em assinaturas, items em cobranças avulsas).
+    const amount =
+      [
+        row.amount,
+        payload.amount,
+        currentCycle.amount,
+        firstItem.amount,
+        itemPrice.amount,
+        matchedSubscription?.amount,
+      ]
+        .map((value) => Number(value ?? 0))
+        .find((value) => Number.isFinite(value) && value > 0) ?? 0;
+    const plan =
+      String(matchedSubscription?.plan ?? metadata.plan ?? payload.plan ?? firstItem.name ?? "").trim() || null;
+    const status = normalizeValidaPayStatus(row.status, row.event);
+    const recurrence = String(
+      payload.interval ?? itemPrice.recurrenceType ?? metadata.cycle ?? "",
+    ).toUpperCase();
+    return [{
+      activity: {
+        id: getValidaPayEventKey(row),
+        user_id: matchedSubscription?.user_id ?? (String(metadata.user_id ?? metadata.userId ?? "").trim() || null),
+        payer_name: String(customer.name ?? payer.name ?? "").trim() || null,
+        payer_email: String(customer.email ?? payload.email ?? "").trim() || null,
+        amount,
+        status,
+        payment_method:
+          String(
+            payload.paymentMethod ??
+              currentCycle.paymentMethod ??
+              matchedSubscription?.payment_method ??
+              "",
+          ).trim() || null,
+        plan,
+        interval:
+          recurrence.includes("YEAR") || recurrence.includes("ANNUAL") || amount >= 300 ? "Anual" : "Mensal",
+        created_at: eventAt,
+        source: "validapay",
+      } satisfies FinanceActivity,
+      subscriptionId: row.subscription_id,
+    }];
+  });
+
+  const resolvedSubscriptions = new Set(
+    candidates
+      .filter((candidate) => candidate.subscriptionId && candidate.activity.status !== "pending")
+      .map((candidate) => candidate.subscriptionId as string),
+  );
+
+  return candidates
+    .filter((candidate) => !(candidate.activity.status === "pending" && candidate.subscriptionId && resolvedSubscriptions.has(candidate.subscriptionId)))
+    .map((candidate) => candidate.activity)
+    .sort((left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime());
+};
+
+const getTransactionalChurn = (activities: FinanceActivity[]) => {
+  const count = (statuses: string[]) =>
+    activities.filter((activity) => statuses.includes(activity.status.toLowerCase())).length;
+  const base = count(["active", "paid", "approved", "completed", "refunded"]) + count(["cancelled", "canceled"]);
+  return base > 0 ? count(["refunded", "cancelled", "canceled"]) / base : 0;
+};
+
 const AdminPainelPage = () => {
   const [period, setPeriod] = useState<Period>(getStoredPeriod);
   const [activityPage, setActivityPage] = useState(1);
@@ -624,97 +732,10 @@ const AdminPainelPage = () => {
     [data.validapayAvailable, uniqueSubscriptions, period],
   );
 
-  const validapayActivities = useMemo<FinanceActivity[]>(() => {
-    const latestByCharge = new Map<string, ValidaPayEventRow>();
-    const subscriptionByCharge = new Map<string, SubscriptionRow>();
-    const subscriptionByProviderId = new Map<string, SubscriptionRow>();
-    uniqueSubscriptions.forEach((subscription) => {
-      if (subscription.validapay_charge_id) subscriptionByCharge.set(subscription.validapay_charge_id, subscription);
-      if (subscription.validapay_subscription_id) {
-        subscriptionByProviderId.set(subscription.validapay_subscription_id, subscription);
-      }
-    });
-    data.validapayEvents.forEach((row) => {
-      const payload = asRecord(row.payload);
-      const metadata = asRecord(payload.metadata);
-      if (String(metadata.kind ?? "") === "store_order" || metadata.store_order_id) return;
-      const key = getValidaPayEventKey(row);
-      const current = latestByCharge.get(key);
-      if (!current || new Date(row.created_at).getTime() > new Date(current.created_at).getTime()) {
-        latestByCharge.set(key, row);
-      }
-    });
-
-    const candidates = [...latestByCharge.values()].flatMap((row) => {
-      const payload = asRecord(row.payload);
-      const metadata = asRecord(payload.metadata);
-      const customer = asRecord(payload.customer);
-      const payer = asRecord(payload.payer);
-      const currentCycle = asRecord(payload.currentCycle);
-      const firstItem = asRecord(Array.isArray(payload.items) ? payload.items[0] : undefined);
-      const itemPrice = asRecord(firstItem.price);
-      const eventAt = String(
-        payload.paidAt ?? currentCycle.paidAt ?? payload.createdAt ?? currentCycle.chargeDate ?? row.created_at,
-      );
-      if (!isInPeriod(eventAt, period)) return [];
-      const matchedSubscription =
-        (row.charge_id ? subscriptionByCharge.get(row.charge_id) : undefined) ??
-        (row.subscription_id ? subscriptionByProviderId.get(row.subscription_id) : undefined);
-      // O webhook da ValidaPay traz o valor em lugares diferentes conforme o
-      // evento (currentCycle em assinaturas, items em cobranças avulsas).
-      const amount =
-        [
-          row.amount,
-          payload.amount,
-          currentCycle.amount,
-          firstItem.amount,
-          itemPrice.amount,
-          matchedSubscription?.amount,
-        ]
-          .map((value) => Number(value ?? 0))
-          .find((value) => Number.isFinite(value) && value > 0) ?? 0;
-      const plan =
-        String(matchedSubscription?.plan ?? metadata.plan ?? payload.plan ?? firstItem.name ?? "").trim() || null;
-      const status = normalizeValidaPayStatus(row.status, row.event);
-      const recurrence = String(
-        payload.interval ?? itemPrice.recurrenceType ?? metadata.cycle ?? "",
-      ).toUpperCase();
-      return [{
-        activity: {
-          id: getValidaPayEventKey(row),
-          user_id: matchedSubscription?.user_id ?? (String(metadata.user_id ?? metadata.userId ?? "").trim() || null),
-          payer_name: String(customer.name ?? payer.name ?? "").trim() || null,
-          payer_email: String(customer.email ?? payload.email ?? "").trim() || null,
-          amount,
-          status,
-          payment_method:
-            String(
-              payload.paymentMethod ??
-                currentCycle.paymentMethod ??
-                matchedSubscription?.payment_method ??
-                "",
-            ).trim() || null,
-          plan,
-          interval:
-            recurrence.includes("YEAR") || recurrence.includes("ANNUAL") || amount >= 300 ? "Anual" : "Mensal",
-          created_at: eventAt,
-          source: "validapay",
-        } satisfies FinanceActivity,
-        subscriptionId: row.subscription_id,
-      }];
-    });
-
-    const resolvedSubscriptions = new Set(
-      candidates
-        .filter((candidate) => candidate.subscriptionId && candidate.activity.status !== "pending")
-        .map((candidate) => candidate.subscriptionId as string),
-    );
-
-    return candidates
-      .filter((candidate) => !(candidate.activity.status === "pending" && candidate.subscriptionId && resolvedSubscriptions.has(candidate.subscriptionId)))
-      .map((candidate) => candidate.activity)
-      .sort((left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime());
-  }, [data.validapayEvents, period, uniqueSubscriptions]);
+  const validapayActivities = useMemo(
+    () => buildValidaPayActivities(data.validapayEvents, uniqueSubscriptions, (value) => isInPeriod(value, period)),
+    [data.validapayEvents, period, uniqueSubscriptions],
+  );
 
   const paidSubscriptionsInPeriod = useMemo(
     () =>
@@ -913,19 +934,35 @@ const AdminPainelPage = () => {
     [uniqueSubscriptions, period],
   );
   const churnBase = paidSubscriptionsInPeriod.length + churnedSubscriptionsInPeriod.length;
-  const transactionalChurnCount = paymentActivities.filter(
-    (activity) => ["refunded", "cancelled", "canceled"].includes(activity.status.toLowerCase()),
-  ).length;
-  const transactionalPaidCount = paymentActivities.filter(
-    (activity) => ["active", "paid", "approved", "completed", "refunded"].includes(activity.status.toLowerCase()),
-  ).length;
-  const transactionalChurnBase = transactionalPaidCount + paymentActivities.filter(
-    (activity) => ["cancelled", "canceled"].includes(activity.status.toLowerCase()),
-  ).length;
   const churnRate = usePaymentActivities
-    ? (transactionalChurnBase > 0 ? transactionalChurnCount / transactionalChurnBase : 0)
+    ? getTransactionalChurn(paymentActivities)
     : (churnBase > 0 ? churnedSubscriptionsInPeriod.length / churnBase : 0);
   const periodContext = getPeriodContext(period);
+
+  // Só compara quando o número da tela também saiu dos avisos da ValidaPay: misturar
+  // com o extrato (outra conta, sem corte de horário) daria uma variação falsa.
+  const canCompare = !hideFinancialValues && data.validapayAvailable && finance === localFinance;
+  const previous = useMemo(() => {
+    if (!canCompare) return null;
+    const range = periodoAnterior(parseCustomPeriod(period) ?? (period as "day" | "week" | "month"), new Date());
+    const activities = buildValidaPayActivities(
+      data.validapayEvents.filter((event) => new Date(event.created_at) <= range.ate),
+      uniqueSubscriptions,
+      (value) => estaNoPeriodoAnterior(value, range),
+    );
+    const total = (status: string) =>
+      activities.reduce((sum, activity) => (activity.status === status ? sum + activity.amount : sum), 0);
+    const revenue = total("approved");
+    const costs = total("refunded");
+    return {
+      label: range.rotulo,
+      sales: activities.filter((activity) => activity.status === "approved").length,
+      revenue,
+      costs,
+      net: revenue - costs,
+      churn: getTransactionalChurn(activities),
+    };
+  }, [canCompare, data.validapayEvents, period, uniqueSubscriptions]);
 
   // Um ponto por dia, só dentro do período: semana = últimos 7 dias, mês = do dia 1 até hoje.
   const chartBuckets = useMemo(() => {
@@ -1096,7 +1133,7 @@ const AdminPainelPage = () => {
   return (
     <OldAdminShell active="dashboard" userId="admin" fullBleed>
       <motion.div
-        className="relative min-h-full overflow-hidden bg-white px-5 pb-10 pt-5 text-[#171717] sm:px-[22px] lg:pt-6"
+        className="relative min-h-full overflow-hidden pb-10 text-[#303030]"
         initial={reduceMotion ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         exit={reduceMotion ? undefined : { opacity: 0, y: -5 }}
@@ -1106,15 +1143,14 @@ const AdminPainelPage = () => {
           {panelRefreshing ? <PanelRefreshIndicator /> : null}
         </AnimatePresence>
         <motion.header
-          className="flex items-center justify-between gap-4"
+          className="flex items-center justify-between gap-4 border-b border-[#e3e3e3] px-4 py-4 sm:px-6"
           initial={reduceMotion ? false : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: reduceMotion ? 0 : 0.38, delay: reduceMotion ? 0 : 0.04 }}
         >
-          <div className="flex items-center gap-4">
-            <h1 className="text-[19px] font-semibold tracking-[-0.035em]">Carteira</h1>
-            <PeriodFilter value={period} onChange={setPeriod} />
-            <span className="hidden text-[10px] font-medium text-[#999994] md:inline">
+          <div className="min-w-0">
+            <h1 className="text-[20px] font-semibold tracking-[-0.03em]">Carteira</h1>
+            <p className="mt-0.5 text-[12.5px] text-[#616161]">
               {providerFinance?.source === "providers"
                 ? "Extrato financeiro da ValidaPay"
                 : data.validapayAvailable
@@ -1124,13 +1160,13 @@ const AdminPainelPage = () => {
                 : isFinanceError
                 ? "Extrato da ValidaPay indisponível · exibindo apenas registros ValidaPay confirmados"
                 : "Conectando ao extrato da ValidaPay..."}
-            </span>
+            </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setSalesChartOpen(true)}
-              className="inline-flex h-10 items-center gap-2 rounded-full border border-[#deded9] bg-white px-4 text-[12px] font-semibold text-[#343431] shadow-[0_1px_0_rgba(0,0,0,0.04)] transition hover:border-[#c9c9c3] hover:bg-[#f7f7f5] focus:outline-none focus:ring-2 focus:ring-black/10"
+              className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-[10px] border border-[#e3e3e3] bg-white px-3.5 text-[13px] font-medium text-[#303030] shadow-[0_1px_0_rgba(26,26,26,0.07)] transition hover:bg-[#f7f7f7] focus:outline-none focus:ring-2 focus:ring-black/10"
             >
               <BarChart3 size={14} strokeWidth={1.8} />
               Ver gráfico
@@ -1138,13 +1174,19 @@ const AdminPainelPage = () => {
             <button
               type="button"
               onClick={downloadReport}
-              className="hidden h-10 items-center gap-2 rounded-full bg-[#171717] px-4 text-[12px] font-semibold text-white shadow-[0_1px_0_rgba(0,0,0,0.18)] transition hover:bg-black focus:outline-none focus:ring-2 focus:ring-black/20 sm:inline-flex"
+              className="hidden h-10 items-center gap-2 whitespace-nowrap rounded-[10px] bg-[#303030] px-3.5 text-[13px] font-medium text-white transition hover:bg-[#1a1a1a] focus:outline-none focus:ring-2 focus:ring-black/20 sm:inline-flex"
             >
               <Download size={14} strokeWidth={1.8} />
               Baixar relatório
             </button>
           </div>
         </motion.header>
+
+        {/* Um período só: vale para os cartões, o resumo e a tabela. */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[#e3e3e3] px-4 py-3 sm:px-6">
+          <PeriodFilter value={period} onChange={setPeriod} />
+          {previous ? <p className="text-[12.5px] text-[#616161]">Comparado com {previous.label}</p> : null}
+        </div>
 
         <AnimatePresence>
           {salesChartOpen ? (
@@ -1160,7 +1202,7 @@ const AdminPainelPage = () => {
         </AnimatePresence>
 
         <motion.section
-          className="mt-7 grid border-b border-[#eeeeec] lg:grid-cols-2"
+          className="mt-5 grid gap-4 px-4 sm:px-6 lg:grid-cols-2"
           initial={reduceMotion ? false : { opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: reduceMotion ? 0 : 0.46, delay: reduceMotion ? 0 : 0.1, ease: [0.22, 1, 0.36, 1] }}
@@ -1177,6 +1219,7 @@ const AdminPainelPage = () => {
               ? "Não foi possível consultar dados financeiros da ValidaPay"
               : "Saldo oficial da ValidaPay ainda sem conexão"}
             values={revenueSparklineValues}
+            previous={walletBalance ? undefined : previous?.net}
             loading={financialDataLoading}
           />
           <WalletMetric
@@ -1185,29 +1228,29 @@ const AdminPainelPage = () => {
             description="Débitos efetivamente registrados no extrato da ValidaPay"
             action={`Reembolsos ${formatBRL(finance.metrics.refunds)} · Taxas ${formatBRL(finance.metrics.fees)} · Saques ${formatBRL(finance.metrics.withdrawals)}`}
             values={costSparklineValues}
+            previous={previous?.costs}
+            lowerIsBetter
             loading={financialDataLoading}
-            divided
           />
         </motion.section>
 
         <motion.section
-          className="mt-5"
+          className="mt-4 px-4 sm:px-6"
+          aria-label="Resumo de atividades"
           initial={reduceMotion ? false : { opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: reduceMotion ? 0 : 0.46, delay: reduceMotion ? 0 : 0.17, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-[18px] font-semibold tracking-[-0.03em]">Resumo de atividades</h2>
-            <PeriodFilter value={period} onChange={setPeriod} />
-          </div>
-
-          <div className="mt-5 grid min-h-[80px] overflow-hidden rounded-[3px] border border-[#f0f0ee] bg-white shadow-[0_8px_24px_rgba(28,28,24,0.018)] sm:grid-cols-3">
+          <div className="overflow-hidden rounded-[12px] border border-[#e3e3e3] bg-white shadow-[0_1px_0_rgba(26,26,26,0.07)]">
+            <h2 className="border-b border-[#ebebeb] px-4 py-3 text-[14px] font-semibold tracking-[-0.01em] sm:px-5">Resumo de atividades</h2>
+            <div className="grid sm:grid-cols-3">
             <SummaryItem
               icon={ShoppingBag}
               label="Vendas aprovadas"
               value={hideFinancialValues ? null : finance.metrics.approved_sales}
               format="integer"
               loading={financialDataLoading}
+              previous={previous?.sales}
             />
             <SummaryItem
               icon={CircleDollarSign}
@@ -1215,6 +1258,7 @@ const AdminPainelPage = () => {
               value={hideFinancialValues ? null : finance.metrics.gross_revenue}
               format="currency"
               loading={financialDataLoading}
+              previous={previous?.revenue}
             />
             <SummaryItem
               icon={UserMinus}
@@ -1222,32 +1266,32 @@ const AdminPainelPage = () => {
               value={hideFinancialValues ? null : churnRate}
               format="percent"
               loading={financialDataLoading}
+              previous={previous?.churn}
+              lowerIsBetter
             />
+            </div>
           </div>
         </motion.section>
 
         <motion.section
           ref={activitySectionRef}
-          className="mt-7"
+          className="mt-4 px-4 sm:px-6"
           initial={reduceMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: reduceMotion ? 0 : 0.5, delay: reduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-[18px] font-semibold tracking-[-0.03em]">Atividade recente</h2>
-            <div className="flex items-center gap-3">
+          {/* Sem overflow-hidden aqui: o menu do filtro precisa passar da borda do cartão. */}
+          <div className="rounded-[12px] border border-[#e3e3e3] bg-white shadow-[0_1px_0_rgba(26,26,26,0.07)]">
+            <div className="flex items-center justify-between gap-4 border-b border-[#ebebeb] px-4 py-2.5 sm:px-5">
+              <h2 className="text-[14px] font-semibold tracking-[-0.01em]">Atividade recente</h2>
               <DropdownFilter<ActivityStatusFilter>
                 value={statusFilter}
                 onChange={setStatusFilter}
                 options={ACTIVITY_STATUS_OPTIONS}
                 ariaLabel="Filtrar por status"
               />
-              <PeriodFilter value={period} onChange={setPeriod} />
             </div>
-          </div>
-
-          <div className="mt-2 overflow-hidden rounded-[2px] border border-[#f0f0ee]">
-            <div className="divide-y divide-[#eceef3] bg-white md:hidden">
+            <div className="divide-y divide-[#ebebeb] lg:hidden">
               {isLoading ? (
                 Array.from({ length: 5 }, (_, index) => (
                   <div key={index} className="p-4">
@@ -1321,17 +1365,17 @@ const AdminPainelPage = () => {
               })}
             </div>
 
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[1120px] border-collapse text-left">
+            <div className="hidden overflow-x-auto lg:block">
+              <table className="w-full border-collapse whitespace-nowrap text-left">
                 <thead>
-                  <tr className="bg-[#f6f6f5] text-[11px] font-semibold text-[#5f5f5b]">
-                    <th className="px-4 py-3">Assinante</th>
-                    <th className="px-4 py-3">Dia de cobrança</th>
-                    <th className="px-4 py-3">Intervalo</th>
-                    <th className="px-4 py-3">Valor</th>
-                    <th className="px-4 py-3">Produto</th>
-                    <th className="px-4 py-3">Método de pagamento</th>
-                    <th className="px-4 py-3">Status</th>
+                  <tr className="bg-[#f7f7f7] text-[12px] font-medium text-[#616161]">
+                    <th className="w-full py-2.5 pl-5 pr-3 font-medium">Assinante</th>
+                    <th className="px-3 py-2.5 font-medium">Dia de cobrança</th>
+                    <th className="px-3 py-2.5 font-medium">Intervalo</th>
+                    <th className="px-3 py-2.5 font-medium">Valor</th>
+                    <th className="px-3 py-2.5 font-medium">Produto</th>
+                    <th className="px-3 py-2.5 font-medium">Pagamento</th>
+                    <th className="py-2.5 pl-3 pr-5 font-medium">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1343,24 +1387,24 @@ const AdminPainelPage = () => {
                     return (
                       <motion.tr
                         key={`payment:${activity.id}`}
-                        className="border-t border-[#f2f2f0] text-[12px] text-[#222220] transition-colors hover:bg-[#fafaf9]"
+                        className="border-t border-[#ebebeb] text-[12.5px] text-[#303030] transition-colors hover:bg-[#f7f7f7]"
                         initial={reduceMotion ? false : { opacity: 0, y: 7 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: reduceMotion ? 0 : 0.32, delay: reduceMotion ? 0 : Math.min(index, 10) * 0.035 }}
                       >
-                        <td className="max-w-[220px] px-4 py-3.5">
+                        <td className="w-full min-w-[150px] max-w-[150px] py-3 pl-5 pr-3" title={email && email !== name ? `${name} · ${email}` : name}>
                           <p className="truncate font-semibold">{name}</p>
-                          {email && email !== name ? <p className="mt-1 truncate text-[10px] text-[#92928d]">{email}</p> : null}
+                          {email && email !== name ? <p className="mt-1 truncate text-[11px] text-[#616161]">{email}</p> : null}
                         </td>
-                        <td className="px-4 py-3.5">
-                          <p className="font-semibold text-[#555550]">{formatChargeDay(activity.created_at)}</p>
-                          <p className="mt-1 text-[10px] text-[#888883]">{formatDate(activity.created_at)} · {formatTime(activity.created_at)}</p>
+                        <td className="px-3 py-3">
+                          <p className="font-medium">{formatChargeDay(activity.created_at)}</p>
+                          <p className="mt-1 text-[11px] text-[#616161]">{formatDate(activity.created_at)} · {formatTime(activity.created_at)}</p>
                         </td>
-                        <td className="px-4 py-3.5"><span className="rounded-full border border-[#d9dce6] bg-[#f4f5f9] px-2.5 py-1 font-medium text-[#394867]">{activity.interval}</span></td>
-                        <td className="px-4 py-3.5 font-semibold">{activity.amount > 0 ? formatBRL(activity.amount) : "—"}</td>
-                        <td className="px-4 py-3.5 font-medium">{getPlanLabel(activity.plan ?? "")}</td>
-                        <td className="px-4 py-3.5"><p className="font-medium">{getPaymentMethodLabel(activity.payment_method)}</p></td>
-                        <td className="px-4 py-3.5" title={`Status registrado: ${activity.status}`}><StatusBadge label={status.label} tone={status.tone} /></td>
+                        <td className="px-3 py-3"><span className="rounded-[6px] bg-[#f1f1f1] px-2 py-1 text-[11.5px] font-medium text-[#4a4a4a]">{activity.interval}</span></td>
+                        <td className="px-3 py-3 font-semibold">{activity.amount > 0 ? formatBRL(activity.amount) : "—"}</td>
+                        <td className="px-3 py-3 font-medium">{getPlanLabel(activity.plan ?? "")}</td>
+                        <td className="px-3 py-3"><p className="font-medium">{getPaymentMethodLabel(activity.payment_method)}</p></td>
+                        <td className="py-3 pl-3 pr-5" title={`Status registrado: ${activity.status}`}><StatusBadge label={status.label} tone={status.tone} /></td>
                       </motion.tr>
                     );
                   }) : paginatedSubscriptions.map((subscription, index) => {
@@ -1371,27 +1415,27 @@ const AdminPainelPage = () => {
                     return (
                       <motion.tr
                         key={subscription.id}
-                        className="border-t border-[#f2f2f0] text-[12px] text-[#222220] transition-colors hover:bg-[#fafaf9]"
+                        className="border-t border-[#ebebeb] text-[12.5px] text-[#303030] transition-colors hover:bg-[#f7f7f7]"
                         initial={reduceMotion ? false : { opacity: 0, y: 7 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: reduceMotion ? 0 : 0.32, delay: reduceMotion ? 0 : Math.min(index, 10) * 0.035 }}
                       >
-                        <td className="max-w-[220px] px-4 py-3.5">
+                        <td className="w-full min-w-[150px] max-w-[150px] py-3 pl-5 pr-3" title={[identity?.name, identity?.email].filter(Boolean).join(" · ") || undefined}>
                           <p className="truncate font-semibold">{identity?.name || identity?.email || "Assinante não identificado"}</p>
-                          {identity?.name && identity.email ? <p className="mt-1 truncate text-[10px] text-[#92928d]">{identity.email}</p> : null}
+                          {identity?.name && identity.email ? <p className="mt-1 truncate text-[11px] text-[#616161]">{identity.email}</p> : null}
                         </td>
-                        <td className="px-4 py-3.5">
-                          <p className="font-semibold text-[#555550]">{formatChargeDay(chargeAt)}</p>
-                          <p className="mt-1 text-[10px] text-[#888883]">{formatDate(eventAt)} · {formatTime(eventAt)}</p>
+                        <td className="px-3 py-3">
+                          <p className="font-medium">{formatChargeDay(chargeAt)}</p>
+                          <p className="mt-1 text-[11px] text-[#616161]">{formatDate(eventAt)} · {formatTime(eventAt)}</p>
                         </td>
-                        <td className="px-4 py-3.5"><span className="rounded-full border border-[#d9dce6] bg-[#f4f5f9] px-2.5 py-1 font-medium text-[#394867]">{getBillingInterval(subscription)}</span></td>
-                        <td className="px-4 py-3.5 font-semibold">{formatBRL(Number(subscription.amount ?? 0))}</td>
-                        <td className="px-4 py-3.5 font-medium">{getPlanLabel(subscription.plan)}</td>
-                        <td className="px-4 py-3.5">
+                        <td className="px-3 py-3"><span className="rounded-[6px] bg-[#f1f1f1] px-2 py-1 text-[11.5px] font-medium text-[#4a4a4a]">{getBillingInterval(subscription)}</span></td>
+                        <td className="px-3 py-3 font-semibold">{formatBRL(Number(subscription.amount ?? 0))}</td>
+                        <td className="px-3 py-3 font-medium">{getPlanLabel(subscription.plan)}</td>
+                        <td className="px-3 py-3">
                           <p className="font-medium">{getPaymentMethodLabel(subscription.payment_method)}</p>
-                          {subscription.charge_attempts > 0 ? <p className="mt-1 text-[10px] text-[#92928d]">{subscription.charge_attempts} tentativa{subscription.charge_attempts === 1 ? "" : "s"}</p> : null}
+                          {subscription.charge_attempts > 0 ? <p className="mt-1 text-[11px] text-[#616161]">{subscription.charge_attempts} tentativa{subscription.charge_attempts === 1 ? "" : "s"}</p> : null}
                         </td>
-                        <td className="px-4 py-3.5" title={`Status registrado: ${subscription.status}`}>
+                        <td className="py-3 pl-3 pr-5" title={`Status registrado: ${subscription.status}`}>
                           <StatusBadge label={status.label} tone={status.tone} />
                         </td>
                       </motion.tr>
@@ -1505,38 +1549,40 @@ const SalesChartModal = ({
                 <AreaChart data={data} margin={{ top: 12, right: 18, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="salesRevenueFill" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="5%" stopColor="#2563eb" stopOpacity={0.22} />
-                      <stop offset="100%" stopColor="#2563eb" stopOpacity={0.02} />
+                      <stop offset="5%" stopColor="#5fb0e6" stopOpacity={0.22} />
+                      <stop offset="100%" stopColor="#5fb0e6" stopOpacity={0.02} />
                     </linearGradient>
                     <linearGradient id="salesNetFill" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="5%" stopColor="#111827" stopOpacity={0.13} />
-                      <stop offset="100%" stopColor="#111827" stopOpacity={0.01} />
+                      <stop offset="5%" stopColor="#d4d4d4" stopOpacity={0.13} />
+                      <stop offset="100%" stopColor="#d4d4d4" stopOpacity={0.01} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="#eeeeec" vertical={false} />
+                  <CartesianGrid stroke="#363636" vertical={false} />
                   <XAxis
                     dataKey="label"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#8d8d87", fontSize: 11 }}
+                    tick={{ fill: "#a8a8a8", fontSize: 11 }}
                     minTickGap={14}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#8d8d87", fontSize: 11 }}
+                    tick={{ fill: "#a8a8a8", fontSize: 11 }}
                     tickFormatter={(value: number) => formatBRL(value).replace(",00", "")}
                     width={74}
                   />
                   <Tooltip
-                    cursor={{ stroke: "#cfcfca", strokeDasharray: "3 3" }}
+                    cursor={{ stroke: "#6a6a6a", strokeDasharray: "3 3" }}
                     formatter={(value: number | string, name: string) => [
                       formatBRL(Number(value ?? 0)),
                       name === "receita" ? "Receita" : "Líquido",
                     ]}
                     labelFormatter={(label: string) => (hourly ? `Às ${label}` : `Dia ${label}`)}
                     contentStyle={{
-                      border: "1px solid #e6e6e1",
+                      border: "1px solid #444444",
+                      background: "#262626",
+                      color: "#f1f1f1",
                       borderRadius: 12,
                       boxShadow: "0 12px 30px rgba(20,20,16,0.12)",
                       fontSize: 12,
@@ -1545,7 +1591,7 @@ const SalesChartModal = ({
                   <Area
                     type="monotone"
                     dataKey="liquido"
-                    stroke="#111827"
+                    stroke="#d4d4d4"
                     strokeWidth={1.6}
                     fill="url(#salesNetFill)"
                     dot={false}
@@ -1554,7 +1600,7 @@ const SalesChartModal = ({
                   <Area
                     type="monotone"
                     dataKey="receita"
-                    stroke="#2563eb"
+                    stroke="#5fb0e6"
                     strokeWidth={2}
                     fill="url(#salesRevenueFill)"
                     dot={false}
@@ -1590,7 +1636,8 @@ const WalletMetric = ({
   action,
   values,
   loading,
-  divided = false,
+  previous,
+  lowerIsBetter,
 }: {
   title: string;
   value: number | null;
@@ -1598,48 +1645,34 @@ const WalletMetric = ({
   action: string;
   values: number[];
   loading: boolean;
-  divided?: boolean;
+  previous?: number;
+  lowerIsBetter?: boolean;
 }) => {
   return (
-  <article className={`relative min-h-[154px] pb-4 ${divided ? "lg:border-l lg:border-[#f0f0ee] lg:pl-8" : "lg:pr-8"}`}>
-    <p className="text-[13px] font-semibold tracking-[-0.01em]">{title}</p>
-    <div className="mt-5 flex items-start justify-between gap-4 pl-4">
-      <div className="min-w-0">
+    <article className="flex min-w-0 flex-col rounded-[12px] border border-[#e3e3e3] bg-white p-4 shadow-[0_1px_0_rgba(26,26,26,0.07)] sm:p-5">
+      <p className="text-[14px] font-semibold tracking-[-0.01em]">{title}</p>
+      <div className="mt-3 flex items-start justify-between gap-4">
         {loading ? (
           <LoadingShimmer className="h-8 w-40 sm:w-52" />
         ) : (
           <AnimatedMetricNumber
             value={value}
             format="currency"
-            className="block whitespace-nowrap text-[29px] font-medium leading-none tracking-[-0.045em] sm:text-[33px]"
+            className="block whitespace-nowrap text-[28px] font-semibold leading-none tracking-[-0.04em] sm:text-[32px]"
           />
         )}
-        {loading ? <LoadingShimmer className="mt-3 h-2.5 w-56 max-w-full" delay={0.08} /> : (
-          <motion.p
-            key={description}
-            className="mt-3 text-[11px] text-[#999994]"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-          >
-            {description}
-          </motion.p>
+        <MiniLedger values={values} loading={loading} />
+      </div>
+      <PeriodChange value={value} previous={previous} format="currency" lowerIsBetter={lowerIsBetter} />
+      {loading ? <LoadingShimmer className="mt-2 h-2.5 w-56 max-w-full" delay={0.08} /> : (
+        <p className="mt-2 text-[12px] leading-[1.45] text-[#616161]">{description}</p>
+      )}
+      <div className="mt-auto pt-4">
+        {loading ? <LoadingShimmer className="h-2.5 w-44" delay={0.15} /> : (
+          <p className="border-t border-[#ebebeb] pt-3 text-[12px] font-medium text-[#4a4a4a]">{action}</p>
         )}
       </div>
-      <MiniLedger values={values} loading={loading} />
-    </div>
-    {loading ? <LoadingShimmer className="ml-4 mt-5 h-2.5 w-44" delay={0.15} /> : (
-      <motion.button
-        key={action}
-        type="button"
-        className="mt-5 pl-4 text-[11px] font-semibold text-[#555550] hover:text-black"
-        initial={{ opacity: 0, y: 3 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28 }}
-      >
-        {action}
-      </motion.button>
-    )}
-  </article>
+    </article>
   );
 };
 
@@ -1647,11 +1680,11 @@ const MiniLedger = ({ values, loading }: { values: number[]; loading: boolean })
   const reduceMotion = useReducedMotion();
   if (loading) {
     return (
-      <div className="mt-[-4px] flex h-[54px] w-[88px] shrink-0 items-end justify-between px-1 pb-1" aria-hidden="true">
+      <div className="flex h-[48px] w-[88px] shrink-0 items-end justify-between px-1 pb-1" aria-hidden="true">
         {Array.from({ length: 11 }, (_, index) => (
           <motion.span
             key={index}
-            className="w-px origin-bottom bg-[#d5d5d1]"
+            className="w-px origin-bottom bg-[#a6cae9]"
             initial={{ height: 8, opacity: 0.45 }}
             animate={reduceMotion ? undefined : { height: [8, 14 + (index % 4) * 4, 8], opacity: [0.45, 0.9, 0.45] }}
             transition={{ duration: 1.15, delay: index * 0.045, repeat: Infinity, ease: "easeInOut" }}
@@ -1661,13 +1694,16 @@ const MiniLedger = ({ values, loading }: { values: number[]; loading: boolean })
     );
   }
 
+  // Sem pontos bastantes para uma linha (é o caso de Hoje), não reserva espaço vazio.
+  if (values.length < 2) return null;
+
   const max = Math.max(...values, 1);
   const points = values
     .map((value, index) => `${index * (72 / Math.max(values.length - 1, 1))},${34 - (value / max) * 22}`)
     .join(" ");
 
   return (
-    <svg viewBox="0 0 76 42" className="mt-[-4px] h-[54px] w-[88px] shrink-0 overflow-visible" aria-hidden="true">
+    <svg viewBox="0 0 76 42" className="h-[48px] w-[88px] shrink-0 overflow-visible" aria-hidden="true">
       {values.map((value, index) => {
         const x = index * (72 / Math.max(values.length - 1, 1));
         const y = 34 - (value / max) * 22;
@@ -1678,7 +1714,7 @@ const MiniLedger = ({ values, loading }: { values: number[]; loading: boolean })
             y1={y}
             x2={x}
             y2="39"
-            stroke="#a7a7a2"
+            stroke="#a6cae9"
             strokeWidth="1"
             initial={reduceMotion ? false : { pathLength: 0, opacity: 0 }}
             animate={{ pathLength: 1, opacity: 1 }}
@@ -1690,7 +1726,7 @@ const MiniLedger = ({ values, loading }: { values: number[]; loading: boolean })
         key={points}
         points={points}
         fill="none"
-        stroke="#5d5d59"
+        stroke="#45a1dc"
         strokeWidth="1.3"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -1755,38 +1791,74 @@ const AnimatedMetricNumber = ({
   );
 };
 
+/** Quanto mudou em relação ao período anterior. A cor diz se foi bom, a seta diz o sentido. */
+const PeriodChange = ({
+  value,
+  previous,
+  format,
+  lowerIsBetter = false,
+}: {
+  value: number | null;
+  previous?: number;
+  format: MetricFormat;
+  lowerIsBetter?: boolean;
+}) => {
+  if (value === null || previous === undefined) return null;
+  const isRate = format === "percent";
+  // Taxa muda em pontos; valor sem base (zero ou negativo) não tem porcentagem.
+  const change = isRate ? value - previous : variacao(value, previous);
+  const direction = Math.sign(Math.round((value - previous) * 1000));
+  const Arrow = direction > 0 ? ArrowUp : ArrowDown;
+  const good = lowerIsBetter ? direction < 0 : direction > 0;
+  const amount = Math.abs(change ?? 0) * 100;
+  const text = `${amount.toLocaleString("pt-BR", { maximumFractionDigits: isRate ? 1 : 0 })}${isRate ? " p.p." : "%"}`;
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[12px] leading-[1.45] text-[#616161]">
+      {direction === 0 ? <span className="font-medium">Igual</span> : change !== null ? (
+        <span className={`inline-flex items-center gap-0.5 font-medium ${good ? "text-[#0c5132]" : "text-[#8e1f0b]"}`}>
+          <Arrow size={13} strokeWidth={2.2} aria-hidden="true" />
+          <span className="sr-only">{direction > 0 ? "Subiu" : "Caiu"} </span>
+          {text}
+        </span>
+      ) : null}
+      <span>Antes: {formatMetricValue(previous, format)}</span>
+    </p>
+  );
+};
+
 const SummaryItem = ({
   icon: Icon,
   label,
   value,
   format,
   loading,
+  previous,
+  lowerIsBetter,
 }: {
   icon: LucideIcon;
   label: string;
   value: number | null;
   format: MetricFormat;
   loading: boolean;
+  previous?: number;
+  lowerIsBetter?: boolean;
 }) => (
-  <motion.article
-    className="flex min-h-[80px] items-center gap-3 border-b border-[#efefed] px-5 py-4 last:border-b-0 sm:border-b-0 sm:border-r sm:last:border-r-0 lg:px-7"
-    whileHover={{ backgroundColor: "#fafaf8" }}
-    transition={{ duration: 0.2 }}
-  >
-    <span className="grid h-7 w-7 shrink-0 place-items-center text-[#666661]"><Icon size={17} strokeWidth={1.65} /></span>
-    <div className="min-w-0 flex-1">
-      <p className="flex items-center gap-1.5 text-[12px] font-semibold text-[#62625d]">
-        {label}<ChevronDown size={12} strokeWidth={1.8} />
-      </p>
-    </div>
-    {loading ? <LoadingShimmer className="h-5 w-20" /> : (
-      <AnimatedMetricNumber
-        value={value}
-        format={format}
-        className="block truncate text-[18px] font-semibold tracking-[-0.035em] text-[#1d1d1b]"
-      />
+  <article className="flex min-w-0 items-center justify-between gap-3 border-b border-[#ebebeb] px-4 py-3.5 last:border-b-0 sm:block sm:border-b-0 sm:border-r sm:px-5 sm:py-4 sm:last:border-r-0">
+    <p className="flex min-w-0 items-center gap-2 text-[12.5px] font-medium text-[#616161]">
+      <Icon size={16} strokeWidth={1.75} className="shrink-0" />
+      <span className="truncate">{label}</span>
+    </p>
+    {loading ? <LoadingShimmer className="h-6 w-20 sm:mt-2" /> : (
+      <div className="flex shrink-0 flex-col items-end sm:block">
+        <AnimatedMetricNumber
+          value={value}
+          format={format}
+          className="block whitespace-nowrap text-[18px] font-semibold tracking-[-0.03em] text-[#303030] sm:mt-2 sm:text-[22px]"
+        />
+        <PeriodChange value={value} previous={previous} format={format} lowerIsBetter={lowerIsBetter} />
+      </div>
     )}
-  </motion.article>
+  </article>
 );
 
 const LoadingShimmer = ({ className, delay = 0 }: { className: string; delay?: number }) => {
@@ -1835,19 +1907,19 @@ const ActivityTableSkeleton = () => (
         animate={{ opacity: 1 }}
         transition={{ duration: 0.28, delay: rowIndex * 0.045 }}
       >
-        <td className="px-4 py-3.5">
+        <td className="px-3 py-3">
           <LoadingShimmer className="h-3 w-36" delay={rowIndex * 0.04} />
           <LoadingShimmer className="mt-2 h-2 w-44" delay={0.08 + rowIndex * 0.04} />
         </td>
-        <td className="px-4 py-3.5">
+        <td className="px-3 py-3">
           <LoadingShimmer className="h-3 w-14" delay={0.04 + rowIndex * 0.04} />
           <LoadingShimmer className="mt-2 h-2 w-28" delay={0.1 + rowIndex * 0.04} />
         </td>
-        <td className="px-4 py-3.5"><LoadingShimmer className="h-6 w-16 rounded-full" delay={0.08 + rowIndex * 0.04} /></td>
-        <td className="px-4 py-3.5"><LoadingShimmer className="h-3 w-16" delay={0.12 + rowIndex * 0.04} /></td>
-        <td className="px-4 py-3.5"><LoadingShimmer className="h-3 w-20" delay={0.16 + rowIndex * 0.04} /></td>
-        <td className="px-4 py-3.5"><LoadingShimmer className="h-3 w-24" delay={0.2 + rowIndex * 0.04} /></td>
-        <td className="px-4 py-3.5"><LoadingShimmer className="h-6 w-16 rounded-full" delay={0.24 + rowIndex * 0.04} /></td>
+        <td className="px-3 py-3"><LoadingShimmer className="h-6 w-16 rounded-full" delay={0.08 + rowIndex * 0.04} /></td>
+        <td className="px-3 py-3"><LoadingShimmer className="h-3 w-16" delay={0.12 + rowIndex * 0.04} /></td>
+        <td className="px-3 py-3"><LoadingShimmer className="h-3 w-20" delay={0.16 + rowIndex * 0.04} /></td>
+        <td className="px-3 py-3"><LoadingShimmer className="h-3 w-24" delay={0.2 + rowIndex * 0.04} /></td>
+        <td className="px-3 py-3"><LoadingShimmer className="h-6 w-16 rounded-full" delay={0.24 + rowIndex * 0.04} /></td>
       </motion.tr>
     ))}
   </>
@@ -1874,13 +1946,13 @@ const ActivityPagination = ({
 
   return (
     <motion.footer
-      className="flex flex-col gap-3 border-t border-[#eeeeec] bg-[#fcfcfb] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-3 rounded-b-[12px] border-t border-[#ebebeb] px-4 py-3 sm:px-5 sm:flex-row sm:items-center sm:justify-between"
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.28 }}
     >
-      <p className="text-[10px] font-medium text-[#878781]">
-        Exibindo <span className="font-semibold text-[#50504b]">{rangeStart}–{rangeEnd}</span> de {totalItems} atividades
+      <p className="text-[12px] text-[#616161]">
+        Exibindo <span className="font-medium text-[#303030]">{rangeStart}–{rangeEnd}</span> de {totalItems} atividades
       </p>
       <div className="flex items-center gap-1" aria-label="Paginação das atividades">
         <button
@@ -1902,7 +1974,7 @@ const ActivityPagination = ({
             aria-label={`Página ${pageNumber}`}
             className={`grid h-7 min-w-7 place-items-center rounded-md px-1.5 text-[10px] font-semibold transition ${
               pageNumber === page
-                ? "bg-[#20201e] text-white shadow-[0_1px_2px_rgba(0,0,0,0.16)]"
+                ? "bg-[#303030] text-white"
                 : "text-[#73736d] hover:bg-white hover:text-[#20201e]"
             }`}
           >
@@ -2023,14 +2095,14 @@ const PeriodFilter = ({
       <motion.button
         type="button"
         onClick={openMenu}
-        className="inline-flex h-8 min-w-[86px] items-center justify-between gap-2 rounded-full px-3 text-[12px] font-semibold text-[#5f5f59] outline-none transition hover:bg-[#f5f5f3] focus-visible:ring-2 focus-visible:ring-[#2563eb]/25"
+        className="inline-flex h-10 min-w-[120px] items-center justify-between gap-2 rounded-[10px] border border-[#e3e3e3] bg-white px-3 text-[13px] font-medium text-[#303030] shadow-[0_1px_0_rgba(26,26,26,0.07)] outline-none transition hover:bg-[#f7f7f7] focus-visible:ring-2 focus-visible:ring-[#2563eb]/25"
         whileTap={{ scale: 0.97 }}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label="Selecionar período"
       >
-        {custom ? <CalendarDays size={13} className="shrink-0 text-[#2563EB]" /> : null}
-        <span className="truncate whitespace-nowrap">{triggerLabel}</span>
+        <CalendarDays size={15} strokeWidth={1.75} className="shrink-0 text-[#4a4a4a]" />
+        <span className="flex-1 truncate whitespace-nowrap text-left">{triggerLabel}</span>
         <ChevronDown size={12} className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </motion.button>
 
@@ -2043,7 +2115,7 @@ const PeriodFilter = ({
             transition={{ duration: 0.12 }}
             className={`absolute top-[calc(100%+8px)] z-50 overflow-hidden rounded-[14px] border border-[#dfe5f2] bg-white p-1.5 shadow-[0_18px_38px_rgba(15,23,42,0.14)] ${
               alignLeft ? "left-0" : "right-0"
-            } ${customOpen ? "w-[256px]" : "w-[160px]"}`}
+            } ${customOpen ? "w-[300px]" : "w-[160px]"}`}
             role="listbox"
           >
             {PERIOD_FILTER_OPTIONS.map((option) => {
@@ -2192,7 +2264,7 @@ const DropdownFilter = <T extends string,>({
       <motion.button
         type="button"
         onClick={() => setOpen((state) => !state)}
-        className="inline-flex h-8 min-w-[86px] items-center justify-between gap-2 rounded-full px-3 text-[12px] font-semibold text-[#5f5f59] outline-none transition hover:bg-[#f5f5f3] focus-visible:ring-2 focus-visible:ring-[#2563eb]/25"
+        className="inline-flex h-9 min-w-[96px] items-center justify-between gap-2 rounded-[10px] border border-[#e3e3e3] bg-white px-3 text-[13px] font-medium text-[#303030] shadow-[0_1px_0_rgba(26,26,26,0.07)] outline-none transition hover:bg-[#f7f7f7] focus-visible:ring-2 focus-visible:ring-[#2563eb]/25"
         whileTap={{ scale: 0.97 }}
         aria-haspopup="listbox"
         aria-expanded={open}
