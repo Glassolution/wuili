@@ -925,6 +925,13 @@
       "when": 1798668221374,
       "tag": "0131_fluxo_telas_conta_e_vinculo_tolerante",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1798834185271,
+      "tag": "0132_0132_so_vendas_da_velo",
+      "breakpoints": true
     }
   ]
 }

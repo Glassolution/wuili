@@ -95,7 +95,7 @@ BEGIN
     SELECT v.chave FROM public.vendas_da_velo((
       SELECT coalesce(jsonb_agg(jsonb_build_object('chave', d.chave, 'item_id', d.item_id, 'titulo', d.titulo,
                'codigos', jsonb_build_array(coalesce(d.s1, ''), coalesce(d.s2, '')))), '[]'::jsonb) FROM distintas d)) v
-  ), pelo_item AS (
+  ), pelo_item AS MATERIALIZED (
     SELECT DISTINCT l.id FROM linhas l
       JOIN velo v ON v.chave = md5(concat_ws('|', coalesce(l.item_id, ''), coalesce(l.s1, ''), coalesce(l.s2, ''), coalesce(l.titulo, '')))
   ), nota AS (

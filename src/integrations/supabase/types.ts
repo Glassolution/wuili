@@ -1225,6 +1225,7 @@ export type Database = {
           devolvida_ao_saldo_em: string | null
           dropship_order_ids: string[]
           erro: Json | null
+          escolhas: NonNullable<Json>
           espera_saldo_desde: string | null
           estado: string
           feita_em: string | null
@@ -1266,6 +1267,7 @@ export type Database = {
           devolvida_ao_saldo_em?: string | null
           dropship_order_ids?: string[]
           erro?: Json | null
+          escolhas?: NonNullable<Json>
           espera_saldo_desde?: string | null
           estado?: string
           feita_em?: string | null
@@ -1305,6 +1307,7 @@ export type Database = {
           devolvida_ao_saldo_em?: string | null
           dropship_order_ids?: string[]
           erro?: Json | null
+          escolhas?: NonNullable<Json>
           espera_saldo_desde?: string | null
           estado?: string
           feita_em?: string | null
@@ -4257,6 +4260,7 @@ export type Database = {
           cj_variant_id: string | null
           cost_price: number | null
           created_at: string | null
+          da_velo: boolean | null
           date_delivered: string | null
           date_ready_to_ship: string | null
           date_shipped: string | null
@@ -4310,6 +4314,7 @@ export type Database = {
           cj_variant_id?: string | null
           cost_price?: number | null
           created_at?: string | null
+          da_velo?: boolean | null
           date_delivered?: string | null
           date_ready_to_ship?: string | null
           date_shipped?: string | null
@@ -4362,6 +4367,7 @@ export type Database = {
           cj_variant_id?: string | null
           cost_price?: number | null
           created_at?: string | null
+          da_velo?: boolean | null
           date_delivered?: string | null
           date_ready_to_ship?: string | null
           date_shipped?: string | null
@@ -8040,6 +8046,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      marcar_vendas_da_velo: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       ml_variation_backfill_candidates: {
         Args: { p_limit?: number; p_offset?: number }
         Returns: {
@@ -8068,6 +8078,25 @@ export type Database = {
         Returns: boolean
       }
       pedidos_em_aberto_ml: { Args: { p_user: string }; Returns: number }
+      pedidos_fora_apagar: {
+        Args: { p_ids: string[]; p_reembolsadas?: boolean }
+        Returns: Json
+      }
+      pedidos_fora_candidatos: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          ja_limpo: boolean
+          ml_order_id: string
+          protegido: boolean
+          reembolso_ml: boolean
+          sem_dados_do_item: boolean
+          titulo: string
+          user_id: string
+        }[]
+      }
+      pedidos_fora_lista: { Args: Record<PropertyKey, never>; Returns: Json }
+      pedidos_fora_simular: { Args: Record<PropertyKey, never>; Returns: Json }
       publication_image_gate: {
         Args: { p_background?: boolean }
         Returns: boolean
@@ -8470,6 +8499,15 @@ export type Database = {
       usuarios_com_plano: {
         Args: Record<PropertyKey, never>
         Returns: string[]
+      }
+      velo_texto_norm: { Args: { t: string }; Returns: string }
+      vendas_da_velo: {
+        Args: { p_itens: Json }
+        Returns: {
+          catalog_product_id: string
+          chave: string
+          motivo: string
+        }[]
       }
       vendas_reais_do_catalogo: {
         Args: Record<PropertyKey, never>
