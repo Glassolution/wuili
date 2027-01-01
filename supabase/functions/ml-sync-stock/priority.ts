@@ -12,7 +12,7 @@ export const PRIORIDADES = {
 
 export type PubPrioridade = {
   status: string; paused_reason: string | null; stock_synced_at?: string | null;
-  cost_price: number | null; price: number | null;
+  cost_price: number | null; price: number | null; estoque_motivo?: string | null; ligadoPeloTitulo?: boolean;
 };
 export type ProdutoPrioridade = { is_active: boolean | null; cost_price: number | null };
 
@@ -22,9 +22,10 @@ export function prioridadeDaPublicacao(pub: PubPrioridade, produto: ProdutoPrior
   const pausado = pub.status === "paused";
   if (!disponivel && !pausado) return PRIORIDADES.PAUSAR_SEM_ESTOQUE;
   const custoAntigo = Number(pub.cost_price ?? 0), custoNovo = Number(produto.cost_price ?? 0);
-  if (custoAntigo > 0 && custoNovo > custoAntigo && Number(pub.price ?? 0) > 0) return PRIORIDADES.CUSTO_SUBIU;
+  if (!pub.ligadoPeloTitulo && custoAntigo > 0 && custoNovo > custoAntigo && Number(pub.price ?? 0) > 0) return PRIORIDADES.CUSTO_SUBIU;
   if (disponivel && pausado && ["velo_out_of_stock", "assinatura_encerrada"].includes(pub.paused_reason ?? "")) return PRIORIDADES.REATIVAR;
-  if (!pub.stock_synced_at) return PRIORIDADES.NUNCA_CONFERIDO;
+  // Já tentado e sem sucesso entra na rotina; conta que estava desconectada e voltou passa na frente.
+  if (!pub.stock_synced_at ? !pub.estoque_motivo || pub.estoque_motivo === "ml_desconectado" : pub.estoque_motivo === "ml_desconectado") return PRIORIDADES.NUNCA_CONFERIDO;
   return PRIORIDADES.ROTINA;
 }
 

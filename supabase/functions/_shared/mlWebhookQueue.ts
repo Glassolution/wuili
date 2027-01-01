@@ -12,6 +12,7 @@
  */
 
 import { vendedorTemPlano } from "./planoDoVendedor.ts";
+import { encerrarEtiquetaDaVenda } from "./cancelamentoEtiqueta.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { escolherDonoDaVenda, ordenarIntegracoes, type IntegracaoCandidata } from "./mlIntegrationOwner.ts";
 import { mlFetch } from "./mlClient.ts";
@@ -240,7 +241,7 @@ async function handleOrdersTopic(
   }
   // Encerrada que nunca entrou: nada a guardar, seja de quem for.
   if (encerrada && !existing) {
-    await markDropshipMlCancellation(supabase, { mlOrderId, normalizedStatus, source: "ml-webhook-queue" });
+    await encerrarEtiquetaDaVenda(supabase, String(mlOrderId), "ml-queue");
     return `skipped_${normalizedStatus}_without_local_order`;
   }
 
@@ -270,7 +271,7 @@ async function handleOrdersTopic(
   const integration = { user_id: donoDaVenda };
 
   if (existing && encerrada) {
-    await supabase
+    const { error: cancelErr } = await supabase
       .from("orders")
       .update({
         status: normalizedStatus,
@@ -280,11 +281,9 @@ async function handleOrdersTopic(
       })
       .eq("id", existing.id);
 
-    await markDropshipMlCancellation(supabase, {
-      mlOrderId,
-      normalizedStatus,
-      source: "ml-webhook-queue",
-    });
+    // Sem gravar o cancelamento o pedido seguiria pagável: a fila tenta de novo.
+    if (cancelErr) throw new Error(`orders: ${cancelErr.message}`);
+    await encerrarEtiquetaDaVenda(supabase, String(mlOrderId), "ml-queue");
 
     return `order_${normalizedStatus}_${existing.id}`;
   }
@@ -651,98 +650,6 @@ function normalizeMlOrderStatus(mlOrder: Record<string, any>) {
   if (rawStatus === "paid") return "paid";
   return "pending";
 }
-
-async function markDropshipMlCancellation(
-  supabase: SupabaseClient,
-  params: {
-    mlOrderId: string;
-    normalizedStatus: "cancelled" | "refunded";
-    source: string;
-  },
-) {
-  const { data: dropship, error: selectError } = await supabase
-    .from("dropship_orders")
-    .select("id,status,payment_status,refund_required,refund_status,order_number,ml_order_id")
-    .eq("ml_order_id", params.mlOrderId)
-    .maybeSingle();
-
-  if (selectError) {
-    console.error(`[ml-queue] falha ao ler dropship ${params.mlOrderId}:`, selectError.message);
-    return;
-  }
-
-  if (!dropship || ["cancelado", "expirado"].includes(String(dropship.status))) return;
-
-  const paidStatuses = new Set([
-    "pagamento_confirmado",
-    "finalizando_fornecedor",
-    "pedido_concluido",
-    "rastreio_pendente",
-    "rastreio_disponivel",
-  ]);
-  const supplierTouchedStatuses = new Set([
-    "reservando_fornecedor",
-    "reservado_aguardando_pagamento",
-    ...paidStatuses,
-  ]);
-  const refundRequired =
-    paidStatuses.has(String(dropship.status)) ||
-    ["paid", "approved", "confirmed"].includes(String(dropship.payment_status ?? "").toLowerCase());
-  const nextStatus = supplierTouchedStatuses.has(String(dropship.status))
-    ? "cancelamento_pendente"
-    : "cancelado";
-  const reason = params.normalizedStatus === "refunded"
-    ? "Pedido reembolsado no Mercado Livre"
-    : "Pedido cancelado no Mercado Livre";
-
-  const { error: updateError } = await supabase
-    .from("dropship_orders")
-    .update({
-      status: nextStatus,
-      cancel_reason: reason,
-      refund_required: refundRequired,
-      refund_status: refundRequired ? "pending" : "not_required",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", dropship.id);
-
-  // Sem isso o evento/alerta era gravado mesmo com o pedido ainda aberto,
-  // e cada sincronização repetia o alerta.
-  if (updateError) {
-    console.error(`[ml-queue] falha ao cancelar dropship ${params.mlOrderId}:`, updateError.message);
-    return;
-  }
-
-  await supabase.from("dropship_order_events").insert({
-    order_id: dropship.id,
-    event_type: "ml_order_cancelled",
-    previous_status: dropship.status,
-    new_status: nextStatus,
-    actor: params.source,
-    message: reason,
-    metadata: {
-      ml_order_id: params.mlOrderId,
-      ml_status: params.normalizedStatus,
-      refund_required: refundRequired,
-    },
-  });
-
-  await supabase.from("dropship_worker_alerts").insert({
-    order_id: dropship.id,
-    order_number: dropship.order_number ?? dropship.ml_order_id ?? params.mlOrderId,
-    severity: refundRequired ? "critical" : "warning",
-    code: refundRequired ? "ml_cancelled_refund_required" : "ml_cancelled_cleanup_required",
-    message: refundRequired
-      ? `Pedido ${params.mlOrderId} foi cancelado no ML depois do pagamento; estorno foi marcado como pendente.`
-      : `Pedido ${params.mlOrderId} foi cancelado no ML; worker deve limpar carrinho/reserva se houver.`,
-    details: {
-      ml_order_id: params.mlOrderId,
-      ml_status: params.normalizedStatus,
-      refund_required: refundRequired,
-    },
-  });
-}
-
 
 /**
  * Aviso de envio do Mercado Livre (tópico `shipments`): atualiza a situação do

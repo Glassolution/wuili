@@ -21,3 +21,7 @@ Deno.test("4º nunca conferido, 5º rotina, 6º sem produto", () => {
 });
 Deno.test("ordem estável dentro da mesma prioridade", () =>
   assertEquals(ordenarPorPrioridade(["r1", "p1", "r2", "p2"], (s) => (s[0] === "p" ? 1 : 5)), ["p1", "p2", "r1", "r2"]));
+Deno.test("sem sucesso vai para a rotina; conta que reconectou passa na frente", () => {
+  assertEquals(prioridadeDaPublicacao(pub({ stock_synced_at: null, estoque_motivo: "ml_recusou" }), prod(), 5), P.ROTINA);
+  assertEquals(prioridadeDaPublicacao(pub({ estoque_motivo: "ml_desconectado" }), prod(), 5), P.NUNCA_CONFERIDO);
+});

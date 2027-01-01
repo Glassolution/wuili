@@ -4,7 +4,7 @@ fontes: [src/integrations/supabase/types.ts, AGENTS.md]
 ---
 # Tabelas — Publicações no Mercado Livre
 
-- **`user_publications`** — anúncio publicado: `ml_item_id`, `catalog_product_id` (vínculo → [[Vínculo anúncio-catálogo]]), `price`, `cost_price`, `status`, `paused_reason`, variações (`variation_group_id`…), dimensões/peso, `stock_synced_at`. Colunas `cj_*` são legado.
+- **`user_publications`** — anúncio publicado: `ml_item_id`, `catalog_product_id` (vínculo → [[Vínculo anúncio-catálogo]]), `price`, `cost_price`, `stock_synced_at` (conferido) e `estoque_motivo` (por que não foi) → [[Mercado Livre]], `status`, `paused_reason`, variações (`variation_group_id`…), dimensões/peso, `stock_synced_at`. Colunas `cj_*` são legado.
 - **`pending_publications`** — rascunhos que esperam a conta ML liberar após pagamento (`payload`, `reason`, lembretes 1d/3d) → [[Pagamento antes da conta de vendedor]].
 - **`ml_seller_readiness`** — aptidão real de vendedor (`can_list`, `codes`, `mercadoenvios`) → [[ME2 não bloqueia publicação]].
 - **`ml_publish_errors`** — erros e avisos internos (ex.: `SHIPPING_WITHOUT_ME2`).
