@@ -4,7 +4,7 @@ import { LISTRAS } from "@/components/landing/TresPassos";
 import { useNumerosDoFunil } from "@/hooks/useNumerosDoFunil";
 
 /*
-  "Eles já estão vendendo. Por que não você?" no tablet e no desktop, 30/12/2026 (pedido do dono).
+  "Eles já estão vendendo. Por que não você?", 30/12/2026 (pedido do dono; celular em 31/12, `max-sm:`).
   Só gente falando da Velo: a primeira versão misturava suporte, envio e garantia no mesmo mural
   e confundia. Título, selo e cartões menores seguem as medidas da tradelle.io/pt.
 
@@ -109,14 +109,14 @@ function FraseEmDestaque({ frase, destaque }: Pick<Avaliacao, "frase" | "destaqu
 /** A avaliação principal: a fala num balão, e a pessoa embaixo dele, com a voz dela. */
 function Destaque({ frase, destaque, nome, detalhe, foto, nota, audio }: Avaliacao) {
   return (
-    <figure className="relative overflow-hidden rounded-[20px] border border-[rgba(10,44,104,.11)] bg-[linear-gradient(180deg,rgb(214,232,255),rgb(238,246,255)_62%,rgb(247,250,255))] px-5 py-7 md:px-10 md:py-10 lg:px-[72px] lg:py-[56px]">
+    <figure className="relative overflow-hidden rounded-[20px] border border-[rgba(10,44,104,.11)] bg-[linear-gradient(180deg,rgb(214,232,255),rgb(238,246,255)_62%,rgb(247,250,255))] px-5 py-7 max-sm:px-3.5 max-sm:py-5 md:px-10 md:py-10 lg:px-[72px] lg:py-[56px]">
       <span aria-hidden="true" className="absolute inset-0" style={{ backgroundImage: LISTRAS }} />
-      <div className="relative rounded-[24px] bg-white px-7 py-8 shadow-[0_28px_58px_-30px_rgba(0,31,68,.3),0_2px_8px_-3px_rgba(0,75,185,.12)] md:px-11 md:py-10 lg:px-14 lg:py-12">
+      <div className="relative rounded-[24px] bg-white px-7 py-8 max-sm:rounded-[18px] max-sm:p-5 shadow-[0_28px_58px_-30px_rgba(0,31,68,.3),0_2px_8px_-3px_rgba(0,75,185,.12)] md:px-11 md:py-10 lg:px-14 lg:py-12">
         {nota && <Estrelas nota={nota} className="mb-4" />}
-        <blockquote className={`${POPPINS} text-pretty text-[24px] font-medium leading-[1.42] tracking-[-0.018em] lg:text-[29px] xl:text-[33px] ${MARINHO}`}>
+        <blockquote className={`${POPPINS} text-pretty text-[24px] font-medium leading-[1.42] tracking-[-0.018em] max-sm:text-[20px] lg:text-[29px] xl:text-[33px] ${MARINHO}`}>
           “<FraseEmDestaque frase={frase} destaque={destaque} />”
         </blockquote>
-        <svg aria-hidden="true" viewBox="0 0 40 26" className="absolute -bottom-[25px] left-[66px] h-[26px] w-10 text-white lg:left-[84px]"><path d="M0 0h40C30 4 14 12 8 26 7 16 5 6 0 0Z" fill="currentColor" /></svg>
+        <svg aria-hidden="true" viewBox="0 0 40 26" className="absolute -bottom-[25px] left-[66px] max-sm:left-[42px] h-[26px] w-10 text-white lg:left-[84px]"><path d="M0 0h40C30 4 14 12 8 26 7 16 5 6 0 0Z" fill="currentColor" /></svg>
       </div>
       <figcaption className="relative mt-9 flex flex-col gap-6 md:flex-row md:items-center md:justify-between md:px-4">
         <span className="flex items-center gap-[18px]">
@@ -150,7 +150,7 @@ function SeloDeVendas() {
   const { lojistasQueVenderam } = useNumerosDoFunil().numeros;
   if (lojistasQueVenderam === null) return null;
   return (
-    <p className="velo-linha-do-catalogo inline-flex items-center gap-[7px] rounded-[8px] border border-[rgb(225,234,246)] bg-[rgb(246,249,254)] px-3.5 text-[13.5px] leading-[1.3]">
+    <p className="velo-linha-do-catalogo inline-flex items-center gap-[7px] rounded-[8px] border border-[rgb(225,234,246)] bg-[rgb(246,249,254)] px-3.5 text-[13.5px] leading-[1.3] max-sm:gap-1.5 max-sm:whitespace-nowrap max-sm:rounded-full max-sm:px-3 max-sm:text-[12px]">
       <TrendingUp aria-hidden="true" className="size-[15px] text-[rgb(245,158,11)]" strokeWidth={2.6} />
       <strong className="font-semibold text-[rgb(0,31,68)]">{lojistasQueVenderam.toLocaleString("pt-BR")} lojistas</strong>
       <i aria-hidden="true" className="block size-[3.5px] rounded-full bg-[rgb(197,211,230)]" />
@@ -187,12 +187,12 @@ export function Avaliacoes({ revela, avaliacoes }: Props) {
   const colunas = Array.from({ length: numeroDeColunas }, (_, c) => outras.filter((_, i) => i % numeroDeColunas === c));
 
   return (
-    <section ref={secao} id="avaliacoes" aria-labelledby="titulo-avaliacoes" className="scroll-mt-[72px] bg-white py-16 lg:py-[82px]">
-      <div className="mx-auto max-w-[1240px] px-6">
+    <section ref={secao} id="avaliacoes" aria-labelledby="titulo-avaliacoes" className="scroll-mt-[72px] bg-white py-16 max-sm:py-12 lg:py-[82px]">
+      <div className="mx-auto max-w-[1240px] px-6 max-sm:px-4">
         <div {...revela()} className="text-center">
           {/* Altura reservada: o número chega depois e a página não pode pular. */}
           <div className="mb-3 flex h-[30.5px] justify-center">{perto && <SeloDeVendas />}</div>
-          <h2 id="titulo-avaliacoes" className={`${POPPINS} text-[44px] font-bold leading-[1.16] tracking-[-0.032em] text-[rgb(0,31,68)] xl:text-[52px]`}>
+          <h2 id="titulo-avaliacoes" className={`${POPPINS} text-[44px] font-bold leading-[1.16] tracking-[-0.032em] text-[rgb(0,31,68)] max-sm:text-balance max-sm:text-[33px] xl:text-[52px]`}>
             Eles já estão vendendo. <span className="block text-[rgb(0,113,245)] lg:inline">Por que não você?</span>
           </h2>
           <p className="mx-auto mt-4 max-w-[600px] text-balance text-[16px] leading-[1.5] text-[rgb(51,76,105)] xl:text-[18.5px]">

@@ -38,7 +38,7 @@ import {
 import tiloApontando from "@/assets/mascote/apontando.webp";
 
 /*
-  Faixa e cabeçalho da landing no tablet e no desktop, 30/12/2026 (pedido do dono: "deixe
+  Faixa e cabeçalho da landing, 30/12/2026 (celular em 31/12, classes `max-sm:`) (pedido do dono: "deixe
   como na imagem 2", o topo da tradelle.io/pt). Medidas e cores lidas na página deles.
 
   A faixa deles anuncia "-50%" com contagem. A Velo não tem oferta valendo (a de boas-vindas
@@ -260,20 +260,20 @@ function FaixaDoTopo() {
           "radial-gradient(circle at 6% 0, rgba(0,165,250,.28), transparent 40%), radial-gradient(circle at 92% 0, rgba(0,218,254,.34), transparent 36%), radial-gradient(circle at 76% 125%, rgba(0,113,245,.48), transparent 46%), linear-gradient(rgb(7,23,47), rgb(4,13,29))",
       }}
     >
-      <div className="mx-auto flex h-[46px] max-w-[1240px] items-center justify-center gap-4 px-12 text-[14px] lg:gap-6">
-        <p className="flex items-center gap-1.5 whitespace-nowrap font-medium">
+      <div className="mx-auto flex h-[46px] max-w-[1240px] items-center justify-center gap-4 px-12 text-[14px] max-sm:h-auto max-sm:flex-col max-sm:items-stretch max-sm:gap-[7px] max-sm:px-3.5 max-sm:pb-[9px] max-sm:pt-[9px] max-sm:text-[13px] lg:gap-6">
+        <p className="flex items-center gap-1.5 whitespace-nowrap font-medium max-sm:flex-wrap max-sm:gap-y-1 max-sm:pr-8">
           <span className="font-bold uppercase tracking-[1.12px] text-[rgb(126,232,255)]">{FAIXA.destaque}</span>
           <span className="inline-flex h-6 items-center rounded-full bg-[linear-gradient(90deg,rgb(0,165,250),rgb(0,218,254))] px-2 text-[13px] font-bold leading-none text-[rgb(0,31,68)]">{FAIXA.selo}</span>
-          {FAIXA.texto}
+          <span className="max-sm:w-full">{FAIXA.texto}</span>
         </p>
-        <div className="flex items-center gap-[18px] whitespace-nowrap">
-          <p className="hidden items-center gap-1 lg:flex">
-            <span className="mr-1">{FAIXA.rotulo}</span>
+        <div className="flex items-center gap-[18px] whitespace-nowrap max-sm:justify-between max-sm:gap-2">
+          <p className="hidden items-center gap-1 max-sm:flex lg:flex">
+            <span className="mr-1 max-[359px]:hidden">{FAIXA.rotulo}</span>
             {FAIXA.quadros.map((quadro) => (
-              <span key={quadro} className="inline-flex h-6 items-center rounded-[5px] bg-[rgba(0,165,250,.18)] px-[7px] text-[13px] font-semibold leading-none shadow-[inset_0_0_0_1px_rgba(0,218,254,.38)]">{quadro}</span>
+              <span key={quadro} className="inline-flex h-6 items-center rounded-[5px] bg-[rgba(0,165,250,.18)] px-[7px] text-[13px] font-semibold leading-none shadow-[inset_0_0_0_1px_rgba(0,218,254,.38)] max-sm:text-[12.2px] max-sm:last:hidden">{quadro}</span>
             ))}
           </p>
-          <Link to={PAGINA_DE_PLANOS} className="inline-flex h-[31px] items-center rounded-[7px] bg-[rgb(0,218,254)] px-3.5 text-[13.5px] font-semibold leading-none text-[rgb(0,31,68)] transition-colors hover:bg-[rgb(92,232,255)]">
+          <Link to={PAGINA_DE_PLANOS} className="inline-flex h-[31px] items-center rounded-[7px] bg-[rgb(0,218,254)] px-3.5 text-[13.5px] font-semibold leading-none text-[rgb(0,31,68)] transition-colors hover:bg-[rgb(92,232,255)] max-sm:px-3 max-sm:text-[12.8px]">
             {FAIXA.botao}
           </Link>
         </div>
@@ -289,7 +289,7 @@ function FaixaDoTopo() {
             /* sem armazenamento, o aviso só volta no próximo carregamento */
           }
         }}
-        className="absolute right-3 top-[7px] grid size-8 place-items-center rounded-[6px] text-white/85 transition-colors hover:bg-white/10 hover:text-white"
+        className="absolute right-3 top-[7px] grid size-8 max-sm:right-1.5 max-sm:top-1 place-items-center rounded-[6px] text-white/85 transition-colors hover:bg-white/10 hover:text-white"
       >
         <X aria-hidden="true" className="size-3.5" strokeWidth={1.8} />
       </button>
@@ -311,7 +311,7 @@ type Props = {
 };
 
 export function CabecalhoVitrine({ logo, solido, logado, aoComecar, aoEntrar, irPara }: Props) {
-  // "funcionalidades" | "solucoes" | "recursos" | "pais" | "tudo" (gaveta do tablet) | null
+  // "funcionalidades" | "solucoes" | "recursos" | "pais" | "tudo" (gaveta do celular e do tablet) | null
   const [aberto, setAberto] = useState<string | null>(null);
   const [grupo, setGrupo] = useState<string | null>(null);
   const [alturaDaGaveta, setAlturaDaGaveta] = useState(0);
@@ -353,7 +353,7 @@ export function CabecalhoVitrine({ logo, solido, logado, aoComecar, aoEntrar, ir
   }, [aberto]);
   useEffect(() => () => window.clearTimeout(espera.current), []);
 
-  // Gaveta do tablet: ocupa do cabeçalho até o pé da tela e trava a rolagem da página.
+  // Gaveta do celular e do tablet: ocupa do cabeçalho até o pé da tela e trava a rolagem da página.
   const gaveta = aberto === "tudo";
   useEffect(() => {
     if (!gaveta) return;
@@ -384,14 +384,14 @@ export function CabecalhoVitrine({ logo, solido, logado, aoComecar, aoEntrar, ir
     <>
       <FaixaDoTopo />
       {/* Preso no alto ao rolar; a faixa de cima sobe com a página, como na referência. */}
-      <header ref={cabecalho} className="velo-entra-topo sticky top-0 z-50 -mb-[72px] text-[15px] text-[rgb(0,31,68)]">
+      <header ref={cabecalho} className="velo-entra-topo sticky top-0 z-50 -mb-[72px] text-[15px] max-sm:-mb-14 text-[rgb(0,31,68)]">
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute inset-0 border-b border-[rgb(227,232,239)] bg-white shadow-[0_1px_2px_rgba(0,31,68,.05),0_10px_28px_-12px_rgba(0,31,68,.14)] transition-opacity duration-200 ${
             solido || aberto ? "opacity-100" : "opacity-0"
           }`}
         />
-        <div className="relative mx-auto flex h-[72px] max-w-[1240px] items-center px-4 sm:px-6">
+        <div className="relative mx-auto flex h-[72px] max-w-[1240px] items-center px-4 max-sm:h-14 max-sm:px-3.5 sm:px-6">
           <button type="button" onClick={() => window.scrollTo({ top: 0 })} aria-label="Velo, voltar ao topo" className="shrink-0">
             {logo}
           </button>
@@ -409,14 +409,14 @@ export function CabecalhoVitrine({ logo, solido, logado, aoComecar, aoEntrar, ir
             <Link to={PAGINA_DE_PLANOS} className={`${BOTAO_DO_MENU} inline-flex items-center`}>Preços</Link>
           </nav>
 
-          <div className="ml-auto flex items-center gap-2">
-            <div className="relative flex h-[72px] items-center" {...aoPassar("pais")}>
-              <button type="button" aria-label="Idioma: português do Brasil" aria-expanded={aberto === "pais"} onClick={aoClicar("pais")} className={`${BOTAO_DO_MENU} inline-flex items-center gap-1.5 !px-2.5 ${botaoAtivo("pais")}`}>
+          <div className="ml-auto flex items-center gap-2 max-sm:gap-1.5">
+            <div className="relative flex h-[72px] items-center max-sm:h-14 max-[349px]:hidden" {...aoPassar("pais")}>
+              <button type="button" aria-label="Idioma: português do Brasil" aria-expanded={aberto === "pais"} onClick={aoClicar("pais")} className={`${BOTAO_DO_MENU} inline-flex items-center gap-1.5 !px-2.5 max-sm:h-9 max-sm:!px-1.5 ${botaoAtivo("pais")}`}>
                 <BandeiraRedonda />
                 <Seta aberta={aberto === "pais"} />
               </button>
               {aberto === "pais" ? (
-                <div className={`${painel} absolute right-0 top-[76px] w-[260px] p-5`}>
+                <div className={`${painel} absolute right-0 top-[76px] w-[260px] p-5 max-sm:left-1/2 max-sm:right-auto max-sm:top-[60px] max-sm:-ml-[110px] max-sm:w-[220px]`}>
                   <TituloDaColuna>Idioma</TituloDaColuna>
                   <p className="mt-2.5 flex h-10 items-center justify-between rounded-[8px] border border-[rgb(190,218,252)] bg-[rgb(238,245,255)] px-3 text-[14px] font-semibold text-[rgb(0,98,214)]">
                     Português (Brasil)
@@ -427,9 +427,9 @@ export function CabecalhoVitrine({ logo, solido, logado, aoComecar, aoEntrar, ir
               ) : null}
             </div>
             {!logado ? (
-              <button type="button" onClick={aoEntrar} className={`${BOTAO_DO_MENU} font-semibold`}>Entrar</button>
+              <button type="button" onClick={aoEntrar} className={`${BOTAO_DO_MENU} font-semibold max-sm:hidden`}>Entrar</button>
             ) : null}
-            <button type="button" onClick={aoComecar} className="velo-botao-azul pequeno h-10 rounded-[8px] px-4 text-[15px] font-semibold text-white">
+            <button type="button" onClick={aoComecar} className="velo-botao-azul pequeno h-10 whitespace-nowrap rounded-[8px] px-4 text-[15px] font-semibold text-white max-sm:h-9 max-sm:px-3 max-sm:text-[13.5px]">
               {logado ? "Ir para o painel" : "Começar agora"}
             </button>
             <button
@@ -437,7 +437,7 @@ export function CabecalhoVitrine({ logo, solido, logado, aoComecar, aoEntrar, ir
               aria-label={gaveta ? "Fechar o menu" : "Abrir o menu"}
               aria-expanded={gaveta}
               onClick={() => setAberto(gaveta ? null : "tudo")}
-              className="grid size-10 place-items-center rounded-[8px] border border-[rgba(0,31,68,.14)] bg-white lg:hidden"
+              className="grid size-10 place-items-center rounded-[8px] border border-[rgba(0,31,68,.14)] bg-white max-sm:size-9 lg:hidden"
             >
               {gaveta ? <X aria-hidden="true" className="size-5" strokeWidth={1.8} /> : <Menu aria-hidden="true" className="size-5" strokeWidth={1.8} />}
             </button>
@@ -488,7 +488,7 @@ export function CabecalhoVitrine({ logo, solido, logado, aoComecar, aoEntrar, ir
 
         {gaveta ? (
           <div className="absolute inset-x-0 top-full flex flex-col bg-white" style={{ height: alturaDaGaveta || "calc(100vh - 72px)" }}>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-2">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-2 max-sm:px-4">
               {MENUS.map((menu) => {
                 const expandido = grupo === menu.id;
                 const colunas = menu.lateral ? [...menu.colunas, menu.lateral] : menu.colunas;
@@ -499,7 +499,7 @@ export function CabecalhoVitrine({ logo, solido, logado, aoComecar, aoEntrar, ir
                       <Seta aberta={expandido} />
                     </button>
                     {expandido ? (
-                      <div className="velo-abre grid grid-cols-2 gap-x-6 gap-y-5 pb-5">
+                      <div className="velo-abre grid grid-cols-2 gap-x-6 gap-y-5 pb-5 max-sm:grid-cols-1">
                         {colunas.map((coluna) => <ListaDaColuna key={coluna.titulo} coluna={coluna} aoEscolher={fechar} />)}
                       </div>
                     ) : null}
@@ -510,7 +510,7 @@ export function CabecalhoVitrine({ logo, solido, logado, aoComecar, aoEntrar, ir
               <Link to={PAGINA_DE_PLANOS} className="flex h-14 items-center border-b border-[rgb(227,232,239)] text-[17px] font-semibold">Preços</Link>
               <Link to="/ajuda" className="flex h-14 items-center text-[17px] font-semibold">Central de Ajuda</Link>
             </div>
-            <div className="flex gap-3 border-t border-[rgb(227,232,239)] px-6 py-4">
+            <div className="flex gap-3 border-t border-[rgb(227,232,239)] px-6 py-4 max-sm:px-4 max-sm:pb-[max(16px,env(safe-area-inset-bottom))]">
               {!logado ? (
                 <button type="button" onClick={aoEntrar} className="h-[52px] flex-1 rounded-[8px] border border-[rgb(208,217,229)] bg-white text-[17px] font-semibold">Entrar</button>
               ) : null}

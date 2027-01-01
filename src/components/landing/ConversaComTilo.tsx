@@ -4,9 +4,9 @@ import { Painel, seguirMouse } from "@/components/landing/PesquisaDeProdutos";
 import { RostoDoTilo } from "@/components/landing/RostoDoTilo";
 
 /*
-  "Venda com IA e dados reais." no tablet e no desktop, 30/12/2026 (pedido do dono): o cartão da
+  "Venda com IA e dados reais." 30/12/2026 (pedido do dono; celular em 31/12, classes `max-sm:`): o cartão da
   IA da tradelle.io/pt, com medidas, cores e ritmo da conversa lidos na página deles. Entrou no
-  lugar das "Perguntas frequentes", que seguem na landing do celular.
+  lugar das "Perguntas frequentes".
 
   O que muda em relação a eles, de propósito:
   - a IA é o Tilo e só responde o que já faz hoje (`supabase/functions/atlas-chat/agente`):
@@ -135,7 +135,7 @@ function JanelaDoTilo({ naTela }: { naTela: boolean }) {
           </span>
         </div>
 
-        <div className="relative h-[287px] overflow-hidden border-y border-[rgb(237,242,248)] px-6 pt-[21.5px]">
+        <div className="relative h-[287px] overflow-hidden border-y border-[rgb(237,242,248)] px-6 pt-[21.5px] max-sm:h-[350px] max-sm:px-4">
           <FundoDeIcones />
           <div key={cena} className="relative">
             {(letras > 0 || etapa === 0) && (
@@ -212,11 +212,11 @@ export function ConversaComTilo({ revela }: { revela: (ms?: number) => { "data-r
   return (
     // `tilo-ia`: é para cá que o item "Tilo IA" do menu rola. `velo-pesquisa` pausa o brilho fora da tela.
     <section ref={secao} data-na-tela={naTela} id="tilo-ia" aria-labelledby="titulo-tilo-ia" className="velo-pesquisa scroll-mt-[72px] overflow-hidden bg-white py-12 lg:py-[68px]">
-      <div className="mx-auto max-w-[1240px] px-6">
+      <div className="mx-auto max-w-[1240px] px-6 max-sm:px-4">
         <div {...revela()}>
-          <article onPointerMove={seguirMouse} className="group/cartao grid overflow-hidden rounded-[16px] border border-[rgba(10,44,104,.11)] bg-white shadow-[0_1px_3px_rgba(0,31,68,.04),0_22px_48px_-30px_rgba(0,31,68,.14)] lg:grid-cols-[543.5fr_646.5fr]">
-            <div className="p-6 lg:flex lg:flex-col lg:justify-center lg:px-7 xl:px-[38px] xl:py-10">
-              <h2 id="titulo-tilo-ia" className={`${POPPINS} text-[36px] font-semibold leading-[1.12] tracking-[-0.025em] xl:text-[44px] ${MARINHO}`}>
+          <article onPointerMove={seguirMouse} className="group/cartao grid overflow-hidden max-sm:grid-cols-1 rounded-[16px] border border-[rgba(10,44,104,.11)] bg-white shadow-[0_1px_3px_rgba(0,31,68,.04),0_22px_48px_-30px_rgba(0,31,68,.14)] lg:grid-cols-[543.5fr_646.5fr]">
+            <div className="p-6 max-sm:p-5 lg:flex lg:flex-col lg:justify-center lg:px-7 xl:px-[38px] xl:py-10">
+              <h2 id="titulo-tilo-ia" className={`${POPPINS} text-[36px] font-semibold leading-[1.12] tracking-[-0.025em] max-sm:text-[30px] xl:text-[44px] ${MARINHO}`}>
                 Venda com IA <br className="hidden lg:block" />e dados reais.
               </h2>
               <p className="mt-4 text-[16px] leading-[1.55] text-[rgb(51,76,105)] xl:text-[18px]">Escolha produtos, monte anúncios e tire dúvidas conversando, sem sair do painel.</p>
@@ -233,10 +233,10 @@ export function ConversaComTilo({ revela }: { revela: (ms?: number) => { "data-r
                           <span className="border-b border-dotted border-[rgb(142,168,202)]">IA feita para vender</span>
                           <Info aria-hidden="true" className="size-3.5 text-[rgb(89,109,133)]" strokeWidth={1.8} />
                         </button>
-                        <span id="dica-do-tilo" role="tooltip" className="pointer-events-none invisible absolute bottom-[calc(100%+9px)] left-0 z-20 w-[315px] rounded-[8px] bg-[rgb(0,31,68)] px-[15px] py-3 text-[12.8px] leading-[1.5] text-white/85 opacity-0 shadow-[0_14px_30px_-12px_rgba(0,31,68,.5)] transition-opacity duration-150 group-focus-within/dica:visible group-focus-within/dica:opacity-100 group-hover/dica:visible group-hover/dica:opacity-100">
+                        <span id="dica-do-tilo" role="tooltip" className="pointer-events-none invisible absolute bottom-[calc(100%+9px)] left-0 z-20 w-[315px] max-sm:-left-10 max-sm:w-[256px] rounded-[8px] bg-[rgb(0,31,68)] px-[15px] py-3 text-[12.8px] leading-[1.5] text-white/85 opacity-0 shadow-[0_14px_30px_-12px_rgba(0,31,68,.5)] transition-opacity duration-150 group-focus-within/dica:visible group-focus-within/dica:opacity-100 group-hover/dica:visible group-hover/dica:opacity-100">
                           <strong className="mb-1 block text-[13.2px] font-semibold text-white">Ele conhece a sua conta</strong>
                           O Tilo consulta o catálogo, os seus anúncios e os seus pedidos, e lembra do que você vende. Nada muda no seu anúncio sem você confirmar.
-                          <i aria-hidden="true" className="absolute -bottom-1 left-[72px] block size-2.5 rotate-45 bg-[rgb(0,31,68)]" />
+                          <i aria-hidden="true" className="absolute -bottom-1 left-[72px] max-sm:left-28 block size-2.5 rotate-45 bg-[rgb(0,31,68)]" />
                         </span>
                       </span>{" "}
                       no Mercado Livre, dentro do seu painel, com acesso ao catálogo e aos seus pedidos.
@@ -256,7 +256,7 @@ export function ConversaComTilo({ revela }: { revela: (ms?: number) => { "data-r
                 <span className="whitespace-nowrap">No catálogo</span>
                 <ul aria-hidden="true" className="flex">
                   {PRODUTOS.map((p) => (
-                    <li key={p} className="-ml-[5.5px] size-[33.5px] shrink-0 overflow-hidden rounded-full border-2 border-white bg-white shadow-[0_2px_6px_-1px_rgba(0,31,68,.1),0_0_0_1px_rgba(10,44,104,.12)] first:ml-0">
+                    <li key={p} className="-ml-[5.5px] max-sm:[&:nth-child(n+6)]:hidden size-[33.5px] shrink-0 overflow-hidden rounded-full border-2 border-white bg-white shadow-[0_2px_6px_-1px_rgba(0,31,68,.1),0_0_0_1px_rgba(10,44,104,.12)] first:ml-0">
                       <img src={`/landing/pesquisa-${p}-1.webp`} alt="" loading="lazy" decoding="async" className="size-full scale-[1.15] object-contain" />
                     </li>
                   ))}
@@ -264,7 +264,7 @@ export function ConversaComTilo({ revela }: { revela: (ms?: number) => { "data-r
                 <span className="whitespace-nowrap">e mais</span>
               </div>
             </div>
-            <Painel aoLado atraso={-1.4} className="px-4 pb-4 pt-6 lg:px-5 lg:pb-7 lg:pt-8 xl:px-7"><JanelaDoTilo naTela={naTela} /></Painel>
+            <Painel aoLado atraso={-1.4} className="px-4 pb-4 pt-6 max-sm:px-3 max-sm:pt-4 lg:px-5 lg:pb-7 lg:pt-8 xl:px-7"><JanelaDoTilo naTela={naTela} /></Painel>
           </article>
         </div>
       </div>

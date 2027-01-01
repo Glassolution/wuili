@@ -5,7 +5,7 @@ import { useLandingStats } from "@/hooks/useLandingStats";
 import { CAPITAIS, PONTOS_DO_BRASIL } from "@/components/landing/mapaDoBrasil";
 
 /*
-  Setor "Pesquisa de produtos" no tablet e no desktop, 30/12/2026 (pedido do dono): os quatro
+  Setor "Pesquisa de produtos", 30/12/2026 (pedido do dono; celular em 31/12, classes `max-sm:`): os quatro
   cartões da tradelle.io/pt, com medidas, cores e animações lidas na página deles. Entrou no
   lugar de "Feita para quem vende no Mercado Livre".
 
@@ -145,9 +145,10 @@ function CenaBuscas() {
         </span>
         <span className="min-w-0 flex-1">
           <span className={`${POPPINS} block truncate text-[14.4px] font-semibold leading-[1.2] tracking-[-0.015em] text-[rgb(0,31,68)]`}>{item.nome}</span>
-          <span className="mt-0.5 block text-[11.4px] font-medium leading-[1.2] text-[rgb(77,98,124)]">{item.quando}</span>
+          <span className="mt-0.5 block text-[11.4px] font-medium leading-[1.2] text-[rgb(77,98,124)] max-sm:hidden">{item.quando}</span>
+          <span className="mt-1 block text-[12px] font-semibold leading-[1.2] text-[rgb(11,122,108)] sm:hidden">{item.resumo}</span>
         </span>
-        <span className="flex shrink-0 items-center gap-1.5 rounded-[6.8px] border border-[rgba(0,113,245,.18)] bg-[rgb(237,245,255)] px-2.5 py-[5px] text-[11.4px] font-semibold leading-[1.1] text-[rgb(0,92,197)]">
+        <span className="flex shrink-0 items-center gap-1.5 max-sm:hidden rounded-[6.8px] border border-[rgba(0,113,245,.18)] bg-[rgb(237,245,255)] px-2.5 py-[5px] text-[11.4px] font-semibold leading-[1.1] text-[rgb(0,92,197)]">
           <item.Icone aria-hidden="true" className="size-3.5" strokeWidth={2.2} />
           {item.selo}
         </span>
@@ -157,9 +158,9 @@ function CenaBuscas() {
           <span className="flex items-center gap-[5px]"><i className="block h-[2.2px] w-3.5 rounded-full bg-[rgb(0,102,230)]" />2024 e 2025</span>
           <span className="flex items-center gap-[5px]"><i className="block w-3.5 border-t-2 border-dashed border-[rgb(11,122,108)]" />2026</span>
           <span className="hidden text-[rgb(89,109,133)] sm:inline">Google Trends, Brasil</span>
-          <span className="ml-auto text-[12px] font-semibold text-[rgb(11,122,108)]">{item.resumo}</span>
+          <span className="ml-auto text-[12px] font-semibold text-[rgb(11,122,108)] max-sm:hidden">{item.resumo}</span>
         </div>
-        <svg key={atual} viewBox="0 0 580 172" aria-hidden="true" className="mt-[7px] block w-full">
+        <svg key={atual} viewBox="0 0 580 172" aria-hidden="true" className="mt-[7px] block w-full max-sm:overflow-visible max-sm:[&_text]:text-[19px]">
           <defs>
             <linearGradient id="velo-busca-azul" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#0066e6" stopOpacity=".15" /><stop offset="100%" stopColor="#0066e6" stopOpacity="0" /></linearGradient>
             <linearGradient id="velo-busca-verde" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#0b7a6c" stopOpacity=".18" /><stop offset="100%" stopColor="#0b7a6c" stopOpacity=".04" /></linearGradient>
@@ -190,14 +191,14 @@ function CenaBuscas() {
       </div>
       <div className="grid grid-cols-4 gap-px border-t border-[rgb(237,241,247)] bg-[rgb(237,241,247)]">
         {BUSCAS.map((b, i) => (
-          <button key={b.nome} type="button" aria-pressed={i === atual} onClick={() => setAtual(i)} className={`relative flex h-[52px] items-center gap-2 px-[11px] text-left lg:max-xl:gap-1.5 lg:max-xl:px-2 transition-colors ${corDaAba(i === atual)}`}>
+          <button key={b.nome} type="button" aria-pressed={i === atual} onClick={() => setAtual(i)} className={`relative flex h-[52px] items-center gap-2 px-[11px] text-left max-sm:h-[68px] max-sm:flex-col max-sm:justify-center max-sm:gap-1 max-sm:px-1 max-sm:pt-1 max-sm:text-center lg:max-xl:gap-1.5 lg:max-xl:px-2 transition-colors ${corDaAba(i === atual)}`}>
             {i === atual && <Barra segundos={4.5} aoTerminar={() => setAtual(mudaDeAba(i, BUSCAS.length))} />}
             <span className={`size-[31px] shrink-0 overflow-hidden lg:max-xl:size-[27px] rounded-[6.2px] border bg-white ${i === atual ? "border-[rgba(0,113,245,.34)] shadow-[0_2px_6px_rgba(0,113,245,.14)]" : "border-[rgb(227,234,243)] opacity-85"}`}>
               <img src={b.foto} alt="" width={29} height={29} loading="lazy" decoding="async" className="size-full object-contain" />
             </span>
-            <span className="min-w-0">
-              <span className={`block truncate text-[11.6px] font-semibold leading-[1.18] lg:max-xl:text-[10.8px] ${nomeDaAba(i === atual)}`}>{b.curto}</span>
-              <span className={`mt-px block truncate text-[10.2px] font-medium leading-[1.15] ${i === atual ? "text-[rgb(0,92,197)]" : "text-[rgb(89,109,133)]"}`}>{b.quando}</span>
+            <span className="min-w-0 max-w-full">
+              <span className={`block truncate text-[11.6px] max-sm:text-[11px] font-semibold leading-[1.18] lg:max-xl:text-[10.8px] ${nomeDaAba(i === atual)}`}>{b.curto}</span>
+              <span className={`mt-px block truncate text-[10.2px] font-medium leading-[1.15] max-sm:hidden ${i === atual ? "text-[rgb(0,92,197)]" : "text-[rgb(89,109,133)]"}`}>{b.quando}</span>
             </span>
           </button>
         ))}
@@ -234,13 +235,13 @@ const NICHOS: ReadonlyArray<{ nome: string; Icone: LucideIcon; produtos: Readonl
     ],
   },
 ];
-const COLUNAS = "grid grid-cols-[minmax(0,1fr)_84px_58px_96px] lg:max-xl:grid-cols-[minmax(0,1fr)_40px_46px_86px] items-center gap-[9px] px-[13.5px]";
+const COLUNAS = "grid grid-cols-[minmax(0,1fr)_84px_58px_96px] max-sm:grid-cols-[minmax(0,1fr)_96px] lg:max-xl:grid-cols-[minmax(0,1fr)_40px_46px_86px] items-center gap-[9px] px-[13.5px]";
 
 function CenaCatalogo() {
   const [atual, setAtual] = useState(0);
   const maiorPreco = Math.max(...NICHOS[atual].produtos.map((p) => p.preco));
   return (
-    <div className="absolute inset-x-[21px] bottom-0 top-[22px]">
+    <div className="absolute inset-x-[21px] bottom-0 top-[22px] max-sm:inset-x-3">
       <div className={`${JANELA} velo-cena-com-abas h-full rounded-b-none border-b-0`}>
         <div className="grid grid-cols-3 gap-px border-b border-[rgb(237,241,247)] bg-[rgb(237,241,247)]">
           {NICHOS.map(({ nome, Icone }, i) => (
@@ -252,7 +253,7 @@ function CenaCatalogo() {
           ))}
         </div>
         <div className={`${COLUNAS} h-[38px] border-b border-[rgb(237,241,247)] text-[10.4px] font-medium leading-[1.15] text-[rgb(89,109,133)]`}>
-          <span>Produto</span><span>Fotos</span><span>Custo e preço</span><span className="text-right">Preço sugerido</span>
+          <span>Produto</span><span className="max-sm:hidden">Fotos</span><span className="max-sm:hidden">Custo e preço</span><span className="text-right">Preço sugerido</span>
         </div>
         {NICHOS[atual].produtos.map((p, i) => (
           <div key={p.foto} className={`velo-linha-do-catalogo ${COLUNAS} h-[72.6px] border-b border-[rgb(237,241,247)] last:border-b-0`} style={{ animationDelay: `${i * 60}ms` }}>
@@ -265,14 +266,14 @@ function CenaCatalogo() {
                 <span className="mt-0.5 block truncate text-[10.8px] font-medium leading-[1.15] text-[rgb(89,109,133)]">{p.tipo}</span>
               </span>
             </span>
-            <span className="flex gap-[5.4px]">
+            <span className="flex gap-[5.4px] max-sm:hidden">
               {[2, 3].map((n) => (
                 <span key={n} className="size-[38px] shrink-0 overflow-hidden lg:max-xl:last:hidden rounded-[6.2px] border border-[rgb(223,231,241)] bg-white shadow-[0_2px_6px_rgba(0,31,68,.05)]">
                   <img src={foto(p.foto, n)} alt="" width={36} height={36} loading="lazy" decoding="async" className="size-full object-cover" />
                 </span>
               ))}
             </span>
-            <svg viewBox="0 0 46 26" aria-hidden="true" className="h-[26px] w-[46px]">
+            <svg viewBox="0 0 46 26" aria-hidden="true" className="h-[26px] w-[46px] max-sm:hidden">
               <line x1="4" x2="42" y1="25" y2="25" stroke="#e4ecf6" />
               {[{ v: p.custo, cor: "#c8e0ff" }, { v: p.preco, cor: "#0071f5" }].map(({ v, cor }, k) => {
                 const altura = (v / maiorPreco) * 23;
@@ -325,7 +326,7 @@ function CenaAnuncio({ produtos }: { produtos: number | null }) {
       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[42px] bg-[linear-gradient(90deg,rgba(247,250,255,.92),rgba(247,250,255,.52)_48%,rgba(247,250,255,0))]" />
       <span aria-hidden="true" className="absolute inset-y-0 right-0 w-[42px] bg-[linear-gradient(270deg,rgba(247,250,255,.92),rgba(247,250,255,.52)_48%,rgba(247,250,255,0))]" />
 
-      <div className="velo-cena-com-abas absolute left-1/2 top-1/2 w-[338px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[11.5px] border border-[rgba(0,113,245,.24)] bg-white shadow-[0_0_0_4px_rgba(247,250,255,.78),0_18px_38px_-12px_rgba(4,24,62,.28)]">
+      <div className="velo-cena-com-abas absolute left-1/2 top-1/2 w-[338px] max-sm:w-[calc(100%-24px)] max-sm:max-w-[338px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[11.5px] border border-[rgba(0,113,245,.24)] bg-white shadow-[0_0_0_4px_rgba(247,250,255,.78),0_18px_38px_-12px_rgba(4,24,62,.28)]">
         <div className="flex h-[37.4px] items-center gap-[7px] border-b border-[rgb(237,241,247)] bg-[rgb(250,251,253)] px-[11px]">
           <Sparkles aria-hidden="true" className="size-[13px] text-[rgb(0,113,245)]" strokeWidth={2.2} />
           <span className="whitespace-nowrap text-[11px] font-semibold text-[rgb(0,31,68)]">{produtos ? `${produtos.toLocaleString("pt-BR")} produtos` : "Catálogo da Velo"}</span>
@@ -382,11 +383,11 @@ function CenaMapa() {
     <div className={`${JANELA} velo-cena-com-abas`}>
       <div className="flex h-[39px] items-center gap-[7px] border-b border-[rgb(237,241,247)] px-[15px]">
         <span className={`${POPPINS} text-[13.4px] font-semibold tracking-[-0.015em] text-[rgb(0,31,68)]`}>Brasil inteiro</span>
-        <i aria-hidden="true" className="block size-[3px] rounded-full bg-[rgb(197,211,230)]" />
-        <span className="text-[11.4px] font-medium text-[rgb(77,98,124)]">Etiqueta do Mercado Livre</span>
+        <i aria-hidden="true" className="block size-[3px] max-sm:hidden rounded-full bg-[rgb(197,211,230)]" />
+        <span className="text-[11.4px] font-medium text-[rgb(77,98,124)] max-sm:hidden">Etiqueta do Mercado Livre</span>
         <span className="ml-auto text-[11.8px] font-semibold text-[rgb(11,122,108)]">{r.nome} · {r.estados}</span>
       </div>
-      <svg viewBox="-190 -8 640 266" aria-hidden="true" className="block h-[236px] w-full xl:h-[262px]">
+      <svg viewBox="-190 -8 640 266" aria-hidden="true" className="block h-[236px] w-full max-sm:ml-[calc(50%-312px)] max-sm:w-[568px] max-sm:max-w-none max-sm:[&_text]:text-[14px] xl:h-[262px]">
         <defs>
           <linearGradient id="velo-rota-brasil" gradientUnits="userSpaceOnUse" x1={ORIGEM[0]} y1={ORIGEM[1]} x2={r.destino[0]} y2={r.destino[1]}><stop offset="0%" stopColor="#0066e6" /><stop offset="100%" stopColor="#0b7a6c" /></linearGradient>
         </defs>
@@ -415,14 +416,14 @@ function CenaMapa() {
         </g>
         <circle cx={ORIGEM[0]} cy={ORIGEM[1]} r="10.5" fill="#0066e6" fillOpacity=".14" />
         <circle cx={ORIGEM[0]} cy={ORIGEM[1]} r="4.6" fill="#0066e6" stroke="#fff" strokeWidth="2.1" />
-        <text x={ORIGEM[0] + 14} y={ORIGEM[1] + 14} fill="#001f44" stroke="#fff" strokeWidth="3.5" paintOrder="stroke" fontSize="11.5" fontWeight="700">Fornecedor, em São Paulo</text>
+        <text x={ORIGEM[0] + 14} y={ORIGEM[1] + 14} fill="#001f44" stroke="#fff" strokeWidth="3.5" paintOrder="stroke" fontSize="11.5" fontWeight="700">Fornecedor<tspan className="max-sm:hidden">, em São Paulo</tspan></text>
       </svg>
       <div className="grid grid-cols-5 gap-px border-t border-[rgb(237,241,247)] bg-[rgb(237,241,247)]">
         {REGIOES.map((g, i) => (
-          <button key={g.id} type="button" aria-pressed={i === atual} onClick={() => setAtual(i)} className={`relative flex h-[43px] items-center gap-1.5 px-2 text-left transition-colors ${corDaAba(i === atual)}`}>
+          <button key={g.id} type="button" aria-pressed={i === atual} onClick={() => setAtual(i)} className={`relative flex h-[43px] items-center gap-1.5 px-2 text-left max-sm:justify-center transition-colors ${corDaAba(i === atual)}`}>
             {i === atual && <Barra segundos={3.8} aoTerminar={() => setAtual(mudaDeAba(i, REGIOES.length))} />}
-            <span aria-hidden="true" className="hidden size-[21px] shrink-0 place-items-center rounded-full bg-[rgb(237,245,255)] text-[8.5px] md:grid lg:max-xl:hidden font-bold text-[rgb(0,92,197)] shadow-[0_0_0_1px_rgba(0,102,230,.18)]">{g.sigla}</span>
-            <span className="min-w-0">
+            <span aria-hidden="true" className="hidden size-[21px] shrink-0 place-items-center rounded-full bg-[rgb(237,245,255)] text-[8.5px] max-sm:grid max-sm:size-7 max-sm:text-[11px] md:grid lg:max-xl:hidden font-bold text-[rgb(0,92,197)] shadow-[0_0_0_1px_rgba(0,102,230,.18)]">{g.sigla}</span>
+            <span className="min-w-0 max-sm:sr-only">
               <span className={`block truncate text-[11px] font-semibold leading-[1.18] ${nomeDaAba(i === atual)}`}>{g.nome}</span>
               <span className={`mt-px block truncate text-[9.8px] font-medium leading-[1.15] ${i === atual ? "text-[rgb(0,92,197)]" : "text-[rgb(89,109,133)]"}`}>{g.estados}</span>
             </span>
@@ -457,12 +458,12 @@ export function PesquisaDeProdutos({ revela, rotuloDoBotao, aoComecar }: Props) 
   }, []);
 
   const lado = "lg:grid lg:grid-cols-[466fr_724fr]";
-  const textoAoLado = "px-6 py-6 lg:flex lg:flex-col lg:justify-center lg:px-7 lg:py-8 xl:px-[34px]";
+  const textoAoLado = "px-6 py-6 max-sm:px-5 lg:flex lg:flex-col lg:justify-center lg:px-7 lg:py-8 xl:px-[34px]";
   return (
     <section ref={secao} data-na-tela={naTela} id="pesquisa-de-produtos" aria-labelledby="titulo-pesquisa" className="velo-pesquisa scroll-mt-[72px] overflow-hidden bg-white pb-12 pt-10 lg:py-[68px]">
-      <div className="mx-auto max-w-[1240px] px-6">
+      <div className="mx-auto max-w-[1240px] px-6 max-sm:px-4">
         <div {...revela()} className="mx-auto max-w-[740px] text-center">
-          <h2 id="titulo-pesquisa" className={`${POPPINS} text-balance text-[38px] font-semibold leading-[1.1] tracking-[-0.028em] text-[rgb(0,31,68)] xl:text-[46px]`}>
+          <h2 id="titulo-pesquisa" className={`${POPPINS} text-balance text-[38px] font-semibold leading-[1.1] tracking-[-0.028em] text-[rgb(0,31,68)] max-sm:text-[30px] xl:text-[46px]`}>
             Pesquisa de produtos com dados reais do Brasil.
           </h2>
           <p className="mx-auto mt-3.5 max-w-[640px] text-balance text-[16px] leading-[1.5] text-[rgb(51,76,105)] xl:text-[18.5px]">
@@ -476,11 +477,11 @@ export function PesquisaDeProdutos({ revela, rotuloDoBotao, aoComecar }: Props) 
               <h3 className={TITULO}>Escolha produtos que <br className="hidden lg:block" />as pessoas já procuram</h3>
               <p className={TEXTO}>Tem produto para o calor, para o fim de ano e para o ano todo. No catálogo você vê o custo, o estoque e o preço sugerido de cada um.</p>
             </div>
-            <Painel aoLado atraso={-2.8} className="p-4 lg:px-[26px] lg:py-6"><CenaBuscas /></Painel>
+            <Painel aoLado atraso={-2.8} className="p-4 max-sm:p-3 lg:px-[26px] lg:py-6"><CenaBuscas /></Painel>
           </article></div>
 
           <div {...revela()}><article onPointerMove={seguirMouse} className={`${CARTAO} flex h-full flex-col`}>
-            <div className="flex-1 px-6 py-6 lg:px-7">
+            <div className="flex-1 px-6 py-6 max-sm:px-5 lg:px-7">
               <h3 className={TITULO}>Compare custo e preço <br className="hidden lg:block" />antes de anunciar</h3>
               <p className={TEXTO}>Cada produto já mostra quanto o fornecedor cobra e um preço sugerido. Você define o valor final do seu anúncio.</p>
             </div>
@@ -488,7 +489,7 @@ export function PesquisaDeProdutos({ revela, rotuloDoBotao, aoComecar }: Props) 
           </article></div>
 
           <div {...revela(90)}><article onPointerMove={seguirMouse} className={`${CARTAO} flex h-full flex-col`}>
-            <div className="flex-1 px-6 py-6 lg:px-7">
+            <div className="flex-1 px-6 py-6 max-sm:px-5 lg:px-7">
               <h3 className={TITULO}>Deixe a IA escrever <br className="hidden lg:block" />o anúncio com você</h3>
               <p className={TEXTO}>A Velo monta o título e a descrição a partir do produto escolhido. Você revisa, muda o que quiser e publica no Mercado{"\u00a0"}Livre.</p>
             </div>
@@ -507,12 +508,12 @@ export function PesquisaDeProdutos({ revela, rotuloDoBotao, aoComecar }: Props) 
                 ))}
               </ul>
             </div>
-            <Painel aoLado atraso={-0.3} className="p-4 lg:px-[26px] lg:py-6"><CenaMapa /></Painel>
+            <Painel aoLado atraso={-0.3} className="p-4 max-sm:p-3 lg:px-[26px] lg:py-6"><CenaMapa /></Painel>
           </article></div>
         </div>
 
         <div {...revela(80)} className="mt-7 flex justify-center lg:mt-9">
-          <button type="button" onClick={aoComecar} className="velo-botao-azul inline-flex h-[52px] min-w-[249px] items-center justify-center gap-2 rounded-[8px] px-7 text-[17px] font-semibold text-white">
+          <button type="button" onClick={aoComecar} className="velo-botao-azul inline-flex h-[52px] min-w-[249px] items-center justify-center gap-2 rounded-[8px] px-7 text-[17px] font-semibold text-white max-sm:w-full">
             {rotuloDoBotao}
             <ArrowRight aria-hidden="true" className="size-[17px]" strokeWidth={2.2} />
           </button>

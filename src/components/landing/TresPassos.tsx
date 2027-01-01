@@ -3,7 +3,7 @@ import { ArrowRight, Check, ChevronLeft, ChevronRight, Headphones, Package, Plus
 import { BandeiraRedonda } from "@/components/landing/CabecalhoVitrine";
 
 /*
-  Logo abaixo do topo, no tablet e no desktop, 30/12/2026 (pedido do dono): a faixa fina e os
+  Logo abaixo do topo, 30/12/2026 (celular em 31/12, classes `max-sm:`) (pedido do dono): a faixa fina e os
   "três passos" da tradelle.io/pt, com medidas, cores e animações lidas na página deles.
 
   O que muda em relação a eles, de propósito:
@@ -30,18 +30,33 @@ const ITENS_DA_FAIXA = [
   { rotulo: "Suporte humano", icone: <Headphones className="size-[18px]" strokeWidth={2.2} /> },
 ];
 
+const ItemDaFaixa = ({ rotulo, icone }: (typeof ITENS_DA_FAIXA)[number]) => (
+  <li className={`${POPPINS} flex items-center gap-1.5 whitespace-nowrap text-[14px] font-semibold leading-[22px] tracking-[-0.02em] text-[rgb(40,40,40)] opacity-60 grayscale max-sm:text-[16px] xl:text-[17px]`}>
+    <span aria-hidden="true">{icone}</span>
+    {rotulo}
+  </li>
+);
+
 export function FaixaDaVelo() {
   return (
-    <div className="border-b border-[rgb(237,241,247)] bg-white px-6 pb-[22px] pt-[18px] lg:pb-9 lg:pt-4">
-      <div className="mx-auto flex max-w-[1192px] items-center justify-center gap-5 lg:gap-8">
+    <div className="border-b border-[rgb(237,241,247)] bg-white px-6 pb-[22px] pt-[18px] max-sm:px-0 max-sm:pb-7 lg:pb-9 lg:pt-4">
+      {/* Celular: uma linha só, passando (a segunda cópia fecha a volta). */}
+      <div className="sm:hidden">
+        <p className="text-center text-[12px] font-medium leading-[17px] text-[rgba(0,31,68,.7)]">Com a Velo</p>
+        <div className="mt-3 overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_32px,#000_calc(100%-32px),transparent)]">
+          <div className="velo-esteira-do-passo flex w-max" style={{ animationDuration: "26s" }}>
+            {[0, 1].map((copia) => (
+              <ul key={copia} aria-hidden={copia === 1 || undefined} className="flex shrink-0 items-center gap-7 pr-7">
+                {ITENS_DA_FAIXA.map((item) => <ItemDaFaixa key={item.rotulo} {...item} />)}
+              </ul>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="mx-auto flex max-sm:hidden max-w-[1192px] items-center justify-center gap-5 lg:gap-8">
         <p className="hidden shrink-0 text-[13px] font-medium leading-[18px] text-[rgba(0,31,68,.7)] lg:block">Com a Velo</p>
         <ul className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 xl:gap-x-9">
-          {ITENS_DA_FAIXA.map((item) => (
-            <li key={item.rotulo} className={`${POPPINS} flex items-center gap-1.5 whitespace-nowrap text-[14px] font-semibold leading-[22px] tracking-[-0.02em] text-[rgb(40,40,40)] opacity-60 grayscale xl:text-[17px]`}>
-              <span aria-hidden="true">{item.icone}</span>
-              {item.rotulo}
-            </li>
-          ))}
+          {ITENS_DA_FAIXA.map((item) => <ItemDaFaixa key={item.rotulo} {...item} />)}
         </ul>
       </div>
     </div>
@@ -250,7 +265,7 @@ function CartaoDeVenda() {
   );
   const quadrado = "grid size-[38px] shrink-0 place-items-center rounded-[8px] lg:size-[33px] xl:size-[38px]";
   return (
-    <div className="relative mt-5 h-[260px] overflow-hidden rounded-[16px] border border-[rgb(226,232,240)] bg-[rgb(222,225,230)] md:aspect-[3/1] md:h-auto lg:mt-6">
+    <div className="relative mt-5 h-[260px] overflow-hidden rounded-[16px] border border-[rgb(226,232,240)] bg-[rgb(222,225,230)] max-sm:h-auto max-sm:bg-[rgb(246,249,254)] md:aspect-[3/1] md:h-auto lg:mt-6">
       <img
         src="/landing/venda-celular-800.webp"
         srcSet="/landing/venda-celular-800.webp 800w, /landing/venda-celular-1512.webp 1512w"
@@ -260,9 +275,9 @@ function CartaoDeVenda() {
         height={504}
         loading="lazy"
         decoding="async"
-        className="absolute inset-0 size-full object-cover object-[15%_50%]"
+        className="absolute inset-0 size-full object-cover object-[15%_50%] max-sm:relative max-sm:h-[210px] max-sm:object-[12%_50%]"
       />
-      <div className="absolute right-3.5 top-1/2 w-[264px] -translate-y-1/2 md:left-[51.5%] md:right-auto md:w-[44.5%] lg:left-[54%] lg:w-[391px] xl:left-[55.1%] xl:w-[460px]">
+      <div className="absolute right-3.5 top-1/2 w-[264px] -translate-y-1/2 max-sm:static max-sm:w-auto max-sm:translate-y-0 max-sm:p-4 md:left-[51.5%] md:right-auto md:w-[44.5%] lg:left-[54%] lg:w-[391px] xl:left-[55.1%] xl:w-[460px]">
         <p className={`${POPPINS} text-balance text-[21px] font-semibold leading-[1.12] tracking-[-0.03em] text-[rgb(0,31,68)] md:whitespace-nowrap lg:text-[24.5px] xl:text-[29px]`}>Você vende. O fornecedor envia.</p>
         <div className="mt-3.5 overflow-hidden rounded-[12px] border border-[rgb(220,228,238)] bg-white shadow-[0_14px_32px_-18px_rgba(0,31,68,.18)] lg:mt-3 xl:mt-3.5">
           <Linha
@@ -333,26 +348,27 @@ type Props = {
 };
 
 export function TresPassos({ revela, rotuloDoBotao, aoComecar }: Props) {
-  // No tablet os cartões deslizam de lado, com setas e pontos embaixo.
+  // No celular e no tablet os cartões deslizam de lado, com setas e pontos embaixo.
   const lista = useRef<HTMLOListElement>(null);
   const [atual, setAtual] = useState(0);
-  const LARGURA_DO_PASSO = 352; // cartão de 340 + 12 de espaço
+  // Cartão + 12 de espaço (352 no tablet; no celular acompanha a tela).
+  const larguraDoPasso = () => ((lista.current?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 340) + 12;
   const aoDeslizar = () => {
     const el = lista.current;
     if (!el) return;
     // No fim da linha o último cartão não chega a encostar na esquerda: o fim vale como o último.
     const noFim = el.scrollLeft >= el.scrollWidth - el.clientWidth - 2;
-    setAtual(noFim ? PASSOS.length - 1 : Math.round(el.scrollLeft / LARGURA_DO_PASSO));
+    setAtual(noFim ? PASSOS.length - 1 : Math.round(el.scrollLeft / larguraDoPasso()));
   };
   // Vai para o começo exato de um cartão: parar no meio faz o encaixe voltar para trás.
-  const irAte = (n: number) => lista.current?.scrollTo({ left: n * LARGURA_DO_PASSO, behavior: "smooth" });
+  const irAte = (n: number) => lista.current?.scrollTo({ left: n * larguraDoPasso(), behavior: "smooth" });
   const seta = "grid size-8 place-items-center rounded-full border border-[rgb(214,224,238)] bg-white text-[rgb(0,31,68)] shadow-[0_1px_2px_rgba(0,31,68,.08)] transition-opacity disabled:opacity-35";
 
   return (
     <section id="como-funciona" aria-labelledby="titulo-passos" className="scroll-mt-[72px] overflow-hidden bg-white pb-12 pt-12 lg:pb-16 lg:pt-[68px]">
-      <div className="mx-auto max-w-[1240px] px-6">
+      <div className="mx-auto max-w-[1240px] px-6 max-sm:px-4">
         <div {...revela()} className="mx-auto max-w-[700px] text-center">
-          <h2 id="titulo-passos" className={`${POPPINS} text-balance text-[38px] font-semibold leading-[1.12] tracking-[-0.025em] text-[rgb(0,31,68)] xl:text-[44px]`}>
+          <h2 id="titulo-passos" className={`${POPPINS} text-balance text-[38px] font-semibold leading-[1.12] tracking-[-0.025em] text-[rgb(0,31,68)] max-sm:text-[30px] xl:text-[44px]`}>
             Do zero ao primeiro anúncio em três passos
           </h2>
           <p className="mx-auto mt-3.5 max-w-[600px] text-balance text-[16px] leading-[1.55] text-[rgb(51,76,105)] xl:text-[18px]">
@@ -363,10 +379,10 @@ export function TresPassos({ revela, rotuloDoBotao, aoComecar }: Props) {
         <ol
           ref={lista}
           onScroll={aoDeslizar}
-          className="-mx-6 -mb-6 mt-[30px] flex snap-x snap-mandatory gap-3 overflow-x-auto px-6 pb-6 [scroll-padding-inline:24px] [scrollbar-width:none] lg:mx-0 lg:mt-11 lg:grid lg:grid-cols-3 lg:gap-[22px] lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden"
+          className="-mx-6 -mb-6 mt-[30px] flex snap-x snap-mandatory gap-3 overflow-x-auto px-6 pb-6 max-sm:-mx-4 max-sm:px-4 max-sm:[scroll-padding-inline:16px] [scroll-padding-inline:24px] [scrollbar-width:none] lg:mx-0 lg:mt-11 lg:grid lg:grid-cols-3 lg:gap-[22px] lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden"
         >
           {PASSOS.map(({ titulo, texto, descricao, Cena }, i) => (
-            <li key={titulo} {...revela(i * 90)} className="w-[340px] shrink-0 snap-start lg:w-auto lg:min-w-0">
+            <li key={titulo} {...revela(i * 90)} className="w-[340px] shrink-0 snap-start max-sm:w-[min(340px,calc(100vw-56px))] lg:w-auto lg:min-w-0">
               <article
                 onPointerMove={seguirMouse}
                 className="group/passo flex h-full flex-col rounded-[16px] border border-[rgba(10,44,104,.1)] bg-white shadow-[0_1px_2px_rgba(0,31,68,.04)] transition-[border-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-[rgba(10,44,104,.16)] hover:shadow-[0_14px_32px_-18px_rgba(0,31,68,.16)]"
@@ -398,7 +414,7 @@ export function TresPassos({ revela, rotuloDoBotao, aoComecar }: Props) {
         <div {...revela()}><CartaoDeVenda /></div>
 
         <div {...revela(80)} className="mt-7 flex justify-center lg:mt-9">
-          <button type="button" onClick={aoComecar} className="velo-botao-azul inline-flex h-[52px] min-w-[249px] items-center justify-center gap-2 rounded-[8px] px-7 text-[17px] font-semibold text-white">
+          <button type="button" onClick={aoComecar} className="velo-botao-azul inline-flex h-[52px] min-w-[249px] items-center justify-center gap-2 rounded-[8px] px-7 text-[17px] font-semibold text-white max-sm:w-full">
             {rotuloDoBotao}
             <ArrowRight aria-hidden="true" className="size-[17px]" strokeWidth={2.2} />
           </button>

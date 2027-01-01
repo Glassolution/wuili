@@ -5,7 +5,6 @@ import tiloPulando from "@/assets/mascote/pulando.webp";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { ImagemResponsiva } from "@/components/landing/ImagemResponsiva";
-import LandingCelular from "@/components/landing/LandingCelular";
 import { CabecalhoVitrine } from "@/components/landing/CabecalhoVitrine";
 import { ConversaComTilo } from "@/components/landing/ConversaComTilo";
 import { TopoVitrine } from "@/components/landing/TopoVitrine";
@@ -32,6 +31,10 @@ import { urlComOrigem } from "@/lib/origemVisitante";
   telas do painel em leque (`TopoVitrine`), os três passos logo abaixo (`TresPassos`),
   a pesquisa de produtos (`PesquisaDeProdutos`) as avaliações (`Avaliacoes`) e a IA (`ConversaComTilo`). O dono vai trocar as outras seções aos poucos, na mesma linha.
 
+  31/12/2026: o celular passou a usar esta mesma página (antes tinha a `LandingCelular`, modelo
+  Shopify, hoje sem uso). O que é só dele vai em classes `max-sm:` (< 640px), para nunca mexer
+  no tablet e no desktop.
+
   Regras que continuam valendo (CLAUDE.md §11):
   - nada de número, depoimento ou resultado inventado;
   - nenhuma promessa de ganho e nada de "grátis" (o plano grátis não publica);
@@ -45,8 +48,8 @@ const LOJISTAS_ATIVOS_PISO = 1250;
 const VENDAS_MES_LOJISTAS = "R$ 300 mil+";
 
 /*
-  Depoimentos reais, com autorização. A landing do celular mostra o primeiro; o tablet e o
-  desktop mostram todos em `Avaliacoes`: o primeiro em destaque, os outros em cartões.
+  Depoimentos reais, com autorização. `Avaliacoes` mostra todos: o
+  primeiro em destaque, os outros em cartões.
   Rafaela: cliente real (confirmado pelo dono em 01/12/2026), frase tirada do áudio
   dela no /vender (src/components/vender/depoimentoEmAudio.ts), palavras dela.
 */
@@ -59,31 +62,7 @@ const DEPOIMENTOS: { frase: string; nome: string; detalhe: string; foto?: string
   },
 ];
 
-/** Só a landing do celular mostra (30/12/2026): no tablet e no desktop entrou `ConversaComTilo`. */
-const FAQ = [
-  {
-    pergunta: "Preciso ter estoque?",
-    resposta: "Não. Os produtos vêm de fornecedores brasileiros do catálogo da Velo. Quando sai uma venda, você confirma o pedido pelo painel e o fornecedor faz o envio.",
-  },
-  {
-    pergunta: "Nunca vendi online. A Velo serve para mim?",
-    resposta: "Serve. A Velo foi feita para quem está começando do zero: o Tilo, a IA da Velo, sugere o produto, o anúncio sai montado e cada etapa tem um passo a passo.",
-  },
-  {
-    pergunta: "Preciso ter conta no Mercado Livre?",
-    resposta: "Sim, uma conta de vendedor no Mercado Livre. Se ainda não tem, dá para criar no caminho. A Velo mostra a hora de conectar a conta e publicar.",
-  },
-  {
-    pergunta: "Quanto custa?",
-    resposta: "Criar a conta não tem custo. Para abrir o painel, você escolhe um plano mensal, sem fidelidade, e vê o valor antes de qualquer pagamento. Se não gostar, tem 7 dias de garantia.",
-  },
-  {
-    pergunta: "Quem cuida do envio?",
-    resposta: "O fornecedor. Quando sai uma venda no Mercado Livre, o pedido aparece no seu painel; você confirma e o fornecedor embala e envia.",
-  },
-];
-
-/** O setor de avaliações do desktop: as mesmas pessoas de `DEPOIMENTOS`, com o áudio de quem mandou. */
+/** O setor de avaliações: as mesmas pessoas de `DEPOIMENTOS`, com o áudio de quem mandou. */
 const AVALIACOES: Avaliacao[] = DEPOIMENTOS.map((d) =>
   d.nome === DEPOIMENTO_EM_AUDIO.nome ? { ...d, destaque: "minhas vendas começaram", audio: DEPOIMENTO_EM_AUDIO } : d,
 );
@@ -237,33 +216,10 @@ export default function Index() {
 
   const mainRef = useRevelarAoRolar();
   const ehDesktop = useEhDesktop();
-  const ehCelular = useEhCelular();
 
   const irPara = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start" });
 
   const lojistasAtivos = Math.max(LOJISTAS_ATIVOS_PISO, assinantesAtivos !== null ? Math.floor(assinantesAtivos / 50) * 50 : 0);
-
-  /*
-    Celular (< 640px), 19/12/2026: landing própria no molde da página de avaliação da
-    Shopify no celular (`LandingCelular`). Tablet e desktop seguem com a página abaixo,
-    sem mudança. Os eventos do funil são os mesmos (hero e chamada final).
-  */
-  if (ehCelular) {
-    return (
-      <LandingCelular
-        logado={logado}
-        lojistasAtivos={lojistasAtivos}
-        vendasMes={VENDAS_MES_LOJISTAS}
-        perguntas={FAQ}
-        depoimento={DEPOIMENTOS[0]}
-        aoEnviarEmail={enviarEmail}
-        aoEntrar={() => {
-          if (!logado) void registrarEvento("cta_header_login_click");
-          navigate(logado ? "/dashboard" : "/login");
-        }}
-      />
-    );
-  }
 
   return (
     // data-velo-flat-buttons: botões chapados (sem o relevo global do index.css).
@@ -321,7 +277,7 @@ export default function Index() {
         <section className="px-5 pb-20 pt-16 sm:px-8 sm:pb-28 sm:pt-24">
           <div {...revela()} className="mx-auto max-w-[760px] text-center">
             <Tilo src={tiloPulando} largura={319} altura={440} sombra className="velo-pulinho mx-auto mb-6 h-[96px] lg:mb-8 lg:h-[128px]" />
-            <h2 className={`${TITULO} text-[clamp(40px,5.4vw,76px)] leading-[1]`}>Sua primeira venda começa aqui</h2>
+            <h2 className={`${TITULO} text-[clamp(40px,5.4vw,76px)] leading-[1] max-sm:text-balance max-sm:text-[36px] max-sm:leading-[1.08]`}>Sua primeira venda começa aqui</h2>
             <p className="mx-auto mt-5 max-w-[520px] text-[17px] leading-[1.55] text-[#5B5F68] sm:text-[18px]">
               Crie sua conta com o Google ou com o seu e-mail e veja o catálogo por dentro.
             </p>
@@ -630,19 +586,6 @@ function espalharAgua(botao: HTMLElement, toque: { clientX: number; clientY: num
   window.requestAnimationFrame(quadro);
 
   return ESPERA_AGUA_MS;
-}
-
-/* Celular (abaixo do `sm` do Tailwind): troca a página inteira pela `LandingCelular`. */
-function useEhCelular() {
-  const consulta = "(max-width: 639.98px)";
-  const [ehCelular, setEhCelular] = useState(() => typeof window !== "undefined" && window.matchMedia(consulta).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(consulta);
-    const mudou = () => setEhCelular(mq.matches);
-    mq.addEventListener("change", mudou);
-    return () => mq.removeEventListener("change", mudou);
-  }, []);
-  return ehCelular;
 }
 
 /* Largura do desktop da landing (breakpoint `lg` do Tailwind). */
