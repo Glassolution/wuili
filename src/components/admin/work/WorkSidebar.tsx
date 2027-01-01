@@ -95,11 +95,14 @@ export const WorkSidebar = ({
   onToggleTheme,
   onOpenSearch,
   onCollapse,
+  showSetup = true,
 }: {
   theme?: AdminTheme;
   onToggleTheme: () => void;
   onOpenSearch: () => void;
   onCollapse: () => void;
+  /** A lista "Configure" fala dos avisos de venda, que o painel antigo não tem. */
+  showSetup?: boolean;
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -340,9 +343,11 @@ export const WorkSidebar = ({
         <VisibilityMenu anchorRef={noteMenuFrom} title="Nova nota" onPick={pickNote} onClose={() => setNoteMenuFrom(null)} />
       ) : null}
 
-      <div className="nt-side-setup">
-        <WorkSetupChecklist theme={theme} onToggleTheme={onToggleTheme} onOpenSearch={onOpenSearch} />
-      </div>
+      {showSetup ? (
+        <div className="nt-side-setup">
+          <WorkSetupChecklist theme={theme} onToggleTheme={onToggleTheme} onOpenSearch={onOpenSearch} />
+        </div>
+      ) : null}
 
       <div className="nt-side-foot">
         <div ref={menuRef} className="relative min-w-0 flex-1">

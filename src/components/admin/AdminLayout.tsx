@@ -5,6 +5,7 @@ import { AdminFrame } from "@/components/admin/AdminShell";
 import { AdminPageLoading } from "@/components/admin/AdminPageLoading";
 import { ADMIN_PAGE_SCROLL_CLASS, AdminLayoutContext, AdminTabActiveContext } from "@/components/admin/adminLayoutContext";
 import { chaveDaBusca } from "@/lib/adminAbas";
+import { isWorkPath, rememberAdminPath } from "@/lib/adminWork";
 import { getAdminPanelStyle } from "@/lib/adminPanelStyle";
 import { preloadAdminPages } from "@/pages/admin/adminPages";
 import { marcarNavegadorInterno } from "@/lib/tipoDeTrafego";
@@ -34,6 +35,11 @@ export const AdminLayout = () => {
     marcarNavegadorInterno();
   }, []);
 
+  // "Painel admin", no Work, volta para a última tela aberta.
+  useEffect(() => {
+    rememberAdminPath(`${location.pathname}${location.search}`);
+  }, [location.pathname, location.search]);
+
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(() => {
@@ -45,7 +51,9 @@ export const AdminLayout = () => {
     };
   }, []);
 
-  if (panelStyle === "old") return <>{outlet}</>;
+  // O Work tem menu e barra próprios, montados aqui; o resto do painel antigo traz a moldura na própria página.
+  const painelAntigo = panelStyle === "old";
+  if (painelAntigo && !isWorkPath(location.pathname)) return <>{outlet}</>;
 
   const activePath = location.pathname;
   const current = tabs.current.get(activePath);
@@ -62,7 +70,7 @@ export const AdminLayout = () => {
   return (
     <AdminLayoutContext.Provider value>
       <MotionConfig reducedMotion="user">
-        <AdminFrame>
+        <AdminFrame painelAntigo={painelAntigo}>
           {[...tabs.current.entries()].map(([path, tab]) => {
             const active = path === activePath;
             return (

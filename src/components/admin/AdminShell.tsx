@@ -19,12 +19,13 @@ import { AdminStatusStrip } from "@/components/admin/AdminStatusStrip";
 import { AdminSetupCard } from "@/components/admin/AdminSetupCard";
 import { WorkSidebar } from "@/components/admin/work/WorkSidebar";
 import { WorkTopbar } from "@/components/admin/work/WorkTopbar";
-import { isWorkPath, rememberAdminPath } from "@/lib/adminWork";
+import { isWorkPath } from "@/lib/adminWork";
 import { useLocation } from "react-router-dom";
 import { AdminMobileNav } from "@/components/admin/AdminMobileNav";
 import { AtPageHead } from "@/components/admin/AdminAtelier";
 import { markAdminSetupStep } from "@/lib/adminSetup";
-import { OldAdminShell } from "@/components/admin/OldAdminShell";
+import { OLD_ADMIN_SEARCH_ITEMS } from "@/components/admin/oldAdminNav";
+import { OldAdminMobileMenu, OldAdminShell } from "@/components/admin/OldAdminShell";
 import SearchPalette from "@/components/dashboard/SearchPalette";
 import { getAdminPanelStyle } from "@/lib/adminPanelStyle";
 import { AdminNotificationsBell, AdminSaleToast } from "@/components/admin/AdminSaleNotifications";
@@ -69,13 +70,16 @@ type AdminShellProps = {
 export type AdminTheme = "light" | "dark";
 
 const THEME_STORAGE_KEY = "velo:admin-theme";
+/** O painel antigo é escuro: o Work abre escuro nele, sem mexer no tema do painel atual. */
+const OLD_WORK_THEME_STORAGE_KEY = "velo:admin-antigo-work-theme";
 
 /** Versão clara (branca, desenho limpo) é o padrão; "dark" só quando escolhida. */
-const getStoredTheme = (): AdminTheme => {
+const getStoredTheme = (key: string, fallback: AdminTheme): AdminTheme => {
   try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY) === "dark" ? "dark" : "light";
+    const stored = window.localStorage.getItem(key);
+    return stored === "dark" || stored === "light" ? stored : fallback;
   } catch {
-    return "light";
+    return fallback;
   }
 };
 
@@ -140,10 +144,14 @@ const PageHeader = ({
 /**
  * Moldura do admin: barra de cima, sidebar, tema, busca e navegação do
  * celular. `children` é a área de conteúdo à direita da sidebar.
+ *
+ * `painelAntigo`: o Work aberto por quem usa o painel antigo. A moldura do Work é
+ * a mesma; mudam só as partes do painel em volta (menu do celular, busca, e sem os
+ * avisos de venda, que só existem no atual).
  */
 const WORK_SIDE_KEY = "velo:admin-work-lateral";
 
-export const AdminFrame = ({ children }: { children: ReactNode }) => {
+export const AdminFrame = ({ children, painelAntigo = false }: { children: ReactNode; painelAntigo?: boolean }) => {
   const location = useLocation();
   const workMode = isWorkPath(location.pathname);
   const noSuporte = location.pathname.startsWith("/admin/suporte");
@@ -163,31 +171,27 @@ export const AdminFrame = ({ children }: { children: ReactNode }) => {
     }
   }, []);
 
-  // lembra a última página de cada modo (Painel / Work)
-  useEffect(() => {
-    rememberAdminPath(`${location.pathname}${location.search}`);
-  }, [location.pathname, location.search]);
-
   const [searchOpen, setSearchOpen] = useState(false);
   const openSearch = useCallback(() => {
     setSearchOpen(true);
     markAdminSetupStep("busca");
   }, []);
-  const [theme, setTheme] = useState<AdminTheme>(getStoredTheme);
+  const themeKey = painelAntigo ? OLD_WORK_THEME_STORAGE_KEY : THEME_STORAGE_KEY;
+  const [theme, setTheme] = useState<AdminTheme>(() => getStoredTheme(themeKey, painelAntigo ? "dark" : "light"));
   const toggleTheme = useCallback(() => {
     setTheme((current) => {
       const next = current === "dark" ? "light" : "dark";
       try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, next);
+        window.localStorage.setItem(themeKey, next);
       } catch {
         // armazenamento bloqueado: o tema vale só nesta visita
       }
       return next;
     });
-  }, []);
+  }, [themeKey]);
 
   // vendas (assinaturas pagas) em tempo real: som, aviso e valor no painel
-  useAdminSaleWatcher(true);
+  useAdminSaleWatcher(!painelAntigo);
 
   // "/" (fora de campos de texto) e ⌘K / Ctrl+K abrem a busca
   useEffect(() => {
@@ -218,6 +222,7 @@ export const AdminFrame = ({ children }: { children: ReactNode }) => {
       data-admin-mode={workMode ? "work" : "painel"}
       data-sem-barra={noSuporte || undefined}
     >
+      {painelAntigo ? <OldAdminMobileMenu /> : null}
       {workMode ? null : (
         <AdminStatusStrip
           search={<AdminTopSearch onOpenSearch={openSearch} />}
@@ -232,6 +237,7 @@ export const AdminFrame = ({ children }: { children: ReactNode }) => {
               onToggleTheme={toggleTheme}
               onOpenSearch={openSearch}
               onCollapse={() => setWorkSide(false)}
+              showSetup={!painelAntigo}
             />
           ) : null
         ) : (
@@ -243,7 +249,7 @@ export const AdminFrame = ({ children }: { children: ReactNode }) => {
               theme={theme}
               onToggleTheme={toggleTheme}
               onOpenSearch={openSearch}
-              bell={<AdminNotificationsBell />}
+              bell={painelAntigo ? null : <AdminNotificationsBell />}
               sidebarOpen={workSideOpen}
               onOpenSidebar={() => setWorkSide(true)}
             />
@@ -258,9 +264,18 @@ export const AdminFrame = ({ children }: { children: ReactNode }) => {
         </div>
       </div>
 
-      <AdminSaleToast />
-      <AdminMobileNav />
-      <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} isAdmin />
+      {painelAntigo ? null : (
+        <>
+          <AdminSaleToast />
+          <AdminMobileNav />
+        </>
+      )}
+      <SearchPalette
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        isAdmin
+        adminPages={painelAntigo ? OLD_ADMIN_SEARCH_ITEMS : undefined}
+      />
     </div>
   );
 };

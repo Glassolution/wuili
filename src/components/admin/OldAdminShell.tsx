@@ -110,6 +110,15 @@ const OldAdminMobileBar = ({ onOpenMenu }: { onOpenMenu: () => void }) => {
   );
 };
 
+/** Com o Work aberto, as telas dele entram logo abaixo do item Work. */
+const menuDoCelular = (pathname: string) =>
+  OLD_ADMIN_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.flatMap((item) =>
+      item.children && isOldAdminNavItemActive(pathname, item.to) ? [item, ...item.children] : [item],
+    ),
+  }));
+
 const OldAdminMobileDrawer = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
   const { pathname } = useLocation();
 
@@ -142,11 +151,11 @@ const OldAdminMobileDrawer = ({ open, onClose }: { open: boolean; onClose: () =>
         </div>
 
         <nav aria-label="Navegação do admin" className="velo-scroll-oculto mt-4 min-h-0 flex-1 space-y-3 overflow-y-auto">
-          {OLD_ADMIN_NAV_GROUPS.map((group) => (
+          {menuDoCelular(pathname).map((group) => (
             <section key={group.id} aria-label={group.label}>
               <p className="px-3 pb-1 text-[12px] font-medium text-[var(--old-side-muted)]">{group.label}</p>
               {group.items.map((item) => {
-                const current = isOldAdminNavItemActive(pathname, item.to);
+                const current = item.children ? pathname === item.to : isOldAdminNavItemActive(pathname, item.to);
                 const Icon = item.icon;
                 return (
                   <Link
@@ -180,6 +189,17 @@ const OldAdminMobileDrawer = ({ open, onClose }: { open: boolean; onClose: () =>
           Voltar à Velo
         </Link>
       </aside>
+    </div>
+  );
+};
+
+/** Barra e gaveta do celular para telas com moldura própria (o Work), que não passam pelo OldAdminShell. */
+export const OldAdminMobileMenu = () => {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="contents" style={CORES_DA_MOLDURA} data-admin-native>
+      <OldAdminMobileBar onOpenMenu={() => setOpen(true)} />
+      <OldAdminMobileDrawer open={open} onClose={() => setOpen(false)} />
     </div>
   );
 };
