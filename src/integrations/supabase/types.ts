@@ -6868,8 +6868,6 @@ export type Database = {
           created_at: string | null
           dimensions_checked_at: string | null
           dimensions_ok: boolean | null
-          estoque_motivo: string | null
-          estoque_motivo_em: string | null
           family_name: string | null
           id: string
           ml_closed_at: string | null
@@ -6906,8 +6904,6 @@ export type Database = {
           created_at?: string | null
           dimensions_checked_at?: string | null
           dimensions_ok?: boolean | null
-          estoque_motivo?: string | null
-          estoque_motivo_em?: string | null
           family_name?: string | null
           id?: string
           ml_closed_at?: string | null
@@ -6943,8 +6939,6 @@ export type Database = {
           created_at?: string | null
           dimensions_checked_at?: string | null
           dimensions_ok?: boolean | null
-          estoque_motivo?: string | null
-          estoque_motivo_em?: string | null
           family_name?: string | null
           id?: string
           ml_closed_at?: string | null
