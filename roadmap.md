@@ -480,7 +480,7 @@
 
 ## Pagar de novo com plano vencido (01/01/2027)
 - [x] Etapa 1: contagem só com leitura das assinaturas vencidas
-- [ ] Etapa 2 (aguardando aprovação do Felipe; as 23 sem número de contrato seguem bloqueadas por enquanto)
-- [ ] Ao liberar novo pagamento, cancelar a cobrança Pix antiga em aberto (proposta a aprovar)
-- [ ] Se a cobrança antiga for paga mesmo assim, mostrar no admin como cobrança dupla para devolução manual (proposta a aprovar)
+- [x] Etapa 2 pronta e testada (29 testes), guardada em `.lovable/reviews/pagar-de-novo-plano-vencido.patch`, fora da função para não ser publicada
+- [ ] Aplicar o patch e publicar só a `validapay-checkout`: aguarda o "pode publicar" do Felipe
+- [ ] Outra etapa (não começar sem pedido): lista "Cobrança dupla" e pagamentos em conferência no admin; `past_due` com cartão aberto
 - [x] Decidido: manter a devolução automática de mesmo plano e valor em até 36 horas; os demais casos vão para o admin
