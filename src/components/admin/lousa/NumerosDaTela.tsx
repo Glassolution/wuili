@@ -15,12 +15,12 @@ type Props = {
 
 export const NumerosDaTela = ({ numeros, passar = ["passou", "passaram"], trocando }: Props) => {
   if (!numeros) return <div className="lousa-contas lousa-contas-espera" aria-hidden="true" />;
-  const { chegaram, passaram, sairam, maiorSaida } = numeros;
+  const { chegaram, passaram, pularam, sairam, maiorSaida } = numeros;
   return (
     <dl className="lousa-contas" data-trocando={trocando || undefined} data-maior={maiorSaida || undefined}>
       <div className="lousa-conta lousa-chegaram">
         <dd>{int(chegaram)}</dd>
-        <dt>{chegaram === 1 ? "pessoa acessou" : "pessoas acessaram"}</dt>
+        <dt>{chegaram === 1 ? "pessoa chegou" : "pessoas chegaram"}</dt>
       </div>
       <div className="lousa-conta lousa-passaram">
         <dd>{int(passaram)}</dd>
@@ -35,6 +35,7 @@ export const NumerosDaTela = ({ numeros, passar = ["passou", "passaram"], trocan
         </dt>
       </div>
       {maiorSaida ? <p className="lousa-maior">Onde mais saem</p> : null}
+      {pularam ? <p className="lousa-pularam">{int(pularam)} {pularam === 1 ? "pulou" : "pularam"} esta tela</p> : null}
     </dl>
   );
 };

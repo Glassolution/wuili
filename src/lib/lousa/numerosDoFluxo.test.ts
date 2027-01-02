@@ -26,8 +26,53 @@ describe("números do fluxo", () => {
       p_device: "desktop",
       p_telas: ["landing", "email", "conta"],
     });
-    expect(numeros.landing).toEqual({ chegaram: 142, passaram: 79, sairam: 63, maiorSaida: true });
+    expect(numeros.landing).toEqual({ chegaram: 142, passaram: 79, pularam: 0, sairam: 63, maiorSaida: true });
     expect(numeros.conta.maiorSaida).toBe(false);
+  });
+
+  // Números reais de 7 dias no celular (02/01/2027): [chegaram, passaram, saíram] como o banco devolve.
+  const REAIS = [
+    [254, 124, 130], [124, 96, 28], [96, 94, 2], [75, 73, 2], [73, 73, 0], [73, 73, 0], [41, 40, 1], [72, 72, 0], [88, 85, 3],
+    [54, 50, 4], [64, 32, 32], [3, 3, 0], [3, 3, 0], [52, 25, 27], [25, 7, 18], [7, 7, 0], [7, 6, 1],
+  ];
+  const contar = async (linhas: number[][]) => {
+    rpc.mockResolvedValue({
+      data: { telas: linhas.map(([chegaram, passaram, sairam], i) => ({ id: TELAS_MEDIDAS[i], chegaram, passaram, sairam })) },
+      error: null,
+    });
+    return buscarFluxo(DE, ATE, "celular", TELAS_MEDIDAS);
+  };
+
+  it("quem chega a uma tela é sempre quem passou da anterior", async () => {
+    const numeros = await contar(REAIS);
+    const emOrdem = TELAS_MEDIDAS.map((id) => numeros[id]);
+    emOrdem.forEach((n, i) => {
+      expect(n.chegaram).toBe(i ? emOrdem[i - 1].passaram : 254);
+      expect(n.passaram + n.sairam).toBe(n.chegaram);
+      // Viram a tela e passaram = o que o banco contou.
+      expect(n.passaram - n.pularam).toBe(REAIS[i][1]);
+      expect(n.pularam).toBeGreaterThanOrEqual(0);
+    });
+    expect(numeros.pagamento).toMatchObject({ chegaram: 25, passaram: 7, pularam: 0, sairam: 18 });
+    expect(numeros["publicar-final"]).toMatchObject({ chegaram: 7, passaram: 6, sairam: 1 });
+  });
+
+  it("quem pulou o quiz continua na conta, sem sumir nem aparecer do nada", async () => {
+    // 3 pessoas: uma respondeu tudo, uma pulou para o Início e uma pulou para o catálogo.
+    const numeros = await contar([
+      [3, 3, 0], [3, 3, 0], [3, 3, 0], [3, 3, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0], [2, 2, 0],
+      [3, 0, 3], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0],
+    ]);
+    expect(numeros["quiz-nome"]).toMatchObject({ chegaram: 3, passaram: 3, pularam: 2, sairam: 0 });
+    expect(numeros.inicio).toMatchObject({ chegaram: 3, passaram: 3, pularam: 1, sairam: 0 });
+    expect(numeros.catalogo).toMatchObject({ chegaram: 3, passaram: 0, pularam: 0, sairam: 3 });
+  });
+
+  it("quem pagou e não abriu a publicação para na primeira tela depois do pagamento", async () => {
+    // 5 pagaram: 2 não abriram nada, 1 parou na conexão, 2 foram direto à última e 1 delas publicou.
+    const numeros = await contar([...Array.from({ length: 15 }, () => [5, 5, 0]), [1, 0, 1], [2, 1, 1]]);
+    expect(numeros["publicar-conexao"]).toMatchObject({ chegaram: 5, passaram: 2, pularam: 2, sairam: 3 });
+    expect(numeros["publicar-final"]).toMatchObject({ chegaram: 2, passaram: 1, pularam: 0, sairam: 1 });
   });
 
   it("sem ninguém no período, não aponta tela nenhuma", async () => {

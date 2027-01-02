@@ -11,8 +11,9 @@ import { QUESTIONS } from "@/lib/perguntasDoQuiz";
  *
  * Nas telas que todo mundo atravessa (TELAS_OBRIGATORIAS), chegar a uma conta também
  * as anteriores (o cadastro com Google pula "Criar conta"). As outras dá para pular,
- * então só conta quem viu: por isso o catálogo pode ter mais gente que o quiz.
- * Depois do pagamento, só conta quem pagou.
+ * e o banco só conta quem viu. Mostrar isso direto fazia gente sumir no quiz e
+ * reaparecer no Início, então ligarTelas fecha a conta: quem chega a uma tela é quem
+ * passou da anterior, e quem pulou aparece escrito. Depois do pagamento, só quem pagou.
  */
 
 export const TELAS_OBRIGATORIAS = ["landing", "email", "conta", "planos", "pagamento"];
@@ -39,23 +40,38 @@ export const TELAS_MEDIDAS = [
 ];
 
 export type NumerosDaTela = {
+  /** Quem seguia no caminho até aqui: sempre igual a quem passou da tela anterior. */
   chegaram: number;
   /** Seguiram adiante; no pagamento, pagaram; na última, publicaram. */
   passaram: number;
+  /** Dos que passaram, quantos seguiram sem ver esta tela. */
+  pularam: number;
   sairam: number;
   /** A tela em que mais gente saiu. */
   maiorSaida: boolean;
 };
 
+/** O que o banco devolve: nas telas que dá para pular, só quem viu. */
 type TelaContada = { id: string; chegaram: number; passaram: number; sairam: number };
 
-export const marcarMaiorSaida = (telas: TelaContada[]): Record<string, NumerosDaTela> => {
-  const maior = Math.max(...telas.map((tela) => tela.sairam));
+/** Liga uma tela à outra: quem chega é quem passou da anterior, e quem pulou aparece como tal. */
+export const ligarTelas = (telas: TelaContada[]): Record<string, NumerosDaTela> => {
+  const primeiraPaga = telas.findIndex((tela) => tela.id === "pagamento") + 1;
+  let seguem = telas[0].chegaram;
+  const ligadas = telas.map((tela, i) => {
+    const chegaram = seguem;
+    if (i > 0 && i === primeiraPaga) {
+      // Pagou e não abriu a publicação: parou aqui, na primeira tela depois do pagamento.
+      const depois = telas.slice(i + 1);
+      seguem = depois.reduce((soma, t) => soma + t.sairam, telas[telas.length - 1].passaram);
+    } else {
+      seguem = chegaram - tela.sairam;
+    }
+    return { id: tela.id, chegaram, passaram: seguem, pularam: seguem - tela.passaram, sairam: chegaram - seguem };
+  });
+  const maior = Math.max(...ligadas.map((tela) => tela.sairam));
   return Object.fromEntries(
-    telas.map(({ id, chegaram, passaram, sairam }) => [
-      id,
-      { chegaram, passaram, sairam, maiorSaida: sairam > 0 && sairam === maior },
-    ]),
+    ligadas.map(({ id, ...numeros }) => [id, { ...numeros, maiorSaida: numeros.sairam > 0 && numeros.sairam === maior }]),
   );
 };
 
@@ -81,5 +97,5 @@ export const buscarFluxo = async (
   if (error) throw error;
   const contadas = (data as { telas?: TelaContada[] } | null)?.telas;
   if (!contadas?.length) throw new Error("admin_fluxo_telas respondeu sem telas");
-  return marcarMaiorSaida(contadas);
+  return ligarTelas(contadas);
 };

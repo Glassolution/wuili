@@ -169,6 +169,12 @@
   color: color-mix(in srgb, #2563eb 76%, var(--at-text));
 }
 
+.lousa-pularam {
+  color: var(--at-text-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 [data-maior] .lousa-sairam dd,
 .lousa-maior {
   color: color-mix(in srgb, #dc2626 80%, var(--at-text));
@@ -200,6 +206,7 @@
 
 @container (max-width: 125px) {
   .lousa-conta dt,
+  .lousa-pularam,
   .lousa-maior {
     display: none;
   }
