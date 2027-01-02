@@ -7,7 +7,8 @@ atualizado: 2027-01-02
 
 ## Aprovação parcial de pagamentos — 02/01/2027
 - [x] Patch separado autorizado e SHA-1 conferido; quatro testes e deno check em cópia isolada passaram.
-- [ ] Publicar somente payments-reconcile e acompanhar duas execuções: bloqueado pela impossibilidade de salvar a versão publicada e verify_jwt para reversão. Não houve deploy.
+- [x] Publicar somente payments-reconcile: backup remoto dispensado por Felipe; reversão pelo commit d33aef28158159c983c960b8241b0ea31a00d143, verify_jwt=false. Patch exato aprovado, quatro testes e deno check passaram; deploy em 02/01/2027 às 13:18 UTC. POST sem Authorization/x-internal-cron: 401 com {"error":"Não autorizado"}.
+- [ ] Conferir duas execuções automáticas posteriores à publicação, sem chamadas autenticadas manuais nem pagamento de teste.
 - [x] Recontar às 13:10 UTC: 1 evento de pagamento repetido com evidência PAID, 0 com assinatura mensal local; notificações de cancelamento excluídas. Sem acesso e validade não mensuráveis; sem correção de dados.
 - [x] Revisar oferta desligada no patch automático: corpos completos idênticos, configuração ilegível desliga sem derrubar Pix/cartão, operação existente impede nova cobrança; retry e sync-self legados mantidos. 176 testes passaram; revisão independente em past_due corrigida e comparada com a base.
 - [ ] Pix Automático, SQL e limite de 10 dias continuam sem aprovação; nenhuma implantação automática.
@@ -31,7 +32,7 @@ atualizado: 2027-01-02
 - [ ] Avisar quem venceu em dezembro que já dá para pagar de novo (texto e envio dependem do dono).
 - [ ] (01/01/2027) **Decidir o acesso das 138 contas antigas vencidas:** pela regra de legado seguem com acesso só pelo status; só 10 entraram nos últimos 30 dias. Nada foi cortado.
 - [ ] Lista "Cobrança dupla" em Reembolsos: etapa separada da correção do checkout.
-- [ ] `payments-reconcile`: renovação paga reprocessada não avança a validade de quem já está `active`.
+- [x] `payments-reconcile`: correção separada da renovação paga reprocessada publicada em 02/01/2027 às 13:18 UTC; acompanhamento das duas rodadas acima.
 - [ ] Fazer um pagamento real de ponta a ponta: produto → Publicar → planos → ValidaPay → volta ao mesmo produto.
 - [ ] `chat` e `aliexpress-products` não conferem login no `index.ts`: ver se dá para chamar sem conta.
 

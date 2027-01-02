@@ -6,6 +6,7 @@
 //     travadas em "pending" há mais de alguns minutos, em vez de esperar o
 //     webhook, e ativa o acesso se o pagamento já foi confirmado no gateway.
 //  3) Roda a detecção/estorno automático de cobranças duplicadas.
+import { paidMonthlyPeriod } from "../_shared/paidMonthlyPeriod.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { processProviderCancellation } from "../_shared/providerCancellation.ts";
 import { auditProviderCancellations } from "../_shared/providerCancellationAudit.ts";
@@ -263,7 +264,7 @@ Deno.serve(async (req) => {
 });
 
 /** Ativa a assinatura correspondente a uma cobrança já confirmada no gateway. */
-async function activateFromReference(
+export async function activateFromReference(
   // deno-lint-ignore no-explicit-any -- cliente Supabase tipado em runtime
   admin: any,
   ref: {
@@ -280,7 +281,7 @@ async function activateFromReference(
   // A cobrança pode não estar gravada na assinatura ainda (o checkout guarda
   // só a sessão cs_...). Por isso tentamos, em ordem: cobrança, assinatura do
   // gateway e, por fim, a última assinatura do usuário indicado no evento.
-  const cols = "id,user_id,plan,status,amount,purchase_kind,cancel_at_period_end,cancelled_at,current_period_end";
+  const cols = "id,user_id,plan,status,amount,purchase_kind,cancel_at_period_end,cancelled_at,current_period_start,current_period_end,updated_at,validapay_charge_id";
   const byField = async (field: string, value: string) => {
     const { data } = await admin
       .from("subscriptions").select(cols).eq(field, value)
@@ -305,19 +306,26 @@ async function activateFromReference(
     if (!isConfirmedPayment(info) || !lifetimePaymentMatches(Number(sub.amount), info?.amount ?? null)) return false;
   }
 
-  if (sub.status !== "active") {
+  // Missing/older paidAt cannot prove a new cycle. A repeated event cannot extend access again.
+  const paid = Date.parse(ref.paidAt ?? "");
+  const recorded = Date.parse(sub.current_period_start ?? "");
+  const end = Date.parse(sub.current_period_end ?? "");
+  const renewal = Number.isFinite(paid) && (!Number.isFinite(recorded) || paid > recorded) && ref.chargeId !== sub.validapay_charge_id;
+  if (sub.status !== "active" || (sub.purchase_kind !== "lifetime" && renewal)) {
     const now = new Date();
-    const { error: activationError } = await admin.from("subscriptions").update({
+    const period = paidMonthlyPeriod(ref.paidAt ?? now.toISOString(), sub.current_period_end, Number.isFinite(end) ? end + 3 * 86400000 : null);
+    const { data: activated, error: activationError } = await admin.from("subscriptions").update({
       status: "active",
       provider: "validapay",
       validapay_charge_id: ref.chargeId ?? undefined,
       validapay_subscription_id: ref.subscriptionId ?? undefined,
-      current_period_start: now.toISOString(),
-      current_period_end: addMonths(now, 1).toISOString(),
+      current_period_start: period.start,
+      current_period_end: period.end,
       ...(sub.purchase_kind === "lifetime" ? { ...lifetimePeriod, origin_paid_at: now.toISOString() } : {}),
       updated_at: now.toISOString(),
-    }).eq("id", sub.id);
+    }).eq("id", sub.id).eq("status", sub.status).eq("updated_at", sub.updated_at).select("id");
     if (activationError) throw new Error(`retry_activation:${activationError.message}`);
+    if (!activated?.length) throw new Error("retry_activation_conflict");
     await admin.from("profiles").update({ plano: sub.plan }).eq("user_id", sub.user_id);
   }
   usersToAudit.add(sub.user_id);

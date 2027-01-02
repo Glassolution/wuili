@@ -1,0 +1,11 @@
+import {assertEquals} from "jsr:@std/assert";
+const serve=Deno.serve;Object.defineProperty(Deno,"serve",{configurable:true,writable:true,value:()=>{}});
+const {activateFromReference}=await import("./index.ts");Object.defineProperty(Deno,"serve",{configurable:true,writable:true,value:serve});
+// deno-lint-ignore no-explicit-any -- fluent DB fixture, no network or credentials.
+function fixture(sub:any){const writes:Record<string,unknown>[]=[];const db:any={from:(table:string)=>{let patch:Record<string,unknown>|null=null;const q={select:()=>q,eq:()=>q,order:()=>q,limit:()=>q,in:()=>q,maybeSingle:async()=>({data:null,error:null}),update:(v:Record<string,unknown>)=>{patch=v;return q;},then:(resolve:(v:unknown)=>void)=>{if(patch){if(table==="subscriptions"){writes.push(patch);Object.assign(sub,patch);}resolve({data:[{id:sub.id}],error:null});}else resolve({data:table==="subscriptions"?[sub]:[],error:null});}};return q;}};return {db,writes};}
+const baseline=()=>({id:"local",user_id:"fixture",plan:"base",provider:"validapay",status:"active",purchase_kind:"recurring",current_period_start:"2026-11-05T00:00:00Z",current_period_end:"2026-12-05T00:00:00Z",validapay_charge_id:"cha_old",updated_at:"2026-11-05T00:00:00Z"});
+for(const [name,paidAt,start,end] of [["atraso após acesso","2027-01-10","2027-01-10","2027-02-10"],["em dia","2026-12-05","2026-12-05","2027-01-05"],["atraso na tolerância","2026-12-07","2026-12-05","2027-01-05"]]) Deno.test(`reconcile separado: ${name}`,async()=>{
+ const f=fixture(baseline());assertEquals(await activateFromReference(f.db,{chargeId:"cha_new",subscriptionId:null,amount:39.9,paidAt},new Set()),true);assertEquals(f.writes[0].current_period_start,new Date(start).toISOString());assertEquals(f.writes[0].current_period_end,new Date(end).toISOString());
+ const n=f.writes.length;await activateFromReference(f.db,{chargeId:"cha_new",subscriptionId:null,amount:39.9,paidAt},new Set());assertEquals(f.writes.length,n);
+});
+Deno.test("reconcile separado: pagamento antigo não avança ativo",async()=>{const f=fixture(baseline());await activateFromReference(f.db,{chargeId:"cha_older",subscriptionId:null,amount:39.9,paidAt:"2026-10-05"},new Set());assertEquals(f.writes.length,0);});

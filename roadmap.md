@@ -1,6 +1,7 @@
 ## Aprovação parcial de pagamentos — 02/01/2027
 - [x] SHA-1 do patch separado conferido: 0812d729000525bfa787c27155161855f6c557bf; aplicação isolada limpa, 4 testes e deno check passaram.
-- [ ] Publicar apenas payments-reconcile e acompanhar duas rodadas: bloqueado porque não foi possível baixar/salvar a versão publicada e confirmar seu verify_jwt para reversão. Nenhuma função de produção alterada.
+- [x] Publicar apenas payments-reconcile: Felipe dispensou backup remoto e confirmou verify_jwt=false. Base para reversão: d33aef28158159c983c960b8241b0ea31a00d143; patch SHA-1 0812d729000525bfa787c27155161855f6c557bf aplicado sem ajustes; quatro testes e deno check passaram. Deploy confirmado às 13:18 UTC; POST sem Authorization/x-internal-cron às 13:18:50 UTC: 401, {"error":"Não autorizado"}.
+- [ ] Conferir as duas próximas execuções automáticas após o deploy, status 200 e ausência de erros novos; sem execução manual autenticada, SQL ou pagamentos de teste.
 - [x] Recontagem somente leitura às 13:10 UTC: 1 evento de pagamento repetido PAID, 0 com assinatura mensal local; cancelamentos excluídos. Sem avanço e sem acesso não mensuráveis; nenhum dado corrigido. 4 testes separados/check, 131 Deno e 3 formato/hash passaram novamente; backup remoto segue indisponível, sem deploy.
 - [x] Revisar só patch automático: payload comum idêntico, falha de configuração desliga oferta, operações existentes protegidas, retry/sync-self legados preservados; 176 testes passaram; 4 execuções separadas e 9 comparações na base. Revisão independente: past_due corrigido.
 - [ ] Pix Automático e SQL continuam não aprovados; tolerância de 10 dias não aprovada; correção histórica aguarda proposta/autorização.
