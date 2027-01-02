@@ -8,7 +8,7 @@ atualizado: 2027-01-02
 ## Aprovação parcial de pagamentos — 02/01/2027
 - [x] Patch separado autorizado e SHA-1 conferido; quatro testes e deno check em cópia isolada passaram.
 - [x] Publicar somente payments-reconcile: backup remoto dispensado por Felipe; reversão pelo commit d33aef28158159c983c960b8241b0ea31a00d143, verify_jwt=false. Patch exato aprovado, quatro testes e deno check passaram; deploy em 02/01/2027 às 13:18 UTC. POST sem Authorization/x-internal-cron: 401 com {"error":"Não autorizado"}.
-- [ ] Conferir duas execuções automáticas posteriores à publicação, sem chamadas autenticadas manuais nem pagamento de teste.
+- [x] Duas próximas execuções automáticas confirmadas em 13:19:01.321 e 13:20:03.340 UTC: POST 200, seis contadores zerados e nenhum erro novo. Commit publicado bef143fb9824451f7f98c8391694944288eca664. Sem chamadas autenticadas manuais nem pagamento de teste.
 - [x] Recontar às 13:10 UTC: 1 evento de pagamento repetido com evidência PAID, 0 com assinatura mensal local; notificações de cancelamento excluídas. Sem acesso e validade não mensuráveis; sem correção de dados.
 - [x] Revisar oferta desligada no patch automático: corpos completos idênticos, configuração ilegível desliga sem derrubar Pix/cartão, operação existente impede nova cobrança; retry e sync-self legados mantidos. 176 testes passaram; revisão independente em past_due corrigida e comparada com a base.
 - [ ] Pix Automático, SQL e limite de 10 dias continuam sem aprovação; nenhuma implantação automática.
