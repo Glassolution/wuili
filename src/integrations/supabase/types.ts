@@ -1786,7 +1786,6 @@ export type Database = {
           compra_trava_ate: string | null
           conferencia: Json | null
           conferencia_em: string | null
-          corrigir_quantidade_ml: boolean
           credito_automatico: boolean
           criar_produtos_api: boolean
           cursor_atualizado_desde: string | null
@@ -1828,7 +1827,6 @@ export type Database = {
           compra_trava_ate?: string | null
           conferencia?: Json | null
           conferencia_em?: string | null
-          corrigir_quantidade_ml?: boolean
           credito_automatico?: boolean
           criar_produtos_api?: boolean
           cursor_atualizado_desde?: string | null
@@ -1869,7 +1867,6 @@ export type Database = {
           compra_trava_ate?: string | null
           conferencia?: Json | null
           conferencia_em?: string | null
-          corrigir_quantidade_ml?: boolean
           credito_automatico?: boolean
           criar_produtos_api?: boolean
           cursor_atualizado_desde?: string | null
