@@ -953,6 +953,13 @@
       "when": 1798897862052,
       "tag": "0135_tilo_fotos_privadas",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1798898907158,
+      "tag": "0136_lousa_todas_as_telas",
+      "breakpoints": true
     }
   ]
 }

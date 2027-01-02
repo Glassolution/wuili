@@ -20,9 +20,8 @@ MIGRATION = SQL_PATH.read_text() if SQL_PATH else '\n'.join((ROOT / 'drizzle/mig
  '0128_fluxo_telas_plano_de_execucao.sql',
  '0129_fluxo_telas_evidencia_e_limite_tolerante.sql',
  '0131_fluxo_telas_conta_e_vinculo_tolerante.sql',
+ '0136_lousa_todas_as_telas.sql',
 ])
-# Todas as telas da lousa (02/01/2027): entregue à Lovable por este arquivo.
-MIGRATION += '\n' + (ROOT / '.lovable/reviews/lousa-todas-as-telas.sql').read_text()
 ADMIN='00000000-0000-0000-0000-000000000001'
 USER='00000000-0000-0000-0000-000000000002'
 VISITOR='00000000-0000-0000-0000-000000000003'
