@@ -6,10 +6,6 @@ import {
   Check,
   ChevronsRight,
   ExternalLink,
-  ShoppingBag,
-  Store,
-  User,
-  X,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { ENTRADA_POS_ONBOARDING } from "@/lib/dashboardIntro";
@@ -212,6 +208,13 @@ const COR_NICHO: Record<string, string> = {
   casa: "linear-gradient(135deg,#FBBF24,#F59E0B)",
   saude: "linear-gradient(135deg,#34D399,#10B981)",
   outro: "linear-gradient(135deg,#94A3B8,#64748B)",
+};
+
+// Boas-vindas do celular: o que cada pergunta quer saber, em poucas palavras.
+const RESUMO_DAS_PERGUNTAS: Record<string, { titulo: string; detalhe: string }> = {
+  nome: { titulo: "Seu nome", detalhe: "Para saber como te chamar." },
+  mercadoLivre: { titulo: "Sua conta no Mercado Livre", detalhe: "Não tem? Mostramos como criar." },
+  nicho: { titulo: "O que você quer vender", detalhe: "Ainda não sabe? Tudo bem." },
 };
 
 /* ── Telas do fluxo ──────────────────────────────────────────────────────────
@@ -451,22 +454,19 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
   /* ── Celular ─────────────────────────────────────────────────────────────
      Redesenho de 19/12/2026, na estrutura da referência de app de quiz que o dono
      mandou (só estrutura, nada de nome, marca ou texto dela): fundo cinza-claro,
-     um cartão branco grande com título forte, subtítulo cinza e etiquetas; nas
-     boas-vindas, as 3 perguntas aparecem como cartões numerados; embaixo, um
-     botão azul largo com "»". Nas perguntas, o topo mostra voltar e "Pergunta N/3". */
+     um cartão branco grande com título forte e subtítulo cinza; embaixo, um botão
+     azul largo com "»". Nas boas-vindas (02/01/2027, pedido do dono: mais fácil de
+     entender), um passo a passo alinhado: as 3 perguntas e o que vem depois. Não são
+     cartões porque pareciam botões. Nas perguntas, o topo mostra voltar e "Pergunta N/3". */
   if (isMobile) {
     const chaveTela =
       screen.kind === "welcome" ? "welcome" : screen.kind === "ml-guide" ? "ml-guide" : screen.question.id;
 
     const titulo =
-      screen.kind === "welcome"
-        ? "Bem-vindo à Velo"
-        : screen.kind === "ml-guide"
-          ? "Crie sua conta no Mercado Livre"
-          : screen.question.label;
+      screen.kind === "welcome" ? "" : screen.kind === "ml-guide" ? "Crie sua conta no Mercado Livre" : screen.question.label;
     const subtitulo =
       screen.kind === "welcome"
-        ? "São 3 perguntas rápidas. Depois você já entra no catálogo de produtos."
+        ? ""
         : screen.kind === "ml-guide"
           ? "Leva poucos minutos. Você pode olhar os produtos enquanto isso."
           : screen.question.subtitle;
@@ -487,11 +487,9 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
       </motion.button>
     );
 
-    // Os três cartões numerados das boas-vindas: um por pergunta, com a etiqueta colorida da etapa.
-    const cartoesDasPerguntas = [
-      { tag: "Seu nome", cor: "#16A34A", Icon: User, lado: "direita" as const, recuo: "mr-6" },
-      { tag: "Mercado Livre", cor: "#2563EB", Icon: Store, lado: "direita" as const, recuo: "ml-4 mr-2" },
-      { tag: "O que vender", cor: "#F97316", Icon: ShoppingBag, lado: "esquerda" as const, recuo: "ml-7" },
+    const passos = [
+      ...QUESTIONS.map((q) => RESUMO_DAS_PERGUNTAS[q.id] ?? { titulo: q.label, detalhe: q.subtitle }),
+      { titulo: "Pronto!", detalhe: "Você já vê os produtos para vender." },
     ];
 
     return (
@@ -518,7 +516,7 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
             className="flex min-h-0 flex-1 flex-col"
             style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}
           >
-            {/* Topo: logo e fechar nas boas-vindas; voltar e "Pergunta N/3" nas etapas. */}
+            {/* Topo: logo e sair nas boas-vindas; voltar e "Pergunta N/3" nas etapas. */}
             <div
               className="relative flex h-[60px] shrink-0 items-center justify-between px-4"
               style={{ marginTop: "env(safe-area-inset-top)" }}
@@ -533,9 +531,9 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
                     type="button"
                     onClick={handleSignOut}
                     aria-label="Sair da conta"
-                    className="grid h-10 w-10 place-items-center rounded-full bg-white text-[#0F1111] shadow-[0_1px_3px_rgba(15,23,42,0.08)] active:scale-95"
+                    className="-mr-2 flex h-11 items-center rounded-full px-3 text-[15px] font-medium text-[#4B5563] active:bg-black/[0.05]"
                   >
-                    <X size={18} strokeWidth={2} />
+                    Sair
                   </button>
                 </>
               ) : (
@@ -561,62 +559,55 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
 
             {/* Cartão branco com o conteúdo da etapa. */}
             <div className="mx-3 mt-1 flex min-h-0 flex-1 flex-col overflow-y-auto rounded-[28px] bg-white px-5 pb-6 pt-7 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <motion.h2
-                variants={itemVariants}
-                className="mx-auto max-w-[300px] text-center text-[24px] font-bold leading-[1.15] tracking-[-0.035em]"
-              >
-                {titulo}
-              </motion.h2>
-              <motion.p variants={itemVariants} className="mx-auto mt-2 max-w-[290px] text-center text-[13px] leading-[1.45] text-[#6B7280]">
-                {subtitulo}
-              </motion.p>
-
               {screen.kind === "welcome" ? (
-                <>
-                  <motion.div variants={itemVariants} className="mt-4 flex justify-center gap-2">
-                    {["Menos de 1 minuto", `${QUESTIONS.length} perguntas`].map((etiqueta) => (
-                      <span key={etiqueta} className="rounded-full border border-[#E5E7EB] px-3.5 py-1.5 text-[11.5px] font-medium text-[#0F1111]">
-                        {etiqueta}
-                      </span>
-                    ))}
-                  </motion.div>
+                <div className="my-auto px-1 [@media(max-height:620px)]:-my-3">
+                  <motion.h2 variants={itemVariants} className="text-[29px] font-bold leading-[1.12] tracking-[-0.035em]">
+                    Bem-vindo à Velo
+                  </motion.h2>
+                  <motion.p variants={itemVariants} className="mt-2.5 text-[16px] leading-[1.45] text-[#4B5563]">
+                    Responda {QUESTIONS.length} perguntas para começar. Leva menos de 1 minuto.
+                  </motion.p>
 
-                  <div className="mt-8 flex flex-col gap-6 pb-2">
-                    {cartoesDasPerguntas.map((cartao, i) => {
-                      const { Icon } = cartao;
+                  <ol className="mt-8 [@media(max-height:620px)]:mt-5">
+                    {passos.map((passo, i) => {
+                      const fim = i === passos.length - 1;
                       return (
-                        <motion.div
-                          key={cartao.tag}
+                        <motion.li
+                          key={passo.titulo}
                           variants={itemVariants}
-                          className={`relative rounded-[16px] bg-white px-3.5 pb-3.5 pt-3 shadow-[0_8px_24px_rgba(15,23,42,0.09)] ring-1 ring-black/[0.03] ${cartao.recuo}`}
+                          className={`relative flex gap-4 ${fim ? "" : "pb-7 [@media(max-height:620px)]:pb-3"}`}
                         >
+                          {fim ? null : <span aria-hidden="true" className="absolute bottom-1 left-[17px] top-10 w-0.5 rounded-full bg-[#DCE6FB]" />}
                           <span
-                            className={`absolute -top-3 grid h-7 w-7 place-items-center rounded-full bg-[#0F1111] text-[12px] font-bold text-white ${
-                              cartao.lado === "direita" ? "-right-2" : "-left-3"
+                            aria-hidden="true"
+                            className={`grid size-9 shrink-0 place-items-center rounded-full text-[16px] font-bold ${
+                              fim ? "bg-[#2563EB] text-white" : "bg-[#E8F0FF] text-[#1D4ED8]"
                             }`}
                           >
-                            {i + 1}
+                            {fim ? <Check size={19} strokeWidth={2.8} /> : i + 1}
                           </span>
-                          <div className="flex items-center justify-between gap-3">
-                            <span
-                              className="inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[10px] font-semibold text-white"
-                              style={{ background: cartao.cor }}
-                            >
-                              <Icon size={11} strokeWidth={2.4} />
-                              {cartao.tag}
-                            </span>
-                            <span className="flex flex-col items-end gap-1" aria-hidden="true">
-                              <span className="h-1.5 w-12 rounded-full bg-[#EEF0F3]" />
-                              <span className="h-1.5 w-8 rounded-full bg-[#EEF0F3]" />
-                            </span>
-                          </div>
-                          <p className="mt-2.5 text-[13px] font-medium leading-snug">{QUESTIONS[i]?.label}</p>
-                        </motion.div>
+                          <span className="min-w-0 pt-[5px]">
+                            <span className="block text-[17px] font-semibold leading-[1.3] tracking-[-0.015em] max-[340px]:text-[15px]">{passo.titulo}</span>
+                            <span className="mt-1 block text-[15px] leading-[1.4] text-[#4B5563] max-[340px]:text-[13.5px]">{passo.detalhe}</span>
+                          </span>
+                        </motion.li>
                       );
                     })}
-                  </div>
+                  </ol>
+                </div>
+              ) : (
+                <>
+                  <motion.h2
+                    variants={itemVariants}
+                    className="mx-auto max-w-[300px] text-center text-[24px] font-bold leading-[1.15] tracking-[-0.035em]"
+                  >
+                    {titulo}
+                  </motion.h2>
+                  <motion.p variants={itemVariants} className="mx-auto mt-2 max-w-[290px] text-center text-[13px] leading-[1.45] text-[#6B7280]">
+                    {subtitulo}
+                  </motion.p>
                 </>
-              ) : null}
+              )}
 
               {/* Nome */}
               {screen.kind === "question" && screen.question.kind === "text" ? (
