@@ -1,9 +1,16 @@
 ---
-atualizado: 2026-12-30
+atualizado: 2027-01-02
 ---
 
 > **01/12/2026: Velo v2 publicada na `main`** (merge `e48529605`, pedido do dono). A v2 ficou como base, então a volta da main para `d3129bb` (Lucas, 29/11) **não** vale mais; por cima entraram tudo o que a main ganhou depois (Utmify, `visitor_origins`/origem entre navegadores, conferência de anúncios, prévia de variações, 1ª compra no webhook) e as escolhas da volta (contato nos reembolsos, opções da fornecedora, guia pós-venda, Ver tutorial). Falta no Supabase: publicar as functions da v2 (`validapay-checkout`, `funil-numeros --no-verify-jwt`, `atlas-search`, `atlas-chat`, `support-chat`, `support-assistant`, `generate-product-image`, `generate-store-banner`, `ml-publish`, `admin-sandbox-subscription`), conferir os preços da ValidaPay (`VALIDAPAY_PRICE_BASE` = R$ 49,90, `VALIDAPAY_PRICE_PRO` = R$ 89,90; o voucher de 44,4939% só dá R$ 49,90 em cima de R$ 89,90) e as URLs de retorno do Auth.
 # Próximos passos
+
+## Pix Automático — etapa 1, não publicado
+- [x] Preparar relatório, patch e SQL isolados; 134 testes locais passaram. Ver [[Assinatura e checkout]].
+- [ ] Confirmar sandbox, primeiro QR, régua e cancelamento no banco com ValidaPay; dono informou não ter credenciais de sandbox.
+- [ ] Confirmar URL de adesão/enum Utmify e aprovar teto de acesso antes de publicar. Visual fica com Claude.
+- [ ] Publicar apenas após "pode publicar" desta etapa; nenhuma função/migration/conta de produção alterada.
+
 
 ## Painel só com plano pago (desfeito em 01/01/2027) → [[Painel só com plano pago]]
 - [x] Publicar no site a volta do painel aberto (01/01/2027).

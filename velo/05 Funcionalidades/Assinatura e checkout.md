@@ -32,3 +32,9 @@ Ver também: [[ValidaPay]], [[Planos e preços]], [[Tabelas - Assinaturas e paga
 ## Pagar de novo com plano vencido (01/01/2027, aprovado e publicado em 02/01/2027)
 - Antes desta correção, a `validapay-checkout` ignorava `current_period_end` e respondia "já está ativa" para quem venceu. A correção foi publicada somente na `validapay-checkout` em 02/01/2027, a partir do código do repositório; os 29 testes novos e os 3 antigos passaram. Nenhuma cobrança real, cancelamento de contrato ou conta de cliente foi usada para testar.
 - Pix vencido até 3 dias: libera sem cancelar. Mais de 3 dias: cancela o contrato aberto e só libera com CANCELED/EXPIRED na consulta. Cartão aberto: 409 e suporte. Sem contrato: só libera vencida há mais de 35 dias. Pagamento PAID não registrado: 409 e incidente `unregistered_renewal_payment` em `payment_incidents` (ainda sem tela no admin). ValidaPay fora do ar: 503.
+
+## Pix Automático — preparação, 02/01/2027
+- Somente etapa 1, sem deploy/migration/dados de produção. Patch e SQL em `.lovable/reviews/pix-automatico-etapa-1.*`; relatório inclui contagens, perguntas à ValidaPay e reversão.
+- 134 testes locais (68 Deno, 42 Vitest, 24 PostgreSQL). Sandbox não confirmado, sem credenciais específicas. Interruptor proposto false; nenhuma adesão automática/em massa.
+- 7 funções diretamente alteradas no patch; 38 consumidoras dos módulos compartilhados inventariadas. Proposta de teto de acesso: 10 dias após período pago, sem registrar como pagamento.
+- Pendentes: primeiro QR, régua de retries, revogação no banco, campo da URL de adesão, Utmify e visual por Claude. Só publicar com nova aprovação.
