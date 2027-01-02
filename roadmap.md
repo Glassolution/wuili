@@ -1,8 +1,10 @@
-## Pix Automático — etapa 1, 02/01/2027
-- [x] Confirmar documentação e contagens por leitura; sandbox não confirmado (sem credenciais, confirmado pelo dono).
-- [x] Preparar patch e SQL isolados; 134 testes locais passaram, sem publicação/alteração em produção.
-- [x] Entregar relatório, riscos, pendências e reversão em .lovable/reviews/pix-automatico-etapa-1.md.
-- [ ] Sandbox, payload de adesão, régua real, enum Utmify e aprovação de acesso máximo: dependem de confirmação externa/do dono. Etapa 2 aguarda "pode publicar".
+## Pix Automático — revisão de 02/01/2027, NÃO aprovado
+- [x] Corrigir dez itens no patch isolado; manter funções/site de produção intactos e Pix/cartão/fatura com oferta desligada equivalentes à base.
+- [x] Entregar reconciliação independente e patch automático sequencial, SQL local, manifesto, relatório com ordem exata e reversão.
+- [x] 182 testes finais passaram; 41 comparações na base e 4 testes independentes adicionais; 7 deno check e aplicação isolada byte a byte conferidos. Cofre atualizado.
+- [ ] Sandbox/habilitação, primeiro QR, régua, revogação, URL de adesão, recuperação por leitura/encerramento de sessão e Utmify: confirmação externa.
+- [ ] Visual e política de acesso: teto de 10 dias NÃO aprovado. Nova publicação/migration aguardam autorização explícita.
+- [ ] git apply --check: comando bloqueado pelo ambiente; pendente em ambiente que o permita. Alternativa dry-run/aplicação isolada concluída.
 
 ## Precisão do fluxo — 30/12/2026
 - [x] Migrations 0124–0129 aplicadas: eventos idempotentes, limite aproximado autorizado, vínculos e medição agregada; sem mudança de telas ou contagens de coorte antigas.

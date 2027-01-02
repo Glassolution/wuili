@@ -1,120 +1,118 @@
-# Pix Automático — etapa 1 (02/01/2027)
+# Pix Automático — revisão de 02/01/2027
 
-## Estado da entrega
-Somente preparação. Nenhuma função publicada, migration aplicada, cobrança criada, contrato cancelado, secret/crons/interruptores alterados ou conta de cliente usada em teste. Código de execução continua igual ao repositório: as alterações existem apenas no patch. O patch é uma proposta testada com fixtures, não uma confirmação de que o Pix Automático já está liberado para a Velo.
+## Estado: NÃO aprovado para publicar
+Só artefatos de preparação foram alterados. Nenhum arquivo executável do site ou de `supabase/functions` foi alterado no projeto. Não houve publicação, SQL em Lovable Cloud, mudança de dados de produção, cobrança, cancelamento, crons ou secrets. O SQL foi exercitado exclusivamente no PostgreSQL local de testes.
 
-## 1A — confirmações
-### Conta PJ e disponibilidade
-**Não confirmado.** Não há credenciais específicas de sandbox configuradas, e Felipe confirmou que não as tem. Não usei as de produção no sandbox, nem criei sessão de produção. A documentação diz que Pix Automático exige conta PJ, preço recorrente e mínimo de R$4,99, mas isso não comprova o cadastro/habilitação desta conta.
-Pergunta à ValidaPay: "Nossa conta de produção está cadastrada como PJ e habilitada para pix_automatico? Como obter credenciais e preços de sandbox para testar adesão, renovação e cancelamento sem dinheiro real?"
+O limite de 10 dias CONTINUA NÃO APROVADO. Ele permanece identificado como proposta no código/SQL de preparação, portanto esses artefatos NÃO são uma autorização nem uma versão pronta para produção. É necessário decidir a política e confirmar a régua da ValidaPay antes de qualquer implantação.
 
-### Primeiro QR e eventos
-**Não confirmado** se o primeiro QR sem trial cobra a primeira mensalidade junto com a adesão ou apenas autoriza. Está documentado que a assinatura fica PENDING enquanto o banco não confirma a autorização. Autorização não é prova de pagamento.
-A sequência geral documentada de renovação é charge.created → payment.success → subscription.renewed; não se pode depender da ordem de chegada. Para liberar, o patch reconfere uma cobrança PAID na API, não o status de uma sessão nem uma autorização. subscription.activated documenta ciclo PAID, mas também é reconferido.
-Pergunta: "Na adesão mensal pix_automatico, sem trial, o primeiro QR paga o mês 1 ou só autoriza? Qual é o payload completo e a sequência esperada dos eventos de adesão, autorização e primeiro pagamento? Qual campo identifica a cobrança paga e a autorização?"
+## Os dois patches
+1. `payments-reconcile-plano-atrasado.patch`: independente do Pix Automático. Altera a reconciliação de pagamento confirmado para atualizar também assinatura já active quando há novo pagamento, sem repetir o avanço de uma cobrança registrada. Usa `paidAt` após fim do acesso, preserva calendário quando pago dentro dos três dias atuais, e verifica conflito na gravação. Inclui helper puro sem tabelas novas e quatro testes. Não depende do SQL automático.
+2. `pix-automatico-etapa-1.patch`: aplicar SOBRE o patch separado, nesta ordem. Inclui o tratamento automático da reconciliação; não incorpora a correção independente como dependência oculta de tabelas. Foi gerado com `git diff --no-index`, não pela concatenação de diffs sem quebra de linha.
 
-### Falhas e novas tentativas
-**Não confirmado** o número de tentativas, dias e horário, nem quando transita exatamente para PAST_DUE/DEFAULT. O exemplo de 13 tentativas é de cartão, não prova a régua de Pix Automático.
-Documentado: retry.nextRetryAt indica se existe próxima tentativa; null significa nenhuma próxima. Depois de esgotar a régua, sai subscription.expired. dueDate da cobrança e cycle.dueDate acompanham o dia útil efetivo; chargeDate/nextCycleChargeDate continuam no calendário.
-Pergunta: "Qual a régua de Pix Automático da nossa conta: total de tentativas, dias/horários e transições PAST_DUE, DEFAULT, EXPIRED? Como o GET da assinatura expõe um débito já instruído, processando ou uma nova tentativa agendada, inclusive fim de semana/feriado?"
+Base registrada no manifesto: 18a416aa77cb7a20c1478c00752b4145082f0151. Se a main tiver mudanças posteriores, conferir aplicação novamente; não substituir arquivos inteiros nem ignorar conflitos.
 
-### Autorização cancelada no banco
-**Não confirmado** qual evento/status é enviado, como a autorização aparece no GET ou como isso afeta um débito já instruído.
-Documentado: um débito agendado só pode ser impedido até o dia anterior; no dia do débito, cancelar a assinatura não garante impedir a saída.
-Pergunta: "Quando o pagador revoga a autorização no banco, qual evento e payload chegam, qual status fica na assinatura e o que acontece com débito já agendado? Como verificar essa revogação por GET e obter nova autorização sem dois contratos?"
+## Correções da revisão
+| Item | Correção e verificação |
+|---|---|
+| 1 — pagamento atrasado | Após o fim efetivo do acesso, o mês começa em paidAt. Exemplo: fatura 05/12 paga 10/01 → 10/01 a 10/02. Dentro da tolerância, preserva data do ciclo. Testes do helper, escritor automático e reconciliação independente. |
+| 2 — sessão | Normaliza status reais active/completed/expired. active/completed não liberam; expired só libera com leitura completa que não encontre cobrança/contrato ainda cobrando. |
+| 3 — Base → Pro com sessão aberta | Devolve HTTP 200 com o link existente, plan=base, requestedPlan=pro e canChangePlan=false. A tela pode oferecer continuar no Base, mas este patch não altera telas. Não cria um segundo contrato nem promete trocar o preço da sessão. |
+| 4 — falha sem nextRetryAt | Grava evidência de falha e motivo pagamento_falhou_pix_automatico, mesmo permanecendo active. Aviso informa falha e regularização pelo suporte sem prometer três dias; mostra a data real quando existir. Testes de aviso e SQL. |
+| 5 — payment.failed com cs_ | Sem sub_ confirmado, o registrador de retry retorna false, não lança. Pix comum/cartão mantêm past_due e tratamento anterior. |
+| 6 — limpeza | Percorre páginas por id, não apenas as 200 mais antigas. Pendências automáticas incertas não impedem expirar as demais. Sessão terminal sem pagamento libera sua reserva por RPC; não expira sessão aberta por tempo local. Teste com 200 automáticas + 1 comum. |
+| 7 — fatura via PUT | existingInvoiceLink removido, assim como os chamados para alterar meio a fim de obter uma fatura. Cartão/fatura continuam no caminho atual de bloqueio e suporte. A única troca de meio mantida é a adesão voluntária NEXT_CYCLE, não uma consulta. |
+| 8 — subscription.expired | Pix comum e cartão mantêm evento não tratado como hoje, sem cortar datas/acesso. Para automático exige contrato EXPIRED confirmado e respeita período pago e tolerância atual antes de encerrar. |
+| 9 — formato | Dois patches com cabeçalhos Git e separação correta; dry-run e aplicação sequencial em cópia isolada passaram, bytes finais iguais à preparação. Três testes de formato/hash. |
+| 10 — textos | Nenhum texto atual de src muda: chamadas sem meio preservam frase anterior. Só quem recebe explicitamente pix_automatico passa a ler o aviso de débito Pix autorizado. |
 
-### Contagens da API de produção — somente GET
-Lista completa consultada com paginação, sem nomes/e-mails/IDs:
-| Situação do contrato Pix comum | Contratos |
-|---|---:|
-| ACTIVE (ativos no provedor) |90|
-| DEFAULT |160|
-| PAST_DUE |17|
-| EXPIRED |1552|
-| CANCELED |170|
-| PENDING |9|
-| Total |1998|
-Resumo por status: 90 ativos, 177 atrasados ainda abertos, 1722 encerrados, 9 pendentes. Não é contagem de pessoas nem prova separada de dueDate dos 90 ACTIVE. PIX_AUTOMATICO: 0 contratos retornados na lista.
-O banco local contém também sessões cs_ abandonadas, portanto não é o mesmo universo de contratos da API. Não corrigi nenhum dado local.
+## Preservação com interruptor desligado
+Os mesmos 41 testes de checkout/webhook foram executados contra o código atual intocado e contra a preparação revisada. Incluem Pix e cartão: primeiro pagamento, renovação, atraso, falha com cs_, subscription.expired e fatura vencida. Ambos passaram. Os testes do escritor comprovam que Pix/cartão não acessam o ledger automático e que uma cobrança marcada automática com contrato comum não grava ciclo automático.
 
-## 1B — artefatos preparados
-- Patch: `.lovable/reviews/pix-automatico-etapa-1.patch` (23 arquivos, sem arquivos de src/).
-- SQL não aplicado: `.lovable/reviews/pix-automatico-etapa-1.sql`.
-- Testes SQL locais: `.lovable/reviews/pix-automatico-sql-tests.py`.
-- Inventário e hashes: `.lovable/reviews/pix-automatico-manifest.json`.
+O escritor de ciclo consulta e confirma o contrato PIX_AUTOMATICO antes de usar a nova RPC. Autorização não é pagamento. Só mensal; anual/vitalício preservados. Testes não usam cliente real nem credenciais reais; chamadas financeiras dos simuladores são interceptadas.
 
-O patch inclui normalizador único; oferta de pix_automatico apenas mensal com interruptor servidor; descontos por meio apenas ciclo 1, sem religar descontos; registro atômico de pagamentos entre webhook/reconciliação/consulta da própria pessoa; tratamento de payment.retry; acesso limitado pelas datas do provedor; recuperação da fatura existente sem cardToken; adesão voluntária NEXT_CYCLE da própria pessoa logada; avisos de cancelamento e textos mensais por meio. Não há migração automática/em massa de clientes.
-O interruptor nasce false em uma tabela nova, exclusiva do servidor. SQL inclui ledger de cobranças, reserva de operações e campos de evidência de tentativa, com RLS ligado nas tabelas novas e sem policies de cliente; não altera policies existentes. assinatura_situacao mantém assinatura/permissões e os ramos dos provedores antigos. assinatura-encerramento passa a receber a situação pelo mesmo RPC, sem alteração em sua implementação.
+## Limite da validação de patch
+`git apply --check` foi solicitado, mas o ambiente recusou o próprio comando. Não tentei contornar essa restrição e não afirmo que ele foi executado. Alternativa realizada: `patch --dry-run`, aplicação em cópia isolada e comparação byte a byte. A checagem Git específica continua não confirmada e deve ser feita em ambiente que a permita antes da implantação.
 
-### Limite de acesso sem novo pagamento — proposta, não aplicado
-Máximo 10 dias corridos após o fim do período pago; dentro desse teto, usa o maior entre a tolerância atual de 3 dias e dueDate/nextRetryAt do provedor + 1 dia. Não avança o período pago, não libera autorização inicial e não mantém acesso após cancelamento/reembolso. Depende de aprovação e de confirmação da régua real.
+## Textos consumidos por src
+Todos os consumidores atuais continuam recebendo exatamente:
+“Esta assinatura renova automaticamente todo mês no mesmo cartão, até você cancelar. Você pode cancelar a qualquer momento.”
 
-### Verificações
-- 35 testes Deno novos: normalização, interruptor, desconto, autorização sem pagamento, dia útil informado pelo banco, tentativa, teto, upgrade, troca voluntária, duas abas, vínculo do dono, link seguro, contrato anual, sessão abandonada e resultado incerto.
-- 33 Deno existentes: 29 recompra + 3 desconto/cupons + 1 aviso mensal.
-- 42 Vitest existentes: acesso, cancelamento, auditoria e reembolso (sem enviar dinheiro).
-- 24 testes PostgreSQL local: primeiro pagamento, renovação, repetição, ordem, concorrência real, falha→pago, acesso, RLS/grants e liberação de operação.
-Total: **134 testes**, sem banco/API de produção nos testes. Os tipos das 7 funções diretamente afetadas passaram em deno check. O patch aplica limpo em dry-run numa cópia do repositório.
-A revisão independente encontrou trava de checkout abandonado e interferência no anual; os dois pontos foram corrigidos e receberam testes. Resultado incerto após enviar uma mutação continua protegido: não pode ser reenviado por tempo/falta de resposta.
+- `src/pages/EscolherPlanoPage.tsx`
+- `src/pages/dashboard/MeuPlanoPage.tsx`
+- `src/components/MonthlyRenewalNotice.tsx` (inclui os três pontos de CheckoutPage)
+- `src/components/PlansUpgradeModal.tsx`
+- `src/components/planos/CardsDosPlanos.tsx`
 
-## Pendências antes de publicar/ligar
-1. Sandbox indisponível: adesão, primeiro QR, débito real, retries reais e revogação no banco **não exercitados**. Testes de feriado/fim de semana usam dueDate fornecido em fixture, não calendário bancário real.
-2. A documentação diz que a troca retorna link de autorização, mas não descreve o nome/caminho desse campo no retorno de Pix Automático. O patch só aceita checkoutUrl seguro; se o retorno for outro, reserva a operação para revisão e não repete a troca. Pergunta: "Qual é o JSON completo de payment-method com pix_automatico/NEXT_CYCLE, incluindo URL de adesão e estado da autorização?"
-3. Confirmar no sandbox que obter e pagar a fatura vencida evita um débito Pix já instruído. PROCESSING e nextRetryAt futuro bloqueiam o novo checkout; estados sem confirmação permanecem conservadores.
-4. A Utmify atual aceita apenas pix/credit_card. O patch registra motivo específico e não envia pix_automatico com classificação inventada. Confirmar o enum aceito antes de ligar. Envios de renovações continuam desligados.
-5. O admin hoje rotula pix_automatico como "Pix". Nenhum visual foi mudado; Claude fará o rótulo, os novos estados/links e o aviso de débito agendado. O frontend ainda precisa tratar o link de fatura devolvido no 409 como recuperação, não nova assinatura.
-6. Leituras de acesso existentes em src/ não incluem campos de tentativa; alinhar o consumo na etapa visual para não exibir vencimento enquanto o servidor permite tolerância. Não alterei AuthContext.
-7. Operações de criação/troca com timeout após envio seguem bloqueadas até evidência do provedor; não são liberadas por um cron arbitrário. Falha antes de enviar e sessão comprovadamente encerrada têm liberação segura.
+Nenhum desses consumidores passa o meio escolhido; nenhum arquivo src foi alterado. Não apresento isso como uma interface pronta de adesão ou recuperação de fatura. O aviso novo, apenas com meio automático explícito, é:
+“Esta assinatura renova automaticamente todo mês por débito Pix autorizado no seu banco, até você cancelar. Você pode cancelar a qualquer momento.”
 
-## Funções para uma futura publicação
-7 diretamente alteradas: validapay-checkout, validapay-webhook, payments-reconcile, subscription-sync-self, expire-pending-charges, cancel-subscription e validapay-pix-automatico (nova).
-Os módulos compartilhados também são empacotados por outras funções: o inventário aponta **38 consumidoras**. Publicar só as 7 deixaria versões diferentes de acesso/avisos nos demais caminhos. A lista deve entrar na autorização da etapa 2; nada foi publicado agora:
-- `admin-cancel-subscription`
-- `admin-refund-action`
-- `admin-refund-post-cancel`
-- `ai-page-create`
-- `aliexpress-products`
-- `assinatura-encerramento`
-- `atlas-chat`
-- `atlas-search`
-- `auto-publish-pending`
-- `c7-carteira-admin`
-- `c7-compra`
-- `c7-compras-cron`
-- `cancel-subscription`
-- `chat`
-- `check-pending-refunds`
-- `create-referral`
-- `delete-account`
-- `expire-pending-charges`
-- `generate-ai-character`
-- `generate-product-image`
-- `generate-sales-report`
-- `generate-store-banner`
-- `ml-connect`
-- `ml-publish`
-- `ml-update-listing`
-- `mp-webhook`
-- `payments-reconcile`
-- `request-refund`
-- `send-verification-email`
-- `shopify-authorize`
-- `subscription-sync-self`
-- `support-assistant`
-- `utmify-backfill`
-- `validapay-cancel-sweep`
-- `validapay-checkout`
-- `validapay-pix-automatico`
-- `validapay-refund-status`
-- `validapay-webhook`
+## Sessão aberta: o que está confirmado
+A [visão geral oficial](https://docs.validapay.com.br/referencia/links-pagamento/overview) documenta que sessões expiram em 30 dias e não têm endpoint de atualização. O OpenAPI lido contém POST para criar e GET para consultar sessões; não lista DELETE/encerrar. Assim, NÃO está confirmado que a ValidaPay permita encerrar uma sessão aberta. Este patch não tenta encerrar, trocar seu plano nem liberar por prazo arbitrário. Até confirmar outra saída, devolve o link e o plano original.
 
-## Volta atrás
-Agora: não aplicar patch/SQL mantém tudo como está. Após eventual publicação: desligar enabled na tabela do interruptor volta a ofertar Pix comum para novas sessões sem nova publicação; não cancela autorizações existentes. Reverter as funções publicadas para os artefatos anteriores preservando verify_jwt. Não apagar ledger/evidências/contratos nem desfazer pagamentos. A política SQL de acesso também precisaria retornar à definição anterior de forma coordenada. Nenhuma reversão financeira automática.
+## O que segue sem confirmar
+- Credenciais/habilitação PJ e sandbox; Felipe informou não ter credenciais específicas.
+- Primeiro QR: paga a primeira mensalidade ou apenas autoriza.
+- Régua real de tentativas, débito já instruído, feriados e revogação bancária.
+- Campo real da URL de autorização na troca NEXT_CYCLE.
+- Endpoint/efeito para encerrar sessão aberta ou recuperar fatura SOMENTE por leitura.
+- Enum de Pix Automático aceito pela Utmify (continua bloqueado nesse envio).
+- Política de tolerância: teto de 10 dias não aprovado.
+- Trabalho visual para oferecer adesão, continuar no plano da sessão e orientar pagamento falho.
+- Validação real de pagamentos/cancelamentos: não realizada e não substituída por testes em produção.
 
-## Fontes lidas
-- https://docs.validapay.com.br/referencia/post-criar-sessao-de-pagamento.md
-- https://docs.validapay.com.br/referencia/put-trocar-cartao-ou-metodo-de-pagamento.md
-- https://docs.validapay.com.br/referencia/assinaturas/overview.md
-- https://docs.validapay.com.br/webhooks/eventos/assinaturas.md
-- https://docs.validapay.com.br/referencia/simular-pagamentos/overview.md
-- https://docs.validapay.com.br/openapi.json
+## Ordem exata futura — não executar agora
+0. Resolver pendências externas, aprovar política de acesso e obter autorização nova. Revalidar patches contra a main então vigente. Salvar versões publicadas, verify_jwt e definição atual da RPC de situação de assinatura. Não mover dinheiro para obter uma evidência de teste.
+1. Aplicar primeiro o patch independente e depois o patch automático no código. Rodar testes. Volta atrás deste passo: retirar apenas os diffs da preparação; não há estado financeiro a reverter.
+2. Aplicar o SQL revisado ANTES de qualquer função automática. Configuração nasce enabled=false. Só seguir se terminar sem erro e grants/RLS/funções forem conferidos. Volta atrás: antes de haver contratos automáticos, restaurar a definição anterior da RPC de acesso salva no passo 0; manter colunas/tabelas de evidência, não apagar dados. Se houver contratos automáticos, não restaurar cegamente uma política que possa cortar acesso pago.
+3. Publicar funções na lista abaixo, cada uma preservando verify_jwt/configuração já registrada. A função nova precisa de JWT validado no handler; não inferir autorização só pela configuração. Parar no primeiro erro. Volta atrás: com oferta desligada, restaurar individualmente os artefatos anteriores; se já existir adesão automática, preservar handlers e evidências até reconciliar com GET, não voltar a uma função que ignore esses contratos.
+4. Verificar com oferta desligada o comportamento legado; alinhar o visual separadamente antes de habilitar. Sem autorização adicional, não criar contrato/cobrança real. Volta atrás do visual: restaurar somente o visual, mantendo suporte e processamento de contratos existentes.
+5. SOMENTE com confirmação externa, testes adequados e aprovação, ligar oferta. Volta atrás: desligar enabled para novas sessões; isso não cancela autorizações nem contratos existentes. Manter processamento das cobranças existentes. Não estornar/cancelar automaticamente como “rollback”.
+
+### Lista exata de publicação do passo 3
+1. `validapay-webhook`
+2. `payments-reconcile`
+3. `subscription-sync-self`
+4. `expire-pending-charges`
+5. `validapay-pix-automatico`
+6. `cancel-subscription`
+7. `admin-cancel-subscription`
+8. `admin-refund-action`
+9. `admin-refund-post-cancel`
+10. `ai-page-create`
+11. `aliexpress-products`
+12. `assinatura-encerramento`
+13. `atlas-chat`
+14. `atlas-search`
+15. `auto-publish-pending`
+16. `c7-carteira-admin`
+17. `c7-compra`
+18. `c7-compras-cron`
+19. `chat`
+20. `check-pending-refunds`
+21. `create-referral`
+22. `delete-account`
+23. `generate-ai-character`
+24. `generate-product-image`
+25. `generate-sales-report`
+26. `generate-store-banner`
+27. `ml-connect`
+28. `ml-publish`
+29. `ml-sync-stock`
+30. `ml-update-listing`
+31. `mp-webhook`
+32. `request-refund`
+33. `send-verification-email`
+34. `shopify-authorize`
+35. `support-assistant`
+36. `utmify-backfill`
+37. `validapay-cancel-sweep`
+38. `validapay-refund-status`
+39. `validapay-checkout`
+
+A correção independente pode ser avaliada/publicada separadamente, apenas em payments-reconcile, sem SQL automático, mediante aprovação própria. Nesta preparação nenhuma função foi publicada.
+
+## Revisão independente
+Encontrou uma falha alta: o primeiro pagamento automático podia continuar pending quando a função recebia cs_ em vez de sub_. Corrigido com leitura completa, vínculo único da sessão ao contrato e confirmação de cobrança PAID. A sessão completed sem chargeId também pode ser recuperada por esse vínculo; nunca libera só pelo status da sessão. Quatro testes novos cobrem cs_ com cobrança, completed sem cobrança, webhook perdido e múltiplos contratos ambíguos. Não houve segunda revisão independente; a correção foi exercitada por esses testes.
+
+## Resultado dos testes
+182 testes finais: 111 Deno, 42 Vitest, 26 PostgreSQL local e 3 formato/hash. Sete entrypoints conferidos por deno check (seis existentes e um novo). Os 41 casos também passaram contra a base e os quatro da reconciliação com SOMENTE o patch independente; são execuções comparativas adicionais, não novos casos na soma. Mais detalhes no resumo de testes entregue junto aos patches.

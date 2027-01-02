@@ -1,19 +1,40 @@
+diff --git a/supabase/functions/_shared/assinaturaFim.ts b/supabase/functions/_shared/assinaturaFim.ts
+index 95767b7a..ee79a0e8 100644
+--- a/supabase/functions/_shared/assinaturaFim.ts
++++ b/supabase/functions/_shared/assinaturaFim.ts
+@@ -76,6 +76,10 @@ export function avisoDaSituacao(s: Situacao, agora = Date.now()): Aviso | null {
+   if (!s.termina_em) return null;
+   const fim = Date.parse(s.termina_em);
+   const dia = diaBr(s.termina_em);
++  if (s.motivo === "pagamento_falhou_pix_automatico") return {
++    tipo:"pagamento_falhou", referencia:diaIso(s.termina_em),title:"O pagamento do seu plano não passou",
++    message:`O débito Pix falhou. Confira a situação do pagamento na Velo e procure o suporte para regularizar sem pagar duas vezes. ${fim>agora ? `Seu acesso está previsto até ${dia}.` : "Seu prazo de acesso terminou."}`,botao:"Regularizar plano"
++  };
+   if (s.situacao === "tolerancia" && s.motivo === "pagamento_falhou") {
+     return {
+       tipo: "pagamento_falhou", referencia: diaIso(s.termina_em), title: "O pagamento do seu plano não passou",
+diff --git a/supabase/functions/_shared/monthlyRenewal.ts b/supabase/functions/_shared/monthlyRenewal.ts
+index 288bcd5c..5088b246 100644
 --- a/supabase/functions/_shared/monthlyRenewal.ts
 +++ b/supabase/functions/_shared/monthlyRenewal.ts
 @@ -1,9 +1,10 @@
 +import { normalizePaymentMethod } from "./validapayPaymentMethod.ts";
  import { CANCEL_PAGE_PATH } from "./refundPolicy.ts";
  
--export const MONTHLY_RENEWAL_NOTICE = "Esta assinatura renova automaticamente todo mês no mesmo cartão, até você cancelar. Você pode cancelar a qualquer momento.";
-+export const MONTHLY_RENEWAL_NOTICE = "Esta assinatura é mensal. No cartão ou Pix Automático, renova todo mês até você cancelar. No Pix comum, é necessário fazer um novo pagamento. Você pode cancelar a qualquer momento.";
+ export const MONTHLY_RENEWAL_NOTICE = "Esta assinatura renova automaticamente todo mês no mesmo cartão, até você cancelar. Você pode cancelar a qualquer momento.";
  
 -export function monthlyRenewalDisclosure(cycle: string) {
 +export function monthlyRenewalDisclosure(cycle: string, method?: string | null) {
    return ["monthly", "mensal"].includes(cycle.toLowerCase())
 -    ? { text: MONTHLY_RENEWAL_NOTICE, cancelPath: CANCEL_PAGE_PATH }
-+    ? { text: normalizePaymentMethod(method) === "pix_automatico" ? "Esta assinatura renova automaticamente todo mês por débito Pix autorizado no seu banco, até você cancelar. Você pode cancelar a qualquer momento." : normalizePaymentMethod(method) === "credit_card" ? "Esta assinatura renova automaticamente todo mês no mesmo cartão, até você cancelar. Você pode cancelar a qualquer momento." : normalizePaymentMethod(method) === "pix" ? "Esta assinatura é mensal. No Pix comum, você precisa fazer um novo pagamento para o mês seguinte. Você pode cancelar a qualquer momento." : MONTHLY_RENEWAL_NOTICE, cancelPath: CANCEL_PAGE_PATH }
++    ? { text: normalizePaymentMethod(method) === "pix_automatico" ? "Esta assinatura renova automaticamente todo mês por débito Pix autorizado no seu banco, até você cancelar. Você pode cancelar a qualquer momento." : normalizePaymentMethod(method) === "credit_card" ? "Esta assinatura renova automaticamente todo mês no mesmo cartão, até você cancelar. Você pode cancelar a qualquer momento." : MONTHLY_RENEWAL_NOTICE, cancelPath: CANCEL_PAGE_PATH }
      : null;
- }--- /dev/null
+ }
+\ No newline at end of file
+diff --git a/supabase/functions/_shared/pixAutomaticoPolicy.ts b/supabase/functions/_shared/pixAutomaticoPolicy.ts
+new file mode 100644
+index 00000000..01ad3f21
+--- /dev/null
 +++ b/supabase/functions/_shared/pixAutomaticoPolicy.ts
 @@ -0,0 +1,53 @@
 +import { normalizePaymentMethod } from "./validapayPaymentMethod.ts";
@@ -69,9 +90,80 @@
 +}
 +export const PIX_AUTO_CANCEL_NOTICE =
 +  "Um débito Pix já agendado só pode ser impedido até o dia anterior ao débito. No próprio dia, cancelar a assinatura não impede esse débito.";
+diff --git a/supabase/functions/_shared/pixAutomaticoRevision_test.ts b/supabase/functions/_shared/pixAutomaticoRevision_test.ts
+new file mode 100644
+index 00000000..082bfa6d
+--- /dev/null
++++ b/supabase/functions/_shared/pixAutomaticoRevision_test.ts
+@@ -0,0 +1,62 @@
++import { assertEquals, assertRejects, assertStringIncludes } from "jsr:@std/assert";
++import { paidMonthlyPeriod } from "./paidMonthlyPeriod.ts";
++import { recordPaidMonthlyCycle } from "./validapayCycle.ts";
++import { checkoutTerminalAndUnpaid, reusePixOperation, recordPixAutoRetry } from "./validapayPixAuto.ts";
++import { avisoDaSituacao } from "./assinaturaFim.ts";
++import { monthlyRenewalDisclosure } from "./monthlyRenewal.ts";
++import { clearValidaPayToken } from "./validapay.ts";
++Deno.env.set("VALIDAPAY_ENV","sandbox"); Deno.env.set("VALIDAPAY_CLIENT_ID","fixture"); Deno.env.set("VALIDAPAY_CLIENT_SECRET","fixture");
++const iso=(d:string)=>new Date(d).toISOString();
++Deno.test("1: fatura de 05/12 paga em 10/01 após acesso começa em paidAt",()=>assertEquals(paidMonthlyPeriod("2027-01-10","2026-12-05",Date.parse("2027-01-08")),{start:iso("2027-01-10"),end:iso("2027-02-10")}));
++Deno.test("1: renovação em dia preserva ciclo",()=>assertEquals(paidMonthlyPeriod("2027-01-05","2027-01-05",Date.parse("2027-01-08")),{start:iso("2027-01-05"),end:iso("2027-02-05")}));
++Deno.test("1: atraso coberto por tolerância preserva ciclo",()=>assertEquals(paidMonthlyPeriod("2027-01-07","2027-01-05",Date.parse("2027-01-08")),{start:iso("2027-01-05"),end:iso("2027-02-05")}));
++Deno.test("1: primeiro pagamento não dá mês anterior à adesão",()=>assertEquals(paidMonthlyPeriod("2027-01-10","2026-12-05",null).start,iso("2027-01-10")));
++async function provider(status:string, fn:()=>Promise<void>, method="PIX_AUTOMATICO", contractMethod=method) {
++ const old=fetch;clearValidaPayToken();globalThis.fetch=async(input,init)=>{
++ const u=new URL(String(input)); if(u.pathname==="/auth/token") return Response.json({access_token:"fixture",expires_in:3600});
++ assertEquals(init?.method??"GET","GET");
++ if(u.pathname.startsWith("/v1/checkout-sessions/")) return Response.json({status});
++ if(u.pathname==="/v1/subscriptions") return Response.json({items:[],pagination:{hasMore:false,lastKey:null}});
++ if(u.pathname==="/v1/charges/cha_revision") return Response.json({chargeId:"cha_revision",status:"PAID",amount:39.9,paidAt:"2027-01-10T00:00:00Z",paymentType:method});
++ if(u.pathname==="/v1/subscriptions/sub_revision") return Response.json({paymentType:contractMethod,status:"ACTIVE",interval:"MONTHLY",billingCycles:[{cycle:{chargeId:"cha_revision",chargeDate:"2026-12-05"}}]});
++ throw new Error("unexpected_network_destination");
++ };try{await fn();}finally{globalThis.fetch=old;}
++}
++for(const [status,expected] of [["active",false],["completed",false],["expired",true]] as const) Deno.test(`2: sessão real ${status} libera somente terminal sem pagamento`,()=>provider(status,async()=>assertEquals(await checkoutTerminalAndUnpaid("cs_revision"),expected)));
++Deno.test("3: Base aberto e pedido Pro retorna link e Base sem outro contrato",async()=>{
++ let writes=0; // deno-lint-ignore no-explicit-any -- fluent fake DB only.
++ const db:any={from:(table:string)=>{const q={select:()=>q,eq:()=>q,neq:()=>q,maybeSingle:async()=>({data:table==="subscriptions"?{plan:"base",status:"pending",validapay_subscription_id:"cs_revision"}:{id:"op",kind:"checkout",state:"awaiting",subscription_id:"local",checkout_url:"https://app.validapay.com.br/pagamento/cs_revision"},error:null})};return q;},rpc:()=>{writes++;throw new Error("unexpected_write");}};
++ await provider("active",async()=>{const result=await reusePixOperation(db,"owner","pro");assertEquals(result?.status,200);assertEquals(result?.body.plan,"base");assertEquals(result?.body.requestedPlan,"pro");assertEquals(result?.body.canChangePlan,false);assertStringIncludes(String(result?.body.url),"cs_revision");assertEquals(writes,0);});
++});
++Deno.test("4: falha Pix sem retry avisa mesmo com status ativo e não promete três dias",()=>{
++ const result=avisoDaSituacao({user_id:"fixture",situacao:"ativo",motivo:"pagamento_falhou_pix_automatico",termina_em:"2027-01-12"},Date.parse("2027-01-02"));
++ assertEquals(result?.tipo,"pagamento_falhou");assertStringIncludes(result!.message,"débito Pix falhou");assertEquals(result!.message.includes("3 dias"),false);assertEquals(result?.botao,"Regularizar plano");
++});
++for(const method of ["pix","credit_card","pix_automatico"]) Deno.test(`5: payment.failed com cs_ (${method}) não lança nem grava tentativa automática`,async()=>{
++ // deno-lint-ignore no-explicit-any -- fake rejects every unintended DB operation.
++ const db:any={from:()=>{throw new Error("unexpected_db");},rpc:()=>{throw new Error("unexpected_rpc");}};
++ assertEquals(await recordPixAutoRetry(db,{id:"local",validapay_subscription_id:"cs_revision",payment_method:method},{timestamp:"2027-01-02"}),false);
++});
++for(const method of ["PIX","CREDIT_CARD"]) for(const scenario of ["primeiro pagamento","renovação","atraso"]) Deno.test(`desligado: ${method} ${scenario} não usa ledger automático`,()=>provider("active",async()=>{
++ let writes=0; // deno-lint-ignore no-explicit-any -- fake rejects all unexpected ledger accesses.
++ const db:any={rpc:()=>{writes++;throw new Error("automatic_ledger_forbidden");}};
++ const result=await recordPaidMonthlyCycle(db,{id:"local",user_id:"fixture",current_period_end:"2027-01-05",status:"active"},{chargeId:"cha_revision",subscriptionId:"sub_revision"});assertEquals(result,null);assertEquals(writes,0);
++},method));
++Deno.test("contrato comum com cobrança marcada automática não grava no ledger",()=>provider("active",async()=>{
++ // deno-lint-ignore no-explicit-any -- fake rejects any unverified writer.
++ const db:any={rpc:()=>{throw new Error("ledger_forbidden");}};
++ assertEquals(await recordPaidMonthlyCycle(db,{id:"local",user_id:"fixture"},{chargeId:"cha_revision",subscriptionId:"sub_revision"}),null);
++},"PIX_AUTOMATICO","PIX"));
++Deno.test("1: escritor automático usa paidAt após fim da tolerância",()=>provider("active",async()=>{
++ let args:Record<string,unknown>={}; // deno-lint-ignore no-explicit-any -- atomic RPC fake captures arguments.
++ const db:any={rpc:(_n:string,a:Record<string,unknown>)=>{args=a;return Promise.resolve({data:{advanced:true,duplicate:false},error:null});}};
++ await recordPaidMonthlyCycle(db,{id:"local",user_id:"fixture",status:"active",provider:"validapay",current_period_end:"2026-12-05"},{chargeId:"cha_revision",subscriptionId:"sub_revision"});assertEquals(args.p_start,iso("2027-01-10"));assertEquals(args.p_end,iso("2027-02-10"));
++}));
++Deno.test("10: site sem meio explícito conserva texto anterior",()=>assertEquals(monthlyRenewalDisclosure("monthly")?.text,"Esta assinatura renova automaticamente todo mês no mesmo cartão, até você cancelar. Você pode cancelar a qualquer momento."));
++Deno.test("7: consulta terminal só aceita GET, nunca PUT para obter fatura",()=>provider("expired",async()=>assertEquals(await checkoutTerminalAndUnpaid("cs_revision"),true)));
++Deno.test("6: sessão expirada libera reserva por RPC com prova, não apenas data",()=>provider("expired",async()=>{
++ const {expireAutomaticCheckout}=await import("./validapayPixAuto.ts");let released=0;
++ // deno-lint-ignore no-explicit-any -- fluent fake DB verifies operation release arguments.
++ const db:any={from:()=>{const q={select:()=>q,eq:()=>q,neq:()=>q,maybeSingle:async()=>({data:{id:"op"},error:null})};return q;},rpc:(name:string,args:Record<string,unknown>)=>{assertEquals(name,"validapay_release_pix_checkout");assertEquals(args.p_before_provider,false);released++;return Promise.resolve({data:true,error:null});}};
++ assertEquals(await expireAutomaticCheckout(db,{id:"local",user_id:"owner",validapay_subscription_id:"cs_revision"}),true);assertEquals(released,1);
++}));
+diff --git a/supabase/functions/_shared/pixAutomatico_test.ts b/supabase/functions/_shared/pixAutomatico_test.ts
+new file mode 100644
+index 00000000..94b4eb31
 --- /dev/null
 +++ b/supabase/functions/_shared/pixAutomatico_test.ts
-@@ -0,0 +1,464 @@
+@@ -0,0 +1,467 @@
 +import {
 +  releaseBeforeProvider,
 +  reusePixOperation,
@@ -243,11 +335,12 @@
 +  );
 +  assertStringIncludes(
 +    monthlyRenewalDisclosure("monthly", "pix")!.text,
-+    "novo pagamento",
++    "mesmo cartão",
 +  );
 +  assertEquals(monthlyRenewalDisclosure("lifetime", "pix_automatico"), null);
 +});
 +// All provider I/O is intercepted, unknown destinations throw, and no application credentials are used.
++let contractMethod = "PIX";
 +let contractInterval = "MONTHLY";
 +let requests: Array<
 +    { path: string; method: string; body: Record<string, unknown> }
@@ -268,6 +361,7 @@
 +function reset() {
 +  requests = [];
 +  contractInterval = "MONTHLY";
++  contractMethod = "PIX";
 +  paid = true;
 +  enabled = true;
 +  reserved = false;
@@ -334,7 +428,7 @@
 +    if (path === "/v1/subscriptions/sub_fixture") {
 +      return Response.json({
 +        status: contractStatus,
-+        paymentType: "PIX",
++        paymentType: contractMethod,
 +        interval: contractInterval,
 +        billingCycles: [],
 +      });
@@ -356,6 +450,7 @@
 +}
 +Deno.test("primeiro pagamento confirmado chama escritor atômico", () =>
 +  withProvider(async () => {
++    contractMethod="PIX_AUTOMATICO";
 +    await recordPaidMonthlyCycle(admin, sub, {
 +      chargeId: "cha_fixture",
 +      subscriptionId: "sub_fixture",
@@ -437,7 +532,7 @@
 +
 +Deno.test("contrato anual conserva caminho anterior sem escritor mensal", () =>
 +  withProvider(async () => {
-+    contractInterval = "YEARLY";
++    contractInterval = "YEARLY"; contractMethod="PIX_AUTOMATICO";
 +    assertEquals(
 +      await recordPaidMonthlyCycle(admin, sub, {
 +        chargeId: "cha_fixture",
@@ -536,6 +631,65 @@
 +  assertEquals(r.calls.length, before);
 +  assertEquals(r.rpcArgs.at(-1)?.p_before_provider, true);
 +});
+diff --git a/supabase/functions/_shared/pixCleanupRevision_test.ts b/supabase/functions/_shared/pixCleanupRevision_test.ts
+new file mode 100644
+index 00000000..72244da1
+--- /dev/null
++++ b/supabase/functions/_shared/pixCleanupRevision_test.ts
+@@ -0,0 +1,18 @@
++import {assertEquals} from "jsr:@std/assert";
++type Handler=(r:Request)=>Response|Promise<Response>;
++const serve=Deno.serve; let handler:Handler|undefined;
++Object.defineProperty(Deno,"serve",{configurable:true,writable:true,value:(h:Handler)=>{handler=h;}});
++try{await import("../expire-pending-charges/index.ts");}finally{Object.defineProperty(Deno,"serve",{configurable:true,writable:true,value:serve});}
++Deno.test("6: 200 pendências automáticas antigas não impedem expirar a seguinte comum",async()=>{
++ Deno.env.set("SUPABASE_URL","https://db.fixture");Deno.env.set("SUPABASE_SERVICE_ROLE_KEY","fixture");
++ const original=fetch;let reads=0;let expired=0;
++ globalThis.fetch=async(input,init)=>{
++  const req=new Request(input,init);const u=new URL(req.url);assertEquals(u.origin,"https://db.fixture");
++  if(req.method==="PATCH") { const body=await req.json();if(body.status==="expired")expired++;return new Response(null,{status:204}); }
++  if(u.pathname==="/rest/v1/subscriptions"&&u.searchParams.get("status")==="eq.pending") {
++   reads++;if(reads===1)return Response.json(Array.from({length:200},(_,i)=>({id:`id-${String(i).padStart(4,"0")}`,user_id:"fixture",pix_auto_checkout:true,validapay_charge_id:null,validapay_subscription_id:null})));
++   assertEquals(u.searchParams.get("id"),"gt.id-0199");return Response.json([{id:"id-0200",user_id:"fixture",pix_auto_checkout:false,validapay_charge_id:null,validapay_subscription_id:null}]);
++  }
++  return Response.json([]);
++ };try{const res=await handler!(new Request("http://local",{method:"POST"}));const body=await res.json();assertEquals(res.status,200);assertEquals([body.checked,body.expired,reads,expired],[201,1,2,1]);}finally{globalThis.fetch=original;}
++});
+diff --git a/supabase/functions/_shared/pixFirstPaymentRevision_test.ts b/supabase/functions/_shared/pixFirstPaymentRevision_test.ts
+new file mode 100644
+index 00000000..d054aa18
+--- /dev/null
++++ b/supabase/functions/_shared/pixFirstPaymentRevision_test.ts
+@@ -0,0 +1,27 @@
++import {assertEquals,assertRejects} from "jsr:@std/assert";
++import {recordPaidMonthlyCycle,lookupAutomaticSessionPayment} from "./validapayCycle.ts";
++import {clearValidaPayToken} from "./validapay.ts";
++type Handler=(r:Request)=>Response|Promise<Response>;const serve=Deno.serve;let cleanup:Handler;
++Object.defineProperty(Deno,"serve",{configurable:true,writable:true,value:(h:Handler)=>{cleanup=h;}});
++try{await import("../expire-pending-charges/index.ts");}finally{Object.defineProperty(Deno,"serve",{configurable:true,writable:true,value:serve});}
++for(const [k,v]of Object.entries({SUPABASE_URL:"https://db.fixture",SUPABASE_SERVICE_ROLE_KEY:"fixture",VALIDAPAY_ENV:"sandbox",VALIDAPAY_CLIENT_ID:"fixture",VALIDAPAY_CLIENT_SECRET:"fixture"}))Deno.env.set(k,v);
++async function world(fn:(calls:Record<string,unknown>[])=>Promise<void>,ambiguous=false){const old=fetch;clearValidaPayToken();const calls:Record<string,unknown>[]=[];
++ globalThis.fetch=async(input,init)=>{const req=new Request(input,init);const u=new URL(req.url);
++ if(u.origin==="https://db.fixture"){
++  if(req.method==="POST"&&u.pathname==="/rest/v1/rpc/validapay_record_paid_cycle"){calls.push(await req.json());return Response.json({advanced:true,duplicate:false});}
++  if(req.method==="PATCH")return new Response(null,{status:204});
++  if(u.pathname==="/rest/v1/subscriptions"&&u.searchParams.get("status")==="eq.pending")return Response.json([{id:"local",user_id:"fixture",plan:"base",status:"pending",provider:"validapay",purchase_kind:"recurring",pix_auto_checkout:true,current_period_end:null,validapay_charge_id:null,validapay_subscription_id:"cs_first"}]);
++  return Response.json([]);
++ }
++ if(u.pathname==="/auth/token")return Response.json({access_token:"fixture",expires_in:3600});assertEquals(req.method,"GET");
++ if(u.pathname==="/v1/checkout-sessions/cs_first")return Response.json({id:"cs_first",status:"completed"});
++ if(u.pathname==="/v1/subscriptions"){assertEquals(u.searchParams.get("checkoutId"),"cs_first");return Response.json({items:[{subscriptionId:"sub_first",checkoutId:"cs_first"},...(ambiguous?[{subscriptionId:"sub_second",checkoutId:"cs_first"}]:[])],pagination:{hasMore:false,lastKey:null}});}
++ if(u.pathname==="/v1/subscriptions/sub_first")return Response.json({subscriptionId:"sub_first",paymentType:"PIX_AUTOMATICO",interval:"MONTHLY",status:"ACTIVE",billingCycles:[{cycle:{chargeId:"cha_first",status:"PAID",chargeDate:"2027-01-10"}}]});
++ if(u.pathname==="/v1/charges/cha_first")return Response.json({chargeId:"cha_first",status:"PAID",paymentType:"PIX_AUTOMATICO",amount:39.9,paidAt:"2027-01-10T00:00:00Z"});
++ throw new Error("unexpected_network_destination");};try{await fn(calls);}finally{globalThis.fetch=old;}}
++// deno-lint-ignore no-explicit-any -- RPC capture only, no live database client.
++const db:any={rpc:(_n:string,args:unknown)=>Promise.resolve({data:args,error:null})};
++Deno.test("revisão: primeira cobrança com cs_ resolve sub_ antes do escritor",()=>world(async()=>{const r=await recordPaidMonthlyCycle(db,{id:"local",user_id:"fixture"},{chargeId:"cha_first",subscriptionId:"cs_first"});assertEquals((r as unknown as {p_provider_subscription:string}).p_provider_subscription,"sub_first");}));
++Deno.test("revisão: completed sem chargeId busca cobrança PAID, não autoriza por sessão",()=>world(async()=>{const info=await lookupAutomaticSessionPayment("cs_first");assertEquals([info?.source,info?.chargeId,info?.status],["charge","cha_first","PAID"]);}));
++Deno.test("revisão: webhook perdido ativa pendência cs_ pela limpeza",()=>world(async(calls)=>{const res=await cleanup!(new Request("http://local",{method:"POST"}));const body=await res.json();assertEquals(res.status,200);assertEquals(body.activated,1);assertEquals(calls.length,1);assertEquals(calls[0].p_provider_subscription,"sub_first");}));
++Deno.test("revisão: dois contratos na sessão não liberam nem gravam pagamento",()=>world(async(calls)=>{await assertRejects(()=>lookupAutomaticSessionPayment("cs_first"),Error,"paid_cycle_contract_ambiguous");assertEquals(calls.length,0);},true));
+diff --git a/supabase/functions/_shared/planUpgrade.ts b/supabase/functions/_shared/planUpgrade.ts
+index 7cfe488a..19382839 100644
 --- a/supabase/functions/_shared/planUpgrade.ts
 +++ b/supabase/functions/_shared/planUpgrade.ts
 @@ -1,3 +1,4 @@
@@ -543,7 +697,7 @@
  import { validaPayFetch, getCharge, isPaidStatus } from "./validapay.ts";
  import { upgradeDifference, sameBillingDate, upgradePaymentMatches, UPGRADE_MONTHLY_PRICES } from "./planUpgradePolicy.ts";
  import { hasTerminatingRefund, type LifecycleAdmin } from "./subscriptionLifecycle.ts";
-@@ -53,6 +54,7 @@
+@@ -53,6 +54,7 @@ export async function quoteUpgrade(admin: LifecycleAdmin, userId: string, plan:
      return result(open);
    }
    const provider = await contract(sub.validapay_subscription_id);
@@ -551,9 +705,11 @@
    const items = provider.items.filter(i => i.type === "RECURRING" && i.status === "ACTIVE");
    const item = items[0];
    const targetEnv = MONTHLY_PRICE_ENV[plan];
+diff --git a/supabase/functions/_shared/subscriptionAccess.ts b/supabase/functions/_shared/subscriptionAccess.ts
+index e55a2244..d343f650 100644
 --- a/supabase/functions/_shared/subscriptionAccess.ts
 +++ b/supabase/functions/_shared/subscriptionAccess.ts
-@@ -9,7 +9,7 @@
+@@ -9,7 +9,7 @@ export type SubscriptionReadClient = {
  /** Only subscriptions establish access; never read profiles.plano as fallback. */
  export async function readAccessPlan(client: SubscriptionReadClient, userId: string, now = Date.now()): Promise<string> {
    const { data, error } = await client.from("subscriptions")
@@ -561,7 +717,11 @@
 +    .select("plan,status,provider,purchase_kind,payment_method,pix_auto_due_at,pix_auto_retry_at,current_period_end").eq("user_id", userId);
    if (error) throw new Error(`subscription_access_read:${error.message}`);
    return resolveAccessPlan((data ?? []) as AccessSubscription[], now);
- }--- a/supabase/functions/_shared/subscriptionAccessPolicy.ts
+ }
+\ No newline at end of file
+diff --git a/supabase/functions/_shared/subscriptionAccessPolicy.ts b/supabase/functions/_shared/subscriptionAccessPolicy.ts
+index f995986b..c3d15601 100644
+--- a/supabase/functions/_shared/subscriptionAccessPolicy.ts
 +++ b/supabase/functions/_shared/subscriptionAccessPolicy.ts
 @@ -1,3 +1,5 @@
 +import { pixAutomaticoAccessUntil } from "./pixAutomaticoPolicy.ts";
@@ -569,7 +729,7 @@
  export const SUBSCRIPTION_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
  export const RECENT_PAYMENT_PROTECTION_MS = 35 * 24 * 60 * 60 * 1000;
  
-@@ -7,12 +9,17 @@
+@@ -7,12 +9,17 @@ export type AccessSubscription = {
    provider?: string | null;
    purchase_kind?: string | null;
    current_period_end?: string | null;
@@ -587,7 +747,7 @@
    if (sub.provider === "sandbox" || !ACCESS_STATUSES.includes(String(sub.status).toLowerCase())) return false;
    if (sub.purchase_kind === "lifetime" || sub.provider !== "validapay") return true;
    const end = Date.parse(sub.current_period_end ?? "");
-@@ -57,7 +64,8 @@
+@@ -57,7 +64,8 @@ export function expiredProviderTarget(sub: AccessSubscription, providerStatus: s
    if (sub.provider !== "validapay" || sub.status !== "active" || sub.purchase_kind === "lifetime" ||
      hasRecentPayment || hasLifetime) return null;
    const end = Date.parse(sub.current_period_end ?? "");
@@ -597,6 +757,8 @@
    if (["EXPIRED", "CANCELED", "CANCELLED"].includes(providerStatus ?? "")) return "expired";
    if (providerStatus === "DEFAULT") return "past_due";
    return null;
+diff --git a/supabase/functions/_shared/subscriptionExpiryAudit.ts b/supabase/functions/_shared/subscriptionExpiryAudit.ts
+index 4122ede3..d8c5b969 100644
 --- a/supabase/functions/_shared/subscriptionExpiryAudit.ts
 +++ b/supabase/functions/_shared/subscriptionExpiryAudit.ts
 @@ -1,3 +1,5 @@
@@ -605,7 +767,7 @@
  import { validaPayFetch } from "./validapay.ts";
  import { bestAccessSubscription, expiredProviderTarget, recentPaidCharges, SUBSCRIPTION_GRACE_MS,
    type AccessSubscription, type AuditCharge } from "./subscriptionAccessPolicy.ts";
-@@ -5,7 +7,7 @@
+@@ -5,7 +7,7 @@ import type { SubscriptionReadClient } from "./subscriptionAccess.ts";
  import { syncPaidProfile } from "./subscriptionLifecycle.ts";
  
  type LocalSubscription = AccessSubscription & { id: string; user_id: string; updated_at: string | null; validapay_subscription_id: string | null };
@@ -614,7 +776,7 @@
  type Page = { items?: AuditCharge[]; pagination?: { lastKey?: string; hasMore?: boolean } };
  
  /** Never mutate from an incomplete charge listing. No payment/cancellation/refund APIs are used. */
-@@ -47,7 +49,7 @@
+@@ -47,7 +49,7 @@ export async function auditExpiredProviderSubscriptions(admin: SubscriptionReadC
    const candidates: LocalSubscription[] = [];
    for (let offset = 0; ; offset += 1000) {
      const { data, error } = await admin.from("subscriptions")
@@ -623,7 +785,7 @@
        .eq("provider", "validapay").eq("status", "active").neq("purchase_kind", "lifetime")
        .lt("current_period_end", new Date(now - SUBSCRIPTION_GRACE_MS).toISOString())
        .order("id").range(offset, offset + 999);
-@@ -65,7 +67,7 @@
+@@ -65,7 +67,7 @@ export async function auditExpiredProviderSubscriptions(admin: SubscriptionReadC
    const locals: LocalSubscription[] = [];
    for (let offset = 0; ; offset += 1000) {
      const { data, error } = await admin.from("subscriptions")
@@ -632,7 +794,7 @@
        .in("user_id", userIds).order("id").range(offset, offset + 999);
      if (error) throw new Error(`expiry_account_contracts:${error.message}`);
      locals.push(...(data ?? []));
-@@ -83,6 +85,9 @@
+@@ -83,6 +85,9 @@ export async function auditExpiredProviderSubscriptions(admin: SubscriptionReadC
        if (!profile?.email || !sub.validapay_subscription_id?.startsWith("sub_")) { result.unconfirmed++; continue; }
        const account = locals.filter(row => row.user_id === sub.user_id);
        const provider = await reads.provider(sub.validapay_subscription_id);
@@ -642,9 +804,11 @@
        const payments = recentPaidCharges(charges, account.map(row => row.validapay_subscription_id ?? ""),
          [profile.email, provider.email ?? "", provider.customer?.email ?? ""], now);
        if (account.some(row => row.purchase_kind === "lifetime") || payments.length ||
+diff --git a/supabase/functions/_shared/subscriptionLifecyclePolicy.ts b/supabase/functions/_shared/subscriptionLifecyclePolicy.ts
+index cd6a7b56..a8563390 100644
 --- a/supabase/functions/_shared/subscriptionLifecyclePolicy.ts
 +++ b/supabase/functions/_shared/subscriptionLifecyclePolicy.ts
-@@ -3,7 +3,7 @@
+@@ -3,7 +3,7 @@ import { subscriptionHasAccess } from "./subscriptionAccessPolicy.ts";
  export type LifecycleSubscription = {
    id: string; user_id: string; status: string; plan?: string | null; provider?: string | null;
    purchase_kind?: string | null; cancel_at_period_end?: boolean | null;
@@ -653,6 +817,8 @@
  };
  
  export function paymentIsBlocked(sub: LifecycleSubscription, hasRefund: boolean): boolean {
+diff --git a/supabase/functions/_shared/transactional-email-templates.ts b/supabase/functions/_shared/transactional-email-templates.ts
+index 98ca35db..2c9512d3 100644
 --- a/supabase/functions/_shared/transactional-email-templates.ts
 +++ b/supabase/functions/_shared/transactional-email-templates.ts
 @@ -1,3 +1,4 @@
@@ -660,7 +826,7 @@
  ﻿const VERIFY_EMAIL_TEMPLATE = "\u003c!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\"\u003e\n\u003chtml dir=\"ltr\" lang=\"pt-BR\"\u003e\n\u003chead\u003e\n\u003cmeta content=\"width=device-width\" name=\"viewport\"/\u003e\n\u003cmeta content=\"text/html; charset=UTF-8\" http-equiv=\"Content-Type\"/\u003e\n\u003cmeta name=\"x-apple-disable-message-reformatting\"/\u003e\n\u003cmeta content=\"IE=edge\" http-equiv=\"X-UA-Compatible\"/\u003e\n\u003cmeta content=\"telephone=no,address=no,email=no,date=no,url=no\" name=\"format-detection\"/\u003e\n\u003ctitle\u003eConfirme seu email.\u003c/title\u003e\n\u003cstyle\u003e@media (prefers-color-scheme: dark){li::marker{color:#c4c4c4}}\u003c/style\u003e\n\u003c/head\u003e\n\u003cbody dir=\"ltr\" lang=\"pt-BR\" style=\"background-color:#ffffff\"\u003e\n\u003cdiv style=\"display:none;overflow:hidden;line-height:1px;opacity:0;max-height:0;max-width:0\" data-skip-in-text=\"true\"\u003e\nConfirme seu email para ativar sua conta.\n\u003c/div\u003e\n\n\u003ctable border=\"0\" width=\"100%\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" align=\"center\"\u003e\n\u003ctbody\u003e\u003ctr\u003e\u003ctd dir=\"ltr\" lang=\"pt-BR\" style=\"background-color:#ffffff\"\u003e\n\u003ctable align=\"left\" width=\"100%\" border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"max-width:600px;align:left;width:100%;color:#000000;background-color:#ffffff;border-radius:0px;border-color:#000000\"\u003e\n\u003ctbody\u003e\u003ctr style=\"width:100%\"\u003e\u003ctd style=\"padding:0\"\u003e\n\n\u003ctable width=\"100%\" border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"margin:0;padding:48px 0;background-color:#F4F4F0\"\u003e\n\u003ctbody\u003e\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd align=\"center\" data-id=\"__react-email-column\" style=\"margin:0;padding:0\"\u003e\n\n\u003ctable width=\"560\" border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"margin:0;padding:0;background-color:#ffffff;border-radius:16px;overflow:hidden\"\u003e\n\u003ctbody\u003e\n\n\u003c!-- Header --\u003e\n\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:32px 48px;background-color:#000000\"\u003e\n\u003cimg alt=\"Logo\" height=\"48\" src=\"{{logo_url}}\" style=\"display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto\" width=\"48\"/\u003e\n\u003c/td\u003e\u003c/tr\u003e\n\n\u003c!-- Body --\u003e\n\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:40px 48px 48px 48px\"\u003e\n\n\u003c!-- Badge --\u003e\n\u003ctable border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"margin:0 0 16px 0;padding:0\"\u003e\n\u003ctbody\u003e\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:4px 12px;background-color:#EFF6FF;border-radius:20px\"\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0;padding:0\"\u003e\n\u003cspan style=\"color:#2563EB;font-size:12px;font-weight:600;letter-spacing:0.05em\"\u003eVERIFICAÇÃO\u003c/span\u003e\n\u003c/p\u003e\n\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003ch1 style=\"margin:0 0 8px 0;padding:0;font-weight:700;font-size:26px;color:#111111;line-height:1.25;letter-spacing:-0.5px\"\u003eConfirme seu email!\u003c/h1\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0 0 32px 0;padding:0;font-size:14px;color:#9CA3AF;line-height:1.5\"\u003eFalta pouco, {{user_name}}. Clique no botão abaixo pra confirmar seu email e ativar sua conta na Velo.\u003c/p\u003e\n\n\u003c!-- CTA --\u003e\n\u003ctable border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"margin:0 0 24px 0;padding:0\"\u003e\n\u003ctbody\u003e\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:0;background-color:#111111;border-radius:10px\"\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0;padding:0\"\u003e\n\u003ca href=\"{{verification_url}}\" rel=\"noopener noreferrer nofollow\" style=\"color:#ffffff;text-decoration:none;display:inline-block;padding:14px 28px;font-size:14px;font-weight:600;letter-spacing:-0.2px\" target=\"_blank\"\u003eVerificar email →\u003c/a\u003e\n\u003c/p\u003e\n\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003c!-- Expiry note --\u003e\n\u003ctable width=\"100%\" border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"margin:0;padding:0;background:#F9FAFB;border-radius:12px\"\u003e\n\u003ctbody\u003e\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:16px 20px\"\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0;padding:0;font-size:13px;color:#9CA3AF;line-height:1.5\"\u003eEste link expira em {{expiration_time}}. Se você não criou uma conta na Velo, pode ignorar este email.\u003c/p\u003e\n\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003c/td\u003e\u003c/tr\u003e\n\n\u003c!-- Footer --\u003e\n\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:28px 48px;background-color:#F9FAFB;border-top:1px solid #F3F4F6\"\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0 0 4px 0;padding:0;font-size:12px;color:#9CA3AF;text-align:center\"\u003eVocê está recebendo este email porque criou uma conta na Velo.\u003c/p\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0;padding:0;font-size:12px;color:#9CA3AF;text-align:center\"\u003e\n\u003ca href=\"https://velods.com.br\" rel=\"noopener noreferrer nofollow\" style=\"color:#111111;text-decoration:none;font-weight:500\" target=\"_blank\"\u003evelods.com.br\u003c/a\u003e\n\u0026nbsp;·\u0026nbsp;\n\u003ca href=\"{{support_url}}\" rel=\"noopener noreferrer nofollow\" style=\"color:#9CA3AF;text-decoration:none\" target=\"_blank\"\u003eSuporte\u003c/a\u003e\n\u003c/p\u003e\n\u003c/td\u003e\u003c/tr\u003e\n\n\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n";
  
  const SUBSCRIPTION_CONFIRMED_TEMPLATE = "\u003c!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\"\u003e\n\u003chtml dir=\"ltr\" lang=\"pt-BR\"\u003e\n\u003chead\u003e\n\u003cmeta content=\"width=device-width\" name=\"viewport\"/\u003e\n\u003cmeta content=\"text/html; charset=UTF-8\" http-equiv=\"Content-Type\"/\u003e\n\u003cmeta name=\"x-apple-disable-message-reformatting\"/\u003e\n\u003cmeta content=\"IE=edge\" http-equiv=\"X-UA-Compatible\"/\u003e\n\u003cmeta content=\"telephone=no,address=no,email=no,date=no,url=no\" name=\"format-detection\"/\u003e\n\u003ctitle\u003eSua assinatura foi confirmada.\u003c/title\u003e\n\u003cstyle\u003e@media (prefers-color-scheme: dark){li::marker{color:#c4c4c4}}\u003c/style\u003e\n\u003c/head\u003e\n\u003cbody dir=\"ltr\" lang=\"pt-BR\" style=\"background-color:#ffffff\"\u003e\n\u003cdiv style=\"display:none;overflow:hidden;line-height:1px;opacity:0;max-height:0;max-width:0\" data-skip-in-text=\"true\"\u003e\nSua assinatura foi confirmada.\n\u003c/div\u003e\n\n\u003ctable border=\"0\" width=\"100%\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" align=\"center\"\u003e\n\u003ctbody\u003e\u003ctr\u003e\u003ctd dir=\"ltr\" lang=\"pt-BR\" style=\"background-color:#ffffff\"\u003e\n\u003ctable align=\"left\" width=\"100%\" border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"max-width:600px;align:left;width:100%;color:#000000;background-color:#ffffff;border-radius:0px;border-color:#000000\"\u003e\n\u003ctbody\u003e\u003ctr style=\"width:100%\"\u003e\u003ctd style=\"padding:0\"\u003e\n\n\u003ctable width=\"100%\" border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"margin:0;padding:48px 0;background-color:#F4F4F0\"\u003e\n\u003ctbody\u003e\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd align=\"center\" data-id=\"__react-email-column\" style=\"margin:0;padding:0\"\u003e\n\n\u003ctable width=\"560\" border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"margin:0;padding:0;background-color:#ffffff;border-radius:16px;overflow:hidden\"\u003e\n\u003ctbody\u003e\n\n\u003c!-- Header --\u003e\n\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:32px 48px;background-color:#000000\"\u003e\n\u003cimg alt=\"Logo\" height=\"48\" src=\"{{logo_url}}\" style=\"display:block;outline:none;border:none;text-decoration:none;max-width:100%;height:auto\" width=\"48\"/\u003e\n\u003c/td\u003e\u003c/tr\u003e\n\n\u003c!-- Body --\u003e\n\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:40px 48px 48px 48px\"\u003e\n\n\u003c!-- Badge --\u003e\n\u003ctable border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"margin:0 0 16px 0;padding:0\"\u003e\n\u003ctbody\u003e\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:4px 12px;background-color:#F0FDF4;border-radius:20px\"\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0;padding:0\"\u003e\n\u003cspan style=\"color:#16A34A;font-size:12px;font-weight:600;letter-spacing:0.05em\"\u003eASSINATURA ATIVA\u003c/span\u003e\n\u003c/p\u003e\n\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003ch1 style=\"margin:0 0 8px 0;padding:0;font-weight:700;font-size:26px;color:#111111;line-height:1.25;letter-spacing:-0.5px\"\u003eSua assinatura foi confirmada!\u003c/h1\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0 0 32px 0;padding:0;font-size:14px;color:#9CA3AF;line-height:1.5\"\u003eRecebemos seu pagamento e seu plano já está ativo. Aproveite!\u003c/p\u003e\n\n\u003c!-- Plan card --\u003e\n\u003ctable width=\"100%\" border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"margin:0 0 24px 0;padding:0;background:#F9FAFB;border-radius:12px\"\u003e\n\u003ctbody\u003e\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:20px\"\u003e\n\u003ctable width=\"100%\" border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"margin:0;padding:0\"\u003e\n\u003ctbody\u003e\u003ctr style=\"margin:0;padding:0\"\u003e\n\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:0;vertical-align:top\"\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0 0 4px 0;padding:0;font-size:14px;font-weight:600;color:#111111;line-height:1.4\"\u003ePlano {{plan_name}}\u003c/p\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0;padding:0;font-size:13px;color:#9CA3AF\"\u003eCobrança {{billing_cycle}}\u003c/p\u003e\n\u003c/td\u003e\n\u003ctd align=\"right\" data-id=\"__react-email-column\" style=\"margin:0;padding:0;vertical-align:top;text-align:right\"\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0;padding:0;font-size:16px;font-weight:700;color:#111111\"\u003eR$ {{plan_price}}\u003c/p\u003e\n\u003c/td\u003e\n\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003c!-- Info cards --\u003e\n\u003ctable width=\"100%\" border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"margin:0 0 24px 0;padding:0\"\u003e\n\u003ctbody\u003e\u003ctr style=\"margin:0;padding:0\"\u003e\n\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:0;padding-right:8px;vertical-align:top\"\u003e\n\u003cdiv style=\"margin:0;padding:16px;background:#F9FAFB;border-radius:12px\"\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0 0 4px 0;padding:0;font-size:11px;font-weight:500;color:#9CA3AF;text-transform:uppercase;letter-spacing:0.06em\"\u003ePagamento\u003c/p\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0;padding:0;font-size:14px;font-weight:700;color:#111111\"\u003e{{payment_method}}\u003c/p\u003e\n\u003c/div\u003e\n\u003c/td\u003e\n\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:0;vertical-align:top\"\u003e\n\u003cdiv style=\"margin:0;padding:16px;background:#F0FDF4;border-radius:12px\"\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0 0 4px 0;padding:0;font-size:11px;font-weight:500;color:#16A34A;text-transform:uppercase;letter-spacing:0.06em\"\u003ePróxima cobrança\u003c/p\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0;padding:0;font-size:14px;font-weight:700;color:#16A34A\"\u003e{{next_billing_date}}\u003c/p\u003e\n\u003c/div\u003e\n\u003c/td\u003e\n\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003c!-- CTA --\u003e\n\u003ctable border=\"0\" cellPadding=\"0\" cellSpacing=\"0\" role=\"presentation\" style=\"margin:0;padding:0\"\u003e\n\u003ctbody\u003e\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:0;background-color:#111111;border-radius:10px\"\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0;padding:0\"\u003e\n\u003ca href=\"{{account_url}}\" rel=\"noopener noreferrer nofollow\" style=\"color:#ffffff;text-decoration:none;display:inline-block;padding:14px 28px;font-size:14px;font-weight:600;letter-spacing:-0.2px\" target=\"_blank\"\u003eAcessar minha conta →\u003c/a\u003e\n\u003c/p\u003e\n\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003c/td\u003e\u003c/tr\u003e\n\n\u003c!-- Footer --\u003e\n\u003ctr style=\"margin:0;padding:0\"\u003e\u003ctd data-id=\"__react-email-column\" style=\"margin:0;padding:28px 48px;background-color:#F9FAFB;border-top:1px solid #F3F4F6\"\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0 0 4px 0;padding:0;font-size:12px;color:#9CA3AF;text-align:center\"\u003eVocê está recebendo este email porque assinou um plano na Velo.\u003c/p\u003e\n\u003cp class=\"node-paragraph\" style=\"margin:0;padding:0;font-size:12px;color:#9CA3AF;text-align:center\"\u003e\n\u003ca href=\"https://velods.com.br\" rel=\"noopener noreferrer nofollow\" style=\"color:#111111;text-decoration:none;font-weight:500\" target=\"_blank\"\u003evelods.com.br\u003c/a\u003e\n\u0026nbsp;·\u0026nbsp;\n\u003ca href=\"{{support_url}}\" rel=\"noopener noreferrer nofollow\" style=\"color:#9CA3AF;text-decoration:none\" target=\"_blank\"\u003eSuporte\u003c/a\u003e\n\u0026nbsp;·\u0026nbsp;\n\u003ca href=\"{{unsubscribe_url}}\" rel=\"noopener noreferrer nofollow\" style=\"color:#9CA3AF;text-decoration:none\" target=\"_blank\"\u003eDescadastrar\u003c/a\u003e\n\u003c/p\u003e\n\u003c/td\u003e\u003c/tr\u003e\n\n\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\n\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\n\u003c/table\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n";
-@@ -103,7 +104,7 @@
+@@ -103,7 +104,7 @@ export function renderSubscriptionConfirmedEmail(values: {
      logo_url: values.logoUrl ?? getTransactionalLogoUrl(siteUrl),
    });
  
@@ -669,7 +835,7 @@
    const disclosedHtml = disclosure ? html.replace("<!-- CTA -->", `<p style="font-size:14px;line-height:1.6;margin:0 0 16px">${escapeHtml(disclosure.text)} <a href="${escapeHtml(siteUrl + disclosure.cancelPath)}">Como cancelar</a></p><!-- CTA -->`) : html;
    if (!values.userName) return disclosedHtml;
    return disclosedHtml.replace(
-@@ -193,6 +194,7 @@
+@@ -193,6 +194,7 @@ const getBillingCycle = (subscription: SubscriptionEmailInput) => {
  };
  
  const formatPaymentMethod = (method?: string | null) => {
@@ -677,6 +843,8 @@
    const normalized = String(method ?? "").toLowerCase();
    const labels: Record<string, string> = {
      pix: "Pix",
+diff --git a/supabase/functions/_shared/utmify.ts b/supabase/functions/_shared/utmify.ts
+index 98a4045d..f0a57a9b 100644
 --- a/supabase/functions/_shared/utmify.ts
 +++ b/supabase/functions/_shared/utmify.ts
 @@ -1,3 +1,4 @@
@@ -684,7 +852,7 @@
  // Aviso de medição, nunca uma operação financeira. Nenhum corpo/PII é logado.
  export type UtmifyAdmin = {
    // deno-lint-ignore no-explicit-any -- SDK structural query interface, shared by server clients and test doubles.
-@@ -72,6 +73,7 @@
+@@ -72,6 +73,7 @@ export function buildUtmifyBody(sub: Subscription, profile: Profile, input: Utmi
      if (!Number.isFinite(config.feePercent) || config.feePercent < 0 || config.feePercent > 100) throw new Error("invalid_fee");
      fee = Math.round(total * config.feePercent / 100);
    }
@@ -692,7 +860,7 @@
    if (!["pix", "credit_card"].includes(sub.payment_method ?? "")) throw new Error("invalid_payment_method");
    const email = profile.email?.trim();
    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("missing_customer_email");
-@@ -186,7 +188,7 @@
+@@ -186,7 +188,7 @@ export async function prepareUtmifyOrder(admin: UtmifyAdmin, input: UtmifyInput
        body = buildUtmifyBody(sub, profile, input, { feePercent: Number(deps.env("UTMIFY_GATEWAY_FEE_PERCENT") ?? 0),
          feeCents: deps.env("UTMIFY_GATEWAY_FEE_CENTS"), isTest, now });
      } catch (error) {
@@ -701,50 +869,54 @@
        return await finish("error", error instanceof Error && allowed.includes(error.message) ? error.message : "invalid_order");
      }
      Object.assign(row, body.trackingParameters);
+diff --git a/supabase/functions/_shared/validapayCycle.ts b/supabase/functions/_shared/validapayCycle.ts
+new file mode 100644
+index 00000000..784eb79e
 --- /dev/null
 +++ b/supabase/functions/_shared/validapayCycle.ts
-@@ -0,0 +1,76 @@
-+import { getCharge, validaPayFetch } from "./validapay.ts";
+@@ -0,0 +1,112 @@
++import { getCharge, validaPayFetch, type ValidaPaySessionStatus } from "./validapay.ts";
 +import { normalizePaymentMethod } from "./validapayPaymentMethod.ts";
 +import type { LifecycleAdmin } from "./subscriptionLifecycle.ts";
-+export function monthAfter(start: string): string {
-+  const d = new Date(start);
-+  if (!Number.isFinite(d.getTime())) throw new Error("paid_cycle_date_missing");
-+  const day = d.getUTCDate();
-+  d.setUTCDate(1);
-+  d.setUTCMonth(d.getUTCMonth() + 1);
-+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))
-+    .getUTCDate();
-+  d.setUTCDate(Math.min(day, last));
-+  return d.toISOString();
-+}
++import { paidMonthlyPeriod } from "./paidMonthlyPeriod.ts";
++import { pixAutomaticoAccessUntil } from "./pixAutomaticoPolicy.ts";
++export { monthAfter } from "./paidMonthlyPeriod.ts";
 +/** Confirm charge in the provider, then atomically record payment + advance once across every caller. */
 +export async function recordPaidMonthlyCycle(
 +  admin: LifecycleAdmin,
-+  sub: { id: string; user_id: string; purchase_kind?: string | null },
++  sub: { id: string; user_id: string; purchase_kind?: string | null; provider?: string | null; status?: string | null; current_period_end?: string | null; pix_auto_due_at?: string | null; pix_auto_retry_at?: string | null },
 +  ref: { chargeId: string | null; subscriptionId?: string | null },
 +) {
 +  if (sub.purchase_kind === "lifetime") {
 +    throw new Error("monthly_cycle_lifetime_forbidden");
 +  }
-+  if (!ref.chargeId?.startsWith("cha_")) {
-+    throw new Error("paid_cycle_charge_missing");
++  let contractId = ref.subscriptionId;
++  let chargeId = ref.chargeId;
++  if (contractId?.startsWith("cs_")) {
++    contractId = await contractForSession(contractId);
++    if (!contractId) return null;
 +  }
-+  const charge = await getCharge(ref.chargeId);
-+  if (charge.status !== "PAID" || !charge.paidAt) {
-+    throw new Error("paid_cycle_not_confirmed");
++  if (!chargeId?.startsWith("cha_")) {
++    if (!contractId?.startsWith("sub_")) throw new Error("paid_cycle_charge_missing");
++    const recovered = await paidChargeForContract(contractId);
++    if (!recovered) return null;
++    chargeId = recovered.chargeId;
 +  }
++  const charge = await getCharge(chargeId);
++  if (charge.status !== "PAID" || !charge.paidAt) throw new Error("paid_cycle_not_confirmed");
 +  const method = normalizePaymentMethod(charge.paymentType);
 +  if (!method) throw new Error("paid_cycle_method_unknown");
-+  let start = charge.paidAt, end = monthAfter(start);
-+  if (ref.subscriptionId?.startsWith("sub_")) {
++  if (method !== "pix_automatico") return null;
++  if (!contractId?.startsWith("sub_")) throw new Error("paid_cycle_contract_missing");
++  let cycleStart: string | null = null;
++  if (contractId?.startsWith("sub_")) {
 +    const raw = await validaPayFetch<Record<string, unknown>>(
-+      `/v1/subscriptions/${encodeURIComponent(ref.subscriptionId)}`,
++      `/v1/subscriptions/${encodeURIComponent(contractId)}`,
 +      { method: "GET", scope: "subscriptions/read" },
 +    );
 +    // Provider JSON is checked structurally before use.
 +    const c = (raw.data && typeof raw.data === "object" ? raw.data : raw) as {
-+      interval?: string;
++      interval?: string; paymentType?: string;
 +      billingCycles?: Array<
 +        {
 +          cycle?: { chargeId?: string; chargeDate?: string; dueDate?: string };
@@ -752,6 +924,7 @@
 +        }
 +      >;
 +    };
++    if (normalizePaymentMethod(c.paymentType) !== "pix_automatico") return null;
 +    if (c.interval && c.interval !== "MONTHLY") {
 +      return null; // Preserve existing annual/non-monthly activation paths.
 +    }
@@ -761,15 +934,16 @@
 +    if (
 +      b?.cycle?.chargeDate && Number.isFinite(Date.parse(b.cycle.chargeDate))
 +    ) {
-+      start = b.cycle.chargeDate;
-+      end = monthAfter(start);
++      cycleStart = b.cycle.chargeDate;
 +    }
 +  }
++  const accessUntil = pixAutomaticoAccessUntil({...sub, provider:"validapay", payment_method:"pix_automatico"});
++  const {start,end} = paidMonthlyPeriod(charge.paidAt,cycleStart,accessUntil);
 +  const { data, error } = await admin.rpc("validapay_record_paid_cycle", {
 +    p_subscription: sub.id,
 +    p_charge: charge.chargeId,
-+    p_provider_subscription: ref.subscriptionId?.startsWith("sub_")
-+      ? ref.subscriptionId
++    p_provider_subscription: contractId?.startsWith("sub_")
++      ? contractId
 +      : null,
 +    p_method: method,
 +    p_amount: charge.amount,
@@ -780,6 +954,42 @@
 +  if (error) throw new Error(`paid_cycle_save:${error.message}`);
 +  return data as { advanced: boolean; duplicate: boolean };
 +}
++
++/** Complete, uniquely linked read. Never infer contract from email or the first search result. */
++async function contractForSession(session: string): Promise<string | null> {
++ let cursor:string|undefined; const seen=new Set<string>(); const ids=new Set<string>();
++ for(let page=0;page<100;page++) {
++  const qs=new URLSearchParams({limit:"100",checkoutId:session}); if(cursor)qs.set("lastKey",cursor);
++  const list=await validaPayFetch<{items?:Array<{subscriptionId?:string;checkoutId?:string}>;pagination?:{lastKey?:string|null;hasMore?:boolean}}>(`/v1/subscriptions?${qs}`,{method:"GET",scope:"subscriptions/read"});
++  if(!Array.isArray(list.items)||!list.pagination)throw new Error("paid_cycle_contract_lookup_incomplete");
++  for(const item of list.items) {
++   if(item.checkoutId!==session || !item.subscriptionId?.startsWith("sub_"))throw new Error("paid_cycle_contract_link_unconfirmed");
++   ids.add(item.subscriptionId);
++  }
++  if(!list.pagination.hasMore) { if(ids.size>1)throw new Error("paid_cycle_contract_ambiguous");return ids.size===1?[...ids][0]:null; }
++  if(!list.pagination.lastKey||seen.has(list.pagination.lastKey))throw new Error("paid_cycle_contract_lookup_incomplete");
++  cursor=list.pagination.lastKey;seen.add(cursor);
++ }
++ throw new Error("paid_cycle_contract_lookup_incomplete");
++}
++async function paidChargeForContract(id:string) {
++ const raw=await validaPayFetch<Record<string,unknown>>(`/v1/subscriptions/${encodeURIComponent(id)}`,{method:"GET",scope:"subscriptions/read"});
++ const c=(raw.data&&typeof raw.data==="object"?raw.data:raw) as {paymentType?:string;interval?:string;billingCycles?:Array<{cycle?:{chargeId?:string;status?:string};charge?:{chargeId?:string}}>} ;
++ if(normalizePaymentMethod(c.paymentType)!=="pix_automatico"||c.interval!=="MONTHLY")return null;
++ const ids=[...new Set((c.billingCycles??[]).filter(b=>b.cycle?.status==="PAID").map(b=>b.cycle?.chargeId??b.charge?.chargeId).filter((id):id is string=>!!id?.startsWith("cha_")))];
++ if(ids.length>1)throw new Error("paid_cycle_charge_ambiguous");if(ids.length!==1)return null;
++ const charge=await getCharge(ids[0]);return charge.status==="PAID"&&charge.paidAt ? charge:null;
++}
++/** For offered automatic pending rows only: a completed session is not payment; verify the uniquely linked charge. */
++export async function lookupAutomaticSessionPayment(reference:string):Promise<ValidaPaySessionStatus|null> {
++ if(!reference.startsWith("cs_"))return null;
++ const id=await contractForSession(reference);if(!id)return null;
++ const charge=await paidChargeForContract(id);if(!charge)return null;
++ return {source:"charge",raw:charge,status:charge.status,chargeId:charge.chargeId,amount:charge.amount,paidAt:charge.paidAt,paymentMethod:charge.paymentType??null};
++}
+diff --git a/supabase/functions/_shared/validapayPaymentMethod.ts b/supabase/functions/_shared/validapayPaymentMethod.ts
+new file mode 100644
+index 00000000..a5964050
 --- /dev/null
 +++ b/supabase/functions/_shared/validapayPaymentMethod.ts
 @@ -0,0 +1,35 @@
@@ -818,9 +1028,12 @@
 +    return null;
 +  }
 +}
+diff --git a/supabase/functions/_shared/validapayPixAuto.ts b/supabase/functions/_shared/validapayPixAuto.ts
+new file mode 100644
+index 00000000..850f99a7
 --- /dev/null
 +++ b/supabase/functions/_shared/validapayPixAuto.ts
-@@ -0,0 +1,202 @@
+@@ -0,0 +1,200 @@
 +import { getCharge, validaPayFetch } from "./validapay.ts";
 +import {
 +  normalizePaymentMethod,
@@ -839,11 +1052,12 @@
 +/** Called only after existing webhook token validation. Verify live contract; never grant a new paid period. */
 +export async function recordPixAutoRetry(
 +  admin: LifecycleAdmin,
-+  sub: { id: string; validapay_subscription_id?: string | null },
++  sub: { id: string; validapay_subscription_id?: string | null; payment_method?: string | null },
 +  event: { timestamp?: string; retry?: { nextRetryAt?: string | null } },
 +) {
++  if (normalizePaymentMethod(sub.payment_method) !== "pix_automatico") return false;
 +  const id = sub.validapay_subscription_id;
-+  if (!id?.startsWith("sub_")) throw new Error("pix_auto_contract_missing");
++  if (!id?.startsWith("sub_")) return false; // Session ID is not evidence of an automatic contract.
 +  const raw = await validaPayFetch<Record<string, unknown>>(
 +    `/v1/subscriptions/${encodeURIComponent(id)}`,
 +    { method: "GET", scope: "subscriptions/read" },
@@ -855,7 +1069,7 @@
 +    nextCycleChargeDate?: string;
 +  };
 +  if (normalizePaymentMethod(c.paymentType) !== "pix_automatico") return false;
-+  if (!["ACTIVE", "PAST_DUE", "DEFAULT"].includes(c.status ?? "")) return true; // Expiry/cancellation handled separately.
++  if (!["ACTIVE", "PAST_DUE", "DEFAULT"].includes(String(c.status ?? "").toUpperCase())) return true; // Expiry/cancellation handled separately.
 +  const timestamp = event.timestamp;
 +  if (!timestamp || !Number.isFinite(Date.parse(timestamp))) {
 +    throw new Error("pix_auto_event_timestamp_missing");
@@ -871,20 +1085,6 @@
 +  if (error) throw new Error(`pix_auto_retry_save:${error.message}`);
 +  return true;
 +}
-+/** Existing invoice only; no card token, no reissued Pix, no new recurring contract. */
-+export async function existingInvoiceLink(id: string): Promise<string | null> {
-+  const raw = await validaPayFetch<{ checkoutUrl?: string }>(
-+    `/v1/subscriptions/${encodeURIComponent(id)}/payment-method`,
-+    {
-+      method: "PUT",
-+      scope: "subscriptions/write",
-+      retryUnauthorized: false,
-+      body: JSON.stringify({ paymentMethod: "creditcard" }),
-+    },
-+  );
-+  return safeValidaPayUrl(raw.checkoutUrl);
-+}
-+
 +/** Never resend an uncertain mutation; only a verified terminal contract releases an old switch. */
 +export async function reusePixOperation(
 +  admin: LifecycleAdmin,
@@ -927,7 +1127,7 @@
 +      `/v1/subscriptions/${encodeURIComponent(sub.validapay_subscription_id)}`,
 +      { method: "GET", scope: "subscriptions/read" },
 +    );
-+    if (["CANCELED", "EXPIRED"].includes(c.status ?? "")) {
++    if (["CANCELED", "EXPIRED"].includes(String(c.status ?? "").toUpperCase())) {
 +      const { error: saveError } = await admin.from("validapay_pix_operations")
 +        .update({ state: "completed" }).eq("id", data.id).eq("user_id", userId)
 +        .eq("state", data.state);
@@ -938,8 +1138,8 @@
 +  const url = safeValidaPayUrl(data.checkout_url);
 +  if (
 +    data.kind === "checkout" && data.state === "awaiting" &&
-+    sub?.plan === plan && sub?.status === "pending" && url
-+  ) return { body: { url, reused: true }, status: 200 };
++    sub?.status === "pending" && url
++  ) return { body: { url, reused: true, plan: sub.plan, requestedPlan: plan, canChangePlan: false }, status: 200 };
 +  return {
 +    body: {
 +      error:
@@ -951,7 +1151,7 @@
 +}
 +
 +/** Terminal single-use session + complete read of its contracts. Never release from timeout or missing evidence. */
-+async function checkoutTerminalAndUnpaid(id: string): Promise<boolean> {
++export async function checkoutTerminalAndUnpaid(id: string): Promise<boolean> {
 +  const raw = await validaPayFetch<Record<string, unknown>>(
 +    `/v1/checkout-sessions/${encodeURIComponent(id)}`,
 +    { method: "GET", scope: "checkouts/read" },
@@ -960,12 +1160,12 @@
 +    status?: string;
 +    chargeId?: string;
 +  };
-+  if (!["EXPIRED", "CANCELED", "CANCELLED"].includes(node.status ?? "")) {
++  if (!["EXPIRED", "CANCELED", "CANCELLED"].includes(String(node.status ?? "").toUpperCase())) {
 +    return false;
 +  }
 +  if (node.chargeId) {
 +    const c = await getCharge(node.chargeId);
-+    if (!["EXPIRED", "CANCELED", "CANCELLED"].includes(c.status)) return false;
++    if (!["EXPIRED", "CANCELED", "CANCELLED"].includes(String(c.status).toUpperCase())) return false;
 +  }
 +  let cursor: string | undefined;
 +  const seen = new Set<string>();
@@ -986,7 +1186,7 @@
 +      if (!c.checkoutId) return false; // The API ignored filter / lacks linkage: fail closed.
 +      if (
 +        c.checkoutId === id &&
-+        !["EXPIRED", "CANCELED", "CANCELLED"].includes(c.status ?? "")
++        !["EXPIRED", "CANCELED", "CANCELLED"].includes(String(c.status ?? "").toUpperCase())
 +      ) return false;
 +    }
 +    if (list.pagination.hasMore === false || !list.pagination.lastKey) {
@@ -1023,6 +1223,19 @@
 +  );
 +  if (releaseError) throw new Error("pix_operation_release_failed");
 +}
++/** Cleanup releases an operation only after terminal-unpaid proof, never by elapsed local time. */
++export async function expireAutomaticCheckout(admin: LifecycleAdmin, sub: {id:string;user_id:string;validapay_subscription_id?:string|null}) {
++ const session=sub.validapay_subscription_id;
++ if(!session?.startsWith("cs_") || !await checkoutTerminalAndUnpaid(session)) return false;
++ const {data:op,error}=await admin.from("validapay_pix_operations").select("id").eq("user_id",sub.user_id).eq("subscription_id",sub.id).eq("kind","checkout").neq("state","completed").maybeSingle();
++ if(error) throw new Error("pix_cleanup_operation_read_failed");
++ if(!op) return true;
++ const {data:released,error:releaseError}=await admin.rpc("validapay_release_pix_checkout",{p_operation:op.id,p_user:sub.user_id,p_subscription:sub.id,p_before_provider:false});
++ if(releaseError) throw new Error("pix_cleanup_release_failed");
++ return released===true;
++}
+diff --git a/supabase/functions/cancel-subscription/index.ts b/supabase/functions/cancel-subscription/index.ts
+index a4b87b6f..931ede66 100644
 --- a/supabase/functions/cancel-subscription/index.ts
 +++ b/supabase/functions/cancel-subscription/index.ts
 @@ -1,3 +1,5 @@
@@ -1031,7 +1244,7 @@
  import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
  import { REFUNDABLE_SUBSCRIPTION_STATUSES } from "../_shared/refundPolicy.ts";
  import { requestProviderCancellation } from "../_shared/providerCancellation.ts";
-@@ -57,13 +59,15 @@
+@@ -57,13 +59,15 @@ Deno.serve(async (req) => {
      if (![...REFUNDABLE_SUBSCRIPTION_STATUSES, "trialing"].includes(String(sub.status)) && !sub.cancel_at_period_end) {
        return json({ error: "Esta assinatura não está ativa." }, 400);
      }
@@ -1048,7 +1261,7 @@
        });
      }
  
-@@ -86,6 +90,7 @@
+@@ -86,6 +90,7 @@ Deno.serve(async (req) => {
        success: false, pending: true, provider_cancelled: false,
        error: "Recebemos seu pedido, mas ainda não conseguimos confirmar o cancelamento na operadora. Vamos tentar novamente e o suporte pode acompanhar.",
        access_until: sub.current_period_end,
@@ -1056,7 +1269,7 @@
      }, 202);
  
      const accessUntil = sub.current_period_end as string | null;
-@@ -101,10 +106,11 @@
+@@ -101,10 +106,11 @@ Deno.serve(async (req) => {
      return json({
        success: true,
        provider_cancelled: providerCancelled,
@@ -1070,38 +1283,58 @@
      });
    } catch (err) {
      console.error("cancel-subscription error:", err);
+diff --git a/supabase/functions/expire-pending-charges/index.ts b/supabase/functions/expire-pending-charges/index.ts
+index 4eb1f57d..d3da4e88 100644
 --- a/supabase/functions/expire-pending-charges/index.ts
 +++ b/supabase/functions/expire-pending-charges/index.ts
-@@ -1,3 +1,5 @@
-+import { recordPaidMonthlyCycle } from "../_shared/validapayCycle.ts";
+@@ -1,3 +1,6 @@
++import { expireAutomaticCheckout } from "../_shared/validapayPixAuto.ts";
++import { recordPaidMonthlyCycle, lookupAutomaticSessionPayment } from "../_shared/validapayCycle.ts";
 +import { normalizePaymentMethod } from "../_shared/validapayPaymentMethod.ts";
  // Expira cobranças pendentes: assinaturas em "pending" há mais de 30 minutos
  // sem confirmação real de pagamento viram "expired".
  //
-@@ -37,7 +39,7 @@
+@@ -35,24 +38,29 @@ Deno.serve(async (req) => {
+   const result = { checked: 0, activated: 0, expired: 0 };
+ 
    try {
-     const { data: pendings } = await admin
-       .from("subscriptions")
+-    const { data: pendings } = await admin
+-      .from("subscriptions")
 -      .select("id,user_id,plan,amount,purchase_kind,validapay_charge_id,validapay_subscription_id,created_at")
-+      .select("id,user_id,plan,amount,purchase_kind,pix_auto_checkout,validapay_charge_id,validapay_subscription_id,created_at")
-       .eq("status", "pending")
-       .lte("created_at", new Date(Date.now() - EXPIRE_AFTER_MS).toISOString())
-       .order("created_at", { ascending: true })
-@@ -52,17 +54,21 @@
-           const info = await lookupPaymentStatus(reference);
+-      .eq("status", "pending")
+-      .lte("created_at", new Date(Date.now() - EXPIRE_AFTER_MS).toISOString())
+-      .order("created_at", { ascending: true })
+-      .limit(200);
+-
++    let cursor: string | null = null;
++    for (;;) {
++    let query = admin.from("subscriptions")
++      .select("id,user_id,plan,amount,purchase_kind,pix_auto_checkout,current_period_end,status,provider,pix_auto_due_at,pix_auto_retry_at,validapay_charge_id,validapay_subscription_id,created_at")
++      .eq("status","pending").lte("created_at",new Date(Date.now()-EXPIRE_AFTER_MS).toISOString()).order("id",{ascending:true}).limit(200);
++    if(cursor) query=query.gt("id",cursor);
++    const {data:pendings,error:pendingError}=await query;
++    if(pendingError) throw pendingError;
++    if(!pendings?.length) break;
++    cursor=pendings[pendings.length-1].id;
+     for (const sub of pendings ?? []) {
+       result.checked++;
+       const reference = sub.validapay_charge_id ?? sub.validapay_subscription_id;
+ 
+       if (reference) {
+         try {
+-          const info = await lookupPaymentStatus(reference);
++          let info = await lookupPaymentStatus(reference);
++          if (sub.pix_auto_checkout && !isConfirmedPayment(info)) info = await lookupAutomaticSessionPayment(reference) ?? info;
            if (isConfirmedPayment(info) && info && (sub.purchase_kind !== "lifetime" || lifetimePaymentMatches(Number(sub.amount), info.amount))) {
              const now = new Date();
 -            await admin.from("subscriptions").update({
-+            const monthlyCycle = sub.purchase_kind !== "lifetime" ? await recordPaidMonthlyCycle(admin,{...sub,user_id:sub.user_id},{chargeId:info.chargeId,subscriptionId:sub.validapay_subscription_id}) : null;
++            const monthlyCycle = sub.purchase_kind !== "lifetime" && normalizePaymentMethod(info.paymentMethod) === "pix_automatico" ? await recordPaidMonthlyCycle(admin,{...sub,user_id:sub.user_id},{chargeId:info.chargeId,subscriptionId:sub.validapay_subscription_id}) : null;
 +        if (!monthlyCycle) {
 +        await admin.from("subscriptions").update({
                status: "active",
                provider: "validapay",
--              payment_method: (info.paymentMethod ?? "pix").toString().toLowerCase(),
-+              payment_method: normalizePaymentMethod(info.paymentMethod),
-               validapay_charge_id: info.chargeId ?? sub.validapay_charge_id,
-               current_period_start: now.toISOString(),
-               current_period_end: addMonths(now, 1).toISOString(),
+               payment_method: (info.paymentMethod ?? "pix").toString().toLowerCase(),
+@@ -62,7 +70,9 @@ Deno.serve(async (req) => {
                ...(sub.purchase_kind === "lifetime" ? { ...lifetimePeriod, origin_paid_at: now.toISOString() } : {}),
                updated_at: now.toISOString(),
              }).eq("id", sub.id);
@@ -1112,75 +1345,128 @@
              result.activated++;
              continue;
            }
-@@ -71,6 +77,7 @@
+@@ -71,6 +81,10 @@ Deno.serve(async (req) => {
          }
        }
  
-+      if (sub.pix_auto_checkout) continue; // Needs authoritative terminal contract before expiry, never a local 30-minute guess.
++      if (sub.pix_auto_checkout) {
++        try { if (!await expireAutomaticCheckout(admin,sub)) continue; }
++        catch { console.warn("pix_checkout_cleanup_unconfirmed"); continue; }
++      }
        await admin.from("subscriptions").update({
          status: "expired",
          updated_at: new Date().toISOString(),
+@@ -78,6 +92,9 @@ Deno.serve(async (req) => {
+       result.expired++;
+     }
+ 
++    if(pendings.length<200) break;
++    }
++
+     // Vitalício pago não chega por webhook nem fica na sessão: recupera pela lista de cobranças.
+     try {
+       const recovered = await recoverLifetimePurchases(admin);
+diff --git a/supabase/functions/payments-reconcile/index.ts b/supabase/functions/payments-reconcile/index.ts
+index b0acc6fe..bc4f7492 100644
 --- a/supabase/functions/payments-reconcile/index.ts
 +++ b/supabase/functions/payments-reconcile/index.ts
 @@ -1,3 +1,5 @@
-+import { recordPaidMonthlyCycle } from "../_shared/validapayCycle.ts";
++import { recordPaidMonthlyCycle, lookupAutomaticSessionPayment } from "../_shared/validapayCycle.ts";
 +import { normalizePaymentMethod } from "../_shared/validapayPaymentMethod.ts";
  // Reconciliação de pagamentos da Velo (cron a cada 5 min).
  //
  // Ataca a causa raiz do caso "webhook não chegou => cliente pagou duas vezes":
-@@ -116,7 +118,7 @@
+@@ -125,7 +127,7 @@ Deno.serve(async (req) => {
+         }
+         const reference = ev.charge_id ?? ev.payment_id ?? ev.subscription_id;
+         if (reference) {
+-          const info = await lookupPaymentStatus(reference);
++          let info = await lookupPaymentStatus(reference);
+           if (isConfirmedPayment(info) && info) {
+             const meta = (ev.payload?.metadata ?? {}) as Record<string, unknown>;
+             recovered = await activateFromReference(admin, {
+@@ -133,6 +135,7 @@ Deno.serve(async (req) => {
+               subscriptionId: ev.subscription_id,
+               amount: info.amount ?? null,
+               paidAt: info.paidAt ?? null,
++              paymentMethod: info.paymentMethod,
+               eventId: ev.id,
+               userId: typeof meta.user_id === "string" ? meta.user_id : null,
+             }, usersToAudit);
+@@ -177,7 +180,7 @@ Deno.serve(async (req) => {
+     // ---------------------------------------------------------------
+     const { data: pendings } = await admin
+       .from("subscriptions")
+-      .select("id,user_id,plan,status,amount,purchase_kind,cancel_at_period_end,cancelled_at,current_period_end,validapay_charge_id,validapay_subscription_id,created_at")
++      .select("id,user_id,plan,status,amount,purchase_kind,pix_auto_checkout,cancel_at_period_end,cancelled_at,current_period_end,validapay_charge_id,validapay_subscription_id,created_at")
+       .eq("status", "pending")
+       .lte("created_at", new Date(Date.now() - PENDING_MIN_AGE_MS).toISOString())
+       .gte("created_at", new Date(Date.now() - PENDING_MAX_AGE_MS).toISOString())
+@@ -190,13 +193,16 @@ Deno.serve(async (req) => {
+       result.pending_checked++;
  
        try {
-         const paymentEvents = ["payment.success", "oneoff.payment.success", "subscription.activated", "subscription.renewed"];
--        if (!paymentEvents.includes(ev.event)) {
-+        if (!paymentEvents.includes(ev.event) && !(ev.event === "payment.retry" && ev.payload?.retry?.status === "PAID")) {
-           // Never turn cancellation/refund/failure notifications into activation.
-           await admin.from("validapay_webhook_events").update({ next_retry_at: null, retry_exhausted: true,
-             error: "non_payment_event_requires_manual_review" }).eq("id", ev.id);
-@@ -196,10 +198,12 @@
+-        const info = await lookupPaymentStatus(reference);
++        let info = await lookupPaymentStatus(reference);
++          if (sub.pix_auto_checkout && !isConfirmedPayment(info)) info = await lookupAutomaticSessionPayment(reference) ?? info;
+ 
+         if (!isConfirmedPayment(info) || !info) continue;
+         if (sub.purchase_kind === "lifetime" && !lifetimePaymentMatches(Number(sub.amount), info.amount)) continue;
  
          if (await guardPaidSubscription(admin, sub, { chargeId: info.chargeId ?? null, amount: info.amount ?? null, paidAt: info.paidAt ?? null })) continue;
          const now = new Date();
-+        const monthlyCycle = sub.purchase_kind !== "lifetime" ? await recordPaidMonthlyCycle(admin,{...sub,user_id:sub.user_id},{chargeId:info.chargeId,subscriptionId:sub.validapay_subscription_id}) : null;
-+        if (!monthlyCycle) {
++        const autoCycle = normalizePaymentMethod(info.paymentMethod)==="pix_automatico" && sub.purchase_kind!=="lifetime" ? await recordPaidMonthlyCycle(admin,sub,{chargeId:info.chargeId,subscriptionId:sub.validapay_subscription_id}) : null;
++        if (!autoCycle) {
          const { error: pendingActivationError } = await admin.from("subscriptions").update({
            status: "active",
            provider: "validapay",
--          payment_method: (info.paymentMethod ?? "pix").toString().toLowerCase(),
-+          payment_method: normalizePaymentMethod(info.paymentMethod),
-           validapay_charge_id: info.chargeId ?? sub.validapay_charge_id,
-           current_period_start: now.toISOString(),
-           current_period_end: addMonths(now, 1).toISOString(),
-@@ -207,6 +211,8 @@
+@@ -208,6 +214,7 @@ Deno.serve(async (req) => {
            updated_at: now.toISOString(),
          }).eq("id", sub.id).eq("status", "pending");
          if (pendingActivationError) throw new Error(`pending_activation:${pendingActivationError.message}`);
-+        
 +        }
          await admin.from("profiles").update({ plano: sub.plan }).eq("user_id", sub.user_id);
  
          result.pending_recovered++;
-@@ -305,7 +311,9 @@
+@@ -273,6 +280,7 @@ export async function activateFromReference(
+     amount: number | null;
+     userId?: string | null;
+     paidAt?: string | null;
++    paymentMethod?: string | null;
+     eventId?: string | null;
+   },
+   usersToAudit: Set<string>,
+@@ -281,7 +289,7 @@ export async function activateFromReference(
+   // A cobrança pode não estar gravada na assinatura ainda (o checkout guarda
+   // só a sessão cs_...). Por isso tentamos, em ordem: cobrança, assinatura do
+   // gateway e, por fim, a última assinatura do usuário indicado no evento.
+-  const cols = "id,user_id,plan,status,amount,purchase_kind,cancel_at_period_end,cancelled_at,current_period_start,current_period_end,updated_at,validapay_charge_id";
++  const cols = "id,user_id,plan,status,amount,purchase_kind,pix_auto_checkout,cancel_at_period_end,cancelled_at,current_period_start,current_period_end,updated_at,validapay_charge_id";
+   const byField = async (field: string, value: string) => {
+     const { data } = await admin
+       .from("subscriptions").select(cols).eq(field, value)
+@@ -306,6 +314,9 @@ export async function activateFromReference(
      if (!isConfirmedPayment(info) || !lifetimePaymentMatches(Number(sub.amount), info?.amount ?? null)) return false;
    }
  
--  if (sub.status !== "active") {
-+  if (sub.purchase_kind !== "lifetime" && await recordPaidMonthlyCycle(admin,sub,{chargeId:ref.chargeId,subscriptionId:ref.subscriptionId})) {
-+    await admin.from("profiles").update({plano:sub.plan}).eq("user_id",sub.user_id);
-+  } else if (sub.status !== "active") {
-     const now = new Date();
-     const { error: activationError } = await admin.from("subscriptions").update({
-       status: "active",
++  if (normalizePaymentMethod(ref.paymentMethod)==="pix_automatico" && sub.purchase_kind!=="lifetime" && await recordPaidMonthlyCycle(admin,sub,{chargeId:ref.chargeId,subscriptionId:ref.subscriptionId})) {
++    await admin.from("profiles").update({plano:sub.plan}).eq("user_id",sub.user_id); usersToAudit.add(sub.user_id); return true;
++  }
+   // Missing/older paidAt cannot prove a new cycle. A repeated event cannot extend access again.
+   const paid = Date.parse(ref.paidAt ?? "");
+   const recorded = Date.parse(sub.current_period_start ?? "");
+diff --git a/supabase/functions/subscription-sync-self/index.ts b/supabase/functions/subscription-sync-self/index.ts
+index 698d5a51..c4635295 100644
 --- a/supabase/functions/subscription-sync-self/index.ts
 +++ b/supabase/functions/subscription-sync-self/index.ts
 @@ -1,3 +1,6 @@
 +import { subscriptionHasAccess } from "../_shared/subscriptionAccessPolicy.ts";
-+import { recordPaidMonthlyCycle } from "../_shared/validapayCycle.ts";
++import { recordPaidMonthlyCycle, lookupAutomaticSessionPayment } from "../_shared/validapayCycle.ts";
 +import { normalizePaymentMethod } from "../_shared/validapayPaymentMethod.ts";
  // Verificação sob demanda do pagamento do próprio usuário.
  //
  // Motivo: quando o webhook da ValidaPay atrasa ou não chega, o cliente pagava e
-@@ -51,7 +54,7 @@
+@@ -51,7 +54,7 @@ Deno.serve(async (req) => {
      // Já ativo? Garante também que o perfil reflita o plano pago.
      let activeQuery = admin
        .from("subscriptions")
@@ -1189,7 +1475,7 @@
        .eq("user_id", userId)
        .in("status", ["active", "trialing"])
        .order("created_at", { ascending: false })
-@@ -60,7 +63,7 @@
+@@ -60,14 +63,14 @@ Deno.serve(async (req) => {
      if (requestedKind) activeQuery = activeQuery.eq("purchase_kind", requestedKind);
      const { data: activeSub } = await activeQuery.maybeSingle();
  
@@ -1198,21 +1484,34 @@
        await admin.from("profiles").update({ plano: activeSub.plan }).eq("user_id", userId);
        return json({ active: true, plan: activeSub.plan, lifetime: activeSub.purchase_kind === "lifetime", source: "database" });
      }
-@@ -87,17 +90,21 @@
+ 
+     const { data: pendings } = await admin
+       .from("subscriptions")
+-      .select("id,plan,amount,purchase_kind,validapay_charge_id,validapay_subscription_id,created_at")
++      .select("id,plan,amount,purchase_kind,pix_auto_checkout,current_period_end,status,provider,pix_auto_due_at,pix_auto_retry_at,validapay_charge_id,validapay_subscription_id,created_at")
+       .eq("user_id", userId)
+       .eq("status", "pending")
+       .gte("created_at", new Date(Date.now() - 3 * 24 * 3600_000).toISOString())
+@@ -81,13 +84,16 @@ Deno.serve(async (req) => {
+       if (!reference) continue;
+ 
+       // Apenas cobrança real (PAID/APPROVED/...) libera o plano.
+-      const info = await lookupPaymentStatus(reference);
++      let info = await lookupPaymentStatus(reference);
++          if (sub.pix_auto_checkout && !isConfirmedPayment(info)) info = await lookupAutomaticSessionPayment(reference) ?? info;
+ 
+       if (!isConfirmedPayment(info) || !info) continue;
        if (sub.purchase_kind === "lifetime" && !lifetimePaymentMatches(Number(sub.amount), info.amount)) continue;
  
        const now = new Date();
 -      await admin.from("subscriptions").update({
-+      const monthlyCycle = sub.purchase_kind !== "lifetime" ? await recordPaidMonthlyCycle(admin,{...sub,user_id:userId},{chargeId:info.chargeId,subscriptionId:sub.validapay_subscription_id}) : null;
++      const monthlyCycle = sub.purchase_kind !== "lifetime" && normalizePaymentMethod(info.paymentMethod) === "pix_automatico" ? await recordPaidMonthlyCycle(admin,{...sub,user_id:userId},{chargeId:info.chargeId,subscriptionId:sub.validapay_subscription_id}) : null;
 +        if (!monthlyCycle) {
 +        await admin.from("subscriptions").update({
          status: "active",
          provider: "validapay",
--        payment_method: (info.paymentMethod ?? "pix").toString().toLowerCase(),
-+        payment_method: normalizePaymentMethod(info.paymentMethod),
-         validapay_charge_id: info.chargeId ?? sub.validapay_charge_id,
-         current_period_start: now.toISOString(),
-         current_period_end: addMonths(now, 1).toISOString(),
+         payment_method: (info.paymentMethod ?? "pix").toString().toLowerCase(),
+@@ -97,7 +103,9 @@ Deno.serve(async (req) => {
          ...(sub.purchase_kind === "lifetime" ? { ...lifetimePeriod, origin_paid_at: now.toISOString() } : {}),
          updated_at: now.toISOString(),
        }).eq("id", sub.id);
@@ -1223,16 +1522,17 @@
  
        console.log("subscription-sync-self: plano liberado sem webhook", { userId, plan: sub.plan });
        return json({ active: true, plan: sub.plan, lifetime: sub.purchase_kind === "lifetime", source: "gateway" });
+diff --git a/supabase/functions/validapay-checkout/assinaturaVencida.ts b/supabase/functions/validapay-checkout/assinaturaVencida.ts
+index 3253d440..718d2a10 100644
 --- a/supabase/functions/validapay-checkout/assinaturaVencida.ts
 +++ b/supabase/functions/validapay-checkout/assinaturaVencida.ts
-@@ -1,3 +1,6 @@
+@@ -1,3 +1,5 @@
 +import { normalizePaymentMethod } from "../_shared/validapayPaymentMethod.ts";
 +import { automaticDebitPending } from "../_shared/pixAutomaticoPolicy.ts";
-+import { existingInvoiceLink } from "../_shared/validapayPixAuto.ts";
  // Quem está com o plano mensal da ValidaPay vencido pode pagar de novo, desde que o
  // contrato antigo não possa gerar uma segunda cobrança. Regras aprovadas pelo dono em
  // 01/01/2027:
-@@ -22,13 +25,14 @@
+@@ -22,13 +24,14 @@ const CONTRATO_ENCERRADO = ["EXPIRED", "CANCELED", "CANCELLED"];
  const CONTRATO_ABERTO = ["PENDING", "TRIALING", "ACTIVE", "PAST_DUE", "DEFAULT"];
  
  export const COLUNAS_DA_ASSINATURA =
@@ -1248,7 +1548,7 @@
    purchase_kind: string | null;
    current_period_start: string | null;
    current_period_end: string | null;
-@@ -42,7 +46,8 @@
+@@ -42,7 +45,8 @@ type Contrato = {
    cancellation?: { immediate?: boolean } | null;
    billingCycles?: {
      cycle?: { status?: string; chargeId?: string; amount?: number; chargeDate?: string } | null;
@@ -1258,7 +1558,7 @@
      invoices?: { status?: string; paidAt?: string | null; charge?: { chargeId?: string } | null }[] | null;
    }[] | null;
  };
-@@ -52,7 +57,7 @@
+@@ -52,7 +56,7 @@ type Pagamento = { assinaturaId: string; chargeId: string | null; valor: number
  type Motivo = "pagamento_nao_registrado" | "cartao_aberto" | "nao_confirmada" | "indisponivel" | "pagamento_confirmado";
  export type Veredito =
    | { liberado: true }
@@ -1267,7 +1567,7 @@
  
  export const MENSAGENS: Record<Motivo, { status: 409 | 503; error: string }> = {
    pagamento_nao_registrado: {
-@@ -74,7 +79,7 @@
+@@ -74,7 +78,7 @@ export const MENSAGENS: Record<Motivo, { status: 409 | 503; error: string }> = {
    },
  };
  
@@ -1276,7 +1576,7 @@
    liberado: false, motivo, ...MENSAGENS[motivo], ...(plan ? { plan } : {}),
  });
  
-@@ -266,7 +271,7 @@
+@@ -266,10 +270,10 @@ async function registrarIncidente(admin: Admin, userId: string, p: Pagamento): P
  
  // ------------------------------------------------------------------- Decisão
  
@@ -1284,8 +1584,12 @@
 +type Exame = { checkoutUrl?: string; motivo?: Motivo; pagamentos: Pagamento[]; cancelar?: boolean };
  
  /** Só leitura: nada é cancelado enquanto outra assinatura vencida ainda puder bloquear. */
- async function examinar(admin: Admin, userId: string, email: string | undefined, s: Assinatura, agora: number): Promise<Exame> {
-@@ -292,9 +297,26 @@
+-async function examinar(admin: Admin, userId: string, email: string | undefined, s: Assinatura, agora: number): Promise<Exame> {
++async function examinar(admin: Admin, userId: string, email: string | undefined, s: Assinatura, agora: number, autoEnabled: boolean): Promise<Exame> {
+   const [avisos, consulta] = await Promise.allSettled([
+     pagamentosNosAvisos(admin, userId, email, s),
+     temContrato(s) ? consultarContrato(s) : Promise.resolve(null),
+@@ -292,9 +296,13 @@ async function examinar(admin: Admin, userId: string, email: string | undefined,
    if (encerrado(contrato)) return { pagamentos };
    if (!CONTRATO_ABERTO.includes(maiusculo(contrato.status))) return { motivo: "nao_confirmada", pagamentos };
    // O meio vem do contrato: subscriptions.payment_method nasce "pix" para todo mundo.
@@ -1293,29 +1597,31 @@
 -  if (meio === "CREDITCARD") return { motivo: "cartao_aberto", pagamentos };
 -  if (meio !== "PIX") return { motivo: "nao_confirmada", pagamentos };
 +  const meio = normalizePaymentMethod(contrato.paymentType);
-+  if (meio === "pix_automatico") {
-+    if (automaticDebitPending(contrato,agora)) return { motivo:"nao_confirmada",pagamentos };
-+    if (["PAST_DUE","DEFAULT"].includes(maiusculo(contrato.status))) {
-+      const checkoutUrl = await existingInvoiceLink(s.validapay_subscription_id!);
-+      return {motivo:"nao_confirmada",pagamentos,...(checkoutUrl ? {checkoutUrl} : {})};
-+    }
-+    // ACTIVE/PENDING automatic contracts may still debit: never cancel or open a second contract.
-+    return { motivo:"nao_confirmada",pagamentos };
++  if (meio === "pix_automatico" && autoEnabled) {
++    if (automaticDebitPending(contrato,agora)) return {motivo:"nao_confirmada",pagamentos};
++    return {motivo:"nao_confirmada",pagamentos}; // No invoice PUT; retain contract and direct to support.
 +  }
-+  if (meio === "credit_card") {
-+    if (["PAST_DUE","DEFAULT"].includes(maiusculo(contrato.status))) {
-+      try {
-+        const checkoutUrl = await existingInvoiceLink(s.validapay_subscription_id!);
-+        if (checkoutUrl) return {motivo:"cartao_aberto",pagamentos,checkoutUrl};
-+      } catch { /* Optional self-service invoice: preserve the published card-open block when unavailable. */ }
-+    }
-+    return { motivo: "cartao_aberto", pagamentos };
-+  }
++  if (meio === "credit_card") return {motivo:"cartao_aberto",pagamentos};
 +  if (meio !== "pix") return { motivo: "nao_confirmada", pagamentos };
    if (vencidaHa <= SUBSCRIPTION_GRACE_MS) return { pagamentos };
    // A ValidaPay já avisa que o cancelamento seria só agendado: não pede, porque não bastaria.
    if (contrato.cancellation?.immediate === false) return { motivo: "indisponivel", pagamentos };
-@@ -321,7 +343,11 @@
+@@ -306,7 +314,7 @@ async function examinar(admin: Admin, userId: string, email: string | undefined,
+  * `linhas` são as assinaturas active/trialing da pessoa, já lidas pelo checkout.
+  */
+ export async function conferirAssinaturasVencidas(
+-  admin: Admin, pessoa: { userId: string; email?: string }, linhas: Assinatura[], agora = Date.now(),
++  admin: Admin, pessoa: { userId: string; email?: string }, linhas: Assinatura[], agora = Date.now(), autoEnabled = false,
+ ): Promise<Veredito> {
+   const { userId, email } = pessoa;
+   const { validas, vencidas, semData } = separarAssinaturas(linhas, agora);
+@@ -316,12 +324,16 @@ export async function conferirAssinaturasVencidas(
+     return negar("pagamento_nao_registrado");
+   };
+   try {
+-    const exames = await Promise.all(vencidas.map((s) => examinar(admin, userId, email, s, agora)));
++    const exames = await Promise.all(vencidas.map((s) => examinar(admin, userId, email, s, agora, autoEnabled)));
+     const pagamentos = exames.flatMap((e) => e.pagamentos);
      if (pagamentos.length) return await emConferencia(pagamentos);
      const motivos = [...exames.map((e) => e.motivo), ...(semData.length ? ["nao_confirmada" as const] : [])];
      for (const motivo of ["cartao_aberto", "nao_confirmada", "indisponivel"] as const) {
@@ -1328,6 +1634,46 @@
      }
  
      const pagosNoFim: Pagamento[] = [];
+diff --git a/supabase/functions/validapay-checkout/assinaturaVencida_test.ts b/supabase/functions/validapay-checkout/assinaturaVencida_test.ts
+index 54c53b05..04f7541d 100644
+--- a/supabase/functions/validapay-checkout/assinaturaVencida_test.ts
++++ b/supabase/functions/validapay-checkout/assinaturaVencida_test.ts
+@@ -61,7 +61,7 @@ function montar(assinaturas: Linha[], contratos: Mundo["contratos"] = {}, extra:
+   mundo = {
+     contratos, chamadas: [], ...extra,
+     tabelas: {
+-      subscriptions: assinaturas, profiles: [{ user_id: UID, plano: "gratis" }], payment_incidents: [],
++      validapay_pix_auto_config: [{id:1,enabled:false}], subscriptions: assinaturas, profiles: [{ user_id: UID, plano: "gratis" }], payment_incidents: [],
+       validapay_webhook_events: [], plan_upgrade_requests: [], refund_requests: [], ...extra.tabelas,
+     },
+   };
+@@ -394,3 +394,24 @@ teste("aviso de cancelamento do contrato antigo nunca altera a assinatura nova",
+     if (i < 2) assertEquals(mundo.tabelas.profiles[0].plano, estado === "active" ? "base" : "gratis");
+   }
+ });
++
++// Same cases are also run against the untouched pre-Pix source in an isolated baseline tree.
++for (const method of ["PIX", "CREDIT_CARD"]) {
++ for (const scenario of ["primeiro pagamento","renovação","atraso"]) teste(`desligado comparação: ${method} ${scenario}`,async()=>{
++   const old = assinatura("compat",scenario==="atraso"?40:scenario==="renovação"?1:-30,{status:scenario==="primeiro pagamento"?"pending":"active",validapay_charge_id:null});
++   montar([old],{cha_compat:{chargeId:"cha_compat",status:"PAID",amount:39.9,paidAt:dias(0),paymentType:method}});
++   const res=await webhook(new Request("http://local/validapay-webhook?token=token-de-teste",{method:"POST",body:JSON.stringify({event:"payment.success",chargeId:"cha_compat",subscriptionId:"sub_compat",metadata:{velo_purchase_id:"compat",user_id:UID},currentCycle:{paymentMethod:method},status:"PAID"})}));
++   const body=await res.json();assertEquals(res.status,200,JSON.stringify(body));assertEquals(old.status,"active");assertEquals(Date.parse(old.current_period_end)>Date.now(),true);assertEquals(mundo.chamadas.some(c=>c.includes("payment-method")),false);
++ });
++ teste(`5 desligado comparação: falha ${method} com cs_ mantém past_due`,async()=>{
++   const old=assinatura("compat",1,{validapay_subscription_id:"cs_compat",payment_method:method.toLowerCase()});montar([old]);
++   const res=await webhook(new Request("http://local/validapay-webhook?token=token-de-teste",{method:"POST",body:JSON.stringify({event:"payment.failed",subscriptionId:"cs_compat",metadata:{velo_purchase_id:"compat",user_id:UID},status:"FAILED"})}));await res.text();assertEquals(res.status,200);assertEquals(old.status,"past_due");
++ });
++ teste(`8 desligado comparação: subscription.expired ${method} não corta período`,async()=>{
++  const old=assinatura("compat",-20,{payment_method:method.toLowerCase()});const original=structuredClone(old);montar([old]);
++  const res=await webhook(new Request("http://local/validapay-webhook?token=token-de-teste",{method:"POST",body:JSON.stringify({event:"subscription.expired",subscriptionId:"sub_compat",metadata:{velo_purchase_id:"compat",user_id:UID},status:"EXPIRED"})}));await res.text();assertEquals(old,original);assertEquals(mundo.chamadas.length,0);
++ });
++ teste(`7 desligado comparação: fatura vencida ${method} não usa PUT`,async()=>{
++  montar([assinatura("compat",5)],{sub_compat:contrato(method,"DEFAULT",{depoisDoDelete:"CANCELED"})});const res=await pagar();if(method==="PIX") liberou(res);else bloqueou(res,409,CARTAO);assertEquals(mundo.chamadas.some(c=>c.startsWith("PUT")),false);
++ });
++}
+diff --git a/supabase/functions/validapay-checkout/discounts.ts b/supabase/functions/validapay-checkout/discounts.ts
+index d288f9e3..e006321f 100644
 --- a/supabase/functions/validapay-checkout/discounts.ts
 +++ b/supabase/functions/validapay-checkout/discounts.ts
 @@ -1,7 +1,7 @@
@@ -1339,7 +1685,7 @@
    fromCycle: 1;
    toCycle: 1;
    durationMonths: 1;
-@@ -11,9 +11,9 @@
+@@ -11,9 +11,9 @@ export type CheckoutDiscount = {
   * A ValidaPay exige paymentMethod em cada desconto. Dois registros mantêm o
   * mesmo benefício no Pix e no cartão, somente na primeira cobrança.
   */
@@ -1351,16 +1697,18 @@
      type: "PERCENTAGE",
      value: percentOff,
      paymentMethod,
+diff --git a/supabase/functions/validapay-checkout/index.ts b/supabase/functions/validapay-checkout/index.ts
+index 38c19bf4..a4f1ce17 100644
 --- a/supabase/functions/validapay-checkout/index.ts
 +++ b/supabase/functions/validapay-checkout/index.ts
 @@ -1,3 +1,6 @@
-+import { recordPaidMonthlyCycle } from "../_shared/validapayCycle.ts";
++import { recordPaidMonthlyCycle, lookupAutomaticSessionPayment } from "../_shared/validapayCycle.ts";
 +import { normalizePaymentMethod, monthlyPaymentMethods } from "../_shared/validapayPaymentMethod.ts";
 +import { releaseBeforeProvider, reusePixOperation, pixAutoEnabled } from "../_shared/validapayPixAuto.ts";
  // Cria uma sessão de checkout da ValidaPay (assinatura recorrente) para o usuário logado.
  // A sessão é de uso único e retorna a URL hospedada da ValidaPay.
  import { createClient } from "npm:@supabase/supabase-js@2";
-@@ -112,6 +115,7 @@
+@@ -112,6 +115,7 @@ Deno.serve(async (req) => {
    let logCycle: string | null = null;
    let logPurchaseId: string | null = null;
    let pendingCreated = false;
@@ -1368,7 +1716,7 @@
    let stage: "before_pending" | "pending_insert" | "session_create" | "session_save" = "before_pending";
  
    try {
-@@ -141,6 +145,9 @@
+@@ -141,6 +145,9 @@ Deno.serve(async (req) => {
      const plan = String(body.plan ?? "").toLowerCase();
      logPlan = plan;
      const requestedCycle = String(body.cycle ?? "monthly").toLowerCase();
@@ -1378,7 +1726,7 @@
      if (!["monthly", "annual", "lifetime"].includes(requestedCycle)) return json({ error: "Ciclo inválido." }, 400);
      // O anual foi trocado pelo vitalício. Única exceção (pedido do dono, 02/12/2026):
      // a oferta de boas-vindas (cupom BOASVINDAS), para conta com menos de 48h que
-@@ -336,7 +343,7 @@
+@@ -336,7 +343,7 @@ Deno.serve(async (req) => {
          ...(discountSource === "referral" ? { referral_discount: "15", referral_id: referralId ?? "" } : {}),
        },
        // Desconto só na 1ª cobrança; a ValidaPay exige um registro por meio.
@@ -1387,7 +1735,7 @@
  
  
      };
-@@ -361,14 +368,15 @@
+@@ -361,14 +368,15 @@ Deno.serve(async (req) => {
        .from("subscriptions")
        .select(COLUNAS_DA_ASSINATURA)
        .eq("user_id", userId)
@@ -1405,20 +1753,34 @@
        .map((s) => ({ plan: String(s.plan ?? "").toLowerCase(), rank: PLAN_RANK[String(s.plan ?? "").toLowerCase()] ?? 0 }))
        .sort((a, b) => b.rank - a.rank)[0];
  
-@@ -407,16 +415,20 @@
+@@ -389,7 +397,7 @@ Deno.serve(async (req) => {
+ 
+     const { data: recentPendings } = await admin
+       .from("subscriptions")
+-      .select("id,plan,amount,purchase_kind,validapay_charge_id,validapay_subscription_id")
++      .select("id,plan,amount,purchase_kind,pix_auto_checkout,validapay_charge_id,validapay_subscription_id")
+       .eq("user_id", userId)
+       .eq("status", "pending")
+       .gte("created_at", new Date(Date.now() - 24 * 3600_000).toISOString())
+@@ -400,13 +408,16 @@ Deno.serve(async (req) => {
+       const reference = p.validapay_charge_id ?? p.validapay_subscription_id;
+       if (!reference) continue;
+       try {
+-        const info = await lookupPaymentStatus(reference);
++        let info = await lookupPaymentStatus(reference);
++          if (p.pix_auto_checkout && !isConfirmedPayment(info)) info = await lookupAutomaticSessionPayment(reference) ?? info;
+         if (!isConfirmedPayment(info) || !info) continue;
+         if (p.purchase_kind === "lifetime" && !lifetimePaymentMatches(Number(p.amount), info.amount)) continue;
+ 
          const now = new Date();
          const periodEnd = new Date(now);
          periodEnd.setMonth(periodEnd.getMonth() + 1);
-+        const monthlyCycle = p.purchase_kind !== "lifetime" ? await recordPaidMonthlyCycle(admin,{...p,user_id:userId},{chargeId:info.chargeId,subscriptionId:p.validapay_subscription_id}) : null;
++        const monthlyCycle = p.purchase_kind !== "lifetime" && normalizePaymentMethod(info.paymentMethod) === "pix_automatico" ? await recordPaidMonthlyCycle(admin,{...p,user_id:userId},{chargeId:info.chargeId,subscriptionId:p.validapay_subscription_id}) : null;
 +        if (!monthlyCycle) {
          await admin.from("subscriptions").update({
            status: "active",
            provider: "validapay",
--          payment_method: (info.paymentMethod ?? "pix").toString().toLowerCase(),
-+          payment_method: normalizePaymentMethod(info.paymentMethod),
-           validapay_charge_id: info.chargeId ?? p.validapay_charge_id,
-           current_period_start: now.toISOString(),
-           current_period_end: periodEnd.toISOString(),
+@@ -417,6 +428,8 @@ Deno.serve(async (req) => {
            ...(p.purchase_kind === "lifetime" ? lifetimePeriod : {}),
            updated_at: now.toISOString(),
          }).eq("id", p.id);
@@ -1427,12 +1789,12 @@
          await admin.from("profiles").update({ plano: p.plan }).eq("user_id", userId);
          // Só bloqueia se a cobrança confirmada for do mesmo plano (ou melhor).
          // Upgrade para um plano superior continua o fluxo normalmente.
-@@ -438,13 +450,21 @@
+@@ -438,14 +451,22 @@ Deno.serve(async (req) => {
      if (refreshedQuote.upgrade) return json({ ...refreshedQuote, error: "Encontramos seu plano pago. Confira a diferença antes de confirmar o upgrade." }, 409);
  
      // Última conferência antes de abrir o pagamento: pode cancelar o contrato Pix vencido.
 -    const vencidas = await conferirAssinaturasVencidas(admin, { userId, email }, activeSubs ?? []);
-+    const vencidas = await conferirAssinaturasVencidas(admin, { userId, email }, (activeSubs ?? []).filter(s=>s.status !== "past_due" || normalizePaymentMethod(s.payment_method) === "pix_automatico"));
++    const vencidas = await conferirAssinaturasVencidas(admin, { userId, email }, (activeSubs ?? []).filter(s=>s.status !== "past_due" || (autoEnabled && normalizePaymentMethod(s.payment_method) === "pix_automatico")), Date.now(), autoEnabled);
      if (!vencidas.liberado) {
        console.warn("validapay-checkout: assinatura vencida bloqueou o pagamento", { userId, motivo: vencidas.motivo });
        return json({
@@ -1440,27 +1802,28 @@
 +        ...(vencidas.checkoutUrl ? {url:vencidas.checkoutUrl,existingInvoice:true} : {}),
          ...(vencidas.motivo === "pagamento_confirmado" ? { alreadyActive: true, plan: vencidas.plan } : {}),
        }, vencidas.status);
-+    }
+     }
 +    logPurchaseId = purchaseId;
 +    if (autoEnabled) {
 +      const existing = await reusePixOperation(admin,userId,plan);
 +      if (existing) return json(existing.body,existing.status);
 +      const { data: reserved, error } = await admin.rpc("validapay_reserve_pix_operation", {p_user:userId,p_subscription:purchaseId,p_kind:"checkout"});
 +      if (error || !reserved) return json({error:"Já existe um pagamento ou autorização em andamento. Não abra outro pagamento.",code:"payment_in_progress"},409);
-     }
++    }
      stage = "pending_insert";
      logPurchaseId = purchaseId;
-@@ -454,7 +474,8 @@
+     const { error: pendingError } = await admin.from("subscriptions").insert({
+@@ -454,7 +475,8 @@ Deno.serve(async (req) => {
        plan,
        status: "pending",
        provider: "validapay",
 -      payment_method: "pix",
-+      payment_method: null,
++      payment_method: autoEnabled ? null : "pix",
 +      pix_auto_checkout: autoEnabled,
        amount: Math.round(baseAmount * (1 - discountPercent / 100) * 100) / 100,
        ...(discountPercent > 0 ? { discount_percent: discountPercent, original_amount: baseAmount } : {}),
        ...(referralId && discountSource === "referral" ? { referral_id: referralId } : {}),
-@@ -465,12 +486,17 @@
+@@ -465,12 +487,17 @@ Deno.serve(async (req) => {
      stage = "session_create";
      const session = await createCheckoutSession({
        ...basePayload,
@@ -1479,7 +1842,7 @@
      stage = "session_save";
      const { error: sessionError } = await admin.from("subscriptions")
        .update({ validapay_subscription_id: session.id }).eq("id", purchaseId);
-@@ -479,6 +505,9 @@
+@@ -479,6 +506,9 @@ Deno.serve(async (req) => {
      console.log("validapay-checkout: sessão criada", { userId, plan, cycle, sessionId: session.id });
      return json({ url: session.url, sessionId: session.id });
    } catch (err) {
@@ -1489,6 +1852,9 @@
      const message = err instanceof ValidaPayError
        ? `${err.message}`
        : err instanceof Error
+diff --git a/supabase/functions/validapay-pix-automatico/index.ts b/supabase/functions/validapay-pix-automatico/index.ts
+new file mode 100644
+index 00000000..14bb25dc
 --- /dev/null
 +++ b/supabase/functions/validapay-pix-automatico/index.ts
 @@ -0,0 +1,59 @@
@@ -1551,6 +1917,9 @@
 +    }, 503);
 +  }
 +});
+diff --git a/supabase/functions/validapay-pix-automatico/switch.ts b/supabase/functions/validapay-pix-automatico/switch.ts
+new file mode 100644
+index 00000000..fee99f44
 --- /dev/null
 +++ b/supabase/functions/validapay-pix-automatico/switch.ts
 @@ -0,0 +1,117 @@
@@ -1671,16 +2040,19 @@
 +    },
 +  };
 +}
+diff --git a/supabase/functions/validapay-webhook/index.ts b/supabase/functions/validapay-webhook/index.ts
+index 5e1fc82e..aceded3f 100644
 --- a/supabase/functions/validapay-webhook/index.ts
 +++ b/supabase/functions/validapay-webhook/index.ts
-@@ -1,3 +1,6 @@
+@@ -1,3 +1,7 @@
++import { pixAutomaticoAccessUntil } from "../_shared/pixAutomaticoPolicy.ts";
 +import { normalizePaymentMethod } from "../_shared/validapayPaymentMethod.ts";
 +import { recordPaidMonthlyCycle } from "../_shared/validapayCycle.ts";
 +import { recordPixAutoRetry } from "../_shared/validapayPixAuto.ts";
  // Webhook da ValidaPay.
  // URL pública: https://nqzpoioxvbqavrtphtoa.supabase.co/functions/v1/validapay-webhook
  //
-@@ -48,6 +51,9 @@
+@@ -48,6 +52,9 @@ const json = (body: unknown, status = 200) =>
    });
  
  type WebhookPayload = {
@@ -1690,7 +2062,43 @@
    event?: string;
    chargeId?: string;
    subscriptionId?: string;
-@@ -406,7 +412,7 @@
+@@ -67,7 +74,7 @@ type WebhookPayload = {
+ async function findSubscription(p: WebhookPayload) {
+   const purchaseId = typeof p.metadata?.velo_purchase_id === "string" ? p.metadata.velo_purchase_id : null;
+   if (purchaseId) {
+-    const { data } = await admin.from("subscriptions").select("id,user_id,plan,status,payment_method,cancel_at_period_end,cancelled_at,current_period_end,validapay_charge_id,validapay_subscription_id,referral_id,purchase_kind,amount").eq("id", purchaseId).eq("provider", "validapay").maybeSingle();
++    const { data } = await admin.from("subscriptions").select("id,user_id,plan,status,payment_method,cancel_at_period_end,cancelled_at,current_period_end,pix_auto_due_at,pix_auto_retry_at,validapay_charge_id,validapay_subscription_id,referral_id,purchase_kind,amount").eq("id", purchaseId).eq("provider", "validapay").maybeSingle();
+     if (data) return data;
+   }
+   const metaUser = (p.metadata?.user_id ?? p.metadata?.userId) as string | undefined;
+@@ -75,7 +82,7 @@ async function findSubscription(p: WebhookPayload) {
+   if (p.chargeId) {
+     const { data } = await admin
+       .from("subscriptions")
+-      .select("id,user_id,plan,status,payment_method,cancel_at_period_end,cancelled_at,current_period_end,validapay_charge_id,validapay_subscription_id,referral_id,purchase_kind,amount")
++      .select("id,user_id,plan,status,payment_method,cancel_at_period_end,cancelled_at,current_period_end,pix_auto_due_at,pix_auto_retry_at,validapay_charge_id,validapay_subscription_id,referral_id,purchase_kind,amount")
+       .eq("validapay_charge_id", p.chargeId)
+       .maybeSingle();
+     if (data) return data;
+@@ -83,7 +90,7 @@ async function findSubscription(p: WebhookPayload) {
+   if (p.subscriptionId) {
+     const { data } = await admin
+       .from("subscriptions")
+-      .select("id,user_id,plan,status,payment_method,cancel_at_period_end,cancelled_at,current_period_end,validapay_charge_id,validapay_subscription_id,referral_id,purchase_kind,amount")
++      .select("id,user_id,plan,status,payment_method,cancel_at_period_end,cancelled_at,current_period_end,pix_auto_due_at,pix_auto_retry_at,validapay_charge_id,validapay_subscription_id,referral_id,purchase_kind,amount")
+       .eq("validapay_subscription_id", p.subscriptionId)
+       .maybeSingle();
+     if (data) return data;
+@@ -91,7 +98,7 @@ async function findSubscription(p: WebhookPayload) {
+   if (metaUser) {
+     const { data } = await admin
+       .from("subscriptions")
+-      .select("id,user_id,plan,status,payment_method,cancel_at_period_end,cancelled_at,current_period_end,validapay_charge_id,validapay_subscription_id,referral_id,purchase_kind,amount")
++      .select("id,user_id,plan,status,payment_method,cancel_at_period_end,cancelled_at,current_period_end,pix_auto_due_at,pix_auto_retry_at,validapay_charge_id,validapay_subscription_id,referral_id,purchase_kind,amount")
+       .eq("user_id", metaUser)
+       .eq("provider", "validapay")
+       .order("created_at", { ascending: false })
+@@ -406,7 +413,7 @@ Deno.serve(async (req) => {
        }
      }
  
@@ -1699,11 +2107,11 @@
        await handleUpgradePayment(admin, canonicalChargeId, payload.subscriptionId)) {
        await admin.from("validapay_webhook_events").update({ processed: true, error: null, next_retry_at: null }).eq("id", eventRow.id);
        return json({ received: true, upgrade: true });
-@@ -418,6 +424,11 @@
+@@ -418,6 +425,11 @@ Deno.serve(async (req) => {
      const nowIso = now.toISOString();
  
      const activate = async () => {
-+      if (subscription.purchase_kind !== "lifetime" && await recordPaidMonthlyCycle(admin, subscription, {chargeId:canonicalChargeId,subscriptionId:payload.subscriptionId ?? subscription.validapay_subscription_id})) {
++      if (normalizePaymentMethod(payload.paymentType ?? payload.currentCycle?.paymentMethod ?? payload.paymentMethod ?? subscription.payment_method)==="pix_automatico" && subscription.purchase_kind !== "lifetime" && await recordPaidMonthlyCycle(admin, subscription, {chargeId:canonicalChargeId,subscriptionId:payload.subscriptionId ?? subscription.validapay_subscription_id})) {
 +        await syncPaidProfile(admin, subscription.user_id);
 +        await clearRefundCooldownAfterRepurchase(admin, subscription.user_id, subscription.id);
 +        return;
@@ -1711,30 +2119,23 @@
        const { error: activationError } = await admin
  
          .from("subscriptions")
-@@ -431,10 +442,7 @@
-             const raw =
-               (payload as { currentCycle?: { paymentMethod?: string } }).currentCycle?.paymentMethod ??
-               payload.paymentMethod;
--            const normalized = String(raw ?? "").toLowerCase().replace(/[^a-z]/g, "");
--            if (normalized === "creditcard" || normalized === "card") return "credit_card";
--            if (normalized === "pix") return "pix";
--            return subscription.payment_method ?? "pix";
-+            return normalizePaymentMethod(raw ?? payload.paymentType) ?? subscription.payment_method;
-           })(),
-           validapay_charge_id: canonicalChargeId ?? subscription.validapay_charge_id ?? undefined,
-           validapay_subscription_id: payload.subscriptionId ?? subscription.validapay_subscription_id ?? undefined,
-@@ -613,8 +621,30 @@
+@@ -613,8 +625,35 @@ Deno.serve(async (req) => {
          }
          break;
        }
 +      case "charge.created":
-+        if (!await recordPixAutoRetry(admin, subscription, payload)) return await fail("unhandled_event:charge.created");
-+        break;
++        return await fail("unhandled_event:charge.created");
 +      case "subscription.expired": {
++        if (normalizePaymentMethod(subscription.payment_method)!=="pix_automatico") return await fail("unhandled_event:subscription.expired");
 +        if (!subscription.validapay_subscription_id?.startsWith("sub_")) return await fail("expiry_contract_missing");
 +        const raw = await validaPayFetch<Record<string,unknown>>(`/v1/subscriptions/${encodeURIComponent(subscription.validapay_subscription_id)}`,{method:"GET",scope:"subscriptions/read"});
-+        const c = (raw.data && typeof raw.data === "object" ? raw.data : raw) as {status?:string};
++        const c = (raw.data && typeof raw.data === "object" ? raw.data : raw) as {status?:string;paymentType?:string};
++        if (normalizePaymentMethod(c.paymentType)!=="pix_automatico") return await fail("unhandled_event:subscription.expired");
 +        if (c.status !== "EXPIRED") return await fail("expiry_provider_unconfirmed");
++        if (preservesPaidAccess(subscription,false,Date.now())) break;
++        const paidEnd=Date.parse(subscription.current_period_end??"");
++        const until=pixAutomaticoAccessUntil(subscription) ?? paidEnd+3*86400000;
++        if(Number.isFinite(until)&&Date.now()<=until) break;
 +        await setStatus("expired",true);
 +        break;
 +      }
@@ -1755,7 +2156,7 @@
          break;
  
        case "subscription.canceled":
-@@ -636,6 +666,7 @@
+@@ -636,6 +675,7 @@ Deno.serve(async (req) => {
          break;
        }
        case "subscription.trial":

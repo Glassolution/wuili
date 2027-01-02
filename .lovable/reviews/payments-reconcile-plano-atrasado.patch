@@ -1,0 +1,97 @@
+diff --git a/supabase/functions/_shared/paidMonthlyPeriod.ts b/supabase/functions/_shared/paidMonthlyPeriod.ts
+new file mode 100644
+index 00000000..e7293b1d
+--- /dev/null
++++ b/supabase/functions/_shared/paidMonthlyPeriod.ts
+@@ -0,0 +1,12 @@
++/** A month paid after effective access ended starts on paidAt, not the overdue invoice date. */
++export function monthAfter(start: string): string {
++ const d=new Date(start); if(!Number.isFinite(d.getTime())) throw new Error("paid_cycle_date_missing");
++ const day=d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth()+1);
++ const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate(); d.setUTCDate(Math.min(day,last)); return d.toISOString();
++}
++export function paidMonthlyPeriod(paidAt: string, cycleStart?: string|null, accessUntil?: number|null) {
++ const paid=Date.parse(paidAt); if(!Number.isFinite(paid)) throw new Error("paid_cycle_date_missing");
++ const cycle=Date.parse(cycleStart??"");
++ const start=Number.isFinite(cycle)&&accessUntil!=null&&paid<=accessUntil ? new Date(cycle).toISOString() : new Date(paid).toISOString();
++ return {start,end:monthAfter(start)};
++}
+diff --git a/supabase/functions/payments-reconcile/index.ts b/supabase/functions/payments-reconcile/index.ts
+index f1a0fb9c..b0acc6fe 100644
+--- a/supabase/functions/payments-reconcile/index.ts
++++ b/supabase/functions/payments-reconcile/index.ts
+@@ -6,6 +6,7 @@
+ //     travadas em "pending" há mais de alguns minutos, em vez de esperar o
+ //     webhook, e ativa o acesso se o pagamento já foi confirmado no gateway.
+ //  3) Roda a detecção/estorno automático de cobranças duplicadas.
++import { paidMonthlyPeriod } from "../_shared/paidMonthlyPeriod.ts";
+ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+ import { processProviderCancellation } from "../_shared/providerCancellation.ts";
+ import { auditProviderCancellations } from "../_shared/providerCancellationAudit.ts";
+@@ -263,7 +264,7 @@ Deno.serve(async (req) => {
+ });
+ 
+ /** Ativa a assinatura correspondente a uma cobrança já confirmada no gateway. */
+-async function activateFromReference(
++export async function activateFromReference(
+   // deno-lint-ignore no-explicit-any -- cliente Supabase tipado em runtime
+   admin: any,
+   ref: {
+@@ -280,7 +281,7 @@ async function activateFromReference(
+   // A cobrança pode não estar gravada na assinatura ainda (o checkout guarda
+   // só a sessão cs_...). Por isso tentamos, em ordem: cobrança, assinatura do
+   // gateway e, por fim, a última assinatura do usuário indicado no evento.
+-  const cols = "id,user_id,plan,status,amount,purchase_kind,cancel_at_period_end,cancelled_at,current_period_end";
++  const cols = "id,user_id,plan,status,amount,purchase_kind,cancel_at_period_end,cancelled_at,current_period_start,current_period_end,updated_at,validapay_charge_id";
+   const byField = async (field: string, value: string) => {
+     const { data } = await admin
+       .from("subscriptions").select(cols).eq(field, value)
+@@ -305,19 +306,26 @@ async function activateFromReference(
+     if (!isConfirmedPayment(info) || !lifetimePaymentMatches(Number(sub.amount), info?.amount ?? null)) return false;
+   }
+ 
+-  if (sub.status !== "active") {
++  // Missing/older paidAt cannot prove a new cycle. A repeated event cannot extend access again.
++  const paid = Date.parse(ref.paidAt ?? "");
++  const recorded = Date.parse(sub.current_period_start ?? "");
++  const end = Date.parse(sub.current_period_end ?? "");
++  const renewal = Number.isFinite(paid) && (!Number.isFinite(recorded) || paid > recorded) && ref.chargeId !== sub.validapay_charge_id;
++  if (sub.status !== "active" || (sub.purchase_kind !== "lifetime" && renewal)) {
+     const now = new Date();
+-    const { error: activationError } = await admin.from("subscriptions").update({
++    const period = paidMonthlyPeriod(ref.paidAt ?? now.toISOString(), sub.current_period_end, Number.isFinite(end) ? end + 3 * 86400000 : null);
++    const { data: activated, error: activationError } = await admin.from("subscriptions").update({
+       status: "active",
+       provider: "validapay",
+       validapay_charge_id: ref.chargeId ?? undefined,
+       validapay_subscription_id: ref.subscriptionId ?? undefined,
+-      current_period_start: now.toISOString(),
+-      current_period_end: addMonths(now, 1).toISOString(),
++      current_period_start: period.start,
++      current_period_end: period.end,
+       ...(sub.purchase_kind === "lifetime" ? { ...lifetimePeriod, origin_paid_at: now.toISOString() } : {}),
+       updated_at: now.toISOString(),
+-    }).eq("id", sub.id);
++    }).eq("id", sub.id).eq("status", sub.status).eq("updated_at", sub.updated_at).select("id");
+     if (activationError) throw new Error(`retry_activation:${activationError.message}`);
++    if (!activated?.length) throw new Error("retry_activation_conflict");
+     await admin.from("profiles").update({ plano: sub.plan }).eq("user_id", sub.user_id);
+   }
+   usersToAudit.add(sub.user_id);
+diff --git a/supabase/functions/payments-reconcile/paidPeriodRevision_test.ts b/supabase/functions/payments-reconcile/paidPeriodRevision_test.ts
+new file mode 100644
+index 00000000..30a3a065
+--- /dev/null
++++ b/supabase/functions/payments-reconcile/paidPeriodRevision_test.ts
+@@ -0,0 +1,11 @@
++import {assertEquals} from "jsr:@std/assert";
++const serve=Deno.serve;Object.defineProperty(Deno,"serve",{configurable:true,writable:true,value:()=>{}});
++const {activateFromReference}=await import("./index.ts");Object.defineProperty(Deno,"serve",{configurable:true,writable:true,value:serve});
++// deno-lint-ignore no-explicit-any -- fluent DB fixture, no network or credentials.
++function fixture(sub:any){const writes:Record<string,unknown>[]=[];const db:any={from:(table:string)=>{let patch:Record<string,unknown>|null=null;const q={select:()=>q,eq:()=>q,order:()=>q,limit:()=>q,in:()=>q,maybeSingle:async()=>({data:null,error:null}),update:(v:Record<string,unknown>)=>{patch=v;return q;},then:(resolve:(v:unknown)=>void)=>{if(patch){if(table==="subscriptions"){writes.push(patch);Object.assign(sub,patch);}resolve({data:[{id:sub.id}],error:null});}else resolve({data:table==="subscriptions"?[sub]:[],error:null});}};return q;}};return {db,writes};}
++const baseline=()=>({id:"local",user_id:"fixture",plan:"base",provider:"validapay",status:"active",purchase_kind:"recurring",current_period_start:"2026-11-05T00:00:00Z",current_period_end:"2026-12-05T00:00:00Z",validapay_charge_id:"cha_old",updated_at:"2026-11-05T00:00:00Z"});
++for(const [name,paidAt,start,end] of [["atraso após acesso","2027-01-10","2027-01-10","2027-02-10"],["em dia","2026-12-05","2026-12-05","2027-01-05"],["atraso na tolerância","2026-12-07","2026-12-05","2027-01-05"]]) Deno.test(`reconcile separado: ${name}`,async()=>{
++ const f=fixture(baseline());assertEquals(await activateFromReference(f.db,{chargeId:"cha_new",subscriptionId:null,amount:39.9,paidAt},new Set()),true);assertEquals(f.writes[0].current_period_start,new Date(start).toISOString());assertEquals(f.writes[0].current_period_end,new Date(end).toISOString());
++ const n=f.writes.length;await activateFromReference(f.db,{chargeId:"cha_new",subscriptionId:null,amount:39.9,paidAt},new Set());assertEquals(f.writes.length,n);
++});
++Deno.test("reconcile separado: pagamento antigo não avança ativo",async()=>{const f=fixture(baseline());await activateFromReference(f.db,{chargeId:"cha_older",subscriptionId:null,amount:39.9,paidAt:"2026-10-05"},new Set());assertEquals(f.writes.length,0);});

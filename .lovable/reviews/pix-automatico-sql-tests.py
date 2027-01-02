@@ -89,4 +89,11 @@ class PixSQL(unittest.TestCase):
   self.cur.execute("UPDATE subscriptions SET status='active',payment_method='pix',current_period_end=now()-interval '4 days' WHERE id=%s",(self.id,));self.assertEqual(self.one('SELECT situacao FROM assinatura_situacao(%s)',(self.user,)),'encerrada')
  def test_paid_operation_completes_without_second_checkout(self):
   self.assertTrue(self.one("SELECT validapay_reserve_pix_operation(%s,%s,'checkout')",(self.user,self.id)));self.paid();self.assertEqual(self.one('SELECT state FROM validapay_pix_operations WHERE subscription_id=%s',(self.id,)),'completed')
+ def test_failed_without_retry_reports_failure(self):
+  self.paid();self.one("SELECT validapay_record_pix_retry(%s,'2027-02-02','2027-02-02',NULL)",(self.id,))
+  self.assertEqual(self.one('SELECT motivo FROM assinatura_situacao(%s)',(self.user,)),'pagamento_falhou_pix_automatico')
+  self.assertTrue(self.one('SELECT pix_auto_failed FROM subscriptions WHERE id=%s',(self.id,)))
+ def test_payment_clears_failed_notice(self):
+  self.paid();self.one("SELECT validapay_record_pix_retry(%s,'2027-02-02','2027-02-02',NULL)",(self.id,));self.paid('cha_after_failure','2027-02-03','2027-03-03')
+  self.assertFalse(self.one('SELECT pix_auto_failed FROM subscriptions WHERE id=%s',(self.id,)))
 if __name__=='__main__':unittest.main(verbosity=2)

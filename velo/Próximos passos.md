@@ -5,12 +5,14 @@ atualizado: 2027-01-02
 > **01/12/2026: Velo v2 publicada na `main`** (merge `e48529605`, pedido do dono). A v2 ficou como base, então a volta da main para `d3129bb` (Lucas, 29/11) **não** vale mais; por cima entraram tudo o que a main ganhou depois (Utmify, `visitor_origins`/origem entre navegadores, conferência de anúncios, prévia de variações, 1ª compra no webhook) e as escolhas da volta (contato nos reembolsos, opções da fornecedora, guia pós-venda, Ver tutorial). Falta no Supabase: publicar as functions da v2 (`validapay-checkout`, `funil-numeros --no-verify-jwt`, `atlas-search`, `atlas-chat`, `support-chat`, `support-assistant`, `generate-product-image`, `generate-store-banner`, `ml-publish`, `admin-sandbox-subscription`), conferir os preços da ValidaPay (`VALIDAPAY_PRICE_BASE` = R$ 49,90, `VALIDAPAY_PRICE_PRO` = R$ 89,90; o voucher de 44,4939% só dá R$ 49,90 em cima de R$ 89,90) e as URLs de retorno do Auth.
 # Próximos passos
 
-## Pix Automático — etapa 1, não publicado
-- [x] Preparar relatório, patch e SQL isolados; 134 testes locais passaram. Ver [[Assinatura e checkout]].
-- [ ] Confirmar sandbox, primeiro QR, régua e cancelamento no banco com ValidaPay; dono informou não ter credenciais de sandbox.
-- [ ] Confirmar URL de adesão/enum Utmify e aprovar teto de acesso antes de publicar. Visual fica com Claude.
-- [ ] Publicar apenas após "pode publicar" desta etapa; nenhuma função/migration/conta de produção alterada.
-
+## Pix Automático — preparação revisada, NÃO aprovado
+- [x] Corrigir os dez itens da revisão do dono; entregar dois patches (reconciliação independente + automático por cima), SQL local, relatório/ordem/reversão e testes. 182 testes finais passaram; 41 casos também passaram na base e 4 apenas com o patch independente. Ver [[Assinatura e checkout]].
+- [x] Remover PUT para buscar fatura, devolver link/plano da sessão aberta, normalizar status e limpar pendências com paginação sem liberar operações incertas.
+- [ ] Confirmar sandbox, primeiro QR, régua/revogação no banco e URL de adesão com ValidaPay; dono não tem credenciais de sandbox.
+- [ ] Confirmar se existe encerramento de sessão e recuperação de fatura SOMENTE por leitura; sem confirmação, manter sessão/link original e suporte.
+- [ ] Confirmar Utmify e alinhar visual com Claude; textos atuais de src não mudam nesta revisão.
+- [ ] Aprovar a política de acesso: teto de 10 dias NÃO aprovado; não implantar SQL/patch até decisão e aprovação nova.
+- [ ] Validar git apply --check em ambiente que permita o comando (bloqueado aqui); aplicação isolada/dry-run/bytes já conferidos. Nada publicado/aplicado em produção.
 
 ## Painel só com plano pago (desfeito em 01/01/2027) → [[Painel só com plano pago]]
 - [x] Publicar no site a volta do painel aberto (01/01/2027).

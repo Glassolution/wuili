@@ -1,9 +1,22 @@
 {
-  "base_commit": "23af913ecd058cebddbde73ee1c3b1bd957c34bd",
+  "base_commit": "18a416aa77cb7a20c1478c00752b4145082f0151",
+  "application_order": [
+    "payments-reconcile-plano-atrasado.patch",
+    "pix-automatico-etapa-1.patch"
+  ],
+  "separate_files": [
+    "supabase/functions/_shared/paidMonthlyPeriod.ts",
+    "supabase/functions/payments-reconcile/index.ts",
+    "supabase/functions/payments-reconcile/paidPeriodRevision_test.ts"
+  ],
   "files": [
+    "supabase/functions/_shared/assinaturaFim.ts",
     "supabase/functions/_shared/monthlyRenewal.ts",
     "supabase/functions/_shared/pixAutomaticoPolicy.ts",
+    "supabase/functions/_shared/pixAutomaticoRevision_test.ts",
     "supabase/functions/_shared/pixAutomatico_test.ts",
+    "supabase/functions/_shared/pixCleanupRevision_test.ts",
+    "supabase/functions/_shared/pixFirstPaymentRevision_test.ts",
     "supabase/functions/_shared/planUpgrade.ts",
     "supabase/functions/_shared/subscriptionAccess.ts",
     "supabase/functions/_shared/subscriptionAccessPolicy.ts",
@@ -19,6 +32,7 @@
     "supabase/functions/payments-reconcile/index.ts",
     "supabase/functions/subscription-sync-self/index.ts",
     "supabase/functions/validapay-checkout/assinaturaVencida.ts",
+    "supabase/functions/validapay-checkout/assinaturaVencida_test.ts",
     "supabase/functions/validapay-checkout/discounts.ts",
     "supabase/functions/validapay-checkout/index.ts",
     "supabase/functions/validapay-pix-automatico/index.ts",
@@ -50,6 +64,7 @@
     "generate-store-banner",
     "ml-connect",
     "ml-publish",
+    "ml-sync-stock",
     "ml-update-listing",
     "mp-webhook",
     "payments-reconcile",
@@ -65,6 +80,11 @@
     "validapay-refund-status",
     "validapay-webhook"
   ],
-  "patch_sha256": "5f46a84c6b75eccdfaf799c63add8b63510f3edc4ba19b514a2202b0908be138",
-  "sql_sha256": "fd4aed90cbac1f71874d595ec9f367c0268f145b85f99e0afb7e55c44b7c30ed"
+  "not_approved": true,
+  "git_apply_check": "blocked_by_environment",
+  "checksums": {
+    "payments-reconcile-plano-atrasado.patch": "c636ade6730152659932425ae3b4848fd029824955348cb9d72ae2b29e8783cf",
+    "pix-automatico-etapa-1.patch": "5370929510d0f5336eea50e1350aca92fb07ec9f646f03c1b14d15ff3eedc41d",
+    "pix-automatico-etapa-1.sql": "c202d9544793eff0f8664ce5e6e75a639980a3ef0284ae9e6405bfcf94ac025c"
+  }
 }

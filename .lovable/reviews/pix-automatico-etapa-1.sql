@@ -25,6 +25,7 @@ REVOKE ALL ON public.validapay_pix_operations FROM anon,authenticated;
 ALTER TABLE public.validapay_pix_operations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.subscriptions ADD COLUMN pix_auto_due_at timestamptz,
  ADD COLUMN pix_auto_retry_at timestamptz, ADD COLUMN pix_auto_event_at timestamptz,
+ ADD COLUMN pix_auto_failed boolean NOT NULL DEFAULT false,
  ADD COLUMN pix_auto_checkout boolean NOT NULL DEFAULT false;
 CREATE FUNCTION public.validapay_reserve_pix_operation(p_user uuid,p_subscription uuid,p_kind text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
@@ -46,7 +47,7 @@ BEGIN
    s.status IN ('cancelled','canceled','refunded','refunded_duplicate','cancel_scheduled') OR
    coalesce(s.cancel_at_period_end,false) OR s.cancelled_at IS NOT NULL THEN RAISE EXCEPTION 'paid_cycle_blocked'; END IF;
  IF p_charge IS NULL OR p_charge NOT LIKE 'cha_%' OR p_amount IS NULL OR p_amount<=0 OR p_paid_at IS NULL OR
-    p_start IS NULL OR p_end IS NULL OR p_end<=p_start OR p_method NOT IN ('pix','pix_automatico','credit_card','boleto')
+    p_start IS NULL OR p_end IS NULL OR p_end<=p_start OR p_method <> 'pix_automatico'
     THEN RAISE EXCEPTION 'paid_cycle_invalid'; END IF;
  IF p_provider_subscription IS NOT NULL AND s.validapay_subscription_id LIKE 'sub_%' AND s.validapay_subscription_id<>p_provider_subscription
    THEN RAISE EXCEPTION 'paid_cycle_contract_mismatch'; END IF;
@@ -62,7 +63,7 @@ BEGIN
  IF changed THEN
    UPDATE subscriptions SET status='active',payment_method=p_method,validapay_charge_id=p_charge,
      validapay_subscription_id=coalesce(p_provider_subscription,validapay_subscription_id), amount=p_amount,
-     current_period_start=p_start,current_period_end=p_end,pix_auto_due_at=NULL,pix_auto_retry_at=NULL,
+     current_period_start=p_start,current_period_end=p_end,pix_auto_due_at=NULL,pix_auto_retry_at=NULL,pix_auto_failed=false,
      pix_auto_event_at=greatest(p_paid_at,pix_auto_event_at),updated_at=now() WHERE id=p_subscription;
  END IF;
  UPDATE validapay_pix_operations SET state='completed' WHERE subscription_id=p_subscription AND (kind='checkout' OR p_method='pix_automatico');
@@ -79,7 +80,7 @@ BEGIN
  s.current_period_end IS NULL OR s.status NOT IN ('active','past_due') OR
  coalesce(s.cancel_at_period_end,false) OR s.cancelled_at IS NOT NULL OR p_event_at IS NULL OR
  p_event_at<=coalesce(s.pix_auto_event_at,'-infinity') THEN RETURN false; END IF;
- UPDATE subscriptions SET payment_method='pix_automatico',pix_auto_due_at=p_due_at,pix_auto_retry_at=p_retry_at,
+ UPDATE subscriptions SET payment_method='pix_automatico',pix_auto_failed=true,pix_auto_due_at=p_due_at,pix_auto_retry_at=p_retry_at,
  pix_auto_event_at=p_event_at,updated_at=now() WHERE id=p_subscription;
  RETURN true;
 END $$;
@@ -99,7 +100,7 @@ RETURNS TABLE (user_id uuid, situacao text, termina_em timestamptz, motivo text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   WITH base AS (
     SELECT s.user_id, lower(s.status) st, s.current_period_end fim, s.purchase_kind = 'lifetime' vitalicio,
-           coalesce(s.provider, '') provedor, s.updated_at,
+           coalesce(s.provider, '') provedor, s.updated_at, s.pix_auto_failed,
            s.provider='validapay' AND s.purchase_kind IS DISTINCT FROM 'lifetime' AND lower(coalesce(s.payment_method,''))='pix_automatico' auto_pix,
            public.validapay_pix_auto_ate(s.current_period_end,s.pix_auto_due_at,s.pix_auto_retry_at) auto_ate,
            coalesce(lower(s.payment_method), '') = 'pix' AND s.provider = 'validapay' AND s.purchase_kind IS DISTINCT FROM 'lifetime' pix,
@@ -134,6 +135,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
       END ate,
       CASE
         WHEN reembolsada OR st IN ('refunded', 'refunded_duplicate') THEN 'reembolso'
+        WHEN auto_pix AND pix_auto_failed THEN 'pagamento_falhou_pix_automatico'
         WHEN st IN ('past_due', 'cancelled_unpaid', 'pending_regularization') THEN 'pagamento_falhou'
         WHEN st IN ('cancel_scheduled', 'cancelled', 'canceled') THEN 'cancelou'
         ELSE 'expirou'
