@@ -2,7 +2,7 @@
 
 Todos os testes financeiros usam dados fictícios e rede interceptada. SQL somente em PostgreSQL local (127.0.0.1:55433); não usa Lovable Cloud.
 
-## Verificação desta revisão: 174 aprovados, zero falhas
+## Verificação desta revisão: 176 aprovados, zero falhas
 - 131 Deno: suíte anterior de 111 mais 20 novos casos para oferta desligada/ilegível, corpo completo, operação existente, retry legado, sync-self, past_due e oferta ligada.
 - 42 Vitest: os seis arquivos de ciclo/segurança foram repetidos e passaram.
 - 3 Python: formato e hashes dos patches finais.

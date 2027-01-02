@@ -8,7 +8,7 @@ atualizado: 2027-01-02
 ## Aprovação parcial de pagamentos — 02/01/2027
 - [x] Patch separado autorizado e SHA-1 conferido; quatro testes e deno check em cópia isolada passaram.
 - [ ] Publicar somente payments-reconcile e acompanhar duas execuções: bloqueado pela impossibilidade de salvar a versão publicada e verify_jwt para reversão. Não houve deploy.
-- [x] Contar últimos 60 dias: 2 eventos repetidos mensais PAID, 0 com assinatura local/comparáveis. Sem acesso e validade não mensuráveis nesses registros; sem correção de dados.
+- [x] Recontar às 13:10 UTC: 1 evento de pagamento repetido com evidência PAID, 0 com assinatura mensal local; notificações de cancelamento excluídas. Sem acesso e validade não mensuráveis; sem correção de dados.
 - [x] Revisar oferta desligada no patch automático: corpos completos idênticos, configuração ilegível desliga sem derrubar Pix/cartão, operação existente impede nova cobrança; retry e sync-self legados mantidos. 176 testes passaram; revisão independente em past_due corrigida e comparada com a base.
 - [ ] Pix Automático, SQL e limite de 10 dias continuam sem aprovação; nenhuma implantação automática.
 

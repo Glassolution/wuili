@@ -56,3 +56,11 @@ A main executável e todas as funções publicadas ficaram intactas. O pacote n�
 
 ### Revisão independente desta revisão
 Apontou uma falha alta: a inclusão de past_due para Pix/cartão estava diferente da base. Corrigida na preparação: oferta desligada consulta somente active/trialing; ligada, past_due só entra para método automático nas duas conferências. Três testes da base comprovam que Pix/cartão em past_due continuam podendo abrir pagamento, com período futuro ou vencido, sem consultar/cancelar o contrato antigo. Os 131 testes Deno finais e deno check passaram após a correção. Sem segunda revisão independente, conforme orientação da ferramenta.
+
+
+## Nova conferência — 02/01/2027, a partir de 13:10 UTC
+- SHA-1 autorizado permanece 0812d729000525bfa787c27155161855f6c557bf. Novo download da função publicada falhou por ausência de autenticação do CLI. Sem backup remoto/verify_jwt confirmado, não apliquei à main nem publiquei; acompanhamento pós-publicação não iniciado.
+- Patch separado reaplicou limpo em cópia isolada: 4 testes e deno check passaram. Patch automático aplicado somente nessa cópia: 131 testes Deno passaram; 3 testes de formato/hash passaram. Não repeti Vitest nem SQL nesta conferência.
+- Contagem atual de 60 dias: 1 evento de pagamento reprocessado com evidência PAID (status do evento OU payload.status OU currentCycle.status), 0 com assinatura mensal local, 1 sem vínculo. Inclui payment.success, oneoff.payment.success, subscription.activated e subscription.renewed; exclui notificações de cancelamento mesmo quando carregam um ciclo anterior PAID. Há 5 notificações de cancelamento com ciclo PAID, que não são novos eventos de pagamento. Esta consulta substitui a contagem anterior de 2 para este critério explícito, não afirma mudança nos pagamentos.
+- Quantos não avançaram o período e quantos estão sem acesso: não mensurável, porque não há assinatura local comparável nem snapshot do período na tentativa. Proposta permanece somente leitura: não recriar contas nem reenfileirar órfãos; preparar lista de casos vinculados com cobrança confirmada e snapshot antes de pedir autorização para qualquer correção.
+- Pix Automático e SQL continuam não aprovados; teto de 10 dias não aprovado. Artefatos mantidos sem modificação dos patches.

@@ -54,3 +54,8 @@ Ver também: [[ValidaPay]], [[Planos e preços]], [[Tabelas - Assinaturas e paga
 - Teto de 10 dias continua NÃO aprovado. Detalhes e contagem: `.lovable/reviews/pix-automatico-aprovacao-parcial.md`.
 
 - Revisão independente desta rodada: diferença alta em past_due corrigida no patch; três casos confirmados também na base. 176 testes da revisão passaram (131 Deno, 42 Vitest, 3 formato), mais quatro execuções independentes e nove comparações com a base. Nenhuma segunda revisão; nada publicado.
+
+## Revalidação da aprovação parcial — 02/01/2027, 13:10 UTC
+- Download remoto novamente recusado: publicação de payments-reconcile permanece bloqueada pelo backup/verify_jwt exigidos. Nenhuma função executável alterada, nenhum deploy ou SQL.
+- Quatro testes separados e deno check passaram em cópia isolada; 131 testes Deno do conjunto preparado e 3 testes de formato/hash passaram novamente. Patches mantiveram seus hashes.
+- Consulta atual dos últimos 60 dias, apenas eventos de pagamento reprocessados com PAID em qualquer campo de evidência: 1 evento, 0 com assinatura mensal local, 1 sem vínculo. Cinco notificações de cancelamento com ciclo PAID são excluídas. Substitui o total anterior de 2 para este critério explícito; não é medida de pessoas prejudicadas. Sem avanço de período/sem acesso continuam não mensuráveis. Proposta de correção histórica aguarda autorização; Pix Automático, SQL e teto de 10 dias não aprovados.
