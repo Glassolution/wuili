@@ -29,9 +29,18 @@ export async function uploadSupportAttachment(params: {
   return path;
 }
 
-/** Renderiza um anexo privado do ticket usando URL assinada. */
-const SupportAttachment = ({ path }: { path: string }) => {
-  const [url, setUrl] = useState<string | null>(null);
+type Props = {
+  path: string;
+  /** O chat do Tilo usa o mesmo visual com o bucket dele. */
+  bucket?: string;
+  alt?: string;
+  /** Prévia local de uma foto recém-enviada: dispensa a URL assinada. */
+  urlInicial?: string | null;
+};
+
+/** Renderiza um anexo privado (ticket ou chat do Tilo) usando URL assinada. */
+const SupportAttachment = ({ path, bucket = SUPPORT_BUCKET, alt = "Anexo enviado no ticket de suporte", urlInicial = null }: Props) => {
+  const [url, setUrl] = useState<string | null>(urlInicial);
   const [failed, setFailed] = useState(false);
   /** Visualizador em tela cheia — a imagem abre aqui, não numa aba nova. */
   const [ampliada, setAmpliada] = useState(false);
@@ -46,10 +55,11 @@ const SupportAttachment = ({ path }: { path: string }) => {
   }, [ampliada]);
 
   useEffect(() => {
+    if (urlInicial) return;
     let cancelled = false;
     (async () => {
       const { data, error } = await supabase.storage
-        .from(SUPPORT_BUCKET)
+        .from(bucket)
         .createSignedUrl(path, 60 * 60);
       if (cancelled) return;
       if (error || !data?.signedUrl) setFailed(true);
@@ -58,7 +68,7 @@ const SupportAttachment = ({ path }: { path: string }) => {
     return () => {
       cancelled = true;
     };
-  }, [path]);
+  }, [path, bucket, urlInicial]);
 
   if (failed) {
     return (
@@ -87,7 +97,7 @@ const SupportAttachment = ({ path }: { path: string }) => {
       >
         <img
           src={url}
-          alt="Anexo enviado no ticket de suporte"
+          alt={alt}
           loading="lazy"
           className="max-h-[240px] w-auto max-w-full cursor-zoom-in rounded-lg border border-black/10 object-cover dark:border-white/10"
         />
@@ -115,7 +125,7 @@ const SupportAttachment = ({ path }: { path: string }) => {
             {/* O clique na própria imagem não fecha, só o clique no fundo. */}
             <img
               src={url}
-              alt="Anexo enviado no ticket de suporte"
+              alt={alt}
               onClick={(e) => e.stopPropagation()}
               className="max-h-[90vh] max-w-[90vw] rounded-lg object-contain"
             />

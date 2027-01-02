@@ -32,6 +32,9 @@ import VideoTutorialModal from "@/components/dashboard/VideoTutorialModal";
 import { TUTORIAL_CONTA_VENDEDOR } from "@/lib/tutorialMercadoLivre";
 import { TILO_CREATE_ACTIONS } from "@/lib/tiloCreateActions";
 import { textoDaBolha } from "@/lib/ideiaDaLanding";
+import { BotaoDeFoto, FotosDaMensagem, PreviasDasFotos } from "@/components/tilo/FotosDoTilo";
+import { useFotosDoTilo } from "@/hooks/useFotosDoTilo";
+import { lerAnexos, TEXTO_SO_FOTO } from "@/lib/fotosDoTilo";
 import { deveMostrarRespostasDeCategoria } from "@/lib/tiloRespostasRapidas";
 import { useContaNoPainel } from "@/lib/contaNoPainel";
 import { useContaSandbox } from "@/lib/contaSandbox";
@@ -244,6 +247,8 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
   const navegarPeloAtlas = useAtlasNavegacao();
 
   const [texto, setTexto] = useState("");
+  const fotos = useFotosDoTilo();
+  const podeMandar = Boolean(texto.trim() || fotos.fotos.length) && !fotos.subindo;
   const [conectandoMl, setConectandoMl] = useState(false);
   const [copiadoId, setCopiadoId] = useState<string | null>(null);
   const [menuAberto, setMenuAberto] = useState<"iniciar" | "mais" | "criar" | null>(null);
@@ -392,7 +397,7 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
 
   useEffect(() => {
     fimDaListaRef.current?.scrollIntoView({ behavior: reduzirMovimento ? "auto" : "smooth", block: "end" });
-  }, [mensagens.length, enviando, reduzirMovimento]);
+  }, [mensagens.length, enviando, reduzirMovimento, fotos.fotos.length]);
 
   useEffect(() => {
     if (aberto && !enviando) campoRef.current?.focus();
@@ -419,13 +424,14 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
   const submeter = (evento: Pick<FormEvent, "preventDefault">) => {
     evento.preventDefault();
     const conteudo = texto.trim();
-    if (!conteudo || enviando) return;
+    if (!podeMandar || enviando) return;
+    const anexos = fotos.retirar();
     setTexto("");
-    void enviar(conteudo);
+    void enviar(conteudo || TEXTO_SO_FOTO, undefined, undefined, undefined, anexos);
   };
 
   const primeira = mensagens.find((m) => m.role === "user")?.content;
-  const titulo = primeira ? textoDaBolha(primeira) : "Conversa com o Tilo";
+  const titulo = primeira === TEXTO_SO_FOTO ? "Foto enviada" : primeira ? textoDaBolha(primeira) : "Conversa com o Tilo";
   // Declarado antes de `renderAcoes` porque o carrossel de produtos usa a
   // largura do painel para decidir o tamanho dos cards.
   const lateral = modo === "lateral";
@@ -919,11 +925,12 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
                   >
                     {inicialDoUsuario}
                   </span>
-                  <div
+                  <FotosDaMensagem dados={mensagem.product_data} />
+                  {!(mensagem.content === TEXTO_SO_FOTO && lerAnexos(mensagem.product_data).length > 0) && <div
                     className={`whitespace-pre-wrap break-words rounded-[10px] bg-[#F0F0EE] px-3.5 py-2.5 text-[#1F1F1F] ${lateral ? "max-w-[88%] text-[13px] leading-[1.55]" : "max-w-[75%] text-[14px] leading-[1.6]"}`}
                   >
                     {textoDaBolha(mensagem.content)}
-                  </div>
+                  </div>}
                 </>
               ) : (
                 <motion.div
@@ -1006,8 +1013,10 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
         <form
           data-atlas-composer
           onSubmit={submeter}
-          className={`rounded-[28px] border border-black/[0.08] bg-white px-4 pb-[7px] pt-3.5 shadow-[0_8px_28px_-18px_rgba(0,0,0,0.28)] transition-[border-color,box-shadow] focus-within:border-black/[0.14] focus-within:shadow-[0_10px_32px_-18px_rgba(0,0,0,0.3)] ${lateral ? "" : "mx-auto w-full max-w-[768px]"}`}
+          {...fotos.eventos}
+          className={`rounded-[28px] border ${fotos.arrastando ? "border-[#2563EB]" : "border-black/[0.08]"} bg-white px-4 pb-[7px] pt-3.5 shadow-[0_8px_28px_-18px_rgba(0,0,0,0.28)] transition-[border-color,box-shadow] focus-within:border-black/[0.14] focus-within:shadow-[0_10px_32px_-18px_rgba(0,0,0,0.3)] ${lateral ? "" : "mx-auto w-full max-w-[768px]"}`}
         >
+          <PreviasDasFotos fotos={fotos.fotos} aoRemover={fotos.remover} className="mb-3" />
           <textarea
             ref={campoRef}
             value={texto}
@@ -1034,6 +1043,10 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
               >
                 <Plus className="h-[21px] w-[21px]" strokeWidth={1.7} />
               </BotaoDaBarra>
+              <BotaoDeFoto
+                aoEscolher={fotos.adicionar}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#3F3F46] transition-colors hover:bg-black/[0.06] hover:text-[#1F1F1F]"
+              />
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
@@ -1094,13 +1107,13 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
               <button
                 type={enviando ? "button" : "submit"}
                 onClick={enviando ? pararResposta : undefined}
-                disabled={!enviando && !texto.trim()}
+                disabled={!enviando && !podeMandar}
                 className="ml-0.5 grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full bg-[#2563EB] text-white transition-[background-color,transform] hover:bg-[#3478F6] active:scale-95 disabled:cursor-default disabled:bg-[#2563EB] disabled:text-white"
                 aria-label={enviando ? "Parar resposta" : "Enviar"}
               >
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.span
-                    key={enviando ? "loading" : texto.trim() ? "send" : "voice"}
+                    key={enviando ? "loading" : podeMandar ? "send" : "voice"}
                     initial={reduzirMovimento ? false : { opacity: 0, scale: 0.78, y: 2 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={reduzirMovimento ? undefined : { opacity: 0, scale: 0.82, y: -2 }}
@@ -1109,7 +1122,7 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
                   >
                     {enviando ? (
                       <span aria-hidden className="h-2.5 w-2.5 rounded-[2px] bg-current" />
-                    ) : texto.trim() ? (
+                    ) : podeMandar ? (
                       <ArrowUp className="h-[20px] w-[20px]" strokeWidth={1.7} aria-hidden="true" />
                     ) : (
                       <svg aria-hidden="true" viewBox="0 0 20 20" className="h-[19px] w-[19px]" fill="none">

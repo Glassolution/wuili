@@ -18,6 +18,7 @@ import {
   type AtlasOpenSupportAction,
 } from "@/lib/tiloSuporte";
 import type { BriefingDaLoja, PedidoDeLoja } from "@/lib/briefingDaLoja";
+import type { AnexoDoTilo } from "@/lib/fotosDoTilo";
 import { conferirInterrupcao, chamarTilo, ErroDoTilo, tiloPedePlano, type EventoAoVivo } from "@/lib/tiloStream";
 
 
@@ -54,6 +55,8 @@ export type AtlasMessage = {
     briefing?: BriefingDaLoja | null;
     /** Tilo agente: a resposta gravou ou apagou algo da memória ("Memória atualizada"). */
     memoria_atualizada?: boolean;
+    /** Fotos que a pessoa mandou nesta mensagem (src/lib/fotosDoTilo.ts). */
+    anexos?: AnexoDoTilo[];
   } | null;
 };
 
@@ -331,6 +334,7 @@ type AtlasChatContextValue = {
     produtoDoCatalogo?: ProdutoDoGuia,
     contextoDaPagina?: { rota: string; nome: string; proximoPasso?: string | null },
     produtosDaLoja?: string[],
+    anexos?: AnexoDoTilo[],
   ) => Promise<void>;
   abrirConversa: (threadId: string) => Promise<void>;
   /** Navegação por link interno (#catalogo etc.) preservando a conversa. */
@@ -650,8 +654,10 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
       produtoDoCatalogo?: ProdutoDoGuia,
       contextoDaPagina?: { rota: string; nome: string; proximoPasso?: string | null },
       produtosDaLoja?: string[],
+      anexos?: AnexoDoTilo[],
     ) => {
       const mensagem = texto.trim();
+      const dadosDaMensagem = anexos?.length ? { anexos } : null;
       if (!mensagem || enviando || envioRef.current) return;
       if (!user?.id) {
         veloToast.error("Entre na sua conta para conversar com o Tilo");
@@ -665,6 +671,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
         role: "user",
         content: mensagem,
         created_at: new Date().toISOString(),
+        product_data: dadosDaMensagem,
       };
 
       setAberto(true);
@@ -710,7 +717,7 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
           demo =
             intencao === "pedido"
               ? { message: RESPOSTA_PEDIDO_DE_SUPORTE, actions: [], briefing: null }
-              : await respostaDemoDoAtlas(mensagem, anteriores, produtoDoCatalogo, produtosDaLoja);
+              : await respostaDemoDoAtlas(mensagem, anteriores, produtoDoCatalogo, produtosDaLoja, anexos?.length);
           demo = { ...demo, actions: comCartaoDoSuporte(demo.actions) };
         } catch {
           demo = { message: "Não consegui responder agora. Tente de novo.", actions: [], briefing: null };
@@ -751,13 +758,13 @@ export const AtlasChatProvider = ({ children }: { children: ReactNode }) => {
 
         const { error: erroUsuario } = await supabase
           .from("atlas_messages")
-          .insert({ thread_id: idDaThread, user_id: user.id, role: "user", content: mensagem });
+          .insert({ thread_id: idDaThread, user_id: user.id, role: "user", content: mensagem, product_data: dadosDaMensagem });
         if (erroUsuario) throw new Error(erroUsuario.message);
         conferirInterrupcao(controle.signal);
 
         const historico = [
           ...anteriores.map(({ role, content, product_data }) => ({ role, content, product_data })),
-          { role: "user" as const, content: mensagem },
+          { role: "user" as const, content: mensagem, product_data: dadosDaMensagem },
         ];
 
         let corpo: AtlasFunctionResponse | null;

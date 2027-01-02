@@ -50,6 +50,9 @@ import { startMercadoLivreOAuth } from "@/lib/mercadoLivreOAuth";
 import { salvarRetornoMl } from "@/lib/mlOauthRetorno";
 import { veloToast } from "@/components/ui/velo-toast";
 import { textoDaBolha } from "@/lib/ideiaDaLanding";
+import { BotaoDeFoto, FotosDaMensagem, PreviasDasFotos } from "@/components/tilo/FotosDoTilo";
+import { useFotosDoTilo } from "@/hooks/useFotosDoTilo";
+import { lerAnexos, TEXTO_SO_FOTO, type AnexoDoTilo } from "@/lib/fotosDoTilo";
 import { MAXIMO_DE_PRODUTOS_ESCOLHIDOS, type BriefingDaLoja } from "@/lib/briefingDaLoja";
 import { deveMostrarRespostasDeCategoria } from "@/lib/tiloRespostasRapidas";
 
@@ -132,7 +135,11 @@ type AtlasAction =
   | AtlasStoreProductsAction
   | ({ type: "confirm_action" } & AcaoParaConfirmar);
 
+/** Mensagem só com foto: o texto padrão não aparece no balão. */
+const soTemFoto = (m: MessageRow) => m.content === TEXTO_SO_FOTO && lerAnexos(m.product_data).length > 0;
+
 type AtlasMessageData = {
+  anexos?: AnexoDoTilo[];
   actions?: AtlasAction[];
   briefing?: BriefingDaLoja | null;
   memoria_atualizada?: boolean;
@@ -344,9 +351,10 @@ const AtlasChatPage = () => {
   });
 
   const sendMutation = useMutation({
-    mutationFn: async (entrada: string | { texto: string; produtosDaLoja?: string[] }) => {
+    mutationFn: async (entrada: string | { texto: string; produtosDaLoja?: string[]; anexos?: AnexoDoTilo[] }) => {
       const text = typeof entrada === "string" ? entrada : entrada.texto;
       const produtosDaLoja = typeof entrada === "string" ? undefined : entrada.produtosDaLoja;
+      const anexos = typeof entrada === "string" ? undefined : entrada.anexos;
       if (!user?.id || !threadId) throw new Error("Sem sessão ou thread");
       if (envioRef.current) return null;
       const controle = new AbortController();
@@ -357,7 +365,7 @@ const AtlasChatPage = () => {
       // 1) insere mensagem do usuário
       const { data: userMsg, error: insertErr } = await supabase
         .from("atlas_messages" as never)
-        .insert({ thread_id: threadId, user_id: user.id, role: "user", content: text })
+        .insert({ thread_id: threadId, user_id: user.id, role: "user", content: text, product_data: anexos?.length ? { anexos } : null })
         .select("id, role, content, created_at, product_data")
         .single();
       if (insertErr) throw insertErr;
@@ -498,12 +506,14 @@ const AtlasChatPage = () => {
     setGavetaAberta(false);
   }, [threadId]);
 
+  const fotos = useFotosDoTilo();
+  const podeMandar = Boolean(input.trim() || fotos.fotos.length) && !fotos.subindo;
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     const text = input.trim();
-    if (!text || respondendo) return;
+    if (!podeMandar || respondendo) return;
     setInput("");
-    sendMutation.mutate(text);
+    sendMutation.mutate({ texto: text || TEXTO_SO_FOTO, anexos: fotos.retirar() });
   };
 
   const handleNewThread = async () => {
@@ -841,10 +851,13 @@ const AtlasChatPage = () => {
               {messages.map((m) =>
                 m.role === "user" ? (
                   /* Mensagem do usuário: balão azul da marca à direita, como na referência. */
-                  <div key={m.id} className="flex justify-end">
-                    <div className="max-w-[85%] rounded-[22px] bg-[#2563EB] px-4 py-2.5 text-[16px] leading-[1.5] text-white">
-                      <span className="whitespace-pre-wrap">{textoDaBolha(m.content)}</span>
-                    </div>
+                  <div key={m.id} className="flex flex-col items-end gap-2">
+                    <FotosDaMensagem dados={m.product_data} />
+                    {!soTemFoto(m) && (
+                      <div className="max-w-[85%] rounded-[22px] bg-[#2563EB] px-4 py-2.5 text-[16px] leading-[1.5] text-white">
+                        <span className="whitespace-pre-wrap">{textoDaBolha(m.content)}</span>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   /* Resposta do Tilo: texto solto, largura cheia, sem balão. */
@@ -894,7 +907,9 @@ const AtlasChatPage = () => {
           onSubmit={handleSubmit}
           className="shrink-0 px-3 pb-[max(10px,env(safe-area-inset-bottom))] pt-1.5"
         >
-          <div className="flex items-end gap-1 rounded-[26px] bg-[#F4F4F4] px-2 py-1.5">
+          <div {...fotos.eventos} className="rounded-[26px] bg-[#F4F4F4] px-2 py-1.5">
+          <PreviasDasFotos fotos={fotos.fotos} aoRemover={fotos.remover} className="px-2 pb-2 pt-2" />
+          <div className="flex items-end gap-1">
             <button
               type="button"
               onClick={() => setSugestoesAbertas((v) => !v)}
@@ -904,6 +919,10 @@ const AtlasChatPage = () => {
             >
               <Plus className="h-[22px] w-[22px]" strokeWidth={2} />
             </button>
+            <BotaoDeFoto
+              aoEscolher={fotos.adicionar}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors active:bg-black/[0.08]"
+            />
             <textarea
               ref={inputRef}
               value={input}
@@ -923,12 +942,13 @@ const AtlasChatPage = () => {
             <button
               type={isThinking ? "button" : "submit"}
               onClick={isThinking ? pararResposta : undefined}
-              disabled={!isThinking && !input.trim()}
+              disabled={!isThinking && !podeMandar}
               aria-label={isThinking ? "Parar resposta" : "Enviar"}
               className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white transition-opacity disabled:opacity-25"
             >
               {isThinking ? <Square className="h-3 w-3" fill="currentColor" /> : <ArrowUp className="h-[19px] w-[19px]" strokeWidth={2.6} />}
             </button>
+          </div>
           </div>
         </form>
 
@@ -1167,7 +1187,10 @@ const AtlasChatPage = () => {
                       {m.product_data?.memoria_atualizada && <p className="mt-2 text-[12px] text-neutral-400">Memória atualizada</p>}
                     </>
                   ) : (
-                    <span className="whitespace-pre-wrap">{textoDaBolha(m.content)}</span>
+                    <>
+                      <FotosDaMensagem dados={m.product_data} />
+                      {!soTemFoto(m) && <span className="whitespace-pre-wrap">{textoDaBolha(m.content)}</span>}
+                    </>
                   )}
                 </div>
               </div>
@@ -1186,8 +1209,10 @@ const AtlasChatPage = () => {
         <div className="bg-white px-4 sm:px-8 py-4">
           <form
             onSubmit={handleSubmit}
-            className="mx-auto max-w-[760px] flex items-end gap-2 bg-white border border-neutral-200 rounded-2xl p-2.5 pl-4 shadow-[0_4px_16px_rgba(0,0,0,0.03)] focus-within:border-neutral-400 transition-colors"
+            {...fotos.eventos}
+            className="mx-auto max-w-[760px] flex flex-wrap items-end gap-2 bg-white border border-neutral-200 rounded-2xl p-2.5 pl-4 shadow-[0_4px_16px_rgba(0,0,0,0.03)] focus-within:border-neutral-400 transition-colors"
           >
+            <PreviasDasFotos fotos={fotos.fotos} aoRemover={fotos.remover} className="w-full py-1.5" />
             <AtlasAvatar size={24} />
             <textarea
               ref={inputRef}
@@ -1204,10 +1229,14 @@ const AtlasChatPage = () => {
               className="flex-1 bg-transparent resize-none outline-none text-[14px] text-neutral-800 placeholder:text-neutral-400 max-h-[160px] py-1"
               disabled={isThinking}
             />
+            <BotaoDeFoto
+              aoEscolher={fotos.adicionar}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-neutral-600 transition-colors hover:bg-neutral-100"
+            />
             <button
               type={isThinking ? "button" : "submit"}
               onClick={isThinking ? pararResposta : undefined}
-              disabled={!isThinking && !input.trim()}
+              disabled={!isThinking && !podeMandar}
               className="h-9 w-9 rounded-xl bg-[#2563EB] text-white grid place-items-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#1D4ED8] transition-colors"
               aria-label={isThinking ? "Parar resposta" : "Enviar"}
             >

@@ -30,6 +30,9 @@ import { startMercadoLivreOAuth } from "@/lib/mercadoLivreOAuth";
 import MobileInicioVitrine from "@/components/dashboard/MobileInicioVitrine";
 import VideoTutorialModal from "@/components/dashboard/VideoTutorialModal";
 import { Button } from "@/components/ui/button";
+import { BotaoDeFoto, PreviasDasFotos } from "@/components/tilo/FotosDoTilo";
+import { useFotosDoTilo } from "@/hooks/useFotosDoTilo";
+import { TEXTO_SO_FOTO } from "@/lib/fotosDoTilo";
 import { TILO_CREATE_ACTIONS } from "@/lib/tiloCreateActions";
 import { TiloIntegracoes } from "@/components/dashboard/TiloBandeja";
 
@@ -330,6 +333,8 @@ const DashboardHomePage = () => {
   // caía numa tela já parada.
   const [introState, setIntroState] = useState<"pending" | "waiting" | "play" | "done">("pending");
   const [chatActive, setChatActive] = useState(false);
+  const fotos = useFotosDoTilo();
+  const temFotos = fotos.fotos.length > 0;
   const [chatInput, setChatInput] = useState("");
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [menuCriarAberto, setMenuCriarAberto] = useState(false);
@@ -666,14 +671,15 @@ const DashboardHomePage = () => {
   // desenhada pelo AtlasDockPanel. Aqui sobrou só disparar a primeira mensagem.
   const enviarDaCaixa = () => {
     const texto = chatInput.trim();
-    if (!texto || atlasEnviando) return;
+    if (!podeEnviar || atlasEnviando) return;
+    const anexos = fotos.retirar();
     setChatInput("");
-    void enviarParaAtlas(texto);
+    void enviarParaAtlas(texto || TEXTO_SO_FOTO, undefined, undefined, undefined, anexos);
   };
 
   const handleChatSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!chatActive) {
+    if (!chatActive && !temFotos) {
       setChatActive(true);
       return;
     }
@@ -692,7 +698,7 @@ const DashboardHomePage = () => {
     abrirAtlas();
   };
 
-  const podeEnviar = Boolean(chatInput.trim());
+  const podeEnviar = Boolean(chatInput.trim() || temFotos) && !fotos.subindo;
 
   if (introState === "pending" || introState === "waiting") {
     return (
@@ -822,13 +828,14 @@ const DashboardHomePage = () => {
                 setChatActive(true);
                 chatInputRef.current?.focus();
               }}
+              {...fotos.eventos}
               className="velo-home-atlas relative z-[2] flex flex-col justify-between"
               style={{
-                height: 128,
+                minHeight: temFotos ? 206 : 128,
                 boxSizing: "border-box",
                 padding: "20px 12px 12px 22px",
                 borderRadius: 20,
-                border: chatActive ? "1px solid #D4D4D8" : "1px solid #E4E4E7",
+                border: fotos.arrastando ? "1px solid #2563EB" : chatActive ? "1px solid #D4D4D8" : "1px solid #E4E4E7",
                 background: "#FFFFFF",
                 boxShadow: chatActive
                   ? "0 1px 2px rgba(0,0,0,0.04), 0 10px 28px rgba(17,17,20,0.08)"
@@ -837,10 +844,11 @@ const DashboardHomePage = () => {
                 transition: "border-color 200ms ease, box-shadow 240ms ease",
               }}
             >
+              <PreviasDasFotos fotos={fotos.fotos} aoRemover={fotos.remover} className="mb-3" />
               <form onSubmit={handleChatSubmit} style={{ display: "block", minWidth: 0 }}>
                 <span style={{ position: "relative", display: "flex", alignItems: "center", minWidth: 0, height: 24 }}>
                   <AnimatePresence mode="wait" initial={false}>
-                    {!chatActive && !chatInput.trim() && (
+                    {!chatActive && !temFotos && !chatInput.trim() && (
                       <AnimatedPromptText
                         key={CHAT_PROMPT_SUGGESTIONS[promptSuggestionIndex]}
                         text={CHAT_PROMPT_SUGGESTIONS[promptSuggestionIndex]}
@@ -854,7 +862,7 @@ const DashboardHomePage = () => {
                     onFocus={() => setChatActive(true)}
                     onChange={(event) => setChatInput(event.target.value)}
                     aria-label="Mensagem para o Tilo"
-                    placeholder={chatActive ? "Trabalhe com o Tilo" : ""}
+                    placeholder={chatActive || temFotos ? "Trabalhe com o Tilo" : ""}
                     className="velo-home-atlas-texto"
                     style={{
                       width: "100%",
@@ -875,6 +883,7 @@ const DashboardHomePage = () => {
               </form>
 
               <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1">
                 <button
                   type="button"
                   aria-label="Abrir o catálogo"
@@ -887,6 +896,11 @@ const DashboardHomePage = () => {
                 >
                   <PlusSignIcon size={20} strokeWidth={1.6} aria-hidden="true" />
                 </button>
+                <BotaoDeFoto
+                  aoEscolher={fotos.adicionar}
+                  className="velo-home-btn flex h-9 w-9 items-center justify-center rounded-full text-[#18181B]"
+                />
+                </div>
 
                 <div className="flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
                   {/* Modo, no lugar do "GPT-6.2 Astra Medium": abre os atalhos de Criar. */}
@@ -952,13 +966,13 @@ const DashboardHomePage = () => {
                     type="button"
                     aria-label={atlasEnviando ? "Parar resposta" : "Enviar"}
                     className="velo-home-enviar ml-1 flex h-10 w-10 items-center justify-center rounded-full bg-[#2563EB] text-white"
-                    disabled={!atlasEnviando && chatActive && !podeEnviar}
+                    disabled={!atlasEnviando && (chatActive || temFotos) && !podeEnviar}
                     onClick={() => {
                       if (atlasEnviando) {
                         pararResposta();
                         return;
                       }
-                      if (!chatActive) {
+                      if (!chatActive && !temFotos) {
                         setChatActive(true);
                         chatInputRef.current?.focus();
                         return;
@@ -1082,7 +1096,7 @@ const DashboardHomePage = () => {
           </motion.section>
 
           <AnimatePresence>
-            {chatActive && (
+            {chatActive && !temFotos && (
               <motion.div
                 ref={suggestionListRef}
                 initial={reduceMotion ? false : { opacity: 0, y: 12 }}

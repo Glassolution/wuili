@@ -401,7 +401,9 @@ export async function respostaDemoDoAtlas(
   historico: Historico,
   produto?: { id: string; nome: string } | null,
   produtosDaLoja?: string[],
+  fotos = 0,
 ): Promise<RespostaDemo> {
+  if (fotos > 0) return { message: (fotos === 1 ? "Recebi a sua foto." : `Recebi as suas ${fotos} fotos.`) + RODAPE, actions: [], briefing: null };
   const r = (await responderVenda(mensagem, historico, produto)) ?? (await responder(mensagem, historico, produtosDaLoja));
   return { ...r, message: r.message + RODAPE };
 }
