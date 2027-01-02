@@ -16,7 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { veloToast } from "@/components/ui/velo-toast";
-import MascoteVelo from "@/components/MascoteVelo";
+import { RostoDoTilo } from "@/components/tilo/RostoDoTilo";
 
 const POR_PAGINA = 18;
 
@@ -464,7 +464,7 @@ const ProjetosPage = () => {
         ) : semProjetos ? (
           <div className="grid flex-1 place-items-center py-12">
             <motion.div {...entrada(0.08)} className="flex w-full max-w-[350px] flex-col items-center rounded-2xl border border-dashed border-[var(--projetos-line)] bg-[var(--projetos-surface)] px-6 py-8 text-center">
-              <MascoteVelo pose="acenando" altura={116} atraso={0.15} />
+              <RostoDoTilo expressao="feliz" largura={96} className="text-[#2563EB]" />
               <h2 className="mt-5 text-lg font-semibold">Crie seu primeiro projeto</h2>
               <button type="button" onClick={criarProjeto} className="velo-projetos-primary mt-5">
                 <CirclePlus aria-hidden="true" className="size-3.5" />

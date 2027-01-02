@@ -72,7 +72,7 @@ const TELAS: Tela[] = [
 ];
 
 const TEMPO_DA_TELA_MS = 5500;
-const TEMPO_DA_LONGA_MS = 22000;
+const TEMPO_DA_LONGA_MS = 15000;
 
 type Lugar = { x: number; y: number; escala: number; opacidade: number; z: number };
 
@@ -120,7 +120,7 @@ function TelaDoPainel({ tela, ativa, largo, prioritaria }: { tela: Tela; ativa: 
       {tela.longa ? (
         // Só o miolo rola: o menu da esquerda é o da imagem de baixo, que também segura o
         // lugar enquanto a imagem comprida não chega.
-        <div aria-hidden="true" className="absolute left-[23.42%] top-[1.82%] h-[96.36%] w-[75.5%] overflow-hidden rounded-[10px] max-sm:rounded-[5px]">
+        <div aria-hidden="true" className="absolute left-[22.03%] top-[1.57%] h-[96.85%] w-[77.03%] overflow-hidden rounded-[10px] max-sm:rounded-[5px]">
           <div ref={miolo} className={ativa ? "velo-rola-catalogo" : ""}>
             <ImagemResponsiva
               base="tela-catalogo-longo"
@@ -128,8 +128,8 @@ function TelaDoPainel({ tela, ativa, largo, prioritaria }: { tela: Tela; ativa: 
               original="/tela-catalogo-longo.png"
               sizes={largo ? "525px" : "(max-width: 639px) 57vw, 425px"}
               alt=""
-              width={908}
-              height={2126}
+              width={986}
+              height={1335}
               className="block h-auto w-full"
             />
           </div>

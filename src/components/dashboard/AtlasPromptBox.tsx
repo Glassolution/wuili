@@ -188,7 +188,7 @@ const AtlasPromptBox = () => {
     <div className="mx-auto w-full max-w-[620px]">
       <style>{BOX_CSS}</style>
 
-      {/* Mascote com as mãos na borda da caixa: olhos seguem o cursor, pisca, espia mais com foco e pula ao clicar. */}
+      {/* O Tilo acima da caixa: os olhos seguem o cursor e a expressão acompanha a conversa. */}
       <div className="relative">
         <AtlasMascote
           focada={focada}

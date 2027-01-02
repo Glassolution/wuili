@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import { ArrowUp, BriefcaseBusiness, ChartColumn, Check, Flag, Info, Lightbulb, LoaderCircle, Search, ShoppingCart, Sparkles, Tag, TrendingUp } from "lucide-react";
 import { Painel, seguirMouse } from "@/components/landing/PesquisaDeProdutos";
-import { RostoDoTilo } from "@/components/landing/RostoDoTilo";
+import { AvatarDoTilo } from "@/components/tilo/RostoDoTilo";
 
 /*
   "Venda com IA e dados reais." 30/12/2026 (pedido do dono; celular em 31/12, classes `max-sm:`): o cartão da
@@ -125,7 +125,7 @@ function JanelaDoTilo({ naTela }: { naTela: boolean }) {
       {/* A conversa é uma demonstração: quem usa leitor de tela recebe o texto parado, logo abaixo. */}
       <div aria-hidden="true" className="overflow-hidden rounded-[18px] border border-[rgba(196,214,238,.95)] bg-white shadow-[inset_0_0_0_1px_rgba(255,255,255,.75),0_28px_58px_-22px_rgba(0,31,68,.18),0_6px_18px_-6px_rgba(0,75,185,.1)]">
         <div className="flex h-[61px] items-center gap-[11px] px-[18px]">
-          <RostoDoTilo tamanho={34} />
+          <AvatarDoTilo tamanho={34} expressao={buscando ? "pensando" : "contente"} />
           <span>
             <span className={`${POPPINS} block text-[15.2px] font-semibold leading-[1.2] ${MARINHO}`}>Tilo</span>
             <span className="mt-[1.5px] flex items-center gap-[5.5px] text-[12.2px] leading-[1.2] text-[rgb(77,98,124)]">
@@ -223,7 +223,7 @@ export function ConversaComTilo({ revela }: { revela: (ms?: number) => { "data-r
 
               <ul className="mt-6 grid gap-[17px]">
                 <li className="flex gap-[13.5px]">
-                  <span className={QUADRO}><RostoDoTilo tamanho={27} /></span>
+                  <span className={QUADRO}><AvatarDoTilo tamanho={27} /></span>
                   <div>
                     <h3 className={NOME}>Tilo</h3>
                     <p className={TEXTO}>

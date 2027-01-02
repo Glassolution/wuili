@@ -30,12 +30,12 @@ describe("fluxo da lousa", () => {
     }
   });
 
-  it("começa na página inicial, escolhe o produto antes de pagar e não repete tela", () => {
+  it("começa na página inicial, configura o anúncio antes de pagar e não repete tela", () => {
     const ids = telasDe("celular").map((tela) => tela.id);
     expect(ids[0]).toBe("landing");
     expect(ids.slice(0, 4)).toEqual(["landing", "email", "conta", "boas-vindas"]);
     const fim = ids.indexOf("pagamento");
-    expect(ids.slice(fim - 3, fim)).toEqual(["catalogo", "produto", "planos"]);
+    expect(ids.slice(fim - 5, fim)).toEqual(["catalogo", "produto", "publicar-detalhes", "publicar-revisao", "planos"]);
     expect(new Set(ids).size).toBe(ids.length);
   });
 

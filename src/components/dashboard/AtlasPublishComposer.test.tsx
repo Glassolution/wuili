@@ -99,13 +99,15 @@ describe("AtlasPublishComposer", () => {
     await screen.findByDisplayValue(/Fone Bluetooth TWS/);
   };
 
-  it("abre os planos sem pedir conexão no catálogo para quem ainda não pagou", async () => {
+  it("deixa configurar no catálogo sem pedir plano nem conexão para quem ainda não pagou", async () => {
     Object.assign(planState, { plan: "gratis", canPublishProducts: false, isFree: true });
     const close = vi.fn();
     render(<MemoryRouter><ImportProductModal open onClose={close} product={PRODUTO} /></MemoryRouter>);
-    await waitFor(() => expect(openUpgrade).toHaveBeenCalledWith({ defaultPlan: "base", origin: "product_import", productId: "prod-1" }));
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("Continuar para conexão")).not.toBeInTheDocument();
+    // Os planos abrem só ao publicar: ver ImportProductModal.test.tsx.
+    expect(await screen.findByRole("button", { name: "Continuar para revisão" })).toBeEnabled();
+    expect(openUpgrade).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    expect(screen.queryByText("Conectar Mercado Livre")).not.toBeInTheDocument();
     expect(maybeSingle).not.toHaveBeenCalled();
     expect(invoke).not.toHaveBeenCalled();
   });
@@ -134,9 +136,10 @@ describe("AtlasPublishComposer", () => {
     Object.assign(planState, { plan: "go", isFree: true });
     maybeSingle.mockReset().mockResolvedValue({ data: null, error: null });
     render(<MemoryRouter><ImportProductModal open onClose={vi.fn()} product={PRODUTO} /></MemoryRouter>);
-    expect(await screen.findByRole("button", { name: "Continuar para conexão" })).toBeEnabled();
+    gerarDescricaoComIa.mockResolvedValue("Descrição pronta");
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar para revisão" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar para conexão" }));
     expect(openUpgrade).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Continuar para conexão" }));
     expect(await screen.findByRole("button", { name: "Conectar Mercado Livre" })).toBeInTheDocument();
   });
 

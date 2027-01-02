@@ -13,7 +13,6 @@ import {
   LinkSquare02Icon,
   Loading03Icon,
   PackageIcon,
-  PencilEdit02Icon,
   Store01Icon,
   Tick02Icon,
 } from "hugeicons-react";
@@ -60,6 +59,7 @@ import { salvarRetornoMl } from "@/lib/mlOauthRetorno";
 import { enfileirarPublicacaoPendente, tentarPublicarPendentesAgora } from "@/lib/publicacaoPendente";
 import MLConnectPrepareModal from "@/components/dashboard/MLConnectPrepareModal";
 import { lerRespostasDoQuiz } from "@/lib/perfilDoQuiz";
+import PrecoELucro from "@/components/dashboard/PrecoELucro";
 import SupplierOptionsPicker, { type EscolhaDeOpcao } from "@/components/dashboard/SupplierOptionsPicker";
 import {
   listarOpcoesDaFornecedora,
@@ -105,10 +105,13 @@ const TAXAS_DO_ML = [
   { nome: "Impostos", texto: "Dependem da sua situação como vendedor." },
 ];
 
+// Na ordem em que aparecem. A conexão fica por último (02/01/2027, pedido do dono): a
+// pessoa configura o anúncio, clica em publicar, paga se ainda não tem plano e só então
+// conecta. Os números são os do rascunho já salvo nos aparelhos, por isso não mudaram.
 const STEPS = [
   { num: 1, label: "Detalhes" },
-  { num: 2, label: "Conexão" },
   { num: 3, label: "Revisão" },
+  { num: 2, label: "Conexão" },
 ];
 
 const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification }: Props) => {
@@ -117,22 +120,10 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   const upgradeModal = useUpgradeModal();
   const planLimits = usePlanLimits();
   const isStartMode = false;
-  // O Go legado conserva sua permissão de publicação; só o plano gratuito
-  // precisa pagar antes de ver a etapa de conexão.
+  // O Go legado conserva sua permissão de publicação. Quem não tem plano configura o
+  // anúncio inteiro; os planos abrem ao clicar em publicar, e a conexão do Mercado
+  // Livre (que o servidor só libera com plano) vem depois do pagamento.
   const needsPayment = planLimits.plan === "gratis";
-  const paymentOpened = useRef(false);
-
-  // Quem ainda não tem plano escolhe e paga primeiro. Depois do pagamento, a
-  // retomada abre o mesmo produto e aí sim permite conectar o Mercado Livre.
-  useEffect(() => {
-    if (!open) { paymentOpened.current = false; return; }
-    if (planLimits.loading || !needsPayment || !product || paymentOpened.current) return;
-    paymentOpened.current = true;
-    // Depois de pagar, PosPagamentoRetomada traz a pessoa de volta a este produto.
-    salvarContextoDePlanos({ productId: product.id, title: product.title, image: null, sellPrice: 0, profit: 0 });
-    onClose();
-    upgradeModal.open({ defaultPlan: "base", origin: "product_import", productId: product.id });
-  }, [open, planLimits.loading, needsPayment, product, onClose, upgradeModal]);
 
   const [step, setStep] = useState(1); // Start at step 1 (details)
   const [title, setTitle] = useState("");
@@ -203,6 +194,12 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
     })();
   }, [user, open, planLimits.loading, needsPayment]);
 
+  // A etapa de conexão é só para quem tem plano e ainda não conectou. Ao voltar do
+  // Mercado Livre com a conta ligada, a pessoa cai na revisão, pronta para publicar.
+  useEffect(() => {
+    if (open && !planLimits.loading && step === 2 && (needsPayment || isConnectedToML)) setStep(3);
+  }, [open, planLimits.loading, step, needsPayment, isConnectedToML]);
+
   // Animate
   useEffect(() => {
     if (open) requestAnimationFrame(() => setVisible(true));
@@ -230,7 +227,6 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
 
   // Restaura o rascunho do produto ou inicia um novo fluxo.
   const [lastProductId, setLastProductId] = useState<string | null>(null);
-  const precoRef = useRef<HTMLInputElement>(null);
   // Opções da fornecedora (tamanho, cor, capacidade...): o vendedor marca quais
   // vender e o preço de cada uma.
   const opcoesDoProduto = useMemo(
@@ -254,7 +250,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
         { marcada: false, preco: getProductPricingEstimate(o.custo, 0).suggestedSalePrice },
       ]),
     ));
-    setStep(draft ? Math.min(Math.max(draft.step, 1), 4) : 1);
+    setStep(draft ? Math.min(Math.max(draft.step, 1), 3) : 1);
     setPublishResult(null);
     setPublishing(false);
     setMlMissingCodes(null);
@@ -328,10 +324,6 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   };
 
   const profit = useMemo(() => Math.round((sellPrice - totalCost) * 100) / 100, [sellPrice, totalCost]);
-  const profitMargin = useMemo(
-    () => (sellPrice > 0 ? Math.round(((sellPrice - totalCost) / sellPrice) * 100) : 0),
-    [sellPrice, totalCost]
-  );
 
   const img = product ? primeiraImagemDoProduto(product.images) : null;
   const stockQty = product?.stock_quantity ?? 0;
@@ -627,16 +619,16 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
   };
 
   /**
-   * Leva para a página de planos guardando o anúncio: o rascunho já é salvo a
-   * cada mudança, e aqui guardamos também o resumo que a página de planos
-   * mostra e o produto para onde a pessoa volta depois de pagar.
+   * Abre os planos por cima do anúncio, que continua aqui se a pessoa desistir. O
+   * rascunho já é salvo a cada mudança; aqui ele fica marcado na etapa de conexão, que é
+   * onde a pessoa continua ao voltar do pagamento, neste mesmo produto.
    */
   const irParaPaginaDePlanos = () => {
     if (!product) return;
     if (user?.id) {
       saveProductImportDraft(user.id, {
         productId: product.id,
-        step: 3,
+        step: needsPayment ? 2 : 3,
         title,
         sellPrice,
         description,
@@ -646,15 +638,18 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
         saleFormat,
       });
     }
-    salvarContextoDePlanos({
-      productId: product.id,
-      title: title || product.title,
-      image: img,
-      sellPrice,
-      profit,
-    });
+    // Só para quem ainda não paga: com plano ativo, a retomada puxaria a pessoa de volta
+    // ao produto na próxima troca de tela.
+    if (needsPayment) {
+      salvarContextoDePlanos({
+        productId: product.id,
+        title: title || product.title,
+        image: img,
+        sellPrice,
+        profit,
+      });
+    }
     trackMobileHomeEvent(user?.id, "import_flow_exit", { productId: product.id, detail: "para_planos" });
-    onClose();
     upgradeModal.open({ defaultPlan: "base", origin: "product_import", productId: product.id });
   };
 
@@ -670,35 +665,45 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
       return;
     }
 
+    // Sem plano, quem escreve a descrição (o Tilo) ainda não está liberado: ela não segura
+    // o caminho, e é gerada quando a pessoa volta do pagamento.
+    if (needsPayment) {
+      irParaPaginaDePlanos();
+      return;
+    }
+
     if (!description.trim()) {
       trackError("review:description");
       veloToast.error("Confira a descrição ou toque em Gerar novamente antes de continuar.");
       return;
     }
 
+    if (planLimits.canPublishProducts && !isConnectedToML) {
+      if (isConnectedToML === null) veloToast.info("Verificando sua conta do Mercado Livre...");
+      else advanceTo(2);
+      return;
+    }
+
     if (planLimits.canPublishProducts) {
-      // Quem já paga publica direto. Se o Mercado Livre recusar por conta sem
+      // Quem já paga e conectou publica direto. Se o Mercado Livre recusar por conta sem
       // perfil de vendedor, o próprio handlePublish guarda o anúncio e abre a
       // ajuda com texto e vídeo.
       void handlePublish();
       return;
     }
 
-    // Quem ainda não assina vai para a página de planos, com o anúncio já
-    // guardado. A conta de vendedor não bloqueia o caminho antes do pagamento:
-    // a ajuda para ativar a conta acontece depois.
+    // Tem plano, mas chegou ao limite de anúncios dele.
     irParaPaginaDePlanos();
   };
 
-  // Não renderizar detalhes nem conexão enquanto o plano não foi confirmado.
-  if (planLimits.loading || needsPayment) return null;
+  // Não renderizar o fluxo enquanto o plano não foi confirmado.
+  if (planLimits.loading) return null;
   if (!open && !visible) return null;
   if (!product) return null;
 
   const titleLength = title.length;
   const canAdvanceDetails = hasStock && !!title.trim() &&
     (temOpcoes ? errosDasOpcoes.length === 0 : sellPrice > totalCost);
-  const canAdvanceConnection = isConnectedToML === true;
   const titleNeedsTranslation = /[\u3040-\u30ff\u3400-\u9fff]|\b(with|wireless|women|men|kids|portable|for|and)\b/i.test(title);
   const visibleSteps = STEPS;
   const startModeOffset = isStartMode ? 48 : 0;
@@ -736,7 +741,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
       {/*
         Drawer (22/12/2026, redesenho pedido pelo dono): fundo branco e cinzas
         neutros como a Início do painel, ícones Hugeicons Stroke Rounded e o Tilo
-        aparecendo no preço sugerido, na descrição e no anúncio publicado.
+        aparecendo no lucro, na descrição e no anúncio publicado.
       */}
       <div
         className={`import-drawer relative flex h-full w-full overflow-hidden md:w-[clamp(560px,62vw,780px)] bg-white shadow-[-16px_0_48px_-12px_rgba(10,10,10,0.18)] transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] md:rounded-l-[28px] ${
@@ -749,7 +754,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
           <div className="border-b border-[#F0F0F0] px-5 pb-4 pt-5 sm:px-7 md:px-8 md:pb-5 md:pt-8">
             <div className="flex items-start justify-between gap-4">
               {/* O produto mora no cabeçalho desde que o drawer ficou estreito (22/12/2026):
-                  custo, preço e sobra já aparecem na etapa, então a coluna da direita saiu. */}
+                  custo, preço e lucro já aparecem na etapa, então a coluna da direita saiu. */}
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-[#F4F4F5] text-[#0A0A0A]">
                   {img ? <img src={img} alt="" className="h-full w-full object-contain" /> : <PackageIcon size={20} strokeWidth={1.6} />}
@@ -777,12 +782,14 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
               <ol className="mobile-hide-scrollbar mt-6 flex items-center gap-2 overflow-x-auto pb-1 md:overflow-visible">
                 {visibleSteps.map((s, i) => {
                   const active = step === s.num;
-                  const done = step > s.num;
+                  const passou = i < visibleSteps.findIndex((etapa) => etapa.num === step);
+                  // A conta conectada já conta como feita, mesmo antes de chegar nela.
+                  const done = passou || (s.num === 2 && isConnectedToML === true);
                   return (
                     <li key={s.num} className="flex shrink-0 items-center gap-2 md:flex-1 md:last:flex-initial">
                       <button
-                        onClick={() => { if (done) setStep(s.num); }}
-                        disabled={!done && !active}
+                        onClick={() => { if (passou) setStep(s.num); }}
+                        disabled={!passou && !active}
                         aria-current={active ? "step" : undefined}
                         className={`flex h-9 items-center gap-2 rounded-full pl-1 text-[13.5px] ${active ? "pr-3.5" : "pr-1 sm:pr-3.5"} font-medium transition-colors ${
                           active
@@ -801,7 +808,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                                 : "border border-[#E5E5E5] text-[#A3A3A3]"
                           }`}
                         >
-                          {done ? <Tick02Icon size={14} strokeWidth={2.4} /> : s.num}
+                          {done ? <Tick02Icon size={14} strokeWidth={2.4} /> : i + 1}
                         </span>
                         <span className={active ? "" : "hidden sm:inline"}>{s.label}</span>
                       </button>
@@ -844,7 +851,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                 <div>
                   <div className="mb-2 flex min-h-8 items-center justify-between gap-3">
                     <label htmlFor="import-titulo" className="text-[13.5px] font-medium text-[#404040]">Título do anúncio</label>
-                    {titleNeedsTranslation && (
+                    {titleNeedsTranslation && !needsPayment && (
                       <button
                         onClick={handleTranslate}
                         disabled={translating}
@@ -874,9 +881,9 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                   </div>
                 </div>
 
-                {/* Preço — custo → preço → sobra */}
-                <div className="space-y-5">
-                  <p className="text-[13.5px] font-medium text-[#404040]">Seu preço de venda</p>
+                {/* Preço — custo → preço → lucro */}
+                <div className="space-y-3">
+                  {temOpcoes && <p className="text-[13.5px] font-medium text-[#404040]">Preço e lucro</p>}
 
                   {temOpcoes ? (
                     <SupplierOptionsPicker
@@ -888,86 +895,22 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                       ))}
                     />
                   ) : (
-                  <>
-                  {/* A sugestão de preço vem na voz do Tilo. */}
-                  <FalaDoTilo>
-                    Este produto custa{" "}
-                    <strong className="font-semibold text-[#0A0A0A]">{formatBRL(costPrice)}</strong> para você.{" "}
-                    Eu sugiro vender por{" "}
-                    <strong className="font-semibold text-[#0A0A0A]">{formatBRL(suggestedPricing.suggestedSalePrice)}</strong>
-                    , mas quem decide o preço é você.
-                  </FalaDoTilo>
-
-                  {/*
-                    Preço editável (22/12/2026, pedido do dono: "deixar claro que eu consigo
-                    editar", depois "ficou grande e colado"): campo compacto com borda e lápis
-                    à esquerda, a sobra ao lado como resultado, cada um com sua legenda.
-                  */}
-                  <div className="grid gap-x-6 gap-y-5 pt-2 sm:grid-cols-[minmax(0,240px)_1fr] sm:items-start">
-                    <div>
-                      <label htmlFor="import-preco" className="mb-2 block text-[13px] text-[#525252]">
-                        Por quanto você quer vender?
-                      </label>
-                      <div
-                        onClick={() => precoRef.current?.focus()}
-                        className="group flex h-12 cursor-text items-center gap-1.5 rounded-xl border border-[#D4D4D4] bg-white pl-3.5 pr-1.5 transition-colors hover:border-[#A3A3A3] focus-within:border-[#2563EB] focus-within:ring-4 focus-within:ring-[#2563EB]/10"
-                      >
-                        <span className="text-[15px] font-medium text-[#737373]">R$</span>
-                        <input
-                          ref={precoRef}
-                          id="import-preco"
-                          type="number"
-                          inputMode="decimal"
-                          step="0.01"
-                          min="0"
-                          value={sellPrice || ""}
-                          onChange={(e) => handlePriceChange(e.target.value)}
-                          onFocus={(e) => e.currentTarget.select()}
-                          className="min-w-0 flex-1 bg-transparent text-[19px] font-semibold text-[#0A0A0A] caret-[#2563EB] outline-none tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                        />
-                        <span
-                          aria-hidden
-                          title="Editar preço"
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#525252] transition-colors group-hover:bg-[#EFF6FF] group-hover:text-[#2563EB] group-focus-within:bg-[#EFF6FF] group-focus-within:text-[#2563EB]"
-                        >
-                          <PencilEdit02Icon size={17} strokeWidth={1.6} />
-                        </span>
-                      </div>
-                      {Math.abs(sellPrice - suggestedPricing.suggestedSalePrice) > 0.009 && (
-                        <button
-                          type="button"
-                          onClick={() => handlePriceChange(String(suggestedPricing.suggestedSalePrice))}
-                          className="mt-1.5 min-h-8 text-[12.5px] font-semibold text-[#2563EB] hover:text-[#1D4ED8]"
-                        >
-                          Voltar ao sugerido ({formatBRL(suggestedPricing.suggestedSalePrice)})
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="sm:border-l sm:border-[#EBEBEB] sm:pl-6">
-                      <p className="mb-2 text-[13px] text-[#525252]">Sobra bruta estimada</p>
-                      <p className="flex h-12 items-center gap-2">
-                        <span className={`text-[19px] font-semibold tabular-nums ${profit > 0 ? "text-[#0A0A0A]" : "text-[#DC2626]"}`}>
-                          {formatBRL(profit)}
-                        </span>
-                        <span className={`rounded-full px-2 py-0.5 text-[12px] font-medium tabular-nums ${profit > 0 ? "bg-[#F0FDF4] text-[#15803D]" : "bg-[#FEF2F2] text-[#B91C1C]"}`}>
-                          {profitMargin}%
-                        </span>
-                      </p>
-                      <p className="mt-1.5 text-[12.5px] leading-[1.45] text-[#737373]">Antes das taxas do Mercado Livre, frete e impostos.</p>
-                    </div>
-                  </div>
-                  </>
+                    <PrecoELucro
+                      custo={costPrice}
+                      preco={sellPrice}
+                      sugerido={suggestedPricing.suggestedSalePrice}
+                      lucro={profit}
+                      aoMudarPreco={handlePriceChange}
+                    />
                   )}
 
                   {/* Explicação honesta sobre taxas — fechada, para não pesar a etapa. */}
-                  <details className="group rounded-2xl bg-[#F7F7F8] [&_summary::-webkit-details-marker]:hidden">
-                    <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3 text-[14px] font-medium text-[#0A0A0A]">
-                      <InformationCircleIcon size={18} strokeWidth={1.6} className="shrink-0 text-[#737373]" />
-                      O que ainda sai desse valor
-                      <ArrowDown01Icon size={18} strokeWidth={1.6} className="ml-auto shrink-0 text-[#737373] transition-transform duration-200 group-open:rotate-180" />
+                  <details className="group text-center [&_summary::-webkit-details-marker]:hidden">
+                    <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 py-2 text-[14px] font-medium text-[#404040] outline-none hover:text-[#0A0A0A] focus-visible:underline focus-visible:underline-offset-4">
+                      Ver as taxas que ainda saem do lucro
+                      <ArrowDown01Icon size={18} strokeWidth={1.6} className="shrink-0 text-[#737373] transition-transform duration-200 group-open:rotate-180" />
                     </summary>
-                    <div className="px-4 pb-4 pl-[46px]">
+                    <div className="pb-4 pt-1 text-left">
                       <p className="text-[13.5px] leading-[1.55] text-[#525252]">
                         A Velo mostra uma estimativa bruta: preço de venda menos o que você paga pelo produto. Quando a venda acontece, o Mercado Livre ainda desconta:
                       </p>
@@ -999,14 +942,6 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                   <div className="flex items-center gap-3 rounded-2xl bg-[#F7F7F8] p-4 text-[14px] text-[#525252]">
                     <Loading03Icon size={20} className="animate-spin text-[#2563EB]" /> Verificando sua conta…
                   </div>
-                ) : isConnectedToML ? (
-                  <div className="flex items-center gap-3 rounded-2xl bg-[#F0FDF4] p-4">
-                    <CheckmarkCircle02Icon size={24} strokeWidth={1.6} className="shrink-0 text-[#16A34A]" />
-                    <div>
-                      <p className="text-[15px] font-semibold text-[#14532D]">Conta conectada</p>
-                      <p className="mt-0.5 text-[13.5px] text-[#166534]">Tudo certo para revisar seu anúncio.</p>
-                    </div>
-                  </div>
                 ) : (
                   <div className="rounded-2xl border border-[#E5E5E5] p-5">
                     <div className="flex items-start gap-3">
@@ -1018,7 +953,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                         <p className="mt-1 text-[13.5px] leading-[1.5] text-[#737373]">
                           {semContaDeVendedor
                             ? "Pode conectar a conta que você já usa. Se ela ainda não estiver liberada para vender, a gente te ajuda a resolver depois — seu anúncio fica guardado."
-                            : "Você voltará para este produto com título e preço preservados."}
+                            : "Você volta para este anúncio com tudo o que já preencheu, pronto para publicar."}
                         </p>
                       </div>
                     </div>
@@ -1073,7 +1008,13 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                     <div className="min-w-0">
                       <p className="text-[14px] font-semibold text-[#0A0A0A]">Mercado Livre</p>
                       <p className="text-[12.5px] text-[#737373]">
-                        {isConnectedToML ? "Conta conectada — tudo certo para publicar" : "Conta ainda não conectada"}
+                        {isConnectedToML
+                          ? "Conta conectada — tudo certo para publicar"
+                          : needsPayment
+                            ? "Você conecta sua conta depois de escolher o plano"
+                            : isConnectedToML === null
+                              ? "Verificando sua conta…"
+                              : "Você conecta sua conta no próximo passo"}
                       </p>
                     </div>
                     <CheckmarkCircle02Icon size={22} strokeWidth={1.6} className={`ml-auto shrink-0 ${isConnectedToML ? "text-[#16A34A]" : "text-[#D4D4D4]"}`} />
@@ -1091,7 +1032,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                         <Row
                           key={e.chave}
                           label={o?.valor ?? e.chave}
-                          value={`${formatBRL(e.preco)} · sobra ${formatBRL(Math.round((e.preco - (o?.custo ?? 0)) * 100) / 100)}`}
+                          value={`${formatBRL(e.preco)} · lucro ${formatBRL(Math.round((e.preco - (o?.custo ?? 0)) * 100) / 100)}`}
                         />
                       );
                     })
@@ -1099,7 +1040,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                     <>
                       <Row label="Preço" value={formatBRL(sellPrice)} />
                       <Row label="Quantidade disponível para venda" value={`${stockQty} unidades`} />
-                      <Row label="Sobra bruta estimada" value={formatBRL(profit)} strong />
+                      <Row label="Lucro por venda, antes das taxas" value={formatBRL(profit)} strong />
                     </>
                   )}
                 </dl>
@@ -1139,14 +1080,14 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                 <div>
                   <div className="mb-2 flex min-h-9 items-center justify-between gap-3">
                     <label htmlFor="import-descricao" className="text-[13.5px] font-medium text-[#404040]">Descrição do anúncio</label>
-                    <button
+                    {!needsPayment && <button
                       onClick={handleGenerateDescription}
                       disabled={generatingDesc}
                       className="flex min-h-9 items-center gap-1.5 rounded-full py-1 pl-1.5 pr-3 text-[13px] font-medium text-[#404040] transition-colors hover:bg-[#F4F4F5] hover:text-[#0A0A0A] disabled:opacity-50"
                     >
                       <AtlasAvatarIcon size={22} animated={false} />
                       {generatingDesc ? "Escrevendo" : description.trim() ? "Reescrever com o Tilo" : "Escrever com o Tilo"}
-                    </button>
+                    </button>}
                   </div>
                   {generatingDesc && !description.trim() ? (
                     <div className="rounded-2xl border border-[#E5E5E5] p-4">
@@ -1157,10 +1098,15 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                       id="import-descricao"
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Confira ou edite a descrição do anúncio"
+                      placeholder={needsPayment ? "Escreva a descrição ou deixe para o Tilo" : "Confira ou edite a descrição do anúncio"}
                       rows={7}
                       className={`${CAMPO} resize-none py-3 leading-[1.55]`}
                     />
+                  )}
+                  {needsPayment && !description.trim() && (
+                    <p className="mt-2 text-[12.5px] text-[#737373]">
+                      Pode deixar em branco: com o plano ativo, o Tilo escreve a descrição para você conferir antes de publicar.
+                    </p>
                   )}
                 </div>
               </div>
@@ -1170,7 +1116,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
             {step === 5 && publishResult && (
               <div key="s4" className="step-fade mx-auto flex max-w-[420px] flex-col items-center justify-center py-16 text-center">
                 <span className="relative mb-6">
-                  <AtlasAvatarIcon size={88} />
+                  <AtlasAvatarIcon size={88} expressao="animado" />
                   <span className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-[#16A34A] text-white ring-4 ring-white">
                     <Tick02Icon size={16} strokeWidth={2.6} />
                   </span>
@@ -1209,7 +1155,7 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
               )}
               {step > 1 && step < 5 && (
                 <button
-                  onClick={() => setStep(step - 1)}
+                  onClick={() => setStep(step === 2 ? 3 : 1)}
                   disabled={publishing}
                   className="inline-flex h-11 items-center gap-1.5 rounded-full border border-[#E5E5E5] pl-3.5 pr-4 text-[14px] font-medium text-[#0A0A0A] transition-colors hover:bg-[#F4F4F5] disabled:pointer-events-none disabled:opacity-40"
                 >
@@ -1224,29 +1170,12 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                     if (!title.trim()) return void (trackError("details:title"), veloToast.error("Digite um título para continuar."));
                     if (temOpcoes && errosDasOpcoes.length > 0) return void (trackError("details:options"), veloToast.error(errosDasOpcoes[0]));
                     if (sellPrice <= totalCost) return void (trackError("details:price"), veloToast.error("Escolha um preço maior que o custo do produto."));
-                    advanceTo(2);
+                    advanceTo(3);
                   }}
                   disabled={!canAdvanceDetails}
                   className={BOTAO_PRINCIPAL}
                 >
-                  Continuar para conexão
-                  <ArrowRight02Icon size={18} strokeWidth={1.8} />
-                </button>
-              )}
-              {step === 2 && (
-                <button
-                  onClick={() => {
-                    if (!canAdvanceConnection) {
-                      trackError("connection:not_connected");
-                      veloToast.info("Conecte sua conta do Mercado Livre para continuar.");
-                      return;
-                    }
-                    advanceTo(3);
-                  }}
-                  disabled={!canAdvanceConnection}
-                  className={BOTAO_PRINCIPAL}
-                >
-                  {isConnectedToML === null ? "Verificando conta…" : "Continuar para revisão"}
+                  Continuar para revisão
                   <ArrowRight02Icon size={18} strokeWidth={1.8} />
                 </button>
               )}
@@ -1261,7 +1190,13 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
                         ? ["Preparando descrição…"]
                         : ["Verificando conta…"]
                   }
-                  label={planLimits.canPublishProducts ? "Publicar produto" : "Continuar para o plano"}
+                  label={
+                    needsPayment || (planLimits.canPublishProducts && isConnectedToML !== false)
+                      ? "Publicar produto"
+                      : planLimits.canPublishProducts
+                        ? "Continuar para conexão"
+                        : "Ver planos"
+                  }
                 />
               )}
               {step === 5 && (
@@ -1341,10 +1276,10 @@ const ImportProductModal = ({ open, onClose, product, mlAccountNeedsVerification
 
 /* ---------- Peças de apresentação ---------- */
 
-/** Fala curta do Tilo dentro do fluxo: rosto do urso + texto, sem moldura de chat. */
+/** Fala curta do Tilo dentro do fluxo: rosto + texto, sem moldura de chat. */
 const FalaDoTilo = ({ children, pensando = false }: { children: React.ReactNode; pensando?: boolean }) => (
   <div className="flex items-start gap-3">
-    <AtlasAvatarIcon size={36} animated={pensando} className="mt-0.5" />
+    <AtlasAvatarIcon size={36} expressao={pensando ? "pensando" : "contente"} className="mt-0.5" />
     <div className="min-w-0 rounded-2xl rounded-tl-md bg-[#F7F7F8] px-4 py-3">
       <p className="text-[12px] font-semibold text-[#0A0A0A]">Tilo</p>
       <p className={`mt-0.5 text-[14px] leading-[1.55] text-[#525252] ${pensando ? "animate-pulse" : ""}`}>{children}</p>

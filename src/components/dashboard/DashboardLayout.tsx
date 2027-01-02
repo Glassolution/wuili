@@ -748,9 +748,9 @@ const DashboardLayoutInner = () => {
     setShowOnboarding(false);
     setEntrada("play");
     entradaTimer.current = window.setTimeout(() => setEntrada("idle"), ENTRADA_POS_ONBOARDING.total * 1000);
-    // O onboarding termina em produto: no celular, o Início é a vitrine dos mais
-    // vendidos (19/12/2026); no computador, o catálogo.
-    navigate(isMobile ? "/dashboard" : "/dashboard/catalogo");
+    // Termina no Início: no celular, a vitrine dos mais vendidos (19/12/2026); no
+    // computador, o Novo chat (02/01/2027).
+    navigate("/dashboard");
   };
 
   // Tour do Tilo: primeira visita, começa no Início do desktop, só depois que o
@@ -889,6 +889,13 @@ const DashboardLayoutInner = () => {
     if (params.get("ml_error")) {
       trackMobileHomeEvent(user?.id, "ml_connect_result", { detail: `error:${params.get("ml_error")}` });
       veloToast.error(mensagemDeErroDaConexaoMl(params.get("ml_error")));
+      // Saiu de um anúncio: volta para ele, para tentar conectar de novo de onde parou.
+      const retorno = lerRetornoMl();
+      if (retorno?.origem === "product_import" && retorno.rota) {
+        limparRetornoMl();
+        navigate(retorno.rota, { replace: true });
+        return;
+      }
       navigate(location.pathname, { replace: true });
     }
   }, [location.search]);
@@ -978,8 +985,8 @@ const DashboardLayoutInner = () => {
     <div 
       className={`dashboard-inter flex h-screen min-h-0 w-full max-w-full overflow-x-hidden flex-col${isProjectsRoute ? " velo-dashboard-projetos" : ""}`}
       style={{ 
-        // Fundo da mesma cor da sidebar (#FAFAFA): a página fica numa moldura branca por cima.
-        background: isProjectsRoute ? "var(--projetos-bg)" : isStartMode ? "#FFA640" : "#FAFAFA",
+        // Fundo da mesma cor da sidebar (branco): a página fica numa moldura por cima.
+        background: isProjectsRoute ? "var(--projetos-bg)" : isStartMode ? "#FFA640" : "#FFFFFF",
         paddingTop: 0,
         transition: "background-color 280ms ease"
       }}
@@ -1027,7 +1034,7 @@ const DashboardLayoutInner = () => {
         <div
           // Todas as páginas, a Início inclusive (24/11/2026), ficam na moldura.
           // 12px de folga nos quatro lados. A sidebar não tem moldura: fica no
-          // canto, na mesma cor do fundo (#FAFAFA), então a folga entre as duas
+          // canto, na mesma cor do fundo (branco), então a folga entre as duas
           // é contínua com ela (29/11/2026, pedido do dono).
           className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${isProjectsRoute ? "bg-[var(--projetos-bg)]" : esconderSidebar ? "bg-white" : "m-3 rounded-[16px] border border-black/[0.07] bg-white"}`}
           style={isProjectsRoute || esconderSidebar ? undefined : { boxShadow: "0 1px 2px rgba(16,24,40,0.04), 0 1px 3px rgba(16,24,40,0.03)" }}

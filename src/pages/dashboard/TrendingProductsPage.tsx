@@ -16,7 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { veloToast } from "@/components/ui/velo-toast";
 import type { ExampleProduct } from "@/types/onboarding";
 import { isAdminEmail } from "@/lib/adminAccess";
-import MascoteVelo from "@/components/MascoteVelo";
+import { RostoDoTilo } from "@/components/tilo/RostoDoTilo";
 import {
   BabyBottleIcon,
   Camera01Icon,
@@ -524,7 +524,7 @@ const TrendingProductsPage = () => {
             </div>
           ) : visibleProducts.length === 0 ? (
             <div className="flex min-h-[420px] flex-col items-center justify-center px-6 text-center">
-              <MascoteVelo pose="apontando" altura={80} />
+              <RostoDoTilo expressao="desculpa" largura={76} className="text-[#2563EB]" />
               <h3 className="mt-4 text-[16px] font-semibold tracking-[-0.02em]">
                 {appliedSearchQuery ? "Nenhum produto encontrado para a busca" : "Nenhum produto nesta categoria"}
               </h3>

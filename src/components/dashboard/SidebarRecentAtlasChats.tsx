@@ -61,7 +61,7 @@ const SidebarRecentAtlasChats = ({ userId }: { userId: string }) => {
                   }}
                 >
                   <span className="velo-sidebar-nav-icon" aria-hidden="true">
-                    <BubbleChatIcon size={16} strokeWidth={1.5} />
+                    <BubbleChatIcon size={18} strokeWidth={1.5} />
                   </span>
                   <span className="velo-sidebar-link-label">{titulo}</span>
                 </Link>

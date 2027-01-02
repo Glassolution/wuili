@@ -20,7 +20,6 @@ import {
   Info,
   Package,
   MoreHorizontal,
-  PlayCircle,
 } from "lucide-react";
 import {
   AreaChart,
@@ -48,16 +47,14 @@ import {
   getCollectionProductIds,
   removeProductFromCollection,
 } from "@/lib/collectionsApi";
-import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
 import VideoTutorialModal from "@/components/dashboard/VideoTutorialModal";
-import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { trackPrimeiroProdutoVisto } from "@/lib/signupFunnel";
 import { useAtlasChat } from "@/contexts/AtlasChatContext";
 import { useVendasReais } from "@/hooks/useVendasReais";
 import { useAvaliacoesMl } from "@/hooks/useAvaliacoesMl";
 import { useCatalogFavorites } from "@/hooks/useCatalogFavorites";
-import MascoteVelo from "@/components/MascoteVelo";
+import { RostoDoTilo } from "@/components/tilo/RostoDoTilo";
 
 const TUTORIAL_CATALOGO = {
   src: "https://www.youtube.com/embed/CtU-zqb0SM4?rel=0&modestbranding=1",
@@ -935,7 +932,7 @@ const CatalogoPage = () => {
   const { user: usuarioAtual } = useAuth();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { abrirLateral, aberto: atlasAberto } = useAtlasChat();
+  const { aberto: atlasAberto } = useAtlasChat();
   const selectionCollectionId = searchParams.get("collectionId");
   const selectionCollectionName = searchParams.get("collectionName") || "coleção";
   const isCollectionSelectionMode = Boolean(selectionCollectionId);
@@ -1441,16 +1438,6 @@ const CatalogoPage = () => {
                   Catálogo Velo
                 </h1>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setTutorialOpen(true)}
-                aria-label="Ver tutorial do catálogo"
-                className="hidden sm:inline-flex gap-2 border-black/[0.09] bg-white/95 font-semibold text-[#101114] shadow-[0_3px_8px_rgba(15,23,42,0.07)] hover:bg-white"
-              >
-                <PlayCircle aria-hidden="true" size={17} />
-                Ver tutorial
-              </Button>
             </header>
 
             <div
@@ -1529,22 +1516,6 @@ const CatalogoPage = () => {
                   </span>
                 )}
               </button>
-
-              <div className="hidden xl:block xl:flex-1" />
-
-              <div className="shrink-0 xl:ml-auto">
-                <button
-                  type="button"
-                  onClick={abrirLateral}
-                  data-dashboard-tour="catalogo-atlas"
-                  className="group grid h-10 w-10 place-items-center rounded-full bg-transparent text-[#2563EB] transition-transform duration-200 hover:-translate-y-0.5"
-                  aria-label="Abrir conversa com o Tilo"
-                >
-                  <span className="grid h-9 w-9 place-items-center rounded-full transition-transform duration-300 group-hover:-rotate-12 group-hover:scale-105">
-                    <AtlasAvatarIcon size={28} />
-                  </span>
-                </button>
-              </div>
             </div>
 
             {atlasResults && (
@@ -1592,7 +1563,7 @@ const CatalogoPage = () => {
               </div>
             ) : products.length === 0 ? (
               <div className="flex min-h-40 flex-col items-center justify-center rounded-2xl border border-gray-200 bg-gray-50/30 p-6 text-center text-gray-500 w-full col-span-full">
-                <MascoteVelo pose={activeCategory === "favoritos" ? "pulando" : "timido"} altura={activeCategory === "favoritos" ? 70 : 58} className="mb-3" />
+                <RostoDoTilo expressao={activeCategory === "favoritos" ? "contente" : "desculpa"} largura={66} className="mb-4 text-[#2563EB]" />
                 {activeCategory === "favoritos" ? (
                   <>
                     <p className="font-medium text-[#111111]">Você ainda não favoritou nenhum produto.</p>

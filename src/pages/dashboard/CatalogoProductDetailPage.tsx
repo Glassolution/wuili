@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useLocation, useParams, Link, useNavigate } from "react-router-dom";
 import { supabase, withFreshSupabaseSession } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import {
@@ -188,18 +188,19 @@ const CatalogoProductDetailPage = () => {
     [rawProduct?.variants, rawProduct?.cost_price],
   );
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const { search } = useLocation();
   const [showSalesPageSoon, setShowSalesPageSoon] = useState(false);
   const [descExpanded, setDescExpanded] = useState(false);
   const [descOverflows, setDescOverflows] = useState(false);
   const descRef = useRef<HTMLDivElement>(null);
 
-  // O Tilo manda o usuário para cá com ?publicar=1 no fim do guia de iniciante:
-  // o modal de publicação abre sozinho para ele não ter que procurar o botão.
+  // O Tilo (no fim do guia de iniciante), a volta do pagamento e a volta da conexão do
+  // Mercado Livre mandam para cá com ?publicar=1: o modal de publicação abre sozinho.
   useEffect(() => {
     if (!rawProduct) return;
-    const querPublicar = new URLSearchParams(window.location.search).get("publicar");
+    const querPublicar = new URLSearchParams(search).get("publicar");
     if (querPublicar === "1") setIsImportModalOpen(true);
-  }, [rawProduct]);
+  }, [rawProduct, search]);
 
   // Ao trocar de produto, volta a descrição para o estado recolhido.
   useEffect(() => {

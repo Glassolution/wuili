@@ -59,8 +59,7 @@ const AVISO_ESTILO = {
   ok: "border-[#BBF0D0] bg-[#F0FDF4] text-[#15803D]",
 } as const;
 
-// Quem entra vai para /dashboard. No desktop ele leva ao Catálogo, e o chat só abre
-// pelo "Novo chat" (src/lib/entradaNoPainel.ts, 22/12/2026); no celular o Início é a
+// Quem entra vai para /dashboard. No computador é o Novo chat (02/01/2027); no celular o Início é a
 // vitrine dos mais vendidos (19/12/2026, pedido do dono).
 const destinoPosLogin = () => {
   if (typeof window === "undefined") return "/dashboard";

@@ -1,10 +1,11 @@
 ---
-atualizado: 2027-01-01
+atualizado: 2027-01-02
 fontes: [src/App.tsx, src/lib/acessoPago.ts, src/components/PlansUpgradeModal.tsx, src/lib/tiloStream.ts, supabase/functions/_shared/exigirPlano.ts]
 ---
 # Painel só com plano pago
 
 > **DESFEITA em 01/01/2027 (pedido do dono, depois da medição no fim desta nota).** O painel voltou a abrir sem plano: criar conta → painel e quiz → catálogo → produto → Publicar abre os planos (`PlansUpgradeModal`) → pagamento → volta ao mesmo produto (`PosPagamentoRetomada`). O texto abaixo é histórico.
+> - **02/01/2027 (pedido do dono):** os planos não abrem mais no primeiro clique em Publicar. A pessoa configura o anúncio, clica em publicar, paga e só então conecta o Mercado Livre → [[Publicação no Mercado Livre]]. Ao medir, conte esse fluxo como novo a partir da data em que for ao ar.
 > - Saíram `ExigePlano.tsx` e o desvio do cadastro para `/planos`. A página `/planos` continua existindo, mas ninguém é mandado para ela.
 > - **O servidor não mudou:** sem plano, Tilo, imagens com IA, conexão do Mercado Livre e publicação seguem respondendo 402 `PLANO_NECESSARIO`. No site, o Tilo abre os planos (`tiloPedePlano`) e a conexão avisa que precisa de plano.
 > - `plans_view` agora também sai do modal, para a lousa contar a tela Planos.

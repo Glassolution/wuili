@@ -4,7 +4,7 @@ import { veloToast } from "@/components/ui/velo-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePlan } from "@/hooks/usePlan";
 import { trackMobileHomeEvent } from "@/lib/mobileHomeTracking";
-import { lerContextoDePlanos, limparContextoDePlanos } from "@/lib/planosCheckoutContexto";
+import { lerContextoDePlanos, limparContextoDePlanos, rotaParaPublicar } from "@/lib/planosCheckoutContexto";
 
 /**
  * Depois do pagamento, leva a pessoa de volta ao anúncio que ela estava
@@ -12,7 +12,8 @@ import { lerContextoDePlanos, limparContextoDePlanos } from "@/lib/planosCheckou
  *
  * Como o checkout é hospedado fora da Velo, o retorno pode cair em qualquer
  * página do painel. Por isso a verificação mora aqui: se existe um anúncio
- * guardado e o plano já está ativo, avisamos e voltamos para o produto.
+ * guardado e o plano já está ativo, avisamos e voltamos para o produto, com a
+ * publicação aberta (na conexão do Mercado Livre, para quem ainda não conectou).
  */
 const PosPagamentoRetomada = () => {
   const { user } = useAuth();
@@ -30,16 +31,14 @@ const PosPagamentoRetomada = () => {
     if (!contexto) return;
     // Na própria página de planos deixamos a pessoa continuar lendo.
     if (location.pathname.startsWith("/dashboard/planos")) return;
-    if (location.pathname.startsWith(`/dashboard/catalogo/${contexto.productId}`)) {
-      limparContextoDePlanos();
-      return;
-    }
+    // Essa página mede a compra antes de sair e leva ao produto sozinha.
+    if (location.pathname.startsWith("/assinatura/confirmada")) return;
 
     jaTratado.current = true;
     trackMobileHomeEvent(user.id, "plans_return_after_payment", { productId: contexto.productId });
     limparContextoDePlanos();
     veloToast.success("Plano ativo. Vamos publicar seu anúncio.");
-    navigate(`/dashboard/catalogo/${contexto.productId}`);
+    navigate(rotaParaPublicar(contexto.productId));
   }, [loading, location.pathname, navigate, plan, status, user]);
 
   return null;

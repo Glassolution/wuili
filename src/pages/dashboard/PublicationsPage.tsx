@@ -20,7 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import DashboardPageShell from "@/components/dashboard/DashboardPageShell";
 import { veloToast } from "@/components/ui/velo-toast";
-import MascoteVelo from "@/components/MascoteVelo";
+import { RostoDoTilo } from "@/components/tilo/RostoDoTilo";
 import { produtoPelaApi, useAcessoC7 } from "@/components/dashboard/compraC7/compraC7";
 import { avisoDoAnuncio } from "@/lib/avisoDoAnuncio";
 import AtivarMercadoEnviosModal from "@/components/dashboard/AtivarMercadoEnviosModal";
@@ -525,7 +525,7 @@ const PublicationsPage = () => {
           </ul>
         ) : filtered.length === 0 ? (
           <div className="flex min-h-56 flex-col items-center justify-center p-6 text-center">
-            <MascoteVelo pose="timido" altura={76} />
+            <RostoDoTilo expressao="ouvindo" largura={72} className="text-[#2563EB]" />
             <p className="mt-3 text-[15px] font-medium text-[#18181B]">Nenhuma publicação encontrada</p>
             <p className="mt-1 text-[13.5px] text-[#71717A]">Ajuste os filtros ou publique um produto pelo Catálogo Velo.</p>
           </div>

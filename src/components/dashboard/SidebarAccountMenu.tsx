@@ -31,9 +31,9 @@ import { useProfile } from "@/lib/profileContext";
 import { useSandboxMode } from "@/lib/sandboxMode";
 
 /*
-  Seletor da conta no topo da sidebar (29/11/2026, modelo "Acme AI" que o dono
-  mandou): card branco com o ladrilho verde-limão (foto ou inicial), o nome e as
-  setas ⌃⌄; o menu abre para baixo. Antes (modelo "Vizually") era o card do pé.
+  Card da conta no pé da sidebar (02/01/2027, modelo "Fulcrum" que o dono mandou):
+  ladrilho verde de 40px (foto ou inicial), nome e o selo com o plano de verdade;
+  sem plano, aparecem as setas ⌃⌄ no lugar do selo. O menu abre para cima.
   Menu (29/11/2026, modelo do menu de conta do Claude que o dono mandou): só o
   e-mail em cinza no topo, lista simples com ícone de traço fino, atalho de
   teclado à direita quando existe, grupos separados por linha e "Sair" no fim,
@@ -96,6 +96,8 @@ const SidebarAccountMenu = ({ recolhida, mostrarAfiliados, mostrarLojas }: Sideb
     ? "Subir de plano"
     : "Escolher um plano";
 
+  const selo = identidadeSandbox || emTeste || temPlanoPago ? nomeDoPlano : null;
+
   useEffect(() => {
     setAberto(false);
   }, [location.pathname, location.search, recolhida]);
@@ -127,20 +129,20 @@ const SidebarAccountMenu = ({ recolhida, mostrarAfiliados, mostrarLojas }: Sideb
             {mostrarFoto ? (
               <img src={foto} alt="" onError={() => setFotoComErro(foto)} />
             ) : identidadeSandbox ? (
-              <ShieldCheck className="size-[13px]" strokeWidth={2} />
+              <ShieldCheck className="size-5" strokeWidth={2} />
             ) : inicial}
           </span>
           {!recolhida && (
             <>
-              <span className="velo-conta-nome velo-conta-nome-card">{nomeVisivel}</span>
-              <IconeSetasSeletor size={16} className="velo-conta-seta" />
+              <span className="velo-conta-nome">{nomeVisivel}</span>
+              {selo ? <span className="velo-conta-selo">{selo}</span> : <IconeSetasSeletor size={18} className="velo-conta-seta" />}
             </>
           )}
         </Dropdown.Trigger>
         <Dropdown.Portal>
           <Dropdown.Content
-            side={recolhida ? "right" : "bottom"}
-            align="start"
+            side={recolhida ? "right" : "top"}
+            align={recolhida ? "end" : "start"}
             sideOffset={6}
             collisionPadding={12}
             className="velo-conta-menu velo-fonte-inter"

@@ -1,14 +1,18 @@
 ---
-atualizado: 2026-12-30
+atualizado: 2027-01-02
 fontes: [roadmap.md, AGENTS.md]
 ---
 # Publicação no Mercado Livre
 
-Fluxo mobile: **detalhes → conexão → revisão → publicação**; quem já usou a publicação gratuita segue para **planos → pagamento → verificação**.
+Fluxo, no celular e no computador (02/01/2027, pedido do dono): **detalhes → revisão → Publicar → planos → pagamento → conexão do Mercado Livre → publicar**.
+- Sem plano, a pessoa configura o anúncio inteiro; `PlansUpgradeModal` só abre ao clicar em "Publicar produto" e, se ela desistir, a revisão continua aberta. Com plano e sem conta conectada, o botão da revisão vira "Continuar para conexão". Com conta conectada, publica direto.
+- Sem plano a IA responde 402, então título, tradução e descrição pelo Tilo só rodam depois do pagamento; a descrição pode ficar em branco até lá.
+- Volta do pagamento: `AssinaturaConfirmadaPage` (ou `PosPagamentoRetomada`, se o Pix compensar depois) abre o mesmo produto com `?publicar=1`, na etapa de conexão. Voltar do Mercado Livre, com sucesso ou erro, também cai no mesmo anúncio.
+- Os números das etapas no rascunho não mudaram (1 detalhes, 2 conexão, 3 revisão); só a ordem na tela. Teste: `ImportProductModal.test.tsx`.
 
 - Rascunho preservado ao fechar ou ao sair para conectar o ML.
 - Descrição gerada automaticamente com prévia editável → [[IA e modelos]].
-- Plano grátis inclui 1 publicação vitalícia; depois abre o modal de planos. O servidor conta todos os anúncios, inclusive pausados/encerrados, devolve `FREE_PUBLICATION_USED` na segunda tentativa e falha fechado se não conseguir contar. Limites dos pagos por plano (anúncios, variações, em massa) → [[Planos e preços]].
+- (Histórico: o plano grátis já incluiu 1 publicação vitalícia; hoje publicar exige plano.) O servidor conta todos os anúncios, inclusive pausados/encerrados, devolve `FREE_PUBLICATION_USED` na segunda tentativa e falha fechado se não conseguir contar. Limites dos pagos por plano (anúncios, variações, em massa) → [[Planos e preços]].
 - Conta ML ainda sem permissão de vender → rascunho vai para `pending_publications` e `auto-publish-pending` publica quando liberar → [[Pagamento antes da conta de vendedor]].
 - Mercado Envios: se o ML gravar o anúncio como "a combinar", registra `SHIPPING_WITHOUT_ME2` e explica como ativar; não bloqueia → [[ME2 não bloqueia publicação]]. `MlMissingInfoModal` tem "Já fiz, verificar de novo".
 - Cooldown após reembolso bloqueia publicar até nova assinatura paga → [[Cooldown de reembolso]].
@@ -28,6 +32,8 @@ Tela de Publicações (`/dashboard/publicacoes`, `PublicationsPage.tsx`, refeita
 Front: `src/lib/publicacaoMercadoLivre.ts`, `publicacaoPendente.ts`, `ImportProductModal.tsx`, `AtlasPublishComposer.tsx`, `src/pages/dashboard/PublicationsPage.tsx`. Servidor: `ml-publish` + `_shared/ml-*`, `_shared/publication-image-generation.ts`, `catalogLink.ts`, `refundCooldown.ts`. Controle de fotos geradas: `publication_image_generations` (migration 0083).
 
 Visual do `ImportProductModal` (22/12/2026, pedido do dono): drawer branco com cinzas neutros como a Início, ícones Hugeicons, preço num bloco só (campo grande + sobra bruta embaixo), taxas do ML num bloco que abre e fecha, e o Tilo (`AtlasAvatarIcon`, peça `FalaDoTilo`) no preço sugerido, no botão "Escrever/Reescrever com o Tilo" da descrição e no anúncio publicado. No celular, o rótulo da etapa só aparece na atual e o "Cancelar" some a partir da etapa 2. Lógica do fluxo não mudou. Mesmo dia, depois: o drawer tem no máximo metade da tela (`clamp(480px, 50vw, 600px)` no desktop; achado estreito demais, virou `clamp(560px, 62vw, 780px)`) e perdeu a coluna da direita; foto, nome e estoque do produto foram para o cabeçalho. O preço virou campo claramente editável: borda própria, rótulo "Toque para editar", lápis à direita (clicar foca e seleciona o valor). Ajuste seguinte ("grande e colado"): campo compacto (240px) à esquerda e a sobra bruta ao lado, com selo da margem e a nota das taxas embaixo; no celular, um embaixo do outro. O link virou "Voltar ao sugerido (R$ X)".
+
+**Preço e lucro (02/01/2027, pedido do dono):** `src/components/dashboard/PrecoELucro.tsx` + `.css`. Tudo centralizado no mesmo eixo: em cima **Custo do produto** e **Você vende por** lado a lado, com um fio fino no meio (lápis e linha azul mostram que o preço é o campo; "Usar R$ X" quando sai do sugerido); embaixo, no centro, o Tilo e **Seu lucro por venda** em verde, só um pouco maior (vira "Seu prejuízo por venda" em vermelho se não cobre o custo). Regra que saiu dos ajustes dele: os três valores claros, lucro como resultado, **simétrico, números moderados, sem molduras, sem três cartões enfileirados e sem bloco puxado para a esquerda**; e sem o balão do Tilo com a sugestão. O campo aceita vírgula, ponto e milhar ("1.119,90"). O lucro continua sendo preço menos custo, por isso o "Antes das taxas do Mercado Livre, frete e impostos" e o link "Ver as taxas que ainda saem do lucro" ficam sempre junto; não tirar. O Tilo flutua de leve, dá um pulinho quando o preço muda e faz cara de desculpa quando não há lucro (parado com "reduzir movimento"). Neste modal, na revisão e nas opções da fornecedora a palavra é "lucro"; ficha e cards seguem com "sobra bruta".
 
 Ver também: [[Mercado Livre]], [[Tabelas - Publicações ML]].
 

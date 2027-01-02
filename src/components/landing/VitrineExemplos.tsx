@@ -1,11 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
 import { ImagemResponsiva } from "@/components/landing/ImagemResponsiva";
-import agenteEstrela from "@/assets/agentes/grandes/estrela.webp";
-import agenteConcha from "@/assets/agentes/grandes/concha.webp";
-import agenteSino from "@/assets/agentes/grandes/sino.webp";
-import agenteLua from "@/assets/agentes/grandes/lua.webp";
-import agenteCubo from "@/assets/agentes/grandes/cubo.webp";
-import agenteFolha from "@/assets/agentes/grandes/folha.webp";
 
 /*
   Faixa de exemplos logo abaixo do hero, no modelo da base44.com: cartões soltos,
@@ -49,47 +43,21 @@ function Quadradinho({ lado }: { lado: "esq" | "dir" }) {
   );
 }
 
-/*
-  Agente da Velo espiando por cima do cartão: só a parte de cima aparece, o resto
-  fica atrás do cartão (que vem por cima, z-[1]). Um por cartão, pequeno e longe
-  dos quadradinhos dos cantos; sobe um pouco quando o mouse passa no cartão.
-  Imagens: os mesmos recortes da tela de login (src/assets/agentes/grandes).
-*/
-type AgenteEspiando = { src: string; x: string; h?: number };
-
-function Espiando({ agente }: { agente: AgenteEspiando }) {
-  const altura = agente.h ?? 62;
-  return (
-    <img
-      src={agente.src}
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-      decoding="async"
-      className="pointer-events-none absolute z-0 w-auto select-none drop-shadow-[0_6px_8px_rgba(21,30,60,0.14)] transition-transform duration-300 ease-out group-hover:-translate-y-2"
-      style={{ left: agente.x, height: altura, bottom: `calc(100% - ${Math.round(altura * 0.3)}px)` }}
-    />
-  );
-}
-
 function Cartao({
   w,
   h,
   children,
   className = "",
   style,
-  agente,
 }: {
   w: number;
   h: number;
   children: ReactNode;
   className?: string;
   style?: CSSProperties;
-  agente?: AgenteEspiando;
 }) {
   return (
     <div className="group relative shrink-0" style={{ width: w, marginRight: VAO }}>
-      {agente && <Espiando agente={agente} />}
       <Quadradinho lado="esq" />
       <Quadradinho lado="dir" />
       <div className={`relative z-[1] overflow-hidden ${className}`} style={{ height: h, ...style }}>
@@ -102,7 +70,7 @@ function Cartao({
 /* ── 1. Loja online ─────────────────────────────────────────── */
 function CartaoLoja() {
   return (
-    <Cartao w={375} h={188} agente={{ src: agenteFolha, x: "16%" }} className="flex gap-3 bg-[#1E5A33] p-3.5 text-white">
+    <Cartao w={375} h={188} className="flex gap-3 bg-[#1E5A33] p-3.5 text-white">
       <div className="flex min-w-0 flex-1 flex-col">
         <p className="text-[10px] text-white/70">Minha loja</p>
         <div className="mt-0.5 flex items-center gap-2.5">
@@ -160,7 +128,7 @@ function CartaoMarca() {
 /* ── 3. Margem do produto ───────────────────────────────────── */
 function CartaoMargem() {
   return (
-    <Cartao w={190} h={192} agente={{ src: agenteCubo, x: "36%", h: 58 }} className="flex flex-col gap-[5px] bg-[#E8E1D2] p-[6px]">
+    <Cartao w={190} h={192} className="flex flex-col gap-[5px] bg-[#E8E1D2] p-[6px]">
       <div className="relative rounded-[3px] bg-white px-2.5 py-2">
         <p className="text-[8.5px] font-medium text-[#3A3D44]">Custo no fornecedor</p>
         <p className="mt-1 text-[15px] text-[#16181D]">
@@ -192,7 +160,7 @@ function CartaoMargem() {
 /* ── 4. Anúncio no Mercado Livre ────────────────────────────── */
 function CartaoAnuncio() {
   return (
-    <Cartao w={452} h={250} agente={{ src: agenteEstrela, x: "70%" }} className="flex bg-[#E9EFFA]">
+    <Cartao w={452} h={250} className="flex bg-[#E9EFFA]">
       <div
         className="relative flex-1"
         style={{
@@ -256,7 +224,7 @@ function CartaoAnuncio() {
 function CartaoPagina() {
   const tons = ["#DDE6FE", "#BCCDFC", "#94AEFA", "#6C8CF6", "#4570F0", "#2554E6"];
   return (
-    <Cartao w={146} h={230} agente={{ src: agenteConcha, x: "28%", h: 56 }} className="flex flex-col bg-white px-2.5 pb-2.5 pt-3">
+    <Cartao w={146} h={230} className="flex flex-col bg-white px-2.5 pb-2.5 pt-3">
       <p className="text-center text-[11px] font-medium text-[#16181D]">Página de vendas</p>
       <p className="mt-0.5 text-center text-[7.5px] text-[#6B6F78]">gerada com IA</p>
       <div className="mx-auto mt-3 flex gap-[3px]">
@@ -290,7 +258,7 @@ const PONTOS_ATLAS = Array.from({ length: 64 }, (_, i) => {
 
 function CartaoAtlas() {
   return (
-    <Cartao w={460} h={250} agente={{ src: agenteSino, x: "58%", h: 66 }} className="flex bg-[#1E1E1E] p-1.5">
+    <Cartao w={460} h={250} className="flex bg-[#1E1E1E] p-1.5">
       <div className="relative flex flex-1 flex-col p-4 text-white">
         <p className="text-[17px] font-medium leading-[1.05] tracking-[-0.02em]">
           Pergunte
@@ -338,7 +306,7 @@ function CartaoPedido() {
     { rotulo: "Entregue", feito: false },
   ];
   return (
-    <Cartao w={226} h={204} agente={{ src: agenteLua, x: "40%", h: 60 }} className="bg-[#EDEBE6] p-[6px]">
+    <Cartao w={226} h={204} className="bg-[#EDEBE6] p-[6px]">
       <div className="flex h-full flex-col rounded-[3px] bg-white p-3">
         <div className="flex items-center justify-between">
           <p className="text-[11px] font-medium text-[#16181D]">Pedido de exemplo</p>

@@ -23,7 +23,7 @@ import { MobileOrdersView } from "@/components/dashboard/MobileOrdersView";
 import { MOTIVOS_C7, rotuloDaCompra, useListaC7, type VendaC7 } from "@/components/dashboard/compraC7/compraC7";
 import SaldoVeloCartao from "@/components/dashboard/compraC7/SaldoVeloCartao";
 import GuiaPosVenda from "@/components/dashboard/GuiaPosVenda";
-import MascoteVelo from "@/components/MascoteVelo";
+import { RostoDoTilo } from "@/components/tilo/RostoDoTilo";
 import { statusComEnvio } from "@/lib/statusDoPedido";
 
 
@@ -568,7 +568,7 @@ const StoreOrdersList = ({ userId }: { userId: string }) => {
   if (!data || data.length === 0) {
     return (
       <div className="flex min-h-56 flex-col items-center justify-center rounded-[12px] bg-[#FAFAFA] p-6 text-center">
-        <MascoteVelo pose="timido" altura={76} />
+        <RostoDoTilo expressao="ouvindo" largura={72} className="text-[#2563EB]" />
         <p className="mt-3 text-[15px] font-medium text-[#18181B]">Nenhum pedido da sua loja ainda</p>
         <p className="mt-1 max-w-md text-[13.5px] text-[#71717A]">
           Quando um cliente comprar em uma das suas páginas de vendas, o pedido aparece aqui automaticamente.
@@ -927,7 +927,7 @@ const OrdersPage = () => {
           <OrderSkeleton />
         ) : isEmpty ? (
           <div className="flex min-h-56 flex-col items-center justify-center rounded-[12px] bg-[#FAFAFA] p-6 text-center">
-            <MascoteVelo pose="timido" altura={76} />
+            <RostoDoTilo expressao="ouvindo" largura={72} className="text-[#2563EB]" />
             <p className="mt-3 text-[15px] font-medium text-[#18181B]">Nenhum pedido encontrado</p>
             <p className="mt-1 max-w-md text-[13.5px] text-[#71717A]">
               Seus pedidos do Mercado Livre aparecerão aqui quando a sincronização registrar vendas na view.

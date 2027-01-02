@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUpRight, ChevronDown, PlayCircle } from "lucide-react";
 import {
@@ -9,10 +9,6 @@ import {
   PackageIcon,
   PlusSignIcon,
 } from "hugeicons-react";
-import agenteCubo from "@/assets/agentes/cubo.png";
-import agenteEstrela from "@/assets/agentes/estrela.png";
-import agenteLua from "@/assets/agentes/lua.png";
-import agenteSino from "@/assets/agentes/sino.png";
 import { useProfile } from "@/lib/profileContext";
 import { formatarContagem, useFimDoTeste } from "@/lib/prazoDoTeste";
 import { OFERTA_BOAS_VINDAS, fimDaOferta, ofertaValendo } from "@/lib/ofertaBoasVindas";
@@ -25,6 +21,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import AtlasHistoryMenu from "@/components/dashboard/AtlasHistoryMenu";
 import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
 import AtlasMascote from "@/components/dashboard/AtlasMascote";
+import { RostoDoTilo } from "@/components/tilo/RostoDoTilo";
 import { ENTRADA_POS_ONBOARDING, hasPlayedDashboardIntro, markDashboardIntroAsPlayed } from "@/lib/dashboardIntro";
 import { ONBOARDING_COMPLETED_EVENT, shouldShowOnboarding } from "@/components/onboarding/OnboardingModal";
 import { veloToast } from "@/components/ui/velo-toast";
@@ -37,8 +34,6 @@ import { TILO_CREATE_ACTIONS } from "@/lib/tiloCreateActions";
 import { TiloIntegracoes } from "@/components/dashboard/TiloBandeja";
 
 import { useIsMobile } from "@/hooks/use-mobile";
-import { veioPeloNovoChat } from "@/lib/entradaNoPainel";
-import { temIdeiaDaLanding } from "@/lib/ideiaDaLanding";
 
 type AtlasMessage = {
   id: string;
@@ -149,21 +144,20 @@ const CHAT_PROMPT_SUGGESTIONS = [
   "Me dê uma ideia de negócio",
 ];
 
-// Selos dos cards de baixo da home: os PNGs soltos (mascotes e logos com fundo
-// transparente), lado a lado, sem moldura e sem sobrepor; pequenos (28px), como
-// os ícones da referência.
-type SeloDoCard = { src: string; tipo: "agente" | "logo" };
+// Selos dos cards de baixo da home: as logos soltas e os olhos do Tilo, lado a lado,
+// sem moldura e sem sobrepor; pequenos (28px), como os ícones da referência.
+const LOGO_DA_VELO = "/logo.png";
+const LOGO_DO_ML = "/brand/mercado-livre-transparente.png";
+type SeloDoCard = typeof LOGO_DA_VELO | typeof LOGO_DO_ML | "tilo";
 const SelosDoCard = ({ selos }: { selos: readonly SeloDoCard[] }) => (
   <span aria-hidden="true" className="flex min-w-0 items-center gap-1.5">
-    {selos.map((selo) => (
-      <img
-        key={selo.src}
-        src={selo.src}
-        alt=""
-        draggable={false}
-        className={`block shrink-0 select-none object-contain ${selo.tipo === "agente" ? "h-7 w-7" : "h-[22px] w-8"}`}
-      />
-    ))}
+    {selos.map((selo) =>
+      selo === "tilo" ? (
+        <RostoDoTilo key={selo} largura={38} className="-ml-1 text-[#2563EB]" />
+      ) : (
+        <img key={selo} src={selo} alt="" draggable={false} className="block h-[22px] w-8 shrink-0 select-none object-contain object-left" />
+      ),
+    )}
   </span>
 );
 
@@ -628,21 +622,26 @@ const DashboardHomePage = () => {
       };
 
   const go = (path: string) => () => navigate(path);
-  // Cards "Veja o que a Velo pode fazer": agentes e Mercado Livre. O do meio segue o
-  // status real da conexão (onboardingStatus); nada de número inventado.
+  // Cards "Veja o que a Velo pode fazer", na ordem do caminho de quem vende: achar o
+  // produto, montar o anúncio e conectar o Mercado Livre. O último segue o status real da
+  // conexão (onboardingStatus); nada de número inventado.
   const mlConectado = Boolean(onboardingStatus?.mlConnected);
   const cardsDaHome = [
     {
-      id: "agentes",
-      titulo: "Conheça os agentes",
-      texto: "Eles criam, editam e publicam o site da sua loja.",
-      botao: "Conhecer",
-      selos: [
-        { src: agenteCubo, tipo: "agente" },
-        { src: agenteLua, tipo: "agente" },
-        { src: agenteSino, tipo: "agente" },
-      ],
-      acao: () => navigate("/dashboard/projetos"),
+      id: "produtos",
+      titulo: "Encontre um produto",
+      texto: "Veja os produtos em alta e escolha o que vender.",
+      botao: "Explorar",
+      selos: [LOGO_DA_VELO],
+      acao: () => navigate("/dashboard/produtos-em-alta"),
+    },
+    {
+      id: "anuncio",
+      titulo: "Crie seu anúncio",
+      texto: "O Tilo monta título, descrição e ficha técnica.",
+      botao: "Testar",
+      selos: ["tilo"],
+      acao: () => void enviarParaAtlas("Crie um anúncio de produto para o Mercado Livre"),
     },
     mlConectado
       ? {
@@ -650,10 +649,7 @@ const DashboardHomePage = () => {
           titulo: "Anúncios no Mercado Livre",
           texto: "Veja o que está no ar e os pedidos que chegaram.",
           botao: "Ver",
-          selos: [
-            { src: "/brand/mercado-livre-transparente.png", tipo: "logo" },
-            { src: "/logo.png", tipo: "logo" },
-          ],
+          selos: [LOGO_DO_ML],
           acao: () => navigate("/dashboard/publicacoes"),
         }
       : {
@@ -661,23 +657,9 @@ const DashboardHomePage = () => {
           titulo: "Conecte o Mercado Livre",
           texto: "Publique seus produtos e receba os pedidos na Velo.",
           botao: conectandoMl ? "Abrindo…" : "Conectar",
-          selos: [
-            { src: "/brand/mercado-livre-transparente.png", tipo: "logo" },
-            { src: "/logo.png", tipo: "logo" },
-          ],
+          selos: [LOGO_DO_ML],
           acao: () => void conectarMercadoLivre(),
         },
-    {
-      id: "anuncio",
-      titulo: "Crie um anúncio com o Tilo",
-      texto: "Título, descrição e ficha técnica prontos para publicar.",
-      botao: "Testar",
-      selos: [
-        { src: agenteEstrela, tipo: "agente" },
-        { src: "/brand/mercado-livre-transparente.png", tipo: "logo" },
-      ],
-      acao: () => void enviarParaAtlas("Crie um anúncio de produto para o Mercado Livre"),
-    },
   ] satisfies { id: string; titulo: string; texto: string; botao: string; selos: SeloDoCard[]; acao: () => void }[];
 
   // Toda a conversa (mensagens, ações, envio) vive no AtlasChatProvider e é
@@ -784,7 +766,7 @@ const DashboardHomePage = () => {
         </motion.div>
       )}
 
-      {/* Medidas da referência: título de 48px, caixa de 720 × 128 a 104px dele (58px da referência + espaço do mascote) e
+      {/* Medidas da referência: título de 48px, caixa de 720 × 128 a 58px dele e
           o card de próximo passo 40px abaixo. Bloco um pouco abaixo do centro. */}
       <div className="flex flex-1 flex-col items-center justify-center px-6 pb-12 pt-28">
         <motion.h1
@@ -797,32 +779,31 @@ const DashboardHomePage = () => {
                 y: { delay: INTRO.titleTravelDelay, duration: INTRO.titleTravel, ease: INTRO.travelEase },
               }
             : { duration: 0 }}
+          // O botão do rosto fica dentro do título: o nome acessível continua só o texto.
+          aria-label={`${primeiroNome ? `Olá ${primeiroNome}` : "Olá"}. Por onde você quer começar?`}
           className="m-0 text-center"
           style={{ fontSize: 48, fontWeight: 600, lineHeight: 1.08, letterSpacing: "-0.035em", color: "#18181B" }}
         >
           <span className="block">
             {primeiroNome ? `Olá ${primeiroNome}` : "Olá"}
-            <span style={{ color: "#2563EB" }}>.</span>
+            {/* O ponto e o rosto do Tilo ficam juntos, mesmo se um nome longo quebrar a linha. */}
+            <span className="whitespace-nowrap">
+              <span style={{ color: "#2563EB" }}>.</span>
+              <AtlasMascote
+                focada={chatActive}
+                digitando={Boolean(chatInput.trim())}
+                enviando={atlasEnviando}
+                onClick={() => {
+                  setChatActive(true);
+                  chatInputRef.current?.focus();
+                }}
+              />
+            </span>
           </span>
           <span className="block">Por onde você quer começar?</span>
         </motion.h1>
 
-        <div className="relative mt-[104px] w-full max-w-[720px]">
-          {/* Mascote da Velo espiando por cima da borda da caixa, à esquerda, com as
-              mãos na borda. Fica acima da caixa (z 33) para os dedos passarem dela;
-              com z 31 a borda da caixa cortava as patas (corrigido em 02/12/2026). */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-[33] h-0">
-            <AtlasMascote
-              focada={chatActive}
-              digitando={Boolean(chatInput.trim())}
-              enviando={atlasEnviando}
-              tamanhoReduzido
-              onClick={() => {
-                setChatActive(true);
-                chatInputRef.current?.focus();
-              }}
-            />
-          </div>
+        <div className="relative mt-[58px] w-full max-w-[720px]">
           {/*
             Caixa do Tilo no modelo do ChatGPT (29/11/2026, pedido do dono): caixa
             arredondada com o texto em cima; embaixo "+" à esquerda e, à direita, o
@@ -917,6 +898,7 @@ const DashboardHomePage = () => {
                       onClick={() => setMenuCriarAberto((aberto) => !aberto)}
                       className="velo-home-btn flex h-9 items-center gap-1.5 rounded-full px-3 text-[15px] text-[#18181B]"
                     >
+                      <RostoDoTilo largura={26} className="-mr-0.5 text-[#2563EB]" />
                       <span className="font-medium">Tilo</span>
                       <span className="text-[#8A8A8F]">Criar</span>
                       <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-[#8A8A8F]" strokeWidth={2} />
@@ -1042,8 +1024,8 @@ const DashboardHomePage = () => {
 
           {/*
             "Veja o que a Velo pode fazer" (o "See what Work can do" da referência), no
-            lugar do card de próximo passo: agentes, Mercado Livre (status real) e um
-            pedido de anúncio ao Tilo. Some quando o chat abre, como o card antigo.
+            lugar do card de próximo passo: produtos em alta, um pedido de anúncio ao
+            Tilo e o Mercado Livre (status real). Some quando o chat abre, como o card antigo.
           */}
           <motion.section
             {...revealProps(INTRO.bandDelays[0], 10)}
@@ -1175,30 +1157,8 @@ const DashboardHomePage = () => {
 };
 
 // No celular o Início é a vitrine dos mais vendidos (19/12/2026), com o botão para o
-// catálogo completo. No desktop o Catálogo é o início (22/12/2026): /dashboard leva
-// a ele, e o chat do Tilo só abre pelo "Novo chat" ou com ideia da landing
-// (src/lib/entradaNoPainel.ts).
-const DashboardHomeRoute = () => {
-  const isMobile = useIsMobile();
-  const { pathname, search, hash, state } = useLocation();
-  // Decidido uma vez, ao abrir a página: a ideia da landing é consumida pelo chat
-  // logo depois, e refazer a conta tiraria a pessoa da conversa. A largura vem
-  // direto da janela porque o useIsMobile ainda responde "desktop" no primeiro render.
-  const [irAoCatalogo] = useState(
-    () =>
-      pathname === "/dashboard" &&
-      typeof window !== "undefined" &&
-      window.innerWidth >= 768 &&
-      !veioPeloNovoChat(state) &&
-      !temIdeiaDaLanding(),
-  );
-
-  // Parâmetros e hash seguem junto (retornos de OAuth do ML, checkout etc. são
-  // tratados pelo layout em qualquer página do painel).
-  if (irAoCatalogo) return <Navigate to={{ pathname: "/dashboard/catalogo", search, hash }} replace />;
-  if (isMobile) return <MobileInicioVitrine />;
-
-  return <DashboardHomePage />;
-};
+// catálogo completo. No computador é o Novo chat com o Tilo (02/01/2027, pedido do
+// dono; entre 22/12/2026 e essa data o /dashboard levava ao Catálogo).
+const DashboardHomeRoute = () => (useIsMobile() ? <MobileInicioVitrine /> : <DashboardHomePage />);
 
 export default DashboardHomeRoute;

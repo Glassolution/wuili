@@ -106,26 +106,31 @@ export const caminhosDaVelo = ({ aparelho, produtoId, funilAtivo = FUNIL_VENDER_
       },
       // Conta nova entra no painel sem plano, e o quiz aparece no primeiro acesso.
       ...telasDoQuiz(),
-      // No computador o /dashboard já abre o catálogo.
-      ...(aparelho === "celular" ? [{ id: "inicio", nome: "Início", rota: "/dashboard", logado: true }] : []),
+      { id: "inicio", nome: aparelho === "celular" ? "Início" : "Novo chat", rota: "/dashboard", logado: true },
       { id: "catalogo", nome: "Catálogo", rota: "/dashboard/catalogo", logado: true },
       { id: "produto", nome: "Produto", rota: `/dashboard/catalogo/${produtoId}`, logado: true },
-      // Sem plano, publicar abre os planos.
-      { ...publicando, id: "planos", nome: "Planos" },
+      // Sem plano dá para configurar o anúncio inteiro; os planos abrem ao publicar.
+      { ...publicando, id: "publicar-detalhes", nome: "Publicar: detalhes" },
+      { ...publicando, id: "publicar-revisao", nome: "Publicar: revisão", passos: [{ clicar: "Continuar para revisão" }] },
+      {
+        ...publicando,
+        id: "planos",
+        nome: "Planos",
+        passos: [{ clicar: "Continuar para revisão" }, { clicar: "Publicar produto" }],
+      },
       PAGAMENTO,
-      { ...publicar, id: "publicar-detalhes", nome: "Publicar: detalhes" },
       {
         ...publicar,
         id: "publicar-conexao",
         nome: "Publicar: Mercado Livre",
-        passos: [{ clicar: "Continuar para conexão" }],
+        passos: [{ clicar: "Continuar para revisão" }, { clicar: "Continuar para conexão" }],
       },
       {
         ...publicar,
-        id: "publicar-revisao",
-        nome: "Publicar: revisão",
+        id: "publicar-final",
+        nome: "Publicar: pronto para publicar",
         mlConectado: true,
-        passos: [{ clicar: "Continuar para conexão" }, { clicar: "Continuar para revisão" }],
+        passos: [{ clicar: "Continuar para revisão" }],
       },
     ],
   };

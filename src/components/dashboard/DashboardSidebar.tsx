@@ -1,21 +1,19 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import {
-  AiImageIcon,
   ArrowLeftDoubleIcon,
+  ChartIncreaseIcon,
+  HelpCircleIcon,
   Notification03Icon,
+  PackageIcon,
   Plug01Icon,
   PlusSignIcon,
-  Sent02Icon,
   Settings02Icon,
-  ShoppingCart01Icon,
+  ShoppingBag01Icon,
+  Tag01Icon,
   UserGroupIcon,
 } from "hugeicons-react";
-import {
-  IconeGloboCursor,
-  IconeVarinha,
-  type IconeReferenciaProps,
-} from "@/components/dashboard/SidebarIconesReferencia";
+import { IconeGloboCursor, type IconeReferenciaProps } from "@/components/dashboard/SidebarIconesReferencia";
 import SearchPalette from "@/components/dashboard/SearchPalette";
 import SidebarAccountMenu from "@/components/dashboard/SidebarAccountMenu";
 import SidebarRecentAtlasChats from "@/components/dashboard/SidebarRecentAtlasChats";
@@ -27,9 +25,9 @@ import { ROTA_DAS_CONFIGURACOES } from "@/lib/abasDasConfiguracoes";
 import { isAdminEmail } from "@/lib/adminAccess";
 import { definirContaNoPainel } from "@/lib/contaNoPainel";
 import { definirFimDoTeste } from "@/lib/prazoDoTeste";
+import { ROTA_DO_SUPORTE } from "@/lib/tiloSuporte";
 import { bestAccessSubscription, resolveAccessPlan } from "@/lib/subscriptionAccess";
 import { AFFILIATE_APPLICATION_EVENT } from "@/pages/dashboard/AffiliateQuizPage";
-import { ESTADO_NOVO_CHAT } from "@/lib/entradaNoPainel";
 import "./DashboardSidebar.css";
 
 type IconeDoItem = ComponentType<IconeReferenciaProps>;
@@ -40,58 +38,60 @@ type NavItem = {
   Icon: IconeDoItem;
   to: string;
   end?: boolean;
-  /** Abre o assistente de criação de projeto (o "New Email" da referência). */
-  state?: Record<string, unknown>;
   /**
-   * Itens que dividem a mesma página e só mudam o `?tab=` (Notificações):
-   * o NavLink compara só o caminho e acenderia junto com Configurações.
+   * Itens que dividem a mesma página e só mudam o `?tab=` (Suporte e
+   * Configurações): o NavLink compara só o caminho e acenderia os dois.
    */
   ativoNaAba?: (aba: string | null) => boolean;
 };
 
-type NavSecao = { id: string; titulo: string; itens: NavItem[] };
+/** Sem título, os itens ficam soltos no alto (o "Home" e o "Agent" da referência). */
+type NavSecao = { id: string; titulo?: string; itens: NavItem[] };
 
 /*
-  Sidebar no modelo "Acme AI" que o dono mandou (29/11/2026): seções com rótulo
-  cinza ("Criar" e "Operações") e ícones Hugeicons Stroke Rounded. Os que a
-  Hugeicons gratuita não tem estão em SidebarIconesReferencia.tsx.
-  Ordem pedida pelo dono (22/12/2026): Catálogo no topo, porque virou o novo
-  início do painel (src/lib/entradaNoPainel.ts), e "+ Novo chat" em segundo
-  (leva a /dashboard, onde se conversa com o Tilo). O id "inicio" segue sendo o
-  alvo do tour.
+  Sidebar no modelo "Fulcrum" que o dono mandou (02/01/2027): coluna branca, itens
+  soltos no alto, seções com rótulo em maiúsculas (Geist Mono), Suporte e
+  Configurações no pé e, por último, o card da conta com o selo do plano.
+  As conversas recentes com o Tilo continuam (pedido do dono).
+  Novo chat primeiro (02/01/2027), porque é o início do painel no computador
+  (/dashboard, onde se conversa com o Tilo). Os ids são alvos do tour: não mudar.
 */
 const SECOES: NavSecao[] = [
+  {
+    id: "principal",
+    itens: [
+      { id: "inicio", label: "Novo chat", Icon: PlusSignIcon, to: "/dashboard", end: true },
+      { id: "catalogo", label: "Catálogo", Icon: ShoppingBag01Icon, to: "/dashboard/catalogo" },
+    ],
+  },
   {
     id: "criar",
     titulo: "Criar",
     itens: [
-      { id: "catalogo", label: "Catálogo", Icon: ShoppingCart01Icon, to: "/dashboard/catalogo" },
-      { id: "inicio", label: "Novo chat", Icon: PlusSignIcon, to: "/dashboard", end: true, state: ESTADO_NOVO_CHAT },
-      // Conectar o Mercado Livre é o passo sem o qual não se vende (substituiu
-      // "Modelos" a pedido do dono, 29/11/2026).
+      // Conectar o Mercado Livre é o passo sem o qual não se vende.
       { id: "integracoes", label: "Integrações", Icon: Plug01Icon, to: "/dashboard/conexoes" },
-      { id: "produtos-em-alta", label: "Produtos em alta", Icon: AiImageIcon, to: "/dashboard/produtos-em-alta" },
+      { id: "produtos-em-alta", label: "Produtos em alta", Icon: ChartIncreaseIcon, to: "/dashboard/produtos-em-alta" },
     ],
   },
   {
     id: "operacoes",
     titulo: "Operações",
     itens: [
-      { id: "publicacoes", label: "Publicações", Icon: IconeVarinha, to: "/dashboard/publicacoes" },
+      { id: "publicacoes", label: "Publicações", Icon: Tag01Icon, to: "/dashboard/publicacoes" },
       { id: "projetos", label: "Projetos", Icon: IconeGloboCursor, to: "/dashboard/projetos" },
-      { id: "pedidos", label: "Pedidos", Icon: Sent02Icon, to: "/dashboard/pedidos" },
-      {
-        id: "notificacoes",
-        label: "Notificações",
-        Icon: Notification03Icon,
-        // Página própria desde 29/11/2026 (recebidas + preferências).
-        to: "/dashboard/notificacoes",
-      },
+      { id: "pedidos", label: "Pedidos", Icon: PackageIcon, to: "/dashboard/pedidos" },
+      // Página própria desde 29/11/2026 (recebidas + preferências).
+      { id: "notificacoes", label: "Notificações", Icon: Notification03Icon, to: "/dashboard/notificacoes" },
       // Voltou ao menu a pedido do dono (24/12/2026); tinha saído em 24/11.
       { id: "comunidade", label: "Comunidade", Icon: UserGroupIcon, to: "/dashboard/comunidade" },
-      { id: "configuracoes", label: "Configurações", Icon: Settings02Icon, to: ROTA_DAS_CONFIGURACOES },
     ],
   },
+];
+
+// A Central de Ajuda fica fora dos menus (só em /ajuda); aqui vai o atendimento.
+const ITENS_DO_PE: NavItem[] = [
+  { id: "suporte", label: "Suporte", Icon: HelpCircleIcon, to: ROTA_DO_SUPORTE, ativoNaAba: (aba) => aba === "Suporte" },
+  { id: "configuracoes", label: "Configurações", Icon: Settings02Icon, to: ROTA_DAS_CONFIGURACOES, ativoNaAba: (aba) => aba !== "Suporte" },
 ];
 
 const SIDEBAR_RECOLHIDA_KEY = "velo:sidebar:recolhida";
@@ -139,7 +139,7 @@ const SidebarNavLink = ({ item, recolhida, contador = 0 }: { item: NavItem; reco
   const conteudo = (
     <>
       <span className="velo-sidebar-nav-icon" aria-hidden="true">
-        <item.Icon size={16} strokeWidth={1.5} />
+        <item.Icon size={18} strokeWidth={1.5} />
         {recolhida && contador > 0 && <span className="velo-sidebar-dot" />}
       </span>
       <span className={recolhida ? "sr-only" : "velo-sidebar-link-label"}>{item.label}</span>
@@ -155,18 +155,6 @@ const SidebarNavLink = ({ item, recolhida, contador = 0 }: { item: NavItem; reco
     "data-dashboard-tour": item.id,
     className: "velo-sidebar-link",
   };
-
-  // "Novo projeto" é uma ação: nunca fica aceso. O "Novo chat" (com `end`) leva
-  // a marca no state e continua aceso no chat (NavLink abaixo).
-  if (item.state && !item.end) {
-    return (
-      <li>
-        <Link to={item.to} state={item.state} {...comum}>
-          {conteudo}
-        </Link>
-      </li>
-    );
-  }
 
   if (item.ativoNaAba) {
     const caminho = item.to.split("?")[0];
@@ -184,7 +172,7 @@ const SidebarNavLink = ({ item, recolhida, contador = 0 }: { item: NavItem; reco
 
   return (
     <li>
-      <NavLink to={item.to} end={item.end} state={item.state} {...comum}>
+      <NavLink to={item.to} end={item.end} {...comum}>
         {conteudo}
       </NavLink>
     </li>
@@ -385,20 +373,16 @@ const DashboardSidebar = () => {
           </button>
         </header>
 
-        <SidebarAccountMenu
-          recolhida={recolhida}
-          mostrarAfiliados={isAdmin || hasAffiliateApplication}
-          mostrarLojas={isAdmin}
-        />
-
         <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} isAdmin={isAdmin} />
 
         <nav id="velo-sidebar-navigation" className="velo-sidebar-navigation" aria-label="Navegação principal">
           {SECOES.map((secao) => (
-            <section key={secao.id} className="velo-sidebar-section" aria-labelledby={`velo-sidebar-${secao.id}`}>
-              <h2 id={`velo-sidebar-${secao.id}`} className={recolhida ? "sr-only" : "velo-sidebar-section-label"}>
-                {secao.titulo}
-              </h2>
+            <section key={secao.id} className="velo-sidebar-section" aria-labelledby={secao.titulo && `velo-sidebar-${secao.id}`}>
+              {secao.titulo && (
+                <h2 id={`velo-sidebar-${secao.id}`} className={recolhida ? "sr-only" : "velo-sidebar-section-label"}>
+                  {secao.titulo}
+                </h2>
+              )}
               <ul className="velo-sidebar-links">
                 {secao.itens
                   .filter((item) => item.id !== "projetos" || isAdmin)
@@ -408,6 +392,17 @@ const DashboardSidebar = () => {
           ))}
           {!recolhida && user && <SidebarRecentAtlasChats userId={user.id} />}
         </nav>
+
+        <footer className="velo-sidebar-pe">
+          <nav aria-label="Suporte e configurações">
+            <ul className="velo-sidebar-links">{ITENS_DO_PE.map(renderizarItem)}</ul>
+          </nav>
+          <SidebarAccountMenu
+            recolhida={recolhida}
+            mostrarAfiliados={isAdmin || hasAffiliateApplication}
+            mostrarLojas={isAdmin}
+          />
+        </footer>
       </div>
     </aside>
   );

@@ -35,7 +35,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import tiloApontando from "@/assets/mascote/apontando.webp";
+import { RostoDoTilo } from "@/components/tilo/RostoDoTilo";
 
 /*
   Faixa e cabeçalho da landing, 30/12/2026 (celular em 31/12, classes `max-sm:`) (pedido do dono: "deixe
@@ -453,8 +453,8 @@ export function CabecalhoVitrine({ logo, solido, logado, aoComecar, aoEntrar, ir
                 <div className="flex">
                   {menuAberto.id === "recursos" ? (
                     <Link to="/ajuda" onClick={fechar} className="group/ajuda m-5 mr-0 w-[270px] shrink-0 overflow-hidden rounded-[12px] border border-[rgb(228,235,244)] xl:w-[310px]">
-                      <span className="flex h-[126px] items-end justify-center bg-[linear-gradient(rgb(246,249,255),rgb(226,239,255))]">
-                        <img src={tiloApontando} alt="" loading="lazy" className="h-[108px] w-auto transition-transform duration-300 group-hover/ajuda:-translate-y-1" />
+                      <span className="flex h-[126px] items-end justify-center pb-7 text-[#2563EB] bg-[linear-gradient(rgb(246,249,255),rgb(226,239,255))]">
+                        <RostoDoTilo expressao="ideia" largura={82} className="transition-transform duration-300 group-hover/ajuda:-translate-y-1" />
                       </span>
                       <span className="block border-t border-[rgb(228,235,244)] px-4 py-3">
                         <span className="flex items-center justify-between text-[15px] font-semibold leading-5">Central de Ajuda <ArrowRight aria-hidden="true" className="size-4" strokeWidth={1.8} /></span>

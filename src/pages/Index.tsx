@@ -1,7 +1,7 @@
 import { tipoDeTrafegoAtual } from "@/lib/tipoDeTrafego";
 import { type CSSProperties, FormEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import tiloPulando from "@/assets/mascote/pulando.webp";
+import { RostoDoTilo } from "@/components/tilo/RostoDoTilo";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { ImagemResponsiva } from "@/components/landing/ImagemResponsiva";
@@ -276,7 +276,7 @@ export default function Index() {
         {/* ───────── Chamada final com o mesmo campo de e-mail ───────── */}
         <section className="px-5 pb-20 pt-16 sm:px-8 sm:pb-28 sm:pt-24">
           <div {...revela()} className="mx-auto max-w-[760px] text-center">
-            <Tilo src={tiloPulando} largura={319} altura={440} sombra className="velo-pulinho mx-auto mb-6 h-[96px] lg:mb-8 lg:h-[128px]" />
+            <RostoDoTilo expressao="comemorando" className="velo-pulinho mx-auto mb-7 mt-14 w-[88px] text-[#2563EB] lg:mb-9 lg:mt-20 lg:w-[120px]" />
             <h2 className={`${TITULO} text-[clamp(40px,5.4vw,76px)] leading-[1] max-sm:text-balance max-sm:text-[36px] max-sm:leading-[1.08]`}>Sua primeira venda começa aqui</h2>
             <p className="mx-auto mt-5 max-w-[520px] text-[17px] leading-[1.55] text-[#5B5F68] sm:text-[18px]">
               Crie sua conta com o Google ou com o seu e-mail e veja o catálogo por dentro.
@@ -318,22 +318,6 @@ export default function Index() {
         </footer>
       </div>
     </main>
-  );
-}
-
-/*
-  Tilo, o mascote da Velo, nos pontos da landing que pedem um rosto (15/12/2026):
-  pulando na chamada final (o rosto dele nos cartões é o `RostoDoTilo`). Só a imagem (WebP sem fundo, ~18 KB): o
-  `MascoteVelo` puxa o framer-motion, pesado demais para a landing no 4G.
-*/
-function Tilo({ src, largura, altura, className = "", sombra = false }: { src: string; largura: number; altura: number; className?: string; sombra?: boolean }) {
-  return (
-    <span aria-hidden="true" className={`relative block w-fit ${className}`}>
-      <img src={src} alt="" width={largura} height={altura} loading="lazy" decoding="async" draggable={false} className="relative z-[1] block h-full w-auto select-none" />
-      {sombra && (
-        <span className="absolute -bottom-[4%] left-1/2 h-[8%] w-[70%] -translate-x-1/2 rounded-[50%] bg-[radial-gradient(closest-side,rgba(30,58,138,0.2),rgba(30,58,138,0.06)_60%,transparent)]" />
-      )}
-    </span>
   );
 }
 

@@ -1,37 +1,18 @@
 import type { CSSProperties } from "react";
-import tiloAvatar from "@/assets/tilo-avatar.webp";
+import { AvatarDoTilo, type ExpressaoDoTilo } from "@/components/tilo/RostoDoTilo";
 
 type AtlasAvatarIconProps = {
   size?: number | string;
   className?: string;
   style?: CSSProperties;
+  /** Pisca de vez em quando. */
   animated?: boolean;
+  expressao?: ExpressaoDoTilo;
 };
 
-const AtlasAvatarIcon = ({ size, className = "", style, animated = true }: AtlasAvatarIconProps) => {
-  const dimensionStyle: CSSProperties =
-    size === undefined
-      ? {}
-      : {
-          width: typeof size === "number" ? `${size}px` : size,
-          height: typeof size === "number" ? `${size}px` : size,
-        };
-
-  return (
-    <span
-      aria-hidden="true"
-      className={`atlas-avatar-icon ${animated ? "atlas-avatar-icon--animated" : ""} ${className}`}
-      style={{ ...dimensionStyle, ...style }}
-    >
-      {/* Rosto do Tilo, o urso de boina (29/11/2026); os olhos já vêm na imagem. */}
-      <img
-        src={tiloAvatar}
-        alt=""
-        draggable={false}
-        className="atlas-avatar-icon__image"
-      />
-    </span>
-  );
-};
+/** A "foto" do Tilo nas conversas do painel. Sem `size`, mede 1em. */
+const AtlasAvatarIcon = ({ size, className, style, animated = true, expressao }: AtlasAvatarIconProps) => (
+  <AvatarDoTilo tamanho={size} pisca={animated} expressao={expressao} className={className} style={style} />
+);
 
 export default AtlasAvatarIcon;

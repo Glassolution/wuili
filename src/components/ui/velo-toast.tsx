@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Cancel01Icon, Tick02Icon } from "hugeicons-react";
 import { toast as sonnerToast, Toaster as SonnerToaster } from "sonner";
 import { VeloLoadingScreen } from "@/components/ui/velo-loading-screen";
-import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
+import { RostoDoTilo, type ExpressaoDoTilo } from "@/components/tilo/RostoDoTilo";
 
 type ToastId = ReturnType<typeof sonnerToast.message>;
 
@@ -65,9 +65,11 @@ const dismissFullscreenToast = (id?: ToastId) => {
 */
 type StatusDoTilo = "loading" | "success" | "error" | "info";
 
+const EXPRESSAO_DO_AVISO: Record<StatusDoTilo, ExpressaoDoTilo> = { loading: "pensando", success: "feliz", error: "desculpa", info: "ouvindo" };
+
 const TiloDoAviso = ({ status }: { status: StatusDoTilo }) => (
-  <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white">
-    <AtlasAvatarIcon size={24} animated={false} />
+  <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#2563EB]">
+    <RostoDoTilo expressao={EXPRESSAO_DO_AVISO[status]} largura={23} pisca={false} className="!m-0" />
     {status === "loading" && (
       <span
         aria-hidden

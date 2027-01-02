@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { ComputerIcon, InboxDownloadIcon, VolumeHighIcon } from "hugeicons-react";
 import DashboardPageShell from "@/components/dashboard/DashboardPageShell";
-import MascoteVelo from "@/components/MascoteVelo";
+import { RostoDoTilo } from "@/components/tilo/RostoDoTilo";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { veloToast } from "@/components/ui/velo-toast";
@@ -262,7 +262,7 @@ const Recebidas = () => {
   if (lista.length === 0) {
     return (
       <div className="flex min-h-64 flex-col items-center justify-center rounded-[12px] bg-[#FAFAFA] p-6 text-center">
-        <MascoteVelo pose="timido" altura={76} />
+        <RostoDoTilo expressao="dormindo" largura={72} className="text-[#2563EB]" />
         <p className="mt-3 text-[15px] font-medium text-[#18181B]">Nenhuma notificação ainda</p>
         <p className="mt-1 max-w-md text-[13.5px] text-[#71717A]">
           Quando chegar uma venda, um pedido mudar de etapa, um reembolso andar ou o suporte responder, o aviso aparece aqui.

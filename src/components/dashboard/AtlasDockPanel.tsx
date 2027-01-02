@@ -4,11 +4,12 @@ import { ptBR } from "date-fns/locale";
 import { useNavigate } from "react-router-dom";
 import { useUpgradeModal } from "@/components/PlansUpgradeModal";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, ArrowUpRight, Brain, Check, ChevronDown, Copy, MoreHorizontal, Mic, Minimize2, Plus, Maximize2, PackageSearch, PlayCircle, SquarePen, ThumbsDown, ThumbsUp, X as CloseIcon } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, MoreHorizontal, Mic, Minimize2, Plus, Maximize2, PackageSearch, PlayCircle, SquarePen, ThumbsDown, ThumbsUp, X as CloseIcon } from "lucide-react";
 import { Crown02Icon, SidebarLeftIcon } from "hugeicons-react";
 
 import AtlasHistoryMenu from "@/components/dashboard/AtlasHistoryMenu";
 import AtlasAvatarIcon from "@/components/dashboard/AtlasAvatarIcon";
+import { RostoDoTilo, type ExpressaoDoTilo } from "@/components/tilo/RostoDoTilo";
 import AtlasMessageText from "@/components/dashboard/AtlasMessageText";
 import AtlasThinkingText from "@/components/dashboard/AtlasThinkingText";
 import { useAuth } from "@/contexts/AuthContext";
@@ -94,13 +95,14 @@ const segundosPensando = (lista: AtlasMessage[], indice: number): number | null 
   return null;
 };
 
-const IconePensando = ({ className = "" }: { className?: string }) => (
-  <Brain aria-hidden className={className} strokeWidth={1.6} />
+/** Os olhos do Tilo no começo de cada resposta; o recuo alinha o desenho com o texto. */
+const OlhosDaConversa = ({ expressao }: { expressao: ExpressaoDoTilo }) => (
+  <RostoDoTilo expressao={expressao} largura={32} className="-ml-[5px] text-[#2563EB]" />
 );
 
-const RotuloPensou = ({ segundos }: { segundos: number | null }) => (
-  <div className="mb-2 flex items-center gap-2 text-[13px] text-[#8A8A8A]">
-    <IconePensando className="h-4 w-4 shrink-0" />
+const RotuloPensou = ({ segundos, expressao = "contente" }: { segundos: number | null; expressao?: ExpressaoDoTilo }) => (
+  <div className="mb-2 flex items-center gap-1.5 text-[13px] text-[#8A8A8A]">
+    <OlhosDaConversa expressao={expressao} />
     <span>{segundos ? `Pensou por ${segundos}s` : "Tilo"}</span>
   </div>
 );
@@ -973,6 +975,7 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
 
           {enviando && respostaAoVivo?.texto && (
             <article className="block min-w-0">
+              <RotuloPensou segundos={null} expressao="atento" />
               <AtlasMessageText
                 content={respostaAoVivo.texto}
                 className={`${ESTILO_DA_RESPOSTA} ${lateral ? "text-[13.5px] leading-[1.65]" : "text-[14.5px] leading-[1.75]"}`}
@@ -981,8 +984,9 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
           )}
 
           {(enviando || carregandoConversa) && !(respostaAoVivo?.texto && !respostaAoVivo.ferramenta) && (
-            <div className="flex items-center gap-2 text-[13.5px] text-[#8A8A8A]">
-              <IconePensando className="h-4 w-4 shrink-0" />
+            <div className="flex items-center gap-1.5 text-[13.5px] text-[#8A8A8A]">
+              {/* Com a resposta já na tela, os olhos estão em cima dela. */}
+              {!respostaAoVivo?.texto && <OlhosDaConversa expressao="pensando" />}
               <AtlasThinkingText text={carregandoConversa ? "Carregando conversa..." : respostaAoVivo?.ferramenta ?? "Pensando..."} />
             </div>
           )}
@@ -1041,6 +1045,7 @@ const AtlasDockPanel = ({ sidebarVisivel = true, onAlternarSidebar }: AtlasDockP
                   onClick={() => setMenuAberto((atual) => (atual === "criar" ? null : "criar"))}
                   className="flex h-9 items-center gap-1.5 rounded-full px-2 text-[14px] text-[#18181B] transition-colors hover:bg-black/[0.05]"
                 >
+                  <RostoDoTilo largura={26} className="-mr-0.5 text-[#2563EB]" />
                   <span className="font-medium">Tilo</span>
                   <span className="text-[#8A8A8A]">Criar</span>
                   <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-[#8A8A8A]" strokeWidth={2} />

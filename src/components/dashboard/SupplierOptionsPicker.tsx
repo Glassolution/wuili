@@ -81,7 +81,7 @@ const SupplierOptionsPicker = ({ opcoes, escolhas, onChange, onMarcarTodas }: Pr
                     />
                   </div>
                   <span className={`shrink-0 text-right text-[12px] font-semibold ${sobra > 0 ? "text-[#0F172A]" : "text-red-500"}`}>
-                    Sobra {formatBRL(sobra)}
+                    Lucro {formatBRL(sobra)}
                   </span>
                 </div>
               )}
@@ -90,7 +90,7 @@ const SupplierOptionsPicker = ({ opcoes, escolhas, onChange, onMarcarTodas }: Pr
         })}
       </ul>
       <p className="text-[11px] leading-4 text-[#64748B]">
-        Sobra bruta: antes das taxas do Mercado Livre, frete e impostos. Com preços iguais, a Velo tenta um anúncio só
+        Lucro antes das taxas do Mercado Livre, frete e impostos. Com preços iguais, a Velo tenta um anúncio só
         em que o comprador escolhe a opção; se não der, publica um anúncio para cada opção, com o nome dela no título.
       </p>
     </div>

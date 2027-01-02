@@ -1,0 +1,26 @@
+/* O Tilo na conta do preço: flutua de leve e dá um pulinho quando o valor muda. */
+@media (prefers-reduced-motion: no-preference) {
+  .preco-tilo {
+    animation: preco-tilo-flutua 3.4s ease-in-out infinite;
+  }
+  .preco-tilo > * {
+    transition: transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
+  }
+  .preco-tilo-reage > * {
+    transform: translateY(-3px) scale(1.08);
+  }
+  @keyframes preco-tilo-flutua {
+    50% { transform: translateY(-3px); }
+  }
+}
+.preco-tilo {
+  display: block;
+}
+/* O preço é o único valor que se edita: uma linha embaixo, sem caixa. */
+.preco-campo {
+  background: linear-gradient(#bfd3fb, #bfd3fb) left bottom / 100% 2px no-repeat;
+}
+.preco-campo:hover,
+.preco-campo:focus-within {
+  background-image: linear-gradient(#2563eb, #2563eb);
+}

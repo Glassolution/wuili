@@ -4,6 +4,8 @@ import { metaVeloCompraConcluida } from "@/lib/veloMetaPixel";
 import { assinaturaEstaPaga } from "@/lib/assinaturaPaga";
 import { esperarLiberacao } from "@/lib/acessoPago";
 import { escolheuPlanoNoFunil, limparEscolhaNoFunil } from "@/lib/compraPeloFunil";
+import { lerContextoDePlanos, limparContextoDePlanos, rotaParaPublicar } from "@/lib/planosCheckoutContexto";
+import { trackMobileHomeEvent } from "@/lib/mobileHomeTracking";
 import { linkDoWhatsApp } from "@/lib/contatoSuporte";
 import { markOnboardingSeen } from "@/components/onboarding/OnboardingModal";
 import { VeloLogo } from "@/components/VeloLogo";
@@ -77,7 +79,14 @@ const AssinaturaConfirmadaPage = () => {
       }
       // O Purchase lê o ?sid= do endereço: sai antes de trocar de tela (até 4 s).
       await Promise.all([esperar(1200), Promise.race([compraMedida.current ?? Promise.resolve(), esperar(4000)])]);
-      if (!cancelado) navigate("/dashboard", { replace: true });
+      if (cancelado) return;
+      // Quem pagou para publicar um anúncio volta direto para ele (e conecta o Mercado Livre lá).
+      const anuncio = lerContextoDePlanos();
+      if (anuncio) {
+        limparContextoDePlanos();
+        trackMobileHomeEvent(userId, "plans_return_after_payment", { productId: anuncio.productId });
+      }
+      navigate(anuncio ? rotaParaPublicar(anuncio.productId) : "/dashboard", { replace: true });
     })();
 
     return () => {

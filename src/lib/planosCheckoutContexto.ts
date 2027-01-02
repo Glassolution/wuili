@@ -39,6 +39,9 @@ export const lerContextoDePlanos = (): PlanosCheckoutContexto | null => {
   }
 };
 
+/** A ficha do produto com a publicação já aberta. */
+export const rotaParaPublicar = (productId: string) => `/dashboard/catalogo/${productId}?publicar=1`;
+
 export const limparContextoDePlanos = () => {
   try {
     window.localStorage.removeItem(KEY);
