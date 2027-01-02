@@ -4,7 +4,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import IconeWhatsApp from "@/components/IconeWhatsApp";
 import { linkDoWhatsApp, ROTA_ABRIR_TICKET } from "@/lib/contatoSuporte";
 
-export default function WhatsAppSupportBubble() {
+/** `chatAberto`: o painel do Tilo está aberto no computador. */
+export default function WhatsAppSupportBubble({ chatAberto = false }: { chatAberto?: boolean }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -26,6 +27,8 @@ export default function WhatsAppSupportBubble() {
     };
   }, [open]);
 
+  // No chat com o Tilo a bolha sai (02/01/2027, pedido do dono).
+  if (chatAberto || pathname === "/dashboard/atlas" || pathname.startsWith("/dashboard/atlas/")) return null;
   if (pathname === "/dashboard/catalogo" || pathname.startsWith("/dashboard/catalogo/")) return null;
 
   // Início do celular (18/12/2026, pedido do dono): sem a bolha, que cobria os

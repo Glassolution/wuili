@@ -1,5 +1,5 @@
 ---
-atualizado: 2026-12-30
+atualizado: 2027-01-02
 fontes: [AGENTS.md, supabase/functions/AGENTS.md, src/pages/admin/AdminAiSupportPage.tsx]
 ---
 # Suporte com IA
@@ -7,6 +7,7 @@ fontes: [AGENTS.md, supabase/functions/AGENTS.md, src/pages/admin/AdminAiSupport
 - **Diagnóstico ML (17/12/2026):** `support-assistant` não transforma `not_accepted` em envio desligado nem infere cadastro incompleto por campos omitidos. Consulta os 10 anúncios pausados mais recentes do próprio usuário e informa falta de estoque somente como motivo registrado na Velo, sem afirmar estado atual do ML. Motivo desconhecido pede identificação do anúncio, sem especulação. Os dois caminhos do suporte compartilham `_shared/supportMlEvidence.ts`; não recomenda anúncio de teste nem promete ativação de envios. Nenhum anúncio, estoque ou ticket antigo é alterado por esta correção.
 
 - **Suporte no painel (09/12/2026):** reutiliza o desenho exato do suporte anterior à Velo v2: círculo de 56px com `ChatBubbleOvalLeftEllipsisIcon` branco de 28px (rabinho e três pontos), em verde suave, sem telefone sobreposto. Está em `WhatsAppSupportBubble.tsx`; oculto no catálogo e nos detalhes de produto. Ao tocar, abre duas opções: **Abrir ticket na Velo**, que leva ao formulário de Configurações › Suporte sem criar ticket vazio, e **Falar no WhatsApp**, que abre `wa.me/551152970385` com saudação pronta. O desenho, o número e a ocultação no catálogo não mudaram. Verificado no computador e celular; nenhum ticket foi criado no teste.
+- **Sem a bolha no chat (02/01/2027, pedido do dono):** `WhatsAppSupportBubble` some com o Tilo aberto no computador (`chatAberto`, do `DashboardLayout`) e em `/dashboard/atlas` (celular incluído). Também já não aparecia no Catálogo nem no Início do celular. Nas outras telas continua, e o suporte segue no menu lateral.
 
 - **Por onde o cliente abre** (29/11/2026, pedido do dono): o balão flutuante (`SupportFloatingWidget`) saiu do painel (o arquivo ficou, sem uso). Agora são dois caminhos:
   1. **Pelo Tilo**: `src/lib/tiloSuporte.ts` (`intencaoDeSuporte`, testes em `tiloSuporte.test.ts`). Pedido direto ("quero falar com o suporte", "abre um chamado", "falar com um humano") responde na hora, sem IA nem cota, com o cartão "Abrir atendimento"; relato de problema ("deu erro", "não está carregando") recebe a resposta normal do Tilo e o mesmo cartão junto. "Suporte" sozinho não basta quando a frase fala de produto ("suporte de celular"). Reembolso/cancelamento não contam como problema (→ [[Reembolso só pela Central de Ajuda]]). O cartão (`TiloAbrirSuporte.tsx`, ação `open_support` no `AtlasChatContext`, `AtlasDockPanel` e `AtlasChatPage`) só abre com o clique: `createSupportTicket` com categoria/assunto deduzidos da mensagem (mensagem curta leva junto o último relato da pessoa), e-mail aos admins, vira "Atendimento aberto · SR#…" com "Ver atendimento". Vale também no modo demonstração local.

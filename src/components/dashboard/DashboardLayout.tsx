@@ -1083,7 +1083,7 @@ const DashboardLayoutInner = () => {
       {!isMobile && <AtlasTour open={tourAberto} onClose={fecharTour} onAsk={perguntarAoAtlas} />}
       <NotificationBannerStack />
       <AvisoDeRespostaDoSuporte />
-      <WhatsAppSupportBubble />
+      <WhatsAppSupportBubble chatAberto={atlasAberto} />
         {/* Nota da v2 para quem já tinha conta (src/lib/novidadesDaV2.ts). */}
         <NovidadesDaV2 bloqueado={showOnboarding} />
     </div>
