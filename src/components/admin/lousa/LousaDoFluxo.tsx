@@ -24,8 +24,8 @@ import "@/styles/admin-lousa.css";
 /*
  * Lousa do Trackeamento: as telas reais da Velo, na ordem em que a pessoa passa
  * por elas, da página inicial ao painel. A ordem vem de src/lib/lousa/fluxo.ts; o isolamento
- * de cada quadro, de public/lousa-ambiente.js. Embaixo de cada tela medida
- * até o pagamento, quantas pessoas chegaram, passaram e saíram (lib/lousa/numerosDoFluxo).
+ * de cada quadro, de public/lousa-ambiente.js. Embaixo de cada tela medida,
+ * quantas pessoas chegaram, passaram e saíram (lib/lousa/numerosDoFluxo).
  */
 
 const CHAVE_DO_APARELHO = "velo:lousa-aparelho";
@@ -46,6 +46,12 @@ const lerAparelho = (): Aparelho => {
   } catch {
     return "celular";
   }
+};
+
+/** O que é passar por estas telas; nas outras, "passou". */
+const PASSAR: Record<string, [string, string]> = {
+  pagamento: ["pagou", "pagaram"],
+  "publicar-final": ["publicou", "publicaram"],
 };
 
 /** Um produto real, à venda e sem opções a escolher, para a ficha e a publicação. */
@@ -321,10 +327,10 @@ export const LousaDoFluxo = ({ extra }: { extra?: ReactNode }) => {
                 situacao={situacoes[tela.id] ?? {}}
                 carregar={abertas.has(tela.id)}
                 numeros={
-                  caminho === caminhos[0] && contadas.includes(tela.id) && !fluxo.isError ? (
+                  caminho === caminhos[0] && contadas.includes(tela.id) && !fluxo.isError && (!fluxo.data || fluxo.data[tela.id]) ? (
                     <NumerosDaTela
                       numeros={fluxo.data?.[tela.id]}
-                      ultima={tela.id === contadas[contadas.length - 1]}
+                      passar={PASSAR[tela.id]}
                       trocando={fluxo.isPlaceholderData}
                     />
                   ) : null

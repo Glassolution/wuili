@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { caminhosDaVelo } from "@/lib/lousa/fluxo";
-import { TELAS_MEDIDAS, buscarFluxo } from "@/lib/lousa/numerosDoFluxo";
+import { TELAS_MEDIDAS, TELAS_OBRIGATORIAS, buscarFluxo } from "@/lib/lousa/numerosDoFluxo";
 
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
@@ -12,9 +12,9 @@ const tela = (id: string, chegaram: number, sairam: number) => ({ id, chegaram, 
 beforeEach(() => rpc.mockReset());
 
 describe("números do fluxo", () => {
-  it.each(["celular", "computador"] as const)("as telas medidas estão na lousa, na ordem e até o pagamento (%s)", (aparelho) => {
+  it.each(["celular", "computador"] as const)("toda tela da lousa é medida, na mesma ordem (%s)", (aparelho) => {
     const ids = caminhosDaVelo({ aparelho, produtoId: "p" })[0].telas.map((t) => t.id);
-    expect(ids.filter((id) => TELAS_MEDIDAS.includes(id))).toEqual(TELAS_MEDIDAS);
+    expect(ids).toEqual(TELAS_MEDIDAS);
   });
 
   it("pede o período e o aparelho certos e marca onde mais saem", async () => {
@@ -34,6 +34,14 @@ describe("números do fluxo", () => {
     rpc.mockResolvedValue({ data: { telas: TELAS_MEDIDAS.map((id) => tela(id, 0, 0)) }, error: null });
     const numeros = await buscarFluxo(DE, ATE, "celular", TELAS_MEDIDAS);
     expect(Object.values(numeros).some((n) => n.maiorSaida)).toBe(false);
+  });
+
+  it("com a função antiga no banco, mostra só as telas que ela conhece", async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { message: "Tela desconhecida: use landing, email, conta, planos ou pagamento" } });
+    rpc.mockResolvedValueOnce({ data: { telas: TELAS_OBRIGATORIAS.map((id) => tela(id, 2, 0)) }, error: null });
+    const numeros = await buscarFluxo(DE, ATE, "computador", TELAS_MEDIDAS);
+    expect(rpc.mock.calls[1][1].p_telas).toEqual(TELAS_OBRIGATORIAS);
+    expect(Object.keys(numeros)).toEqual(TELAS_OBRIGATORIAS);
   });
 
   it("erro ou resposta vazia vira falha, nunca zero", async () => {

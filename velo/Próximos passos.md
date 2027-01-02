@@ -30,7 +30,7 @@ atualizado: 2027-01-02
 ## Painel só com plano pago (desfeito em 01/01/2027) → [[Painel só com plano pago]]
 - [x] Publicar no site a volta do painel aberto (01/01/2027).
 - [ ] Decidir se o Tilo e a IA voltam a ter uma amostra para quem está sem plano (hoje o servidor responde 402); se sim, prompt para a Lovable.
-- [ ] Pedir à Lovable que `admin_fluxo_telas` meça também quiz, catálogo e produto.
+- [ ] (02/01/2027) Lovable aplicar `.lovable/reviews/lousa-todas-as-telas.sql` (a lousa passa a contar todas as telas) → [[Painel admin]].
 - [x] (02/01/2027) **Plano vencido volta a conseguir pagar:** `validapay-checkout` publicada pela Lovable em 02/01 às 00:51 de Brasília → [[Assinatura e checkout]].
 - [ ] (02/01/2027) **Pix Automático (cobrança mensal sozinha):** pedido do dono; prompt da etapa 1 entregue para a Lovable, nada aplicado. A ValidaPay aceita `pix_automatico` na mesma `checkout-sessions` (conta PJ, mínimo R$ 4,99) e troca o meio de quem já assina em `PUT /v1/subscriptions/:id/payment-method`. Sem ajuste, o webhook gravaria `pix_automatico` como `pix` e a `assinatura_situacao` encerraria o plano. Depois do servidor: avisos e botão "Ativar renovação automática" no app → [[Assinatura e checkout]].
 - [ ] Depois de 03/01/2027 às 00:51: pedir à Lovable as contagens de 24 h (vencidos que tentaram, abriram, pagaram e foram bloqueados, por motivo) e conferir se o plano de quem pagou ficou ativo.

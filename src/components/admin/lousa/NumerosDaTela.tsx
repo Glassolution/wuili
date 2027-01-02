@@ -7,13 +7,13 @@ const parte = (n: number, total: number) => (total ? `${Math.round((n / total) *
 
 type Props = {
   numeros?: Numeros;
-  /** No pagamento, passar é pagar. */
-  ultima: boolean;
+  /** O que é passar por esta tela, no singular e no plural. */
+  passar?: [string, string];
   /** Mostrando ainda o período ou o aparelho anterior. */
   trocando: boolean;
 };
 
-export const NumerosDaTela = ({ numeros, ultima, trocando }: Props) => {
+export const NumerosDaTela = ({ numeros, passar = ["passou", "passaram"], trocando }: Props) => {
   if (!numeros) return <div className="lousa-contas lousa-contas-espera" aria-hidden="true" />;
   const { chegaram, passaram, sairam, maiorSaida } = numeros;
   return (
@@ -25,7 +25,7 @@ export const NumerosDaTela = ({ numeros, ultima, trocando }: Props) => {
       <div className="lousa-conta lousa-passaram">
         <dd>{int(passaram)}</dd>
         <dt>
-          {ultima ? (passaram === 1 ? "pagou" : "pagaram") : passaram === 1 ? "passou" : "passaram"} <span>{parte(passaram, chegaram)}</span>
+          {passaram === 1 ? passar[0] : passar[1]} <span>{parte(passaram, chegaram)}</span>
         </dt>
       </div>
       <div className="lousa-conta lousa-sairam">

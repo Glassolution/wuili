@@ -21,6 +21,8 @@ MIGRATION = SQL_PATH.read_text() if SQL_PATH else '\n'.join((ROOT / 'drizzle/mig
  '0129_fluxo_telas_evidencia_e_limite_tolerante.sql',
  '0131_fluxo_telas_conta_e_vinculo_tolerante.sql',
 ])
+# Todas as telas da lousa (02/01/2027): entregue à Lovable por este arquivo.
+MIGRATION += '\n' + (ROOT / '.lovable/reviews/lousa-todas-as-telas.sql').read_text()
 ADMIN='00000000-0000-0000-0000-000000000001'
 USER='00000000-0000-0000-0000-000000000002'
 VISITOR='00000000-0000-0000-0000-000000000003'
@@ -44,6 +46,7 @@ class FluxoSQL(unittest.TestCase):
         CREATE TABLE landing_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event text,visitor_id text,device text,referrer text,created_at timestamptz DEFAULT now(),detail text,origem text,utm_medium text,utm_campaign text,browser_kind text,trafego text);
         CREATE INDEX landing_events_visitor_idx ON landing_events(visitor_id);
         CREATE TABLE user_page_views(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid,path text,viewed_at timestamptz DEFAULT now());
+        CREATE TABLE mobile_home_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid NOT NULL,session_id text DEFAULT '',event_name text NOT NULL,detail text,product_id text,elapsed_ms integer,device text,created_at timestamptz NOT NULL DEFAULT now());
         CREATE TABLE subscriptions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid,amount numeric,status text,is_trial boolean DEFAULT false,duplicate_of_subscription_id uuid,provider text,payment_method text,validapay_charge_id text,validapay_subscription_id text,mp_payment_id text,origin_paid_at timestamptz,current_period_start timestamptz,created_at timestamptz DEFAULT now());
         CREATE TABLE validapay_webhook_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),event text,status text,processed boolean,error text,amount numeric,payload jsonb DEFAULT '{}',created_at timestamptz DEFAULT now(),subscription_id text,charge_id text,payment_id text);
         ''')
@@ -246,6 +249,78 @@ class FluxoSQL(unittest.TestCase):
                 self.assertTrue(self.value('SELECT '+name+'(%s,%s)',(event,VISITOR)))
                 self.assertEqual(self.value('SELECT count(*) FROM landing_events WHERE event=%s AND user_id=%s',(event,USER)),1)
         self.assertEqual(self.value('SELECT count(*) FROM visitor_accounts'),0)
+    # ── Todas as telas da lousa (02/01/2027) ──
+    TODAS=['landing','email','conta','boas-vindas','quiz-nome','quiz-mercadoLivre','guia-mercado-livre','quiz-nicho','inicio','catalogo','produto','publicar-detalhes','publicar-revisao','planos','pagamento','publicar-conexao','publicar-final']
+    def quiz(self,event,age,detail=None,device='mobile'):
+        self.cur.execute("INSERT INTO landing_events(event,visitor_id,created_at,device,trafego,user_id,detail) VALUES(%s,%s,now()-%s::interval,%s,'real',%s,%s)",(event,VISITOR,age,device,USER,detail))
+    def page(self,path,age): self.cur.execute("INSERT INTO user_page_views(user_id,path,viewed_at) VALUES(%s,%s,now()-%s::interval)",(USER,path,age))
+    def mob(self,name,age,detail=None): self.cur.execute("INSERT INTO mobile_home_events(user_id,event_name,detail,created_at) VALUES(%s,%s,%s,now()-%s::interval)",(USER,name,detail,age))
+    def todas(self):
+        d=self.value("SELECT admin_fluxo_telas(now()-interval '1 day',now(),NULL,%s)",(self.TODAS,))
+        t={s['id']:s for s in d['telas']}
+        self.assertEqual([s['id'] for s in d['telas']],self.TODAS)
+        for s in d['telas']: self.assertEqual(s['chegaram'],s['passaram']+s['sairam'],s)
+        pre=self.TODAS[:self.TODAS.index('pagamento')+1]
+        self.assertEqual(sum(t[i]['sairam'] for i in pre)+d['pagaram'],t['landing']['chegaram'])
+        return d,t
+    def chegou(self,t): return [i for i in self.TODAS if t[i]['chegaram']]
+    def saiu(self,t): return [i for i in self.TODAS if t[i]['sairam']]
+    def test_todas_quiz_abandonado_nao_conta_o_painel_coberto(self):
+        self.event();self.profile();self.page('/dashboard','39 minutes');self.quiz('onboarding_view','39 minutes')
+        self.quiz('onboarding_question_view','38 minutes','nome');self.page('/dashboard/catalogo','37 minutes')
+        _,t=self.todas()
+        self.assertEqual(self.chegou(t),['landing','email','conta','boas-vindas','quiz-nome']);self.assertEqual(self.saiu(t),['quiz-nome'])
+    def test_todas_quiz_completo_ate_o_produto(self):
+        self.event();self.profile();self.quiz('onboarding_view','39 minutes')
+        for i,q in enumerate(['nome','mercadoLivre','nicho']): self.quiz('onboarding_question_view',f'{38-i} minutes',q)
+        self.quiz('onboarding_ml_guide','37 minutes');self.quiz('onboarding_complete','35 minutes')
+        self.page('/dashboard/catalogo','34 minutes');self.page('/dashboard/catalogo/abc','33 minutes')
+        _,t=self.todas()
+        self.assertEqual(self.chegou(t),self.TODAS[:11]);self.assertEqual(self.saiu(t),['produto'])
+    def test_todas_quem_pula_o_quiz_nao_viu_as_perguntas(self):
+        for device,fim in [('desktop','catalogo'),('mobile','inicio')]:
+            with self.subTest(device=device):
+                self.cur.execute('SAVEPOINT c');self.event();self.profile();self.quiz('onboarding_view','39 minutes')
+                self.quiz('onboarding_skip','38 minutes','ver_catalogo',device)
+                if device=='desktop': self.page('/dashboard/catalogo','38 minutes')
+                _,t=self.todas()
+                self.assertEqual(self.chegou(t),['landing','email','conta','boas-vindas',fim]);self.assertEqual(t['boas-vindas']['passaram'],1)
+                self.cur.execute('ROLLBACK TO c')
+    def test_todas_sem_quiz_as_paginas_contam(self):
+        self.event();self.profile();self.page('/dashboard','39 minutes');self.page('/dashboard/catalogo','38 minutes')
+        _,t=self.todas();self.assertEqual(self.saiu(t),['catalogo']);self.assertEqual(t['inicio']['passaram'],1);self.assertEqual(t['boas-vindas']['chegaram'],0)
+    def test_todas_publicar_sem_plano_ate_os_planos(self):
+        self.event();self.profile();self.mob('import_flow_open','30 minutes');self.mob('import_flow_step','30 minutes','1');self.mob('import_flow_step','29 minutes','3')
+        self.event('plans_view',age='28 minutes',u=USER)
+        _,t=self.todas();self.assertEqual(self.saiu(t),['planos'])
+        for i in ['publicar-detalhes','publicar-revisao']: self.assertEqual((t[i]['chegaram'],t[i]['passaram']),(1,1))
+        self.assertEqual(t['publicar-conexao']['chegaram'],0)
+    def test_todas_antes_do_corte_publicar_abria_os_planos(self):
+        fn=self.value("SELECT pg_get_functiondef('admin_fluxo_telas(timestamptz,timestamptz,text,text[])'::regprocedure)")
+        self.cur.execute(fn.replace("'2027-01-02 05:30:00+00'","'2999-01-01 00:00:00+00'"))
+        self.event();self.profile();self.mob('import_flow_open','30 minutes')
+        _,t=self.todas();self.assertEqual(t['publicar-detalhes']['chegaram'],0);self.assertEqual(self.saiu(t),['conta'])
+    def test_todas_depois_de_pagar(self):
+        casos=[([], [], 0),([('import_flow_step','2')],['publicar-conexao'],0),([('import_flow_step','2'),('import_flow_step','3')],['publicar-final'],0),
+               ([('import_flow_step','2'),('import_flow_step','3'),('publish_result','success')],[],1),([('import_flow_step','3'),('publish_result','error')],['publicar-final'],0)]
+        for eventos,sairam,publicaram in casos:
+            with self.subTest(eventos=eventos):
+                self.cur.execute('SAVEPOINT c');self.event();self.profile();self.subscription();self.paid_event()
+                for n,(nome,detalhe) in enumerate(eventos): self.mob(nome,f'{10-n} minutes',detalhe)
+                d,t=self.todas()
+                self.assertEqual(d['pagaram'],1);self.assertEqual(t['pagamento']['passaram'],1);self.assertEqual(self.saiu(t),sairam);self.assertEqual(d['publicaram'],publicaram)
+                self.assertEqual(t['publicar-detalhes']['chegaram'],0);self.cur.execute('ROLLBACK TO c')
+    def test_todas_duas_pessoas_e_aparelho(self):
+        self.event();self.profile();self.quiz('onboarding_view','39 minutes');self.event(visitor=str(uuid4()),device='desktop')
+        _,t=self.todas();self.assertEqual(t['landing']['chegaram'],2);self.assertEqual(t['landing']['sairam'],1);self.assertEqual(t['boas-vindas']['sairam'],1)
+    def test_todas_cinco_telas_antigas_iguais(self):
+        self.event();self.profile();self.quiz('onboarding_view','39 minutes');self.event('plans_view',age='20 minutes',u=USER)
+        d=self.flow();self.assertEqual([x['chegaram'] for x in d['telas']],[1,1,1,1,0])
+    def test_todas_lista_recusada(self):
+        for telas in [['landing','quiz-'],['landing',"quiz-a'b"],['landing','painel']]:
+            self.cur.execute('SAVEPOINT c')
+            with self.assertRaises(psycopg2.Error): self.value("SELECT admin_fluxo_telas(now()-interval '1 day',now(),NULL,%s)",(telas,))
+            self.cur.execute('ROLLBACK TO c')
     def test_permissions_and_planner_preserved(self):
         q="SELECT has_function_privilege(%s,oid,'EXECUTE') FROM pg_proc WHERE proname=%s"
         for role,name,ok in [('anon','rpc_landing_track',True),('anon','rpc_signup_track',True),('authenticated','rpc_signup_track',True),('authenticated','admin_fluxo_telas',True),('anon','admin_fluxo_telas',False)]:
