@@ -1,3 +1,9 @@
+## Fotos no Tilo — 02/01/2027
+- [x] Bucket privado JPEG/5 MB e três permissões por pasta própria, migration 0135.
+- [x] Fotos integradas no agente e caminho normal, quatro recentes, base64 só em memória, resumo textual e roteiro preservado.
+- [x] 103 testes Deno passaram (11 novos), deno check e build OK; duas chamadas reais com print do login reconheceram os campos e Entrar; revisão sem críticos/altos.
+- [x] Somente atlas-chat publicada às 13:55 UTC (SHA 72c3b0f509b72084988db3e58d1f5eafcc2af159adddc165ae89102b4558fab7), sem login 401; cofre atualizado. Frontend externo e upload autenticado completo não exercitados, dependem da entrega separada do dono.
+
 ## Aprovação parcial de pagamentos — 02/01/2027
 - [x] SHA-1 do patch separado conferido: 0812d729000525bfa787c27155161855f6c557bf; aplicação isolada limpa, 4 testes e deno check passaram.
 - [x] Publicar apenas payments-reconcile: Felipe dispensou backup remoto e confirmou verify_jwt=false. Base para reversão: d33aef28158159c983c960b8241b0ea31a00d143; patch SHA-1 0812d729000525bfa787c27155161855f6c557bf aplicado sem ajustes; quatro testes e deno check passaram. Deploy confirmado às 13:18 UTC; POST sem Authorization/x-internal-cron às 13:18:50 UTC: 401, {"error":"Não autorizado"}.

@@ -7,9 +7,10 @@
  * para o cliente enquanto chega. Se a chamada com ferramentas falhar, responde
  * sem ferramentas e com uma frase honesta, nunca com texto fixo de roteiro.
  */
-import { GatewayError, streamChatCompletion, type GeminiChatMessage } from "npm:@lovable.dev/ai-gateway@0.1.11";
+import { GatewayError, streamChatCompletion, type GeminiChatMessage } from "npm:@lovable.dev/ai-gateway@0.4.1";
 import { z } from "npm:zod@3";
-import type {} from "../../_shared/gateway-models.d.ts";
+import type {} from "../_gateway/models.d.ts";
+import { PROMPT_FOTOS, type MensagemComFoto } from "../fotos.ts";
 import { criarPolidorIncremental, polirFalaDoTilo } from "../../_shared/atlas-writing.ts";
 import { PROMPT_DO_AGENTE, PROMPT_DO_AGENTE_API } from "./prompt.ts";
 import {
@@ -54,7 +55,7 @@ export { agenteLigadoPara } from "./janelaTeste.ts";
 type Opcoes = {
   contexto: string;
   resumo: string | null;
-  conversa: Array<{ role: string; content: string }>;
+  conversa: MensagemComFoto[];
   ctx: ContextoDaFerramenta;
   incluirAcoes: boolean;
   emitir: (e: EventoDoAgente) => void;
@@ -120,11 +121,9 @@ export const rodarAgente = async (opcoes: Opcoes): Promise<ResultadoDoAgente> =>
   const mensagens: MensagemDoModelo[] = [
     { role: "system", content: opcoes.ctx.fluxoApi ? PROMPT_DO_AGENTE_API : PROMPT_DO_AGENTE },
     { role: "system", content: opcoes.contexto },
+    ...(opcoes.conversa.some((m) => Array.isArray(m.content)) ? [{ role: "system" as const, content: PROMPT_FOTOS }] : []),
     ...(opcoes.resumo ? [{ role: "system" as const, content: `Resumo das conversas anteriores:\n${opcoes.resumo}` }] : []),
-    ...opcoes.conversa.map((m) => ({
-      role: (m.role === "assistant" ? "assistant" : "user") as "assistant" | "user",
-      content: m.content,
-    })),
+    ...opcoes.conversa,
   ];
 
   let textoFinal = "";

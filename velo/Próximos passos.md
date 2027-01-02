@@ -5,6 +5,11 @@ atualizado: 2027-01-02
 > **01/12/2026: Velo v2 publicada na `main`** (merge `e48529605`, pedido do dono). A v2 ficou como base, então a volta da main para `d3129bb` (Lucas, 29/11) **não** vale mais; por cima entraram tudo o que a main ganhou depois (Utmify, `visitor_origins`/origem entre navegadores, conferência de anúncios, prévia de variações, 1ª compra no webhook) e as escolhas da volta (contato nos reembolsos, opções da fornecedora, guia pós-venda, Ver tutorial). Falta no Supabase: publicar as functions da v2 (`validapay-checkout`, `funil-numeros --no-verify-jwt`, `atlas-search`, `atlas-chat`, `support-chat`, `support-assistant`, `generate-product-image`, `generate-store-banner`, `ml-publish`, `admin-sandbox-subscription`), conferir os preços da ValidaPay (`VALIDAPAY_PRICE_BASE` = R$ 49,90, `VALIDAPAY_PRICE_PRO` = R$ 89,90; o voucher de 44,4939% só dá R$ 49,90 em cima de R$ 89,90) e as URLs de retorno do Auth.
 # Próximos passos
 
+## Fotos no Tilo — 02/01/2027
+- [x] Bucket privado e migration 0135, somente atlas-chat publicada; 103 testes e duas chamadas reais com print passaram → [[Atlas]].
+- [ ] Dono publicar o frontend externo e conferir upload autenticado ponta a ponta; src não alterado nesta entrega.
+
+
 ## Aprovação parcial de pagamentos — 02/01/2027
 - [x] Patch separado autorizado e SHA-1 conferido; quatro testes e deno check em cópia isolada passaram.
 - [x] Publicar somente payments-reconcile: backup remoto dispensado por Felipe; reversão pelo commit d33aef28158159c983c960b8241b0ea31a00d143, verify_jwt=false. Patch exato aprovado, quatro testes e deno check passaram; deploy em 02/01/2027 às 13:18 UTC. POST sem Authorization/x-internal-cron: 401 com {"error":"Não autorizado"}.

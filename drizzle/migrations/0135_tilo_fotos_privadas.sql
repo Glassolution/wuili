@@ -1,0 +1,3 @@
+CREATE POLICY tilo_fotos_insert ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'tilo-fotos' AND (storage.foldername(name))[1] = (select auth.uid())::text);
+CREATE POLICY tilo_fotos_select ON storage.objects FOR SELECT TO authenticated USING (bucket_id = 'tilo-fotos' AND (storage.foldername(name))[1] = (select auth.uid())::text);
+CREATE POLICY tilo_fotos_delete ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'tilo-fotos' AND (storage.foldername(name))[1] = (select auth.uid())::text);

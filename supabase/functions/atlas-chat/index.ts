@@ -1,3 +1,6 @@
+import { GatewayError } from "npm:@lovable.dev/ai-gateway@0.4.1";
+import { responderModeloNormal } from "./modeloNormal.ts";
+import { prepararFotos, juntarFotos, historicoDoRoteiro, deveUsarFotos, PROMPT_FOTOS, FOTO_INDISPONIVEL } from "./fotos.ts";
 import { exigirPlano } from "../_shared/exigirPlano.ts";
 // Tilo Chat — assistente conversacional da Velo via Lovable AI Gateway (Gemini)
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
@@ -49,6 +52,7 @@ type ChatMessage = {
     actions?: AtlasAction[];
     /** Roteiro de criar loja (ver roteiroDaLoja.ts). */
     briefing?: unknown;
+    anexos?: unknown;
   } | null;
 };
 
@@ -1964,6 +1968,8 @@ serve(async (req) => {
       product_data: (message.product_data ?? null) as ChatMessage["product_data"],
     }));
     const lastUserMessage = getLastUserMessage(normalizedMessages);
+    const usarFotos = deveUsarFotos(normalizedMessages, authenticatedUserId);
+    const mensagensDoRoteiro = historicoDoRoteiro(normalizedMessages, authenticatedUserId);
 
     const serviceClient = createServiceClient();
     const [quota, memoria] = await Promise.all([
@@ -1974,6 +1980,7 @@ serve(async (req) => {
     // Memória do Tilo (_shared/atlas-memoria.ts): depois de cada resposta, o
     // modelo mais barato atualiza o que o Tilo sabe do lojista, sem segurar a resposta.
     const lembrar = (respostaDoTilo: string) => {
+      if (usarFotos) return;
       const chave = Deno.env.get("LOVABLE_API_KEY");
       if (!chave) return;
       emSegundoPlano(
@@ -2019,7 +2026,7 @@ serve(async (req) => {
 
     // Criar loja continua no roteiro determinístico mesmo com o agente ligado.
     // Assim categorias, totais e produtos vêm do catálogo, não de uma resposta inventada.
-    const ultimaDoAtlas = getLastAssistantMessage(normalizedMessages);
+    const ultimaDoAtlas = getLastAssistantMessage(mensagensDoRoteiro);
     const briefingAtual = lerBriefing(ultimaDoAtlas?.product_data?.briefing);
     const contarNoCatalogo = async (b: BriefingDaLoja) => {
       if (!serviceClient) return -1;
@@ -2038,9 +2045,9 @@ serve(async (req) => {
       ids: (produtosDaLoja ?? []).filter((id) => idsOferecidos.has(id)),
     };
     let respostaDaLoja = null;
-    if (briefingAtual) respostaDaLoja = await continuarLoja(lastUserMessage, briefingAtual, contarNoCatalogo, catalogoDireto, escolhaDaLoja);
-    else if ((ultimaDoAtlas?.content ?? "").includes(PERGUNTA_LOJA_NOVA)) respostaDaLoja = comecarLoja(lastUserMessage);
-    else if (pedeLoja(lastUserMessage)) respostaDaLoja = comecarLoja(lastUserMessage);
+    if (!usarFotos && briefingAtual) respostaDaLoja = await continuarLoja(lastUserMessage, briefingAtual, contarNoCatalogo, catalogoDireto, escolhaDaLoja);
+    else if (!usarFotos && (ultimaDoAtlas?.content ?? "").includes(PERGUNTA_LOJA_NOVA)) respostaDaLoja = comecarLoja(lastUserMessage);
+    else if (!usarFotos && pedeLoja(lastUserMessage)) respostaDaLoja = comecarLoja(lastUserMessage);
     if (respostaDaLoja && !(await ehAdmin(serviceClient, authenticatedUserId, usuario.email))) {
       registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: "loja_so_admin" });
       return responder(LOJA_EM_BREVE);
@@ -2049,6 +2056,26 @@ serve(async (req) => {
       registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: `loja_${respostaDaLoja.briefing?.etapa ?? "inicio"}` });
       return responder({ message: respostaDaLoja.message, actions: respostaDaLoja.actions, briefing: respostaDaLoja.briefing });
     }
+
+    const contextoComFotos = async (janelaRecente?: number) => {
+      const seguras = sanitizeUnsafeHistory(normalizedMessages);
+      const preparo = prepararFotos(seguras, authenticatedUserId);
+      const temFotos = preparo.recentes.length > 0;
+      const janela = await montarJanelaDeContexto(temFotos ? preparo.textuais : seguras, {
+        apiKey: Deno.env.get("LOVABLE_API_KEY") ?? "",
+        ...(janelaRecente ? { janelaRecente } : {}),
+        onUso: ({ data, duracaoMs, erro }) => registrarUso({ userId: authenticatedUserId, origem: "modelo", etapa: ATLAS_ETAPA_RESUMO, modelo: MODELO_RESUMO, uso: lerUsoDoModelo(data), duracaoMs, erro: erro ?? null }),
+      });
+      if (!temFotos) return { ...janela, mensagens: janela.mensagens.map((m) => m.role === "assistant" ? { role: "assistant" as const, content: m.content } : { role: "user" as const, content: m.content }), falhas: 0, abertas: 0 };
+      const fotos = await juntarFotos(preparo, janela, async (caminho) => {
+        if (!serviceClient) return null;
+        const { data, error } = await serviceClient.storage.from("tilo-fotos").download(caminho);
+        return error ? null : data;
+      });
+      return { ...janela, ...fotos };
+    };
+    // Photos consume the same daily quota; failures do not claim visual access.
+    if (usarFotos && !quota.permitido) return responder({ message: mensagemDeQuotaEsgotada(quota), actions: [], quotaExcedida: true }, 200, false);
 
     // Tilo agente (flag TILO_AGENTE): as demais mensagens vão ao modelo com
     // ferramentas. Recusa de segurança, cota e o roteiro de loja continuam antes.
@@ -2072,12 +2099,8 @@ serve(async (req) => {
         produtoSelecionado && typeof produtoSelecionado === "object" && typeof produtoSelecionado.id === "string"
           ? `\nA pessoa acabou de escolher no catálogo o produto ${String(produtoSelecionado.nome ?? "").slice(0, 120)} (produto_id ${String(produtoSelecionado.id).slice(0, 60)}).`
           : "";
-      const janela = await montarJanelaDeContexto(sanitizeUnsafeHistory(normalizedMessages), {
-        onUso: ({ data, duracaoMs, erro }) =>
-          registrarUso({ userId: authenticatedUserId, origem: "modelo", etapa: ATLAS_ETAPA_RESUMO, modelo: MODELO_RESUMO, uso: lerUsoDoModelo(data), duracaoMs, erro: erro ?? null }),
-        apiKey: Deno.env.get("LOVABLE_API_KEY") ?? "",
-        janelaRecente: 20,
-      });
+      const janela = await contextoComFotos(20);
+      if (usarFotos && janela.falhas) return responder({ message: FOTO_INDISPONIVEL, actions: [], ...(briefingAtual ? { briefing: briefingAtual } : {}) }, 200, false);
       const ctx: ContextoDaFerramenta = {
         db: serviceClient,
         userId: authenticatedUserId,
@@ -2124,6 +2147,7 @@ serve(async (req) => {
           actions: r.actions.filter((a) => a.type !== "quick_reply"),
           memoriaAtualizada: r.memoriaAtualizada,
           quota: quotaDepois,
+          ...(usarFotos && briefingAtual ? { briefing: briefingAtual } : {}),
         };
       };
 
@@ -2156,7 +2180,7 @@ serve(async (req) => {
       produtoSelecionado && typeof produtoSelecionado === "object" && typeof produtoSelecionado.id === "string"
         ? { id: String(produtoSelecionado.id), nome: String(produtoSelecionado.nome ?? "o produto escolhido").slice(0, 120) }
         : null;
-    const respostaDaVenda = await responderVendaNoMl({
+    const respostaDaVenda = usarFotos ? null : await responderVendaNoMl({
       mensagem: lastUserMessage,
       ultimaDoAtlas: ultimaDoAtlas?.content ?? "",
       produto: produtoDaVitrine,
@@ -2183,7 +2207,7 @@ serve(async (req) => {
     }
 
     // "Como você está?" é só conversa, sem empurrar guia, catálogo ou ações.
-    if (isHowAreYou(lastUserMessage)) {
+    if (!usarFotos && isHowAreYou(lastUserMessage)) {
       registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: "conversa_solta" });
       return responder(conversationalAsideResponse());
     }
@@ -2193,8 +2217,8 @@ serve(async (req) => {
 
     // FAQ resolvido em código: dúvida de navegação repetida não precisa de modelo.
     // Só entra quando não há guia em andamento, para não cortar um passo no meio.
-    const guiaEmAndamento = /passo \d de 4/i.test(getLastAssistantMessage(normalizedMessages)?.content ?? "");
-    if (!guiaEmAndamento) {
+    const guiaEmAndamento = /passo \d de 4/i.test(getLastAssistantMessage(mensagensDoRoteiro)?.content ?? "");
+    if (!usarFotos && !guiaEmAndamento) {
       const faq = resolveAtlasFaq(lastUserMessage);
       if (faq) {
         registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: `faq_${faq.id}` });
@@ -2220,6 +2244,7 @@ serve(async (req) => {
     // escolhido, para não interromper quem já está no meio do fluxo.
     const contagemDeMensagensDoUsuario = normalizedMessages.filter((m) => m.role !== "assistant").length;
     if (
+      !usarFotos &&
       !guiaEmAndamento &&
       !produtoDoCatalogo &&
       !isBeginnerTrigger(lastUserMessage, contagemDeMensagensDoUsuario) &&
@@ -2230,8 +2255,8 @@ serve(async (req) => {
       return responder(offerBeginnerGuideResponse(nomeDoUsuario));
     }
 
-    const beginnerGuideResponse = await maybeHandleBeginnerGuide(
-      normalizedMessages,
+    const beginnerGuideResponse = usarFotos ? null : await maybeHandleBeginnerGuide(
+      mensagensDoRoteiro,
       authenticatedUserId,
       produtoDoCatalogo,
       memoria,
@@ -2307,19 +2332,8 @@ serve(async (req) => {
     }
 
     // Conversa longa: mantém as últimas cruas e resume o excedente uma vez.
-    const janela = await montarJanelaDeContexto(safeMessagesForModel, {
-      apiKey: LOVABLE_API_KEY,
-      onUso: ({ data, duracaoMs, erro }) =>
-        registrarUso({
-          userId: authenticatedUserId,
-          origem: "modelo",
-          etapa: ATLAS_ETAPA_RESUMO,
-          modelo: MODELO_RESUMO,
-          uso: lerUsoDoModelo(data),
-          duracaoMs,
-          erro: erro ?? null,
-        }),
-    });
+    const janela = await contextoComFotos();
+    if (usarFotos && janela.falhas) return responder({ message: FOTO_INDISPONIVEL, actions: [], ...(briefingAtual ? { briefing: briefingAtual } : {}) }, 200, false);
 
     const rota = escolherModeloDoAtlas(lastUserMessage, {
       temNavegacao: Boolean(navAction),
@@ -2327,51 +2341,27 @@ serve(async (req) => {
     });
 
     const inicioDaChamada = Date.now();
-    const resp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: rota.modelo,
-        messages: [
-          // Bloco fixo primeiro e sempre idêntico: é o prefixo que o cache do
-          // provedor reconhece. Tudo que varia vem depois dele.
-          { role: "system", content: ATLAS_SYSTEM_PROMPT },
-          ...(janela.resumo
-            ? [{ role: "system" as const, content: `Resumo do que já foi conversado antes:\n${janela.resumo}` }]
-            : []),
-          ...(mensagemDaMemoria(memoria) ? [{ role: "system" as const, content: mensagemDaMemoria(memoria)! }] : []),
-          ...(nomeContextMessage ? [{ role: "system" as const, content: nomeContextMessage }] : []),
-          { role: "system" as const, content: perfilContextMessage },
-          ...(pageContextMessage ? [{ role: "system" as const, content: pageContextMessage }] : []),
-          ...janela.mensagens,
-        ],
-        temperature: 0.35,
-        max_tokens: 1100,
-      }),
-    });
-
-    if (!resp.ok) {
-      const text = await resp.text();
-      console.error("atlas-chat gateway error", resp.status, text);
-      registrarUso({
-        userId: authenticatedUserId,
-        origem: "codigo",
-        etapa: "fallback_gateway",
-        modelo: rota.modelo,
-        duracaoMs: Date.now() - inicioDaChamada,
-        erro: `gateway ${resp.status}`,
-      });
+    let data: { texto: string; usage: unknown };
+    try {
+      data = await responderModeloNormal([
+        { role: "system", content: ATLAS_SYSTEM_PROMPT },
+        ...(janela.abertas || janela.falhas ? [{ role: "system" as const, content: PROMPT_FOTOS }] : []),
+        ...(janela.resumo ? [{ role: "system" as const, content: `Resumo do que já foi conversado antes:\n${janela.resumo}` }] : []),
+        ...(mensagemDaMemoria(memoria) ? [{ role: "system" as const, content: mensagemDaMemoria(memoria)! }] : []),
+        ...(nomeContextMessage ? [{ role: "system" as const, content: nomeContextMessage }] : []),
+        { role: "system", content: perfilContextMessage },
+        ...(pageContextMessage ? [{ role: "system" as const, content: pageContextMessage }] : []),
+        ...janela.mensagens,
+      ], rota.rota === "robusto");
+    } catch (e) {
+      const erro = e instanceof GatewayError ? e.code : "falha_do_modelo";
+      console.error("atlas-chat gateway error", erro);
+      registrarUso({ userId: authenticatedUserId, origem: "codigo", etapa: "fallback_gateway", modelo: rota.modelo, duracaoMs: Date.now() - inicioDaChamada, erro });
+      if (usarFotos) return responder({ message: "Não consegui analisar a foto agora, pode tentar novamente?", actions: [], ...(briefingAtual ? { briefing: briefingAtual } : {}) }, 200, false);
       const fallback = fallbackReply(lastUserMessage);
-      return responder({
-        ...fallback,
-        actions: mergeActions(fallback.actions, [navAction, productAction]),
-      });
+      return responder({ ...fallback, actions: mergeActions(fallback.actions, [navAction, productAction]) });
     }
 
-    const data = await resp.json();
     // Único ponto do fluxo em que o texto vem do modelo, e o único que custa.
     registrarUso({
       userId: authenticatedUserId,
@@ -2383,7 +2373,7 @@ serve(async (req) => {
     });
 
     const rawMessage: string =
-      data.choices?.[0]?.message?.content ||
+      data.texto ||
       "Desculpe, não consegui processar agora. Tente reformular sua pergunta.";
     const parsed = parseAtlasModelResponse(rawMessage);
 
@@ -2396,6 +2386,7 @@ serve(async (req) => {
     return jsonResponse({
       ...polirRespostaDoTilo(semRespostasProntas({ ...parsed, actions: mergeActions(parsed.actions, [navAction, productAction]) })),
       quota: quotaDepois,
+      ...(usarFotos && briefingAtual ? { briefing: briefingAtual } : {}),
     });
 
   } catch (err) {
