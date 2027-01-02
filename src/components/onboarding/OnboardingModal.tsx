@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   ChevronsRight,
   ExternalLink,
@@ -11,7 +12,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import { ENTRADA_POS_ONBOARDING } from "@/lib/dashboardIntro";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { trackSignup } from "@/lib/signupFunnel";
-import { Button } from "@/components/ui/button";
 import { QUESTIONS, type Question } from "@/lib/perguntasDoQuiz";
 
 type Answers = Record<string, string>;
@@ -129,15 +129,10 @@ type OnboardingModalProps = {
 // Easing "ease-out expo" — sensação suave/premium usada nas transições de etapa.
 const EASE = [0.22, 1, 0.36, 1] as const;
 
-// ── Paleta do onboarding — ISOLADA a esta tela ───────────────────────────────
-const ELECTRIC_BLUE = "#0B5FFF";
-const INK = "#111111";
-const MUTED = "#5A5A63";
-// Títulos do onboarding: a fonte de títulos da Velo (Inter leve desde 15/12/2026).
-const SERIF = "var(--velo-fonte-titulo)";
+// Título do computador: Poppins, como no login e na landing (o ! vence a regra de títulos do painel).
+const POPPINS = "velo-sem-serifa [&&]:![font-family:'Poppins',ui-sans-serif,system-ui,sans-serif]";
 const SANS = '"Inter", system-ui, -apple-system, sans-serif';
 
-const BACKGROUND_SRC = "/assets/onboarding-fundo.jpg";
 const VELO_LOGO_SRC = "/logo.png";
 
 /*
@@ -152,53 +147,6 @@ const PASSOS_MERCADO_LIVRE = [
   "Preencha os dados que o Mercado Livre pedir para vendedores.",
   "Volte aqui na Velo e conecte a sua conta para publicar.",
 ];
-
-const useBackgroundImage = (src: string) => {
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    const img = new Image();
-    img.onload = () => setLoaded(true);
-    img.src = src;
-    return () => {
-      img.onload = null;
-    };
-  }, [src]);
-  return loaded;
-};
-
-// Céu azul profundo com nuvens difusas — fallback enquanto não há ilustração.
-const SkyBackdrop = () => (
-  <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-    <div
-      className="absolute inset-0"
-      style={{
-        background:
-          "linear-gradient(180deg, #0E2A8A 0%, #1E4FC4 34%, #4F82E3 58%, #A9C3F0 78%, #E9E3D6 100%)",
-      }}
-    />
-    {[
-      { left: "-6%", top: "30%", w: 520, h: 260, o: 0.9 },
-      { left: "58%", top: "8%", w: 460, h: 340, o: 0.85 },
-      { left: "72%", top: "44%", w: 560, h: 260, o: 0.75 },
-      { left: "18%", top: "62%", w: 700, h: 280, o: 0.7 },
-      { left: "-10%", top: "78%", w: 620, h: 260, o: 0.8 },
-    ].map((c, i) => (
-      <div
-        key={i}
-        className="absolute rounded-full"
-        style={{
-          left: c.left,
-          top: c.top,
-          width: c.w,
-          height: c.h,
-          opacity: c.o,
-          background:
-            "radial-gradient(closest-side, #FFF6E6 0%, rgba(255,246,230,0.62) 40%, rgba(255,246,230,0.22) 72%, rgba(255,246,230,0) 100%)",
-        }}
-      />
-    ))}
-  </div>
-);
 
 // Cor do ícone de cada nicho na grade do celular.
 const COR_NICHO: Record<string, string> = {
@@ -232,7 +180,6 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
   const reduce = useReducedMotion();
   const isMobileHook = useIsMobile();
   const isMobile = isMobileHook || (typeof window !== "undefined" && window.innerWidth < 768);
-  const backgroundLoaded = useBackgroundImage(BACKGROUND_SRC);
   const { signOut } = useAuth();
   const navigate = useNavigate();
   const nomeInputRef = useRef<HTMLInputElement | null>(null);
@@ -301,11 +248,6 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
     setAnswers(respostas);
     trackSignup(limpo ? "onboarding_answer" : "onboarding_skip", "nome");
     avancar(respostas);
-  };
-
-  const pular = () => {
-    trackSignup("onboarding_skip", question.id);
-    avancar(answers);
   };
 
   const sairDoGuia = () => {
@@ -378,78 +320,7 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
     animate: { opacity: 1, y: 0, transition: { duration: reduce ? 0.001 : 0.7, ease: EASE } },
   };
 
-  const illustrationVariants: Variants = {
-    initial: { opacity: 0, y: reduce ? 0 : 16, scale: reduce ? 1 : 0.9 },
-    animate: { opacity: 1, y: 0, scale: 1, transition: { duration: reduce ? 0.001 : 0.9, ease: EASE } },
-  };
-
   const passoAtual = mostrandoGuiaML ? 1 : index;
-
-  /* ── Blocos compartilhados ─────────────────────────────────────────────── */
-
-  const cabecalhoPergunta = (claro: boolean) => (
-    <motion.div variants={itemVariants} className="text-center">
-      <h2
-        className={`mx-auto max-w-[340px] font-semibold leading-[1.15] ${isMobile ? "text-[27px]" : "text-[26px]"}`}
-        style={
-          claro
-            ? { color: "#FFFFFF", letterSpacing: "-0.03em", textShadow: "0 2px 16px rgba(8,22,70,0.22)" }
-            : { fontFamily: SERIF, color: INK, fontWeight: 400 }
-        }
-      >
-        {mostrandoGuiaML ? "Criar sua conta no Mercado Livre" : question.label}
-      </h2>
-      <p
-        className={`mx-auto mt-2.5 max-w-[320px] leading-snug ${isMobile ? "text-[15px]" : "text-[13.5px]"}`}
-        style={
-          claro
-            ? { color: "rgba(255,255,255,0.9)", textShadow: "0 1px 10px rgba(8,22,70,0.3)" }
-            : { color: MUTED }
-        }
-      >
-        {mostrandoGuiaML
-          ? "Leva poucos minutos. Você pode olhar os produtos enquanto isso."
-          : `${question.kind === "choice" && question.optional ? "Opcional · " : ""}${question.subtitle}`}
-      </p>
-    </motion.div>
-  );
-
-  const listaGuiaML = (claro: boolean) => (
-    <div className="mt-7 flex flex-col gap-2.5">
-      {PASSOS_MERCADO_LIVRE.map((passo, i) => (
-        <motion.div
-          key={passo}
-          variants={itemVariants}
-          className="flex items-start gap-3 rounded-[18px] px-4 py-3.5"
-          style={{
-            background: claro ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.72)",
-            boxShadow: claro ? "0 6px 18px rgba(8,22,70,0.08)" : "inset 0 0 0 1.5px rgba(17,17,17,0.06)",
-          }}
-        >
-          <span
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[13px] font-semibold"
-            style={{ background: ELECTRIC_BLUE, color: "#FFFFFF" }}
-          >
-            {i + 1}
-          </span>
-          <span className="text-[15px] leading-snug" style={{ color: INK }}>
-            {passo}
-          </span>
-        </motion.div>
-      ))}
-      <motion.a
-        variants={itemVariants}
-        href="https://www.mercadolivre.com.br/registration"
-        target="_blank"
-        rel="noreferrer noopener"
-        className="mt-1 flex items-center justify-center gap-2 rounded-full px-4 py-3.5 text-[15px] font-medium"
-        style={{ background: "rgba(255,255,255,0.9)", color: ELECTRIC_BLUE }}
-      >
-        Abrir o Mercado Livre
-        <ExternalLink size={16} strokeWidth={2} />
-      </motion.a>
-    </div>
-  );
 
   /* ── Celular ─────────────────────────────────────────────────────────────
      Redesenho de 19/12/2026, na estrutura da referência de app de quiz que o dono
@@ -749,10 +620,31 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
     );
   }
 
-  /* ── Desktop ───────────────────────────────────────────────────────────── */
+  /* ── Computador e tablet ─────────────────────────────────────────────────
+     Refeito em 02/01/2027 (pedido do dono: "mais clean e fácil de compreender"), no
+     mesmo estilo do login: página branca, logo no meio do alto, uma coluna no centro,
+     título em Poppins e o botão azul da landing. Uma coisa por tela. */
+  const naPergunta = screen.kind === "question" ? screen.question : null;
+  const nicho = naPergunta?.kind === "choice" && naPergunta.optional ? naPergunta : null;
+  const titulo =
+    screen.kind === "welcome" ? "Boas-vindas à Velo" : screen.kind === "ml-guide" ? "Crie sua conta no Mercado Livre" : screen.question.label;
+  const subtitulo =
+    screen.kind === "welcome"
+      ? "São 3 perguntas rápidas. Depois você já entra no catálogo de produtos."
+      : screen.kind === "ml-guide"
+        ? "Leva poucos minutos. Você pode olhar os produtos enquanto isso."
+        : screen.question.subtitle;
+
+  const foco = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071F5]";
+  const botaoAzul = `velo-botao-azul pequeno inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-[8px] text-[16px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${foco}`;
+  const botaoClaro = `inline-flex h-12 w-full items-center justify-center gap-2 rounded-[8px] border !border-[#B4C2D4] bg-white text-[16px] font-medium text-[#001F44] transition-colors hover:!border-[#7C90A8] hover:bg-[#F7FAFE] ${foco}`;
+  const botaoDoTopo = `inline-flex h-11 items-center gap-2 rounded-[8px] px-3 text-[15px] font-medium text-[#526780] transition-colors hover:bg-[#F4F7FB] hover:text-[#001F44] ${foco}`;
+  const numero = "grid size-7 shrink-0 place-items-center rounded-full bg-[#EAF3FF] text-[14px] font-semibold text-[#0056CC]";
+  const lista = "divide-y divide-[#E6ECF3] rounded-[12px] border border-[#D3DCE8] text-left text-[16px] leading-6 text-[#001F44]";
+
   return (
     <motion.div
-      className="fixed inset-0 z-[120] overflow-hidden"
+      className="fixed inset-0 z-[120] flex flex-col overflow-y-auto bg-white text-[#001F44]"
       role="dialog"
       aria-modal="true"
       aria-label="Boas-vindas da Velo"
@@ -760,273 +652,183 @@ const OnboardingModal = ({ onComplete, onSkipToCatalog }: OnboardingModalProps) 
       initial={reduce ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: reduce ? 0.001 : ENTRADA_POS_ONBOARDING.modalExit, ease: "easeInOut" } }}
-      transition={{ duration: reduce ? 0.001 : 0.5, ease: "easeOut" }}
-      style={{ fontFamily: SANS, background: "#1E4FC4" }}
+      transition={{ duration: reduce ? 0.001 : 0.4, ease: "easeOut" }}
+      style={{ fontFamily: SANS }}
     >
-      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-        <SkyBackdrop />
-        <div
-          className="absolute inset-0 bg-cover bg-center transition-opacity duration-700"
-          style={{ backgroundImage: `url("${BACKGROUND_SRC}")`, opacity: backgroundLoaded ? 1 : 0 }}
-        />
-      </div>
-
-      <motion.header
-        className="absolute left-0 right-0 top-0 z-20 flex items-center justify-between px-6 pt-6 sm:px-14 sm:pt-8"
-        initial={reduce ? false : { opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: reduce ? 0.001 : 0.8, delay: reduce ? 0 : 0.3, ease: EASE }}
-      >
-        <div className="flex items-center gap-2.5">
-          <img src={VELO_LOGO_SRC} alt="" className="block h-[34px] w-[34px] object-contain" />
-          <span
-            className="text-[20px] font-semibold leading-none text-white"
-            style={{ letterSpacing: "-0.03em", textShadow: "0 1px 2px rgba(0,0,0,0.12)" }}
-          >
-            Velo
-          </span>
+      <header className="grid h-20 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-6">
+        <div>
+          {screen.kind !== "welcome" && (
+            <button type="button" onClick={handleBack} className={botaoDoTopo}>
+              <ArrowLeft size={18} strokeWidth={2} aria-hidden="true" />
+              Voltar
+            </button>
+          )}
         </div>
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="rounded-full px-2 py-1 text-[14px] font-medium text-white/95 transition-opacity hover:opacity-75"
-          style={{ textShadow: "0 1px 2px rgba(0,0,0,0.12)" }}
-        >
-          Sair
-        </button>
-      </motion.header>
+        <span className="flex items-center gap-2">
+          <img src={VELO_LOGO_SRC} alt="" className="h-8 w-8 object-contain" />
+          <span className="text-[24px] font-semibold leading-none tracking-[-0.04em]">Velo</span>
+        </span>
+        <div className="flex justify-end">
+          <button type="button" onClick={handleSignOut} className={botaoDoTopo}>
+            Sair
+          </button>
+        </div>
+      </header>
 
-      <div className="relative z-10 flex h-full w-full items-center justify-center px-4 py-20">
-        <motion.div
-          initial={reduce ? false : { opacity: 0, y: 28 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={reduce ? undefined : { opacity: 0, y: -12, transition: { duration: 0.45, ease: EASE } }}
-          transition={{ duration: reduce ? 0.001 : 0.9, delay: reduce ? 0 : 0.15, ease: EASE }}
-          className="relative flex max-h-full w-full max-w-[468px] flex-col overflow-hidden rounded-[26px]"
-          style={{
-            minHeight: "min(632px, 100%)",
-            background:
-              "linear-gradient(180deg, rgba(236,240,250,0.62) 0%, rgba(246,245,242,0.84) 45%, rgba(241,243,248,0.92) 100%)",
-            backdropFilter: "blur(24px)",
-            WebkitBackdropFilter: "blur(24px)",
-            border: "1px solid rgba(255,255,255,0.55)",
-            boxShadow: "0 30px 80px rgba(8,22,70,0.22), inset 0 1px 0 rgba(255,255,255,0.7)",
-          }}
-        >
-          <AnimatePresence mode="wait" custom={direction}>
-            {screen.kind === "welcome" ? (
-              <motion.div
-                key="welcome"
-                custom={direction}
-                variants={contentVariants}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-                className="flex flex-1 flex-col items-center justify-center px-10 py-14 text-center"
-              >
-                <motion.img
-                  variants={illustrationVariants}
-                  src={VELO_LOGO_SRC}
-                  alt=""
-                  style={{ filter: "drop-shadow(0 14px 18px rgba(11,95,255,0.22))" }}
-                  className="mb-5 block h-[112px] w-[112px] object-contain"
-                />
-                <motion.h1
-                  variants={itemVariants}
-                  className="max-w-[320px] text-[31px] leading-[1.12]"
-                  style={{ fontFamily: SERIF, color: INK, letterSpacing: "-0.01em", fontWeight: 400 }}
-                >
-                  Boas-vindas! Vamos deixar a Velo do seu jeito
-                </motion.h1>
-                <motion.p
-                  variants={itemVariants}
-                  className="mt-3 max-w-[290px] text-[14px] leading-[1.5]"
-                  style={{ color: MUTED }}
-                >
-                  São 3 perguntas — menos de um minuto. Depois você já entra no catálogo de produtos.
-                </motion.p>
-                <motion.button
-                  variants={itemVariants}
-                  type="button"
-                  onClick={handleStart}
-                  whileTap={reduce ? undefined : { scale: 0.97 }}
-                  className="mt-9 h-[50px] w-[168px] rounded-full bg-[#0B5FFF] text-[14px] font-medium text-white transition-colors duration-200 hover:bg-[#0A52DD]"
-                >
-                  Começar
-                </motion.button>
-                <motion.div variants={itemVariants} className="mt-2">
-                  <Button
-                    type="button"
-                    variant="link"
-                    onClick={handleSkipToCatalog}
-                    className="text-[14px] text-muted-foreground"
-                  >
-                    Ver o catálogo agora
-                  </Button>
-                </motion.div>
-              </motion.div>
-            ) : (
-              <motion.div
-                key={screen.kind === "ml-guide" ? "ml-guide" : `q-${index}`}
-                custom={direction}
-                variants={contentVariants}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-                className="flex min-h-0 flex-1 flex-col px-6 pb-6 pt-6 sm:px-8 sm:pb-8"
-              >
-                <div className="flex shrink-0 items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={handleBack}
-                    aria-label="Voltar"
-                    className="grid h-9 w-9 place-items-center rounded-full text-[#3F3F46] transition-colors hover:bg-black/[0.05]"
-                  >
-                    <ArrowLeft size={18} strokeWidth={1.9} />
-                  </button>
-                  <div className="flex items-center gap-1.5" aria-label={`Pergunta ${passoAtual + 1} de ${QUESTIONS.length}`}>
-                    {QUESTIONS.map((q, i) => (
-                      <span
-                        key={q.id}
-                        className="h-[4px] rounded-full transition-all duration-300"
-                        style={{
-                          width: i === passoAtual ? 22 : 8,
-                          background: i <= passoAtual ? ELECTRIC_BLUE : "rgba(17,17,17,0.14)",
-                        }}
-                      />
-                    ))}
-                  </div>
-                  <span className="w-9 text-right text-[12px] tabular-nums" style={{ color: MUTED }}>
-                    {passoAtual + 1}/{QUESTIONS.length}
-                  </span>
+      {/* O pé tem a altura do cabeçalho: o bloco fica no centro da tela. */}
+      <div className="flex flex-1 items-center justify-center px-6 pb-20 pt-2">
+        <AnimatePresence mode="wait" custom={direction}>
+          <motion.div
+            key={screen.kind === "question" ? screen.question.id : screen.kind}
+            custom={direction}
+            variants={contentVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className={`w-full text-center ${nicho ? "max-w-[740px]" : screen.kind === "ml-guide" ? "max-w-[520px]" : "max-w-[480px]"}`}
+          >
+            {screen.kind !== "welcome" && (
+              <motion.div variants={itemVariants} className="mb-6">
+                <p className="text-[14px] font-medium leading-5 text-[#526780]">
+                  {naPergunta ? `Pergunta ${passoAtual + 1} de ${QUESTIONS.length}` : "Guia rápido"}
+                </p>
+                <div className="mt-2.5 flex justify-center gap-1.5" aria-hidden="true">
+                  {QUESTIONS.map((q, i) => (
+                    <span key={q.id} className={`h-1 w-10 rounded-full ${i <= passoAtual ? "bg-[#0071F5]" : "bg-[#E1E8F0]"}`} />
+                  ))}
                 </div>
-
-                <div className="flex min-h-0 flex-1 flex-col justify-center py-6">
-                  {cabecalhoPergunta(false)}
-
-                  {screen.kind === "ml-guide" ? (
-                    listaGuiaML(false)
-                  ) : screen.question.kind === "text" ? (
-                    <motion.div variants={itemVariants} className="mt-7">
-                      <input
-                        ref={nomeInputRef}
-                        value={nome}
-                        onChange={(e) => setNome(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") confirmarNome();
-                        }}
-                        placeholder={screen.question.placeholder}
-                        autoComplete="given-name"
-                        maxLength={24}
-                        className="h-[56px] w-full rounded-[16px] bg-white px-5 text-[16px] outline-none focus:ring-2 focus:ring-[#0B5FFF]/30"
-                        style={{ color: INK, border: "1.5px solid rgba(17,17,17,0.08)" }}
-                      />
-                    </motion.div>
-                  ) : (
-                    <div
-                      role="radiogroup"
-                      aria-label={screen.question.label}
-                      className="-mx-1 mt-7 flex min-h-0 flex-col gap-2.5 overflow-y-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                    >
-                      {screen.question.options.map((option) => {
-                        const selected = answers[screen.question.id] === option.value;
-                        const Icon = option.icon;
-                        return (
-                          <motion.button
-                            key={option.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={selected}
-                            variants={itemVariants}
-                            onClick={() => escolher(screen.question.id, option.value)}
-                            whileTap={reduce ? undefined : { scale: 0.98 }}
-                            className="flex min-h-[62px] items-center gap-3.5 rounded-[18px] px-4 py-3 text-left outline-none transition-[background-color,border-color,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-[#0B5FFF]/40 hover:bg-white"
-                            style={
-                              selected
-                                ? {
-                                    background: "#FFFFFF",
-                                    border: `2px solid ${ELECTRIC_BLUE}`,
-                                    boxShadow: "0 0 0 4px rgba(11,95,255,0.10)",
-                                  }
-                                : { background: "rgba(255,255,255,0.75)", border: "2px solid rgba(17,17,17,0.06)" }
-                            }
-                          >
-                            <span
-                              className="grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors duration-200"
-                              style={
-                                selected
-                                  ? { background: ELECTRIC_BLUE, color: "#FFFFFF" }
-                                  : { background: "rgba(11,95,255,0.08)", color: ELECTRIC_BLUE }
-                              }
-                            >
-                              <Icon size={19} strokeWidth={1.8} />
-                            </span>
-                            <span className="flex min-w-0 flex-1 flex-col">
-                              <span className="text-[15.5px] font-medium leading-tight" style={{ color: INK }}>
-                                {option.label}
-                              </span>
-                              {option.description ? (
-                                <span className="mt-0.5 text-[13px] leading-snug" style={{ color: MUTED }}>
-                                  {option.description}
-                                </span>
-                              ) : null}
-                            </span>
-                            <span
-                              className="grid h-[20px] w-[20px] shrink-0 place-items-center rounded-full transition-all duration-200"
-                              style={
-                                selected
-                                  ? { background: ELECTRIC_BLUE, color: "#FFFFFF" }
-                                  : { boxShadow: "inset 0 0 0 2px rgba(17,17,17,0.16)", color: "transparent" }
-                              }
-                              aria-hidden="true"
-                            >
-                              <Check size={12} strokeWidth={3} />
-                            </span>
-                          </motion.button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {screen.kind === "ml-guide" ? (
-                  <motion.button
-                    variants={itemVariants}
-                    type="button"
-                    onClick={sairDoGuia}
-                    className="h-[50px] w-full shrink-0 rounded-full bg-[#0B5FFF] text-[14px] font-medium text-white transition-colors duration-200 hover:bg-[#0A52DD]"
-                  >
-                    Ver o catálogo agora
-                  </motion.button>
-                ) : screen.question.kind === "text" ? (
-                  <motion.button
-                    variants={itemVariants}
-                    type="button"
-                    onClick={confirmarNome}
-                    disabled={nome.trim().length === 0}
-                    className={`h-[50px] w-full shrink-0 rounded-full text-[14px] font-medium transition-colors duration-200 ${
-                      nome.trim().length > 0
-                        ? "bg-[#0B5FFF] text-white hover:bg-[#0A52DD]"
-                        : "cursor-not-allowed bg-black/[0.07] text-black/35"
-                    }`}
-                  >
-                    Continuar
-                  </motion.button>
-                ) : screen.question.optional ? (
-                  <motion.button
-                    variants={itemVariants}
-                    type="button"
-                    onClick={pular}
-                    className="h-[50px] w-full shrink-0 rounded-full text-[14px] font-medium transition-colors duration-200 hover:bg-black/[0.04]"
-                    style={{ color: MUTED, border: "1.5px solid rgba(17,17,17,0.12)" }}
-                  >
-                    Pular esta pergunta
-                  </motion.button>
-                ) : null}
               </motion.div>
             )}
-          </AnimatePresence>
-        </motion.div>
+
+            <motion.h1 variants={itemVariants} className={`${POPPINS} text-balance text-[28px] !font-semibold leading-[1.25] !tracking-[-0.02em]`}>
+              {titulo}
+            </motion.h1>
+            <motion.p variants={itemVariants} className="mx-auto mt-2 max-w-[400px] text-balance text-[16px] leading-6 text-[#526780]">
+              {subtitulo}
+            </motion.p>
+
+            {screen.kind === "welcome" && (
+              <>
+                <motion.ol variants={itemVariants} className={`mt-8 ${lista}`}>
+                  {QUESTIONS.map((q, i) => (
+                    <li key={q.id} className="flex items-center gap-3.5 px-4 py-3.5">
+                      <span className={numero}>{i + 1}</span>
+                      {q.label}
+                    </li>
+                  ))}
+                </motion.ol>
+                <motion.div variants={itemVariants} className="mt-6 space-y-2">
+                  <button type="button" onClick={handleStart} className={botaoAzul}>
+                    Começar
+                    <ArrowRight size={17} strokeWidth={2.5} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSkipToCatalog}
+                    className={`h-11 rounded-[8px] px-4 text-[15px] font-semibold text-[#0056CC] transition-colors hover:text-[#003F96] ${foco}`}
+                  >
+                    Pular e ver o catálogo
+                  </button>
+                </motion.div>
+              </>
+            )}
+
+            {naPergunta?.kind === "text" && (
+              <motion.form
+                variants={itemVariants}
+                className="mt-8 space-y-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (nome.trim()) confirmarNome();
+                }}
+              >
+                <input
+                  ref={nomeInputRef}
+                  value={nome}
+                  onChange={(e) => setNome(e.target.value)}
+                  placeholder={naPergunta.placeholder}
+                  aria-label={naPergunta.label}
+                  autoComplete="given-name"
+                  maxLength={24}
+                  className="h-12 w-full rounded-[8px] border border-[#7C90A8] bg-white px-4 text-[16px] text-[#001F44] caret-[#0071F5] outline-none transition-[border-color,box-shadow] placeholder:text-[#526780] hover:border-[#526780] focus:border-[#0071F5] focus:shadow-[0_0_0_3px_rgba(0,113,245,0.18)]"
+                />
+                <button type="submit" disabled={!nome.trim()} className={botaoAzul}>
+                  Continuar
+                </button>
+              </motion.form>
+            )}
+
+            {/* Escolher já avança, sem botão de confirmar. */}
+            {naPergunta?.kind === "choice" && (
+              <div
+                role="radiogroup"
+                aria-label={naPergunta.label}
+                className={`mt-8 grid gap-3 ${nicho ? "grid-cols-2 lg:grid-cols-3" : ""}`}
+              >
+                {naPergunta.options
+                  .filter((option) => option.value !== "geral")
+                  .map((option) => {
+                    const selected = answers[naPergunta.id] === option.value;
+                    const Icon = option.icon;
+                    return (
+                      <motion.button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        variants={itemVariants}
+                        onClick={() => escolher(naPergunta.id, option.value)}
+                        className={`flex min-h-[72px] items-center gap-3.5 rounded-[12px] border px-4 py-3 text-left transition-colors duration-150 ${foco} ${
+                          selected
+                            ? "!border-[#0071F5] bg-[#F2F8FF]"
+                            : "!border-[#D3DCE8] bg-white hover:!border-[#0071F5] hover:bg-[#F7FAFE]"
+                        }`}
+                      >
+                        <span className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-[#EAF3FF] text-[#0071F5]">
+                          <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[16px] font-semibold leading-5">{option.label}</span>
+                          {option.description && <span className="mt-1 block text-[14px] leading-5 text-[#526780]">{option.description}</span>}
+                        </span>
+                        {selected && <Check size={18} strokeWidth={2.5} className="shrink-0 text-[#0071F5]" aria-hidden="true" />}
+                      </motion.button>
+                    );
+                  })}
+              </div>
+            )}
+
+            {nicho && (
+              <motion.div variants={itemVariants} className="mx-auto mt-6 max-w-[320px]">
+                <button type="button" onClick={() => escolher(nicho.id, "geral")} className={botaoClaro}>
+                  Ainda não sei
+                </button>
+              </motion.div>
+            )}
+
+            {screen.kind === "ml-guide" && (
+              <>
+                <motion.ol variants={itemVariants} className={`mt-8 ${lista}`}>
+                  {PASSOS_MERCADO_LIVRE.map((passo, i) => (
+                    <li key={passo} className="flex items-start gap-3.5 px-4 py-3.5">
+                      <span className={numero}>{i + 1}</span>
+                      <span className="pt-0.5">{passo}</span>
+                    </li>
+                  ))}
+                </motion.ol>
+                <motion.div variants={itemVariants} className="mt-6 grid grid-cols-2 gap-3">
+                  <a href="https://www.mercadolivre.com.br/registration" target="_blank" rel="noreferrer noopener" className={botaoClaro}>
+                    Abrir o Mercado Livre
+                    <ExternalLink size={16} strokeWidth={2} aria-hidden="true" />
+                  </a>
+                  <button type="button" onClick={sairDoGuia} className={botaoAzul}>
+                    Continuar
+                  </button>
+                </motion.div>
+              </>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </div>
     </motion.div>
   );
