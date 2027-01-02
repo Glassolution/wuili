@@ -9,6 +9,7 @@ import { quoteUpgrade, confirmUpgrade, readUpgrade } from "../_shared/planUpgrad
 import { buildCheckoutDiscounts } from "./discounts.ts";
 import { PLAN_DISCOUNTS_ENABLED } from "../_shared/planCatalog.ts";
 import { MONTHLY_PRICE_ENV } from "../_shared/planPriceConfig.ts";
+import { COLUNAS_DA_ASSINATURA, conferirAssinaturasVencidas, MENSAGENS, separarAssinaturas } from "./assinaturaVencida.ts";
 
 const PRICE_ENV: Record<string, Record<string, string>> = {
   monthly: MONTHLY_PRICE_ENV,
@@ -356,13 +357,18 @@ Deno.serve(async (req) => {
     const PLAN_RANK: Record<string, number> = { gratis: 0, go: 1, base: 1, plus: 2, pro: 2, business: 3 };
     const requestedRank = PLAN_RANK[plan] ?? 0;
 
-    const { data: activeSubs } = await admin
+    const { data: activeSubs, error: activeSubsError } = await admin
       .from("subscriptions")
-      .select("plan,purchase_kind")
+      .select(COLUNAS_DA_ASSINATURA)
       .eq("user_id", userId)
       .in("status", ["active", "trialing"]);
+    if (activeSubsError) {
+      console.error("validapay-checkout: falha ao ler assinaturas", activeSubsError.message);
+      return json({ error: MENSAGENS.indisponivel.error }, MENSAGENS.indisponivel.status);
+    }
 
-    const activeNow = (activeSubs ?? [])
+    // Mensal da ValidaPay com o período vencido não conta como plano ativo.
+    const activeNow = separarAssinaturas(activeSubs ?? []).validas
       .map((s) => ({ plan: String(s.plan ?? "").toLowerCase(), rank: PLAN_RANK[String(s.plan ?? "").toLowerCase()] ?? 0 }))
       .sort((a, b) => b.rank - a.rank)[0];
 
@@ -430,6 +436,16 @@ Deno.serve(async (req) => {
     // era ignorado pelo checkout hospedado, por isso apenas o Pix aparecia.
     const refreshedQuote = await quoteUpgrade(admin, userId, plan, cycle);
     if (refreshedQuote.upgrade) return json({ ...refreshedQuote, error: "Encontramos seu plano pago. Confira a diferença antes de confirmar o upgrade." }, 409);
+
+    // Última conferência antes de abrir o pagamento: pode cancelar o contrato Pix vencido.
+    const vencidas = await conferirAssinaturasVencidas(admin, { userId, email }, activeSubs ?? []);
+    if (!vencidas.liberado) {
+      console.warn("validapay-checkout: assinatura vencida bloqueou o pagamento", { userId, motivo: vencidas.motivo });
+      return json({
+        error: vencidas.error,
+        ...(vencidas.motivo === "pagamento_confirmado" ? { alreadyActive: true, plan: vencidas.plan } : {}),
+      }, vencidas.status);
+    }
     stage = "pending_insert";
     logPurchaseId = purchaseId;
     const { error: pendingError } = await admin.from("subscriptions").insert({

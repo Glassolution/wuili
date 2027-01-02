@@ -1,5 +1,5 @@
 ---
-atualizado: 2027-01-01
+atualizado: 2027-01-02
 fontes: [AGENTS.md, roadmap.md]
 ---
 # Assinatura e checkout
@@ -29,6 +29,6 @@ Ver também: [[ValidaPay]], [[Planos e preços]], [[Tabelas - Assinaturas e paga
 
 - **Fim do plano (28/12/2026):** anúncios pausados e ML desconectado sem pedido em aberto → [[Fim da assinatura pausa os anúncios]].
 
-## Pagar de novo com plano vencido (01/01/2027, aprovado, ainda NÃO publicado)
-- Hoje a `validapay-checkout` ignora `current_period_end` e responde "já está ativa" para quem venceu. A correção está em `.lovable/reviews/pagar-de-novo-plano-vencido.patch` (fora de `supabase/functions` para não ser publicada sozinha) e espera o "pode publicar".
+## Pagar de novo com plano vencido (01/01/2027, aprovado e publicado em 02/01/2027)
+- Antes desta correção, a `validapay-checkout` ignorava `current_period_end` e respondia "já está ativa" para quem venceu. A correção foi publicada somente na `validapay-checkout` em 02/01/2027, a partir do código do repositório; os 29 testes novos e os 3 antigos passaram. Nenhuma cobrança real, cancelamento de contrato ou conta de cliente foi usada para testar.
 - Pix vencido até 3 dias: libera sem cancelar. Mais de 3 dias: cancela o contrato aberto e só libera com CANCELED/EXPIRED na consulta. Cartão aberto: 409 e suporte. Sem contrato: só libera vencida há mais de 35 dias. Pagamento PAID não registrado: 409 e incidente `unregistered_renewal_payment` em `payment_incidents` (ainda sem tela no admin). ValidaPay fora do ar: 503.
