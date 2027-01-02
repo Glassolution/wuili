@@ -25,7 +25,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
   Modal de planos e pagamento da Velo (z-80). Abre por `useUpgradeModal().open()`,
   por /dashboard/planos e, desde 01/12/2026, também por /dashboard/seu-plano (a
   antiga página "Seu plano" virou este modal, pedido do dono). O visual fica em
-  `VitrineDosPlanos` (referência de modal com mascotes); aqui ficam as regras:
+  `VitrineDosPlanos` (três cartões lado a lado, 02/01/2027); aqui ficam as regras:
   ciclo, oferta anual, Sandbox, upgrade com diferença e checkout da ValidaPay.
 */
 
@@ -245,7 +245,7 @@ const PlansUpgradeModal = ({ open, onClose, defaultPlan, defaultCycle, trackingC
   ) : renovacao ? (
     <>
       {renovacao.text}{" "}
-      <a href={renovacao.cancelPath} target="_blank" rel="noopener noreferrer" className="font-medium text-[#3A3A37] underline underline-offset-2 hover:text-[#1E3A8A] focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2563EB]">
+      <a href={renovacao.cancelPath} target="_blank" rel="noopener noreferrer" className="font-medium text-[#111827] underline underline-offset-2 hover:text-[#2563EB] focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2563EB]">
         Como cancelar
       </a>
     </>
@@ -293,7 +293,7 @@ const PlansUpgradeModal = ({ open, onClose, defaultPlan, defaultCycle, trackingC
         initial={{ opacity: 0, y: semMovimento ? 0 : 10, scale: semMovimento ? 1 : 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: semMovimento ? 0.15 : 0.32, ease: [0.22, 1, 0.36, 1] }}
-        className="relative h-full w-full overflow-y-auto bg-[#F4F3EF] px-4 pb-5 pt-4 shadow-[0_40px_120px_rgba(0,0,0,0.28)] outline-none sm:h-auto sm:max-h-[calc(100svh-32px)] sm:max-w-[1180px] sm:rounded-[18px] sm:px-7 sm:pb-4 sm:pt-4"
+        className="relative h-full w-full overflow-y-auto bg-white px-4 pb-5 pt-4 shadow-[0_40px_120px_rgba(0,0,0,0.28)] outline-none sm:h-auto sm:max-h-[calc(100svh-32px)] sm:max-w-[1180px] sm:rounded-[20px] sm:px-6 sm:pb-5 sm:pt-5"
       >
         <div className="relative">
         <motion.div
@@ -322,12 +322,12 @@ const PlansUpgradeModal = ({ open, onClose, defaultPlan, defaultCycle, trackingC
           {esqueleto && (
             <motion.div
               key="esqueleto"
-              className="absolute inset-0 z-10 bg-[#F4F3EF]"
+              className="absolute inset-0 z-20 bg-white"
               initial={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.28, ease: "easeOut" }}
             >
-              <EsqueletoDaVitrine />
+              <EsqueletoDaVitrine comFaixa={planoAtual === "gratis"} />
             </motion.div>
           )}
         </AnimatePresence>

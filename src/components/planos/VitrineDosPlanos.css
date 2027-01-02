@@ -1,0 +1,43 @@
+/*
+  Modal de planos (02/01/2027). Classes próprias, e não bg-[#1…], para escapar da
+  regra global de relevo dos botões do index.css.
+*/
+.vitrine-botao {
+  color: #fff;
+  background: linear-gradient(180deg, #3b4354, #121a2b 42%, #0f172a);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+  transition: filter 160ms ease-out, opacity 160ms ease-out;
+}
+.vitrine-botao:hover:not(:disabled) {
+  filter: brightness(1.22);
+}
+.vitrine-botao:active:not(:disabled) {
+  filter: brightness(0.92);
+}
+.vitrine-botao-parado {
+  color: #6b7280;
+  background: #f3f4f6;
+  box-shadow: none;
+  cursor: default;
+}
+
+/* Cada plano tem a sua cor; o destaque é só a borda do cartão. */
+.vitrine-icone {
+  --borda: #1d4ed8;
+  background: linear-gradient(180deg, var(--claro), var(--borda));
+  box-shadow: inset 0 0 0 1px var(--borda), inset 0 0 0 2.5px rgba(255, 255, 255, 0.2), 0 5px 10px -2px var(--sombra);
+}
+.vitrine-icone[data-plano="base"] {
+  --claro: #5b8cff;
+  --sombra: rgba(37, 99, 235, 0.35);
+}
+.vitrine-icone[data-plano="pro"] {
+  --claro: #a873ff;
+  --borda: #6d28d9;
+  --sombra: rgba(109, 40, 217, 0.35);
+}
+.vitrine-icone[data-plano="business"] {
+  --claro: #4a4a50;
+  --borda: #09090b;
+  --sombra: rgba(9, 9, 11, 0.32);
+}

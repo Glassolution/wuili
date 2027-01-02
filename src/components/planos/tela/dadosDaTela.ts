@@ -16,7 +16,7 @@ export const PLANOS: Record<VeloPaidPlanId, { nome: string; chamada: string }> =
 };
 
 type CampoNumerico = "products" | "productsPerMonth" | "aiImagesPerMonth" | "atlasMessagesPerDay";
-type CampoSimNao = "bulkPublish" | "mlVariations" | "mlAutoSync" | "prioritySupport" | "dedicatedSupport";
+export type CampoSimNao = "bulkPublish" | "mlVariations" | "mlAutoSync" | "prioritySupport" | "dedicatedSupport";
 
 const numero = (valor: LimitValue) => (valor === null ? "Ilimitado" : valor.toLocaleString("pt-BR"));
 

@@ -1,6 +1,6 @@
 /* Dados e ícones dos três planos pagos, no desenho dos cards da Velo
-   (30/11/2026). Usados pelos cards das Configurações (`CardsDosPlanos`) e pela
-   vitrine do modal de planos (`VitrineDosPlanos`). */
+   (30/11/2026). Usados pelos cards das Configurações (`CardsDosPlanos`) e pelo
+   funil /vender (`AssinaturaDaVelo`). */
 import { Headphones, Image, MessageSquare, Package, RefreshCw, Truck, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { PLAN_LIMITS } from "@/lib/planLimits";
