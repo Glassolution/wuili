@@ -1,6 +1,16 @@
 # Pix Automático — revisão de 02/01/2027
 
-## Estado: NÃO aprovado para publicar
+## Estado atual — aprovação parcial de 02/01/2027
+Felipe aprovou apenas a publicação do patch separado. SHA-1 confirmado: `0812d729000525bfa787c27155161855f6c557bf`. Quatro testes e deno check passaram em cópia isolada. **Não foi publicado nem aplicado à main executável:** não consegui salvar a versão publicada e confirmar seu verify_jwt para a reversão exigida. A tentativa de download foi recusada por falta de autenticação do CLI. Não houve publicação; não há duas rodadas pós-deploy para acompanhar.
+
+O patch automático foi revisado somente como artefato: payload mensal comum idêntico ao atual; configuração ausente/ilegível desliga com log; operação existente protegida mesmo desligado; retry e sync-self legados preservados. 176 testes desta revisão passaram (131 Deno, 42 Vitest, 3 formato/hash), além de quatro execuções independentes e nove comparações com a base (seis corpos completos e três past_due). Os 26 testes SQL locais anteriores não foram repetidos, pois o SQL não mudou. Nenhum SQL, dados, secrets, crons ou funções de produção foram alterados.
+
+Nos últimos 60 dias há 2 eventos mensais PAID com repetição, ambos sem assinatura local para comparação; zero comparáveis. Não é possível medir quantos ficaram sem avanço ou sem acesso nesses registros, nem afirmar que sejam zero. A revisão manual anterior dos próprios registros manda não reprocessar os órfãos. Contagem e proposta sem execução: `pix-automatico-aprovacao-parcial.md`.
+
+Felipe confirmou `git apply --check` fora deste ambiente para separado → automático; aqui os dois reaplicaram limpos em cópia isolada, com bytes iguais à preparação. Pix Automático e SQL continuam NÃO aprovados; teto de 10 dias continua NÃO aprovado.
+
+## Registro anterior à aprovação parcial
+### Estado então: NÃO aprovado para publicar
 Só artefatos de preparação foram alterados. Nenhum arquivo executável do site ou de `supabase/functions` foi alterado no projeto. Não houve publicação, SQL em Lovable Cloud, mudança de dados de produção, cobrança, cancelamento, crons ou secrets. O SQL foi exercitado exclusivamente no PostgreSQL local de testes.
 
 O limite de 10 dias CONTINUA NÃO APROVADO. Ele permanece identificado como proposta no código/SQL de preparação, portanto esses artefatos NÃO são uma autorização nem uma versão pronta para produção. É necessário decidir a política e confirmar a régua da ValidaPay antes de qualquer implantação.

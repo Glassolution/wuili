@@ -5,6 +5,13 @@ atualizado: 2027-01-02
 > **01/12/2026: Velo v2 publicada na `main`** (merge `e48529605`, pedido do dono). A v2 ficou como base, então a volta da main para `d3129bb` (Lucas, 29/11) **não** vale mais; por cima entraram tudo o que a main ganhou depois (Utmify, `visitor_origins`/origem entre navegadores, conferência de anúncios, prévia de variações, 1ª compra no webhook) e as escolhas da volta (contato nos reembolsos, opções da fornecedora, guia pós-venda, Ver tutorial). Falta no Supabase: publicar as functions da v2 (`validapay-checkout`, `funil-numeros --no-verify-jwt`, `atlas-search`, `atlas-chat`, `support-chat`, `support-assistant`, `generate-product-image`, `generate-store-banner`, `ml-publish`, `admin-sandbox-subscription`), conferir os preços da ValidaPay (`VALIDAPAY_PRICE_BASE` = R$ 49,90, `VALIDAPAY_PRICE_PRO` = R$ 89,90; o voucher de 44,4939% só dá R$ 49,90 em cima de R$ 89,90) e as URLs de retorno do Auth.
 # Próximos passos
 
+## Aprovação parcial de pagamentos — 02/01/2027
+- [x] Patch separado autorizado e SHA-1 conferido; quatro testes e deno check em cópia isolada passaram.
+- [ ] Publicar somente payments-reconcile e acompanhar duas execuções: bloqueado pela impossibilidade de salvar a versão publicada e verify_jwt para reversão. Não houve deploy.
+- [x] Contar últimos 60 dias: 2 eventos repetidos mensais PAID, 0 com assinatura local/comparáveis. Sem acesso e validade não mensuráveis nesses registros; sem correção de dados.
+- [x] Revisar oferta desligada no patch automático: corpos completos idênticos, configuração ilegível desliga sem derrubar Pix/cartão, operação existente impede nova cobrança; retry e sync-self legados mantidos. 176 testes passaram; revisão independente em past_due corrigida e comparada com a base.
+- [ ] Pix Automático, SQL e limite de 10 dias continuam sem aprovação; nenhuma implantação automática.
+
 ## Pix Automático — preparação revisada, NÃO aprovado
 - [x] Corrigir os dez itens da revisão do dono; entregar dois patches (reconciliação independente + automático por cima), SQL local, relatório/ordem/reversão e testes. 182 testes finais passaram; 41 casos também passaram na base e 4 apenas com o patch independente. Ver [[Assinatura e checkout]].
 - [x] Remover PUT para buscar fatura, devolver link/plano da sessão aberta, normalizar status e limpar pendências com paginação sem liberar operações incertas.
@@ -12,7 +19,7 @@ atualizado: 2027-01-02
 - [ ] Confirmar se existe encerramento de sessão e recuperação de fatura SOMENTE por leitura; sem confirmação, manter sessão/link original e suporte.
 - [ ] Confirmar Utmify e alinhar visual com Claude; textos atuais de src não mudam nesta revisão.
 - [ ] Aprovar a política de acesso: teto de 10 dias NÃO aprovado; não implantar SQL/patch até decisão e aprovação nova.
-- [ ] Validar git apply --check em ambiente que permita o comando (bloqueado aqui); aplicação isolada/dry-run/bytes já conferidos. Nada publicado/aplicado em produção.
+- [x] Felipe confirmou git apply --check fora deste ambiente, separado → automático. Reaplicação isolada/dry-run/bytes conferidos aqui. Nada publicado/aplicado em produção.
 
 ## Painel só com plano pago (desfeito em 01/01/2027) → [[Painel só com plano pago]]
 - [x] Publicar no site a volta do painel aberto (01/01/2027).

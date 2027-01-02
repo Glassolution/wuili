@@ -1,5 +1,5 @@
 {
-  "base_commit": "18a416aa77cb7a20c1478c00752b4145082f0151",
+  "base_commit": "21d4a4582e1099a029bd0d0385af04124c15f541",
   "application_order": [
     "payments-reconcile-plano-atrasado.patch",
     "pix-automatico-etapa-1.patch"
@@ -17,7 +17,6 @@
     "supabase/functions/_shared/pixAutomatico_test.ts",
     "supabase/functions/_shared/pixCleanupRevision_test.ts",
     "supabase/functions/_shared/pixFirstPaymentRevision_test.ts",
-    "supabase/functions/_shared/planUpgrade.ts",
     "supabase/functions/_shared/subscriptionAccess.ts",
     "supabase/functions/_shared/subscriptionAccessPolicy.ts",
     "supabase/functions/_shared/subscriptionExpiryAudit.ts",
@@ -81,10 +80,23 @@
     "validapay-webhook"
   ],
   "not_approved": true,
-  "git_apply_check": "blocked_by_environment",
+  "git_apply_check": "external_confirmed_by_user; local_isolated_apply_and_byte_comparison_passed",
   "checksums": {
     "payments-reconcile-plano-atrasado.patch": "c636ade6730152659932425ae3b4848fd029824955348cb9d72ae2b29e8783cf",
-    "pix-automatico-etapa-1.patch": "5370929510d0f5336eea50e1350aca92fb07ec9f646f03c1b14d15ff3eedc41d",
+    "pix-automatico-etapa-1.patch": "5cb731842fa0b8c45eeb8c1c81268e8919f2dac26f3950a725ab574e529d07fe",
     "pix-automatico-etapa-1.sql": "c202d9544793eff0f8664ce5e6e75a639980a3ef0284ae9e6405bfcf94ac025c"
-  }
+  },
+  "separate_publication_approved": true,
+  "separate_deployed": false,
+  "separate_deployment_blocker": "cannot_save_current_deployed_source_and_verify_jwt_for_required_rollback",
+  "current_tests": {
+    "deno": 131,
+    "vitest": 42,
+    "format": 3,
+    "additional_separate": 4,
+    "additional_baseline_payload": 6,
+    "additional_baseline_past_due": 3,
+    "sql_previous_not_repeated": 26
+  },
+  "independent_review": "one_high_past_due_difference_fixed_and_tested"
 }

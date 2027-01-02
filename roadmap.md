@@ -1,3 +1,10 @@
+## Aprovação parcial de pagamentos — 02/01/2027
+- [x] SHA-1 do patch separado conferido: 0812d729000525bfa787c27155161855f6c557bf; aplicação isolada limpa, 4 testes e deno check passaram.
+- [ ] Publicar apenas payments-reconcile e acompanhar duas rodadas: bloqueado porque não foi possível baixar/salvar a versão publicada e confirmar seu verify_jwt para reversão. Nenhuma função de produção alterada.
+- [x] Contagem somente leitura em 60 dias: 2 eventos mensais PAID com repetição, ambos sem assinatura local; 0 comparáveis. Quantidade sem avanço e sem acesso não mensurável; nenhum dado corrigido.
+- [x] Revisar só patch automático: payload comum idêntico, falha de configuração desliga oferta, operações existentes protegidas, retry/sync-self legados preservados; 176 testes passaram; 4 execuções separadas e 9 comparações na base. Revisão independente: past_due corrigido.
+- [ ] Pix Automático e SQL continuam não aprovados; tolerância de 10 dias não aprovada; correção histórica aguarda proposta/autorização.
+
 ## Pix Automático — revisão de 02/01/2027, NÃO aprovado
 - [x] Corrigir dez itens no patch isolado; manter funções/site de produção intactos e Pix/cartão/fatura com oferta desligada equivalentes à base.
 - [x] Entregar reconciliação independente e patch automático sequencial, SQL local, manifesto, relatório com ordem exata e reversão.
